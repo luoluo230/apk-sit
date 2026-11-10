@@ -484,12 +484,13 @@ def _channel_journey_href(project_id: str, order: Dict[str, Any], *, phase: str)
     channel_id = str(order.get("channel_id") or "").strip()
     platform = str(order.get("platform") or "android").strip().lower()
     version_id = str(order.get("version_id") or "").strip()
+    action = "focus_build" if str(phase or "").strip().lower() == "build" else "edit_release"
     qs = urlencode({k: v for k, v in {
         "env_key": env_key,
         "channel_id": channel_id,
         "version_id": version_id,
         "platform": platform,
-        "action": "edit_release",
+        "action": action,
     }.items() if v})
     return f"/admin/projects/{project_id}/versions?{qs}"
 
@@ -523,6 +524,7 @@ def resolve_release_order_next_action(project_id: str, order_id: str) -> Dict[st
         "draft": 0,
         "cancelled": 0,
         "building": 1,
+        "build_failed": 1,
         "artifacts_ready": 1,
         "prechecking": 2,
         "precheck_failed": 2,
@@ -576,6 +578,13 @@ def resolve_release_order_next_action(project_id: str, order_id: str) -> Dict[st
     elif status == "building":
         primary = _primary("view_build", "下一步：查看构建日志", href=build_history_href)
         more.append({"action": "cancel", "label": "取消发布单", "api_action": "cancel"})
+    elif status == "build_failed":
+        primary = _primary("build", "下一步：重新构建", api_action="build")
+        more.extend([
+            {"action": "view_build", "label": "查看构建日志", "href": build_history_href},
+            {"action": "edit", "label": "编辑计划", "href": edit_href},
+            {"action": "cancel", "label": "取消发布单", "api_action": "cancel"},
+        ])
     elif status == "precheck_failed":
         pipeline_snapshot = _build_pipeline_snapshot(project_id, str(order.get("version_id") or ""), str(order.get("channel_id") or ""))
         if _order_needs_jenkins_build(order) and _pipeline_build_ready(pipeline_snapshot):
@@ -584,6 +593,17 @@ def resolve_release_order_next_action(project_id: str, order_id: str) -> Dict[st
             primary = _primary("edit", "下一步：编辑计划", href=edit_href)
         more.extend([
             {"action": "precheck", "label": "重新预检", "api_action": "precheck"},
+            {"action": "cancel", "label": "取消发布单", "api_action": "cancel"},
+        ])
+    elif status == "publish_failed":
+        primary = _primary(
+            "release_journey",
+            "下一步：继续发版",
+            href=_channel_journey_href(project_id, order, phase="release"),
+        )
+        more.extend([
+            {"action": "publish", "label": "重新发布", "api_action": "publish"},
+            {"action": "edit", "label": "编辑计划", "href": edit_href},
             {"action": "cancel", "label": "取消发布单", "api_action": "cancel"},
         ])
     elif status in {"ready", "approved"}:

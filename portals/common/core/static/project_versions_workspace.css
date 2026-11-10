@@ -122,12 +122,24 @@
 .version-btn img { width: 14px; height: 14px; }
 .version-btn.compact { min-height: 26px; padding: 0 8px; font-size: 12px; }
 
-.version-btn.build,
-.version-btn.primary,
-.version-btn.pm-btn--primary {
+.version-btn.build {
   background: var(--vw-info-bg);
   border-color: var(--vw-info-border);
   color: var(--vw-info-text);
+}
+
+/* Primary CTA must stay solid (never light-blue-on-blue / blank label). */
+.version-btn.primary,
+.version-btn.pm-btn--primary {
+  background: var(--color-primary, #1677ff);
+  border-color: var(--color-primary, #1677ff);
+  color: #fff;
+}
+.version-btn.primary:hover,
+.version-btn.pm-btn--primary:hover {
+  background: #0958d9;
+  border-color: #0958d9;
+  color: #fff;
 }
 
 .version-btn.release {

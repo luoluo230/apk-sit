@@ -1,76 +1,80 @@
 <section class="rh-app" data-release-hub data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
   <header class="rh-header">
     <div>
-      <h1>发版中心</h1>
-      <p>页顶步骤条是发版四步主轨；本页展示线上现状与发布单进度（详情），执行发版请按主轨进入版本与管线或去发版。</p>
+      <p class="rh-eyebrow ui-explain">发版工作台 · 只读快照</p>
+      <h1>发版详情</h1>
+      <p class="ui-explain">先看本环境线上现状与发布单进度。需要出包或上线时，回到「版本与管线」。</p>
     </div>
     <div class="rh-header-actions">
+      <a class="rh-btn rh-btn--primary" id="rhPrimaryCta" href="/admin/projects/{{ project_id }}/versions?env_key={{ env_key or 'development' }}">去版本与管线</a>
       <button type="button" class="rh-btn rh-btn--ghost" id="rhRefreshBtn">刷新</button>
     </div>
   </header>
-  {% include "_release_steps.html" %}
 
   <div class="rh-layout">
     <div class="rh-main">
-    <section class="rh-panel rh-panel--storyline" aria-label="发布单进度详情">
-      <div class="rh-storyline-head">
-        <div>
-          <h2 id="rhStorylineTitle">发布单进度（详情）</h2>
-          <p class="rh-hint rh-hint--main-track" id="rhMainTrackHint">发版主轨见页顶步骤条。</p>
-          <p class="rh-hint" id="rhStorylineDetail">加载中…</p>
+      <section class="rh-panel rh-panel--storyline" aria-label="发布单进度">
+        <div class="rh-storyline-head">
+          <div>
+            <h2 id="rhStorylineTitle">当前发布单</h2>
+            <p class="rh-hint" id="rhStorylineDetail">加载中…</p>
+          </div>
+          <div class="rh-storyline-ctas">
+            <a class="rh-btn rh-btn--ghost rh-btn--detail" id="rhStorylineDetailCta" hidden href="#">查看发布单</a>
+          </div>
         </div>
-        <div class="rh-storyline-ctas">
-          <a class="rh-btn rh-btn--primary" id="rhStorylineCta" href="/admin/projects/{{ project_id }}/versions?env_key={{ env_key or 'development' }}">版本与管线</a>
-          <a class="rh-btn rh-btn--ghost rh-btn--detail" id="rhStorylineDetailCta" href="/admin/projects/{{ project_id }}/release?env_key={{ env_key or 'development' }}">详情 · 去发版</a>
-        </div>
-      </div>
-      <p class="rh-storyline-legend">以下为发布单内部七步进度，非发版主轨；主轨始终为页顶四步。</p>
-      <ol class="rh-storyline rh-storyline--detail" id="rhStoryline" aria-label="发布单内部进度"></ol>
-    </section>
+        <ol class="rh-storyline rh-storyline--detail" id="rhStoryline" aria-label="发布单内部进度"></ol>
+        <p class="rh-storyline-legend ui-explain" id="rhMainTrackHint">发版主轨在左侧「版本与管线」；本页只读查看进度与线上状态。</p>
+      </section>
 
-    <section class="rh-panel rh-panel--pending" aria-label="待处理发布单">
-      <h2>待处理 <small>点「详情」查看发布单</small></h2>
-      <div class="rh-pending-list" id="rhPendingList"><div class="rh-empty">加载中…</div></div>
-    </section>
+      <section class="rh-panel rh-panel--pending" aria-label="待处理发布单">
+        <h2>待处理</h2>
+        <div class="rh-pending-list" id="rhPendingList"><div class="rh-empty">加载中…</div></div>
+      </section>
     </div>
+
     <aside class="rh-side">
-    <section class="rh-panel rh-panel--runtime" aria-label="线上现状">
-      <h2>线上现状 <small>本环境正在生效的版本</small></h2>
-      <p class="rh-hint" id="rhRuntimeSummary">加载中…</p>
-      <div class="rh-runtime-list" id="rhRuntimeLines"><div class="rh-empty">加载中…</div></div>
-    </section>
-    <section class="rh-panel rh-panel--health" aria-label="发布健康度">
-      <h2>发布健康度 <small>近 7 天</small></h2>
-      <div class="rh-kpi-grid" id="rhHealthKpis">
-        <article><span>客户端成功率</span><strong id="rhSuccessRate">—</strong></article>
-        <article><span>服务端成功率</span><strong id="rhServerSuccessRate">—</strong></article>
-        <article><span>MTTR</span><strong id="rhMttr">—</strong></article>
-        <article><span>已验证</span><strong id="rhVerified">—</strong></article>
-      </div>
-      <div class="rh-health-breakdown" id="rhHealthBreakdown"></div>
-      <div class="rh-health-trend" id="rhHealthTrend"></div>
-    </section>
+      <section class="rh-panel rh-panel--runtime" aria-label="线上现状">
+        <h2>线上现状</h2>
+        <p class="rh-hint" id="rhRuntimeSummary">加载中…</p>
+        <div class="rh-runtime-list" id="rhRuntimeLines"><div class="rh-empty">加载中…</div></div>
+      </section>
+      <section class="rh-panel rh-panel--health" aria-label="发布健康度">
+        <h2>近 7 日健康度</h2>
+        <div class="rh-kpi-grid" id="rhHealthKpis">
+          <article><span>客户端成功率</span><strong id="rhSuccessRate">—</strong></article>
+          <article><span>服务端成功率</span><strong id="rhServerSuccessRate">—</strong></article>
+          <article><span>MTTR</span><strong id="rhMttr">—</strong></article>
+          <article><span>已验证</span><strong id="rhVerified">—</strong></article>
+        </div>
+        <div class="rh-health-breakdown" id="rhHealthBreakdown"></div>
+        <div class="rh-health-trend" id="rhHealthTrend"></div>
+      </section>
     </aside>
   </div>
-  <div class="rh-secondary">
-    <section class="rh-panel rh-panel--promotion" aria-label="客户端跨环境晋级">
-      <h2>客户端制品晋级</h2>
-      <p class="rh-hint">同一制品跨环境晋级，不重新构建（Build Once, Promote Many）</p>
-      <div class="rh-promotion-list" id="rhPromotionList"><div class="rh-empty">加载中…</div></div>
-    </section>
 
-    <section class="rh-panel rh-panel--server-promotion" aria-label="服务端跨环境晋级">
-      <h2>服务端制品晋级</h2>
-      <p class="rh-hint">将低环境已部署的服务端制品晋级到更高环境，创建就绪发布单</p>
-      <div class="rh-promotion-list" id="rhServerPromotionList"><div class="rh-empty">加载中…</div></div>
-    </section>
+  <details class="rh-more">
+    <summary>跨环境晋级与协同</summary>
+    <div class="rh-secondary">
+      <section class="rh-panel rh-panel--promotion" aria-label="客户端跨环境晋级">
+        <h2>客户端制品晋级</h2>
+        <p class="rh-hint ui-explain">同一制品跨环境晋级，不重新构建</p>
+        <div class="rh-promotion-list" id="rhPromotionList"><div class="rh-empty">加载中…</div></div>
+      </section>
+      <section class="rh-panel rh-panel--server-promotion" aria-label="服务端跨环境晋级">
+        <h2>服务端制品晋级</h2>
+        <p class="rh-hint ui-explain">将低环境已部署制品晋级到更高环境</p>
+        <div class="rh-promotion-list" id="rhServerPromotionList"><div class="rh-empty">加载中…</div></div>
+      </section>
+      <section class="rh-panel rh-panel--coordinated" aria-label="协同发布反馈">
+        <h2>协同发布 / 联合回滚</h2>
+        <p class="rh-hint ui-explain">与客户端同批的服务端部署状态</p>
+        <div class="rh-coordinated-list" id="rhCoordinatedList"><div class="rh-empty">加载中…</div></div>
+      </section>
+    </div>
+  </details>
 
-    <section class="rh-panel rh-panel--coordinated" aria-label="协同发布反馈">
-      <h2>协同发布 / 联合回滚</h2>
-      <p class="rh-hint">与客户端同批发布、联合回滚的服务端部署状态</p>
-      <div class="rh-coordinated-list" id="rhCoordinatedList"><div class="rh-empty">加载中…</div></div>
-    </section>
-  </div>
   <ol class="rh-stepper" id="rhProdWizard" hidden></ol>
   <a class="rh-btn rh-btn--primary" id="rhProdStartBtn" hidden href="/admin/projects/{{ project_id }}/release?env_key=production">进入生产发版</a>
+  <a class="rh-btn rh-btn--ghost" id="rhStorylineCta" hidden href="/admin/projects/{{ project_id }}/versions?env_key={{ env_key or 'development' }}">版本与管线</a>
 </section>

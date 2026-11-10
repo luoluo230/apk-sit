@@ -78,8 +78,8 @@
 
 .ops-compact-btn img { width: 14px; height: 14px; opacity: 0.85; }
 .ops-compact-btn:hover { border-color: #91caff; color: var(--oc-info-text); background: #f5f9ff; }
-.ops-compact-btn.primary { border-color: var(--oc-info-border); background: var(--oc-info-bg); color: var(--oc-info-text); }
-.ops-compact-btn.primary:hover { background: #bae0ff; }
+.ops-compact-btn.primary { border-color: var(--color-primary, #1677ff); background: var(--color-primary, #1677ff); color: #fff; }
+.ops-compact-btn.primary:hover { background: #0958d9; border-color: #0958d9; color: #fff; }
 
 .ops-compact-context {
   display: flex;

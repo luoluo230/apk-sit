@@ -19,10 +19,15 @@ BAAS_ONLY: FrozenSet[str] = frozenset({
     "baas-gm",
 })
 
-# Always keep for both modes when in project context
+# Always keep for both modes when in project context (P6-01 release workbench ids)
 SHARED_OK: FrozenSet[str] = frozenset({
     "project-home",
     "environment-runtime",
+    "versions",
+    "builds",
+    "release-console",
+    "release-orders",
+    "download-center",
     "release-hub",
     "server-management",
     "community",
@@ -54,22 +59,22 @@ def filter_shell_groups(groups: list[dict], project_id: str) -> list[dict]:
     allowed = visible_nav_item_ids(project_id)
     out: list[dict] = []
     for group in groups:
+        gid = str(group.get("id") or "")
+        # studio / studio_admin are global; keep as-is
+        if gid in ("studio", "studio_admin"):
+            out.append(group)
+            continue
         items = [it for it in (group.get("items") or []) if str(it.get("id") or "") in allowed]
         if not items:
             continue
         row = dict(group)
         row["items"] = items
         mode = project_server_mode(project_id)
-        # Relabel runtime group for BaaS
-        if row.get("id") == "runtime" and mode == "casual_baas":
-            row["label"] = "BaaS 运行"
-        if row.get("id") == "operations":
-            item_ids = {str(it.get("id") or "") for it in items}
+        if gid == "runtime_ops":
+            row["label"] = "运行与运维"
             if mode == "casual_baas":
-                row["label"] = "BaaS 运维"
-            elif not item_ids.intersection(BAAS_ONLY):
-                # topology：无功能配置/GM，仅剩共享项（通常只有 community）
-                row["label"] = "社区" if item_ids <= {"community"} else "运营"
+                # drop empty topology-only leftovers already filtered
+                pass
         out.append(row)
     return out
 

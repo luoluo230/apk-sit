@@ -79,11 +79,17 @@ def _completed_client_tasks(
 ) -> List[Dict[str, Any]]:
     from services.build_history_service import _resolve_build_status, list_records_for_project
 
-    versions = {
-        str(row.get("id") or ""): row
-        for row in (project_versions_db.get(project_id) or [])
-        if isinstance(row, dict)
-    }
+    from services.release.version_id_utils import bare_version_id, canonicalize_version_id
+
+    versions = {}
+    for row in (project_versions_db.get(project_id) or []):
+        if not isinstance(row, dict):
+            continue
+        raw = str(row.get("id") or "")
+        if not raw:
+            continue
+        versions[bare_version_id(raw)] = row
+        versions[canonicalize_version_id(project_id, raw)] = row
     orders = _load_orders(project_id)
     cache: dict = {}
     grouped: Dict[str, List[dict]] = {}
@@ -92,14 +98,14 @@ def _completed_client_tasks(
         vid = str(item.get("version_id") or "")
         if not vid:
             continue
-        grouped.setdefault(vid, []).append(item)
+        grouped.setdefault(bare_version_id(vid) or vid, []).append(item)
 
     want_env = stage_to_env_key(env_key) if env_key else ""
     want_channel = str(channel_id or "").strip()
     want_platform = str(platform or "").strip().lower()
     tasks: List[Dict[str, Any]] = []
     for vid, items in grouped.items():
-        meta = versions.get(vid) or {}
+        meta = versions.get(vid) or versions.get(canonicalize_version_id(project_id, vid)) or {}
         if not _scope_matches(meta, want_env, want_channel, want_platform, project_id):
             continue
         completed = [row for row in items if str(row.get("result") or "").upper() == "SUCCESS"]
@@ -203,7 +209,9 @@ def _order_build_number(order: Dict[str, Any]) -> str:
 
 
 def _order_matches_build(order: Dict[str, Any], version_id: str, build_number: str) -> bool:
-    if str(order.get("version_id") or "") != version_id:
+    from services.release.version_id_utils import version_id_matches
+
+    if not version_id_matches(str(order.get("version_id") or ""), str(version_id or ""), str(order.get("project_id") or "")):
         return False
     return _order_build_number(order) == build_number
 

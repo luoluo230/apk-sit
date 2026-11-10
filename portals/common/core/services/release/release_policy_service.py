@@ -550,10 +550,12 @@ def release_order_form_context(
 ) -> Dict[str, Any]:
     from repositories.admin import versions_repo
 
+    from services.release.version_id_utils import resolve_version_row
+
     version: dict = {}
     versions = versions_repo.list_versions(project_id) if versions_repo.has_project(project_id) else []
     if version_id:
-        version = next((row for row in versions if str(row.get("id") or "") == str(version_id)), {})
+        version = resolve_version_row(project_id, version_id=version_id, rows=versions)
     if not version and env_key and channel_id and platform:
         for row in versions:
             row_ek = normalize_release_env_key(row.get("env_key") or row.get("stage") or "", project_id=project_id)

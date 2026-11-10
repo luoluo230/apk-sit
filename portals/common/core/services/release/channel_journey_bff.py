@@ -291,8 +291,10 @@ def _enrich_state_from_version_id(project_id: str, state: Dict[str, Any], versio
     order = _core().find_release_order_for_version(project_id, vid)
     order_status = str(order.get("status") or "") if order else ""
     artifact_ready = str(version.get("apk_status") or "") == "found" or order_status == "artifacts_ready"
+    from services.release.version_id_utils import version_id_matches
+
     for row in state.get("versions") or []:
-        if str(row.get("version_id") or "") == vid:
+        if version_id_matches(str(row.get("version_id") or ""), vid, project_id):
             order_status = str(row.get("release_order_status") or order_status)
             artifact_ready = artifact_ready or bool(row.get("artifacts_ready"))
             break

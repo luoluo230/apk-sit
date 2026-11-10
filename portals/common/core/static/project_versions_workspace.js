@@ -18,6 +18,13 @@
   };
   const envLabels = { development: "开发环境", testing: "测试环境", staging: "预发环境", production: "生产环境" };
   const statusLabels = { active: "有效", testing: "测试中", draft: "草稿", disabled: "失效", archived: "归档" };
+  const bareVersionId = (value) => String(value || "").split("::").pop();
+  const versionIdsMatch = (a, b) => {
+    const left = String(a || "").trim();
+    const right = String(b || "").trim();
+    if (!left || !right) return false;
+    return left === right || bareVersionId(left) === bareVersionId(right);
+  };
   const groupModeLabels = { general: "通用", commercial: "商业化" };
   const urlParams = new URLSearchParams(location.search);
   const lockChannelId = urlParams.get("channel_id") || root.dataset.channelFilter || "";
@@ -74,7 +81,10 @@
     intent: "build",
   });
   const isMinimalEnv = (row) => ["development", "testing"].includes(normalizedEnv(row));
-  const releaseOrderForRow = (row) => releaseOrderByVersion.get(String(row.id || "")) || null;
+  const releaseOrderForRow = (row) => {
+    const raw = String(row?.id || "");
+    return releaseOrderByVersion.get(raw) || releaseOrderByVersion.get(bareVersionId(raw)) || null;
+  };
   const isBuildInProgress = (row) => releaseOrderForRow(row)?.status === "building";
   const pipelineReadyOf = (row, group) => Boolean(group?.pipeline_ready || row.pipeline_ready || row.jenkins_job_id || (row.pipeline || {}).jenkins_job_id);
   const RELEASE_CONTINUE_STATUSES = new Set(["artifacts_ready", "precheck_failed", "ready", "awaiting_approval", "approved", "published"]);
@@ -264,7 +274,8 @@
   const versionStatusHtml = (row) => {
     if (row.active_bundle_id) return '<span class="version-pill active">已发布</span>';
     if (isBuildInProgress(row)) return '<span class="version-pill building">构建中</span>';
-    if (row.version_status === "disabled" || row.version_status === "archived") return '<span class="version-pill failed">构建失败</span>';
+    if (row.version_status === "disabled") return '<span class="version-pill disabled">失效</span>';
+    if (row.version_status === "archived") return '<span class="version-pill archived">归档</span>';
     const st = row.version_status || "draft";
     return `<span class="version-pill ${esc(st)}">${esc(row.version_status_label || statusLabels[st] || st)}</span>`;
   };
@@ -337,7 +348,7 @@
     const progressHtml = progressWidth > 0
       ? `<div class="current-progress" style="height:6px;background:#eef1f6;border-radius:3px;margin:10px 0"><span style="display:block;height:100%;width:${progressWidth}%;background:#1677ff;border-radius:3px"></span></div>`
       : "";
-    body.innerHTML = `<div class="pm-drawer-tags">${versionNameTagHtml(row, null)}<span class="pm-tag pm-tag--muted">${esc(row.version_name || "")}</span><span class="pm-tag pm-tag--muted">${esc(normalizedEnv(row))}</span><span class="pm-tag pm-tag--muted">${esc(row.channel_name || channelNameOf(channelIdOf(row)))}</span><span class="pm-tag pm-tag--muted">${esc(row.platform_label || row.platform || "")}</span></div>
+    body.innerHTML = `<div class="pm-drawer-tags">${versionNameTagHtml(row, null)}<span class="pm-tag pm-tag--muted">${esc(row.version_name || "")}</span><span class="pm-tag pm-tag--muted">${esc(envLabels[normalizedEnv(row)] || normalizedEnv(row))}</span><span class="pm-tag pm-tag--muted">${esc(row.channel_name || channelNameOf(channelIdOf(row)))}</span><span class="pm-tag pm-tag--muted">${esc(row.platform_label || row.platform || "")}</span></div>
     <div class="pm-drawer-section"><h3>当前构建</h3><div class="pm-drawer-build-head"><strong>${buildHeadLabel}</strong>${latestBuildHtml(row)}</div>
     ${progressHtml}</div>
     <div class="pm-drawer-section"><h3>产物完整性</h3><div class="pm-drawer-meta"><div><span>状态</span><b>${artifactReady ? "完整" : "不完整"}</b></div><div><span>发布</span><b>${row.active_bundle_id ? "已发布" : "未发布"}</b></div></div></div>
@@ -1389,10 +1400,13 @@
       (releaseOrdersRes.data || []).forEach((order) => {
         const vid = String(order.version_id || "");
         if (!vid) return;
-        const existing = releaseOrderByVersion.get(vid);
-        if (!existing || String(order.updated_at || "") > String(existing.updated_at || "")) {
-          releaseOrderByVersion.set(vid, order);
-        }
+        const keys = [vid, bareVersionId(vid)].filter(Boolean);
+        keys.forEach((key) => {
+          const existing = releaseOrderByVersion.get(key);
+          if (!existing || String(order.updated_at || "") > String(existing.updated_at || "")) {
+            releaseOrderByVersion.set(key, order);
+          }
+        });
       });
       deliveryActionsByVersion = new Map();
       await loadDeliveryActions(rows.map((row) => row.id));
@@ -1766,7 +1780,7 @@
       }
       const editReleaseId = urlParams.get("version_id");
       if (urlParams.get("action") === "edit_release" && editReleaseId) {
-        const row = rows.find((item) => String(item.id) === editReleaseId);
+        const row = rows.find((item) => versionIdsMatch(item.id, editReleaseId));
         if (row && window.VersionReleaseEditor) {
           window.VersionReleaseEditor.open(row);
           urlParams.delete("action");
@@ -1777,7 +1791,7 @@
       if (urlParams.get("action") === "open_build" || urlParams.get("action") === "focus_build") {
         const buildId = urlParams.get("version_id") || "";
         const row = buildId
-          ? rows.find((item) => String(item.id) === buildId)
+          ? rows.find((item) => versionIdsMatch(item.id, buildId))
           : rows[0];
         if (row) {
           const card = root.querySelector(`.vgp-card[data-group="${CSS.escape(String(row.version_name || ""))}"]`)
@@ -1796,7 +1810,7 @@
       }
       const drawerId = urlParams.get("vc_drawer");
       if (drawerId) {
-        const row = rows.find((item) => String(item.id || "") === drawerId);
+        const row = rows.find((item) => versionIdsMatch(item.id, drawerId));
         if (row) openVcDrawer(row);
       }
       const downloadVc = urlParams.get("download_vc");

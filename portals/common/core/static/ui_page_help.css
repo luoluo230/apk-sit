@@ -1,0 +1,153 @@
+/* Instructional microcopy: keep in DOM for help harvest, never show inline. */
+.ui-explain,
+.rh-eyebrow,
+.rh-storyline-legend,
+.rh-hint--main-track,
+.version-head-sub,
+.vw-matrix-hint,
+.settings-lead,
+.settings-hint,
+.rc-subtitle,
+.baas-head-sub,
+.p02-head-sub,
+.analytics-hint:not([id]),
+.ro-hint,
+.rh-panel--promotion > .rh-hint,
+.rh-panel--server-promotion > .rh-hint,
+.rh-panel--coordinated > .rh-hint,
+.ops-context-menu-head > span,
+.cj-header-copy > p,
+.cj-target-head > p,
+.field-hint:not([id]),
+.version-hint-banner,
+.rh-storyline__step > span,
+.rh-header > div > p:not([id]),
+.p01-hint:not(.is-error):not(.is-ok):not([id]),
+.p01-sub.ui-explain,
+.channel-hint,
+.jm-page .jm-hint,
+.pipeline-status-hint,
+.sm-icon-field .p01-icon-upload__hint,
+.p01-icon-upload__hint,
+.sm-hub-sub,
+.baas-home-sub,
+.topology-modal-sub,
+.topology-inspector-sub,
+.agent-modal-sub:not([id$="Body"]):not([id="serviceConfirmBody"]):not([id="confirmMessage"]) {
+  display: none !important;
+}
+
+/* Section helper under titles */
+.rh-panel h2 small,
+.rc-panel h2 small {
+  display: none !important;
+}
+
+.ui-page-help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.ui-page-help-btn:hover {
+  border-color: #84adff;
+  color: #175cd3;
+  background: #eff8ff;
+}
+.ui-page-help-btn img {
+  width: 16px;
+  height: 16px;
+}
+
+.ui-page-help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  background: rgba(16, 24, 40, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.ui-page-help-backdrop[hidden] {
+  display: none !important;
+}
+.ui-page-help-dialog {
+  width: min(520px, 100%);
+  max-height: min(80vh, 640px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(16, 24, 40, 0.18);
+  padding: 20px 20px 16px;
+}
+.ui-page-help-dialog header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ui-page-help-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1d2939;
+}
+.ui-page-help-dialog .ui-page-help-close {
+  border: 0;
+  background: transparent;
+  color: #667085;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.ui-page-help-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ui-page-help-list li {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #eaecf0;
+  border-radius: 8px;
+  background: #fcfcfd;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #475467;
+}
+.ui-page-help-empty {
+  margin: 0;
+  font-size: 13px;
+  color: #98a2b3;
+}
+.ui-page-help-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eaecf0;
+  display: flex;
+  justify-content: flex-end;
+}
+.ui-page-help-footer a {
+  font-size: 13px;
+  color: #175cd3;
+  text-decoration: none;
+  font-weight: 600;
+}

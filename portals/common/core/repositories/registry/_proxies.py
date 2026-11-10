@@ -22,6 +22,9 @@ from repositories.registry.accessors import (
 class ProjectsDbProxy(MutableMapping):
     """Dict-like view; every read/write goes to SQLite registry."""
 
+    def __contains__(self, key: object) -> bool:
+        return has_project(str(key))
+
     def __getitem__(self, key: str) -> Dict[str, Any]:
         row = get_project(str(key))
         if row is None:

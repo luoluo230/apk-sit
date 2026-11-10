@@ -87,7 +87,7 @@
 | ID | 描述 | 状态 | 缺口证据 | 升 DONE 门槛 |
 |----|------|------|----------|--------------|
 | COMM-P2-6 | 客户端发布单 × 服务端编排/SLA | DONE | — | `docs/evidence/2026-11-10/COMM-P2-6.json` |
-| COMM-P2-7 | 只保留四步主轨 + 详情 | BLOCKED | — | 代码对齐；待产品签字 `COMM-P2-7.json` |
+| COMM-P2-7 | 只保留四步主轨 + 详情 | DONE | — | P6-01 拍板 + Wave2 CTA；签字表已确认；`P6-01` / shell_nav versions 主链 |
 | P1-06 | 发版流程清晰化 | DONE | — | `docs/evidence/2026-11-10/P1-06.json`；主轨签字残留见 COMM-P2-7 |
 | GAP-P1-06-PLAN-DRIFT | P1-06 状态 In Progress 与 Step `[x]` 不一致 | DONE | `docs/evidence/2026-11-10/GAP-P1-06-PLAN-DRIFT.json` | Plan 状态与结案一致 |
 | P3-01 | 工作台收敛（约 28 个 `[ ]`） | DONE | — | Steps1-5 代码 DoD；§7 生产→OPS；像素→P3-02；证据 P3-01.json |
@@ -113,7 +113,7 @@
 | OPEN-2026-11-10-12 | release_bundles / 编码乱码面 | DONE | — | 本机无 `release_bundles/`；`encoding_gate` PASS；`docs/evidence/2026-11-10/OPEN-2026-11-10-12.json` |
 | OPEN-2026-11-10-13 | 深链 server_mode 硬拦 | DONE | — | server_mode_route_guard；`docs/evidence/2026-11-10/OPEN-2026-11-10-13.json` |
 | OPEN-2026-11-10-14 | 发版中心 `rh-*` 色板漂移 | DONE | — | rh-* token 对齐；视觉八维见 OPEN-30 |
-| OPEN-2026-11-10-15 | 版本/发版 CTA 过密 | BLOCKED | 挂 COMM-P2-7 | 产品签字后验收 CTA |
+| OPEN-2026-11-10-15 | 版本/发版 CTA 过密 | DONE | — | P6-01 Wave2：Hub/编辑器确认 + 一主 CTA；随 COMM-P2-7 |
 | OPEN-2026-11-10-16 | 全局服务器管理 vs 项目侧栏 | DONE | — | 全局 hub show_baas_tab=false；项目侧按 server_mode |
 | OPEN-2026-11-10-17 | encoding_gate 覆盖不足 | DONE | — | encoding_gate PASS 599；`docs/evidence/2026-11-10/OPEN-2026-11-10-17.json` |
 | OPEN-2026-11-10-18 | version_service 仍增长 | DONE | — | 随 W-P1-2：全部 `version_*` ≤400；证据 `docs/evidence/2026-11-10/OPEN-2026-11-10-18.json` |
@@ -123,6 +123,18 @@
 | OPEN-2026-11-10-27 | BaaS/拓扑部署 runbook 未勾 | DONE | — | BaaS :5004 health + topology 本机项；生产 compose BLOCKED |
 | OPEN-2026-11-10-29 | `product_ui_scorecard.md` 不存在 | DONE | — | `docs/design_specs/product_ui_scorecard.md` |
 | OPEN-2026-11-10-30 | workstation_ui F0/W2 FAIL 未清 | DONE | — | F0/W2 随 P3-02 scorecard；证据 OPEN-30.json |
+
+---
+
+## Wave F — P6-01 产品工作台
+
+| ID | 描述 | 状态 | 缺口证据 | 升 DONE 门槛 |
+|----|------|------|----------|--------------|
+| P6-01-W0 | Plan/MASTER/入口地图 | DONE | — | `P6-01_product_workbench_consolidation.md` |
+| P6-01-W1 | 三分区导航 + 角色着陆 | DONE | — | shell_nav + project_landing；test_shell_nav |
+| P6-01-W2 | 一页一主 CTA + 高风险确认 | DONE | — | Hub/Editor/Console；COMM-P2-7 |
+| P6-01-W3 | Scope 显性化 + 端服对齐条 | DONE | — | alignment API + banner JS |
+| P6-01-W4 | 发版经营四 KPI | DONE | — | release_ops_kpi + overview 卡 |
 
 ---
 
@@ -175,19 +187,19 @@
 
 ## 计数（2026-11-10 按正文重算 — 禁止假绿）
 
-> 以各 Wave 表行去重统计为准（86 项）。本地可推项已闭环；剩余均为 BLOCKED。
+> 以各 Wave 表行去重统计为准（91 项含 P6-01）。本地可推项已闭环；剩余均为 BLOCKED。
 
 | 状态 | 项数 | 含义 |
 |------|------|------|
-| DONE | **67** | 证据门禁已过 |
+| DONE | **74** | 证据门禁已过（含 P6-01 五 Wave + COMM-P2-7/OPEN-15） |
 | PARTIAL | **0** | 升 DONE 门槛未齐 |
-| BLOCKED | **19** | 不可抗/签字/排除/无 Docker |
+| BLOCKED | **17** | 不可抗/签字/排除/无 Docker |
 | DEFERRED | **0** | 书面延期 |
-| 合计 | **86** | |
+| 合计 | **91** | |
 
 
 生产升 DONE 队列：[`OPS_SIGN_OFF_QUEUE.md`](./OPS_SIGN_OFF_QUEUE.md)。  
-可执行闭环 Plan：[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)。
+可执行闭环 Plan：[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)、[`P6-01_product_workbench_consolidation.md`](./P6-01_product_workbench_consolidation.md)。
 
 **说明**：禁止把「DONE=45」读成产品已上线完成；PARTIAL/BLOCKED/DEFERRED 仍在。
 
@@ -207,3 +219,4 @@
 | 2026-11-10 | OPEN-11 DONE；C-P1-2/OPEN-15 BLOCKED；W-P2-1/2、P3-02、OPEN-26 从 DEFERRED 拉回 PARTIAL；build_routes 删 800 行死 HTML |
 | 2026-11-10 | P5-01 本地可推收口：P3-02/OPEN-30 DONE；MASTER 无 PARTIAL；余 BLOCKED |
 | 2026-11-10 | **复查纠正**：`GAP-P1-02-E2E-02`/`GAP-P2-03-E2E-03` 误标 BLOCKED→DONE；计数 DONE67 / BLOCKED19 / PARTIAL0 |
+| 2026-11-10 | **P6-01**：产品工作台收敛 Wave0–4；COMM-P2-7/OPEN-15→DONE；计数 DONE74 / BLOCKED17 |

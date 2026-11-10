@@ -96,20 +96,14 @@
     if (!host) return;
     var k = data.kpis || {};
     var links = k.links || {};
-    var versionEmpty = !(k.current_version && k.current_version !== "—");
-    var versionText = versionEmpty
-      ? "暂无"
-      : (k.current_version_code ? k.current_version + " / " + k.current_version_code : k.current_version);
-    var healthEmpty = k.service_health_pct == null;
-    var healthVal = healthEmpty ? "暂无" : String(k.service_health_pct) + "%";
-    var releaseHealth = k.release_health || {};
-    var releaseEmpty = releaseHealth.success_rate_pct == null;
-    var releaseRate = releaseEmpty ? "暂无" : String(releaseHealth.success_rate_pct) + "%";
+    var ops = data.release_ops_kpis || {};
+    var ek = filterParams().env_key || "development";
+    var versionsHref = "/admin/projects/" + encodeURIComponent(projectId) + "/versions?env_key=" + encodeURIComponent(ek);
     var kpis = [
-      { icon: "kpi_version.svg", label: "当前版本", value: versionText, empty: versionEmpty, tone: "violet", href: links.release_hub || links.version },
-      { icon: "kpi_health.svg", label: "服务健康度", value: healthVal, empty: healthEmpty, tone: "green", href: links.health },
-      { icon: "kpi_build.svg", label: "近7天发布成功率", value: releaseRate, empty: releaseEmpty, tone: "violet", href: links.release_hub || links.changes },
-      { icon: "kpi_change.svg", label: "待处理变更", value: String(k.pending_changes != null ? k.pending_changes : 0), tone: "orange", href: links.release_hub || links.changes },
+      { icon: "kpi_build.svg", label: "近7日构建/出包", value: String(ops.dev_build_count != null ? ops.dev_build_count : 0), tone: "violet", href: versionsHref },
+      { icon: "kpi_change.svg", label: "近7日发布失败", value: String(ops.prod_publish_fail_count != null ? ops.prod_publish_fail_count : 0), tone: "orange", href: links.release_hub || versionsHref },
+      { icon: "kpi_health.svg", label: "近7日回滚", value: String(ops.rollback_count != null ? ops.rollback_count : 0), tone: "green", href: links.release_hub || versionsHref },
+      { icon: "kpi_version.svg", label: "进行中发布单", value: String(ops.in_flight_order_count != null ? ops.in_flight_order_count : 0), tone: "violet", href: links.release_hub || versionsHref },
     ];
     host.innerHTML = kpis.map(function (card) {
       var foot = card.href ? '<a class="pm-kpi-footlink" href="' + esc(card.href) + '">查看详情 &gt;</a>' : "";

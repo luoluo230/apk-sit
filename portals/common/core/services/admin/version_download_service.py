@@ -151,8 +151,10 @@ def _list_version_download_files(project_id: str, version: Dict[str, Any], scan_
 def get_version_downloads(project_id: str, version_id: str, username: str) -> Tuple[Dict[str, Any], int]:
     if not versions_repo.has_project(project_id) or not versions_repo.can_view(project_id, username):
         return {"error": "无权限"}, 403
+    from services.release.version_id_utils import resolve_version_row
+
     versions = versions_repo.list_versions(project_id)
-    v = next((x for x in versions if (x.get("id") or "") == version_id), None)
+    v = resolve_version_row(project_id, version_id=version_id, rows=versions)
     if not v:
         return {"error": "版本不存在"}, 404
     from routes.build_routes import _compute_stage_output_base
@@ -173,8 +175,10 @@ def get_apk_download_info(
 ) -> Tuple[Dict[str, Any], int]:
     if not versions_repo.has_project(project_id) or not versions_repo.can_view(project_id, username):
         return {"error": "无权限"}, 403
+    from services.release.version_id_utils import resolve_version_row
+
     versions = versions_repo.list_versions(project_id)
-    v = next((x for x in versions if (x.get("id") or "") == version_id), None)
+    v = resolve_version_row(project_id, version_id=version_id, rows=versions)
     if not v:
         return {"error": "版本不存在"}, 404
     from services.apk_artifact_service import build_download_info, version_apk_build_enabled

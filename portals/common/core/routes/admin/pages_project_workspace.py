@@ -51,12 +51,14 @@ def register_routes(bp, *, current_username):
     @bp.route("/admin/projects/<project_id>")
     @admin_required("projects")
     def project_detail_page(project_id):
-        """项目详情页：进入统一项目交付总览。"""
+        """项目入口：按角色推断着陆（P6-01 默认版本与管线）。"""
         if project_id not in projects_db:
             abort(404)
         if not can_view_project(project_id, current_username()):
             abort(403)
-        return redirect(f"/admin/projects/{project_id}/overview")
+        from services.admin.project_landing import project_landing_path
+
+        return redirect(project_landing_path(project_id, request.args.get("env_key") or "development"))
 
     @bp.route("/api/admin/unity-versions/detect")
     @admin_required_any("projects", "jenkins")
@@ -105,7 +107,7 @@ def register_routes(bp, *, current_username):
             project_id=project_id,
             env_key=env_key or "development",
             breadcrumb_module="交付发版",
-            extra_css='<link rel="stylesheet" href="/static/project_release_hub.css?v=20261029-steps">',
+            extra_css='<link rel="stylesheet" href="/static/project_release_hub.css?v=20261110-page-help">',
         )
 
     @bp.route("/admin/projects/<project_id>/version-groups/build-config")
@@ -219,6 +221,34 @@ def register_routes(bp, *, current_username):
             ),
         )
 
+    @bp.route("/admin/projects/<project_id>/versions/<version_id>/workflow")
+    @admin_required("projects")
+    def project_version_workflow_redirect(project_id, version_id):
+        """Legacy CTA from build-config → channel build journey."""
+        if project_id not in projects_db:
+            abort(404)
+        if not can_view_project(project_id, current_username()):
+            abort(403)
+        from services.release.env_registry import normalize_release_env_key, stage_to_env_key
+        from services.release.version_id_utils import resolve_version_row
+
+        versions = project_versions_db.get(project_id) or []
+        if not isinstance(versions, list):
+            versions = []
+        version = resolve_version_row(project_id, version_id=version_id, rows=versions)
+        if not version:
+            abort(404)
+        env_key = normalize_release_env_key(
+            version.get("env_key") or stage_to_env_key(version.get("stage") or ""),
+            project_id=project_id,
+        )
+        channel_id = str(version.get("channel") or version.get("channel_id") or "1001").strip() or "1001"
+        canon = str(version.get("id") or version_id).strip()
+        qs = urlencode({"version_id": canon, "env_key": env_key})
+        return redirect(
+            f"/admin/projects/{project_id}/environments/{env_key}/channels/{channel_id}/build?{qs}"
+        )
+
     @bp.route("/admin/projects/<project_id>/versions/<version_id>/build-config")
     @admin_required("projects")
     def project_version_build_config_page(project_id, version_id):
@@ -232,10 +262,12 @@ def register_routes(bp, *, current_username):
         from services.ops.helpers import _render_ops_page
         from services.release.env_registry import normalize_release_env_key, stage_to_env_key
 
+        from services.release.version_id_utils import resolve_version_row
+
         versions = project_versions_db.get(project_id) or []
         if not isinstance(versions, list):
             versions = []
-        version = next((row for row in versions if str(row.get("id") or "") == str(version_id)), None)
+        version = resolve_version_row(project_id, version_id=version_id, rows=versions)
         if not version:
             abort(404)
 
@@ -337,6 +369,13 @@ def register_routes(bp, *, current_username):
             ),
         )
 
+    @bp.route("/admin/projects/<project_id>/builds")
+    @admin_required_any("projects", "build")
+    def project_builds_legacy_redirect(project_id):
+        qs = request.query_string.decode("utf-8", "ignore")
+        target = f"/admin/projects/{project_id}/build-history"
+        return redirect(f"{target}?{qs}" if qs else target)
+
     @bp.route("/admin/projects/<project_id>/build-history")
     @admin_required_any("projects", "build")
     def project_build_history_page(project_id):
@@ -379,6 +418,6 @@ def register_routes(bp, *, current_username):
             breadcrumb_module="交付发版",
             extra_css=(
                 '<link rel="stylesheet" href="/static/project_build_history.css?v=20260708-bh9">'
-                '<link rel="stylesheet" href="/static/project_release_hub.css?v=20261029-steps">'
+                '<link rel="stylesheet" href="/static/project_release_hub.css?v=20261110-page-help">'
             ),
         )

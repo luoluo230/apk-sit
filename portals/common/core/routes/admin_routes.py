@@ -141,7 +141,7 @@ def _admin_layout(content, title, back_href='/admin', extra_css: str = ""):
     from services.ops.helpers import _render_ops_page
 
     css = (
-        '<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261030-wb5">'
+        '<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261110-sys2">'
         + (extra_css or "")
     )
     return _render_ops_page(
@@ -188,10 +188,21 @@ def my_tasks_page():
 @bp.route('/admin/projects/<project_id>/tasks')
 @admin_required('projects')
 def project_tasks_page(project_id):
+    # Keep ops-shell layout even if this blueprint wins route registration over delivery.pages.
+    from routes.delivery.helpers import BREADCRUMB_BY_PAGE, _render_ops_page
+
     content, title, err = render_project_tasks_page(project_id, _current_username())
     if err:
         return title, err
-    return _admin_layout(content, title, back_href='/admin/projects')
+    return _render_ops_page(
+        content,
+        title,
+        active_page="project-tasks",
+        project_id=project_id,
+        env_key=str(request.args.get("env_key") or ""),
+        breadcrumb_module=BREADCRUMB_BY_PAGE.get("project-tasks", "协作"),
+        extra_css='<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261029-w3">',
+    )
 
 
 @bp.route('/admin/projects/<project_id>/tasks/stats')
@@ -238,6 +249,12 @@ def admin_settings_page():
 
 from routes.admin.views.users import render_users_page
 
+
+
+@bp.route('/admin/members')
+@admin_required('user_management')
+def admin_members_legacy_redirect():
+    return redirect('/admin/users')
 
 
 @bp.route('/admin/users')

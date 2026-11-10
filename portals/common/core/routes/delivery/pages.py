@@ -206,10 +206,10 @@ def register_page_routes(bp) -> None:
         env_key = str(request.args.get("env_key") or "development").strip()
         return _page(
             "project_release_hub.html",
-            "发版中心",
+            "发版详情",
             project_id,
             "release-hub",
-            breadcrumb_module="交付发版",
+            breadcrumb_module="发版工作台",
             page_env_key=env_key,
         )
 
@@ -243,7 +243,7 @@ def register_page_routes(bp) -> None:
                 "project_channel_build_journey.html",
                 "构建流程",
                 project_id,
-                "project-home",
+                "builds",
                 breadcrumb_module="交付管理",
                 page_env_key=ek,
                 channel_id=cid,
@@ -496,6 +496,16 @@ def register_page_routes(bp) -> None:
             "project-settings",
             extra_css='<link rel="stylesheet" href="/static/project_settings.css?v=20261030-hub1">',
         )
+
+    @bp.route("/admin/projects/<project_id>/channels")
+    @admin_required("projects")
+    def project_channels_legacy_redirect(project_id: str):
+        return redirect(f"/admin/projects/{project_id}/overview?tab=channels")
+
+    @bp.route("/admin/projects/<project_id>/members")
+    @admin_required("projects")
+    def project_members_legacy_redirect(project_id: str):
+        return redirect(f"/admin/projects/{project_id}/settings?tab=members")
 
     @bp.route("/admin/projects/<project_id>/audit-log")
     @admin_required("projects")

@@ -38,16 +38,21 @@ def set_client_acceptance(
     st = str(status or "").strip().lower()
     if st not in ALLOWED:
         return {"ok": False, "error": "验收状态无效，仅支持 pending / passed / failed"}, 400
+    from services.release.version_id_utils import resolve_version_row
+
     versions = project_versions_db.get(project_id)
     if not isinstance(versions, list):
         return {"ok": False, "error": "项目版本不存在"}, 404
-    target = None
+    target = resolve_version_row(project_id, version_id=vid, rows=versions)
+    if not isinstance(target, dict) or not target:
+        return {"ok": False, "error": "VersionCode 不存在"}, 404
+    # Mutate the live list row (resolve returns a copy).
     for row in versions:
-        if str((row or {}).get("id") or "").strip() == vid:
+        from services.release.version_id_utils import version_id_matches
+
+        if isinstance(row, dict) and version_id_matches(str(row.get("id") or ""), vid, project_id):
             target = row
             break
-    if not isinstance(target, dict):
-        return {"ok": False, "error": "VersionCode 不存在"}, 404
     if st in {"passed", "failed"} and str(target.get("apk_status") or "") != "found":
         # 允许已发布记录补标；无产物时拒绝通过
         if st == "passed" and not target.get("active_bundle_id"):

@@ -15,7 +15,7 @@
           <div class="p01-field"><label for="newProjectPhase">项目阶段</label><select id="newProjectPhase">{% for value, label in project_phases %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
           <div class="p01-field p01-span-2">
             <span class="p01-field-label">服务器类型（创建后不可更改）</span>
-            <p class="p01-hint" style="margin:0 0 8px;">创建后不可更改，请按玩法体量选择。</p>
+            <p class="p01-hint ui-explain" style="margin:0 0 8px;">创建后不可更改，请按玩法体量选择。</p>
             <select id="newProjectServerMode" required hidden aria-hidden="true" tabindex="-1">
               <option value="" selected disabled>请选择</option>
               <option value="topology">中重度 GameServer（拓扑 / Agent）</option>

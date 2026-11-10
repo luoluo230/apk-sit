@@ -30,6 +30,19 @@ def _version_row_id(project_id: str, version: Dict[str, Any], index: int = 0) ->
 class VersionRowRepository:
     """CRUD for per-project version rows."""
 
+    @staticmethod
+    def _normalize_payload(payload: Any, version_id: str = "") -> Dict[str, Any]:
+        data = payload if isinstance(payload, dict) else {}
+        if not isinstance(data, dict):
+            data = {}
+        else:
+            data = dict(data)
+        vid = str(version_id or data.get("id") or data.get("version_id") or "").strip()
+        if vid:
+            data["id"] = vid
+            data.setdefault("version_id", vid)
+        return data
+
     def get(self, version_id: str) -> Optional[Dict[str, Any]]:
         vid = str(version_id or '').strip()
         if not vid:
@@ -37,16 +50,16 @@ class VersionRowRepository:
         init_db()
         with get_cursor() as cur:
             row = cur.execute(
-                'SELECT payload FROM project_versions WHERE version_id=?',
+                'SELECT version_id, payload FROM project_versions WHERE version_id=?',
                 (vid,),
             ).fetchone()
         if not row:
             return None
         try:
-            payload = json.loads(row[0])
+            payload = json.loads(row[1])
         except (TypeError, json.JSONDecodeError):
             payload = {}
-        return payload if isinstance(payload, dict) else {}
+        return self._normalize_payload(payload, str(row[0] or vid))
 
     def list_by_project(self, project_id: str) -> List[Dict[str, Any]]:
         pid = str(project_id or '').strip()
@@ -56,7 +69,7 @@ class VersionRowRepository:
         with get_cursor() as cur:
             rows = cur.execute(
                 '''
-                SELECT payload FROM project_versions
+                SELECT version_id, payload FROM project_versions
                 WHERE project_id=?
                 ORDER BY updated_at ASC, version_id ASC
                 ''',
@@ -65,11 +78,10 @@ class VersionRowRepository:
         out: List[Dict[str, Any]] = []
         for row in rows:
             try:
-                payload = json.loads(row[0])
+                payload = json.loads(row[1])
             except (TypeError, json.JSONDecodeError):
                 payload = {}
-            if isinstance(payload, dict):
-                out.append(payload)
+            out.append(self._normalize_payload(payload, str(row[0] or "")))
         return out
 
     def list_grouped(self) -> Dict[str, List[Dict[str, Any]]]:
@@ -77,7 +89,7 @@ class VersionRowRepository:
         with get_cursor() as cur:
             rows = cur.execute(
                 '''
-                SELECT project_id, payload FROM project_versions
+                SELECT project_id, version_id, payload FROM project_versions
                 ORDER BY project_id ASC, updated_at ASC, version_id ASC
                 '''
             ).fetchall()
@@ -87,12 +99,12 @@ class VersionRowRepository:
             if not pid:
                 continue
             try:
-                payload = json.loads(row[1])
+                payload = json.loads(row[2])
             except (TypeError, json.JSONDecodeError):
                 payload = {}
-            if not isinstance(payload, dict):
-                continue
-            grouped.setdefault(pid, []).append(payload)
+            grouped.setdefault(pid, []).append(
+                self._normalize_payload(payload, str(row[1] or ""))
+            )
         return grouped
 
     def save(self, version_id: str, project_id: str, payload: Dict[str, Any]) -> None:

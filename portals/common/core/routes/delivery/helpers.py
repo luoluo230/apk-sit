@@ -8,7 +8,7 @@ from flask import render_template, request, session
 from models.data import projects_db
 from services.ops.helpers import _render_ops_page
 
-DELIVERY_ASSET_VER = "20261110-cap-exclude"
+DELIVERY_ASSET_VER = "20261110-sys3"
 
 BREADCRUMB_BY_PAGE = {
     "project-home": "总览",
@@ -150,7 +150,7 @@ def render_delivery_page(template_name: str, title: str, project_id: str, active
         css = (
             f'<link rel="stylesheet" href="/static/project_ui/pm-shell.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
-            f'<link rel="stylesheet" href="/static/project_release_hub.css?v=20261029-steps">'
+            f'<link rel="stylesheet" href="/static/project_release_hub.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_release_console.css?v={DELIVERY_ASSET_VER}">'
         )
         js = (
@@ -164,7 +164,16 @@ def render_delivery_page(template_name: str, title: str, project_id: str, active
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_release_hub.css?v={DELIVERY_ASSET_VER}">'
         )
-        js = f'<script src="/static/project_release_hub.js?v={DELIVERY_ASSET_VER}"></script>'
+        js = (
+            f'<script src="/static/project_release_hub.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/release_alignment_banner.js?v=20261110-p6"></script>'
+        )
+        css += (
+            '<style>.p6-align-banner{margin:0 0 12px;padding:10px 12px;border:1px solid #d0d7de;border-radius:8px;font-size:13px;}'
+            '.p6-align-banner--warn{border-color:#d4a72c;background:#fff8c5}'
+            '.p6-align-banner--ok{border-color:#4ac26b;background:#dafbe1}'
+            '.p6-align-banner--info{background:#f6f8fa}</style>'
+        )
     elif template_name == "project_environment_detail.html":
         css = (
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'

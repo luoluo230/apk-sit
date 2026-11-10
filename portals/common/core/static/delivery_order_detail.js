@@ -27,6 +27,14 @@
     ].join("");
   };
   const esc = DC.esc || ((value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])));
+  const friendlyError = DC.friendlyError || window.uiFriendlyError || ((error, fallback = "操作失败") => {
+    const raw = String((error && error.message) || error || "").trim();
+    if (!raw) return fallback;
+    if (/ReferenceError|TypeError|SyntaxError|is not defined|Unexpected token|Failed to fetch|NetworkError/i.test(raw)) {
+      return fallback;
+    }
+    return raw;
+  });
   const api = DC.api || (async (path, options = {}) => {
     const response = await fetch(path, { ...options, credentials: "same-origin" });
     const result = await response.json();
@@ -328,7 +336,7 @@
       runtime_action: issue.runtime_action || {},
     }));
   };
-  const renderIssueAction = (issue, item) => {
+  const renderIssueAction = (issue) => {
     if (issue.fix === "runtime" && issue.runtime_action?.node_id) {
       const action = issue.runtime_action || {};
       return `<button type="button" class="rod-issue-action"
@@ -351,11 +359,11 @@
     const tone = issues.length ? "danger" : "ok";
     focus.className = `rod-focus-card rod-focus-card--${tone}`;
     const cards = issues.length
-      ? `<div class="rod-issue-stack">${issues.map((issue) => `<article class="rod-issue-card"><div class="rod-issue-icon">!</div><div class="rod-issue-body"><strong>${esc(issue.label)}</strong><p>${esc(issue.hint)}</p></div>${renderIssueAction(issue, item)}</article>`).join("")}</div>`
-      : `<p class="rod-focus-summary">${esc(primary.reason || "当前无阻断项，可继续下一步。")}</p>`;
+      ? `<div class="rod-issue-stack">${issues.map((issue) => `<article class="rod-issue-card"><div class="rod-issue-icon">!</div><div class="rod-issue-body"><strong>${esc(issue.label)}</strong><p class="ui-explain">${esc(issue.hint)}</p></div>${renderIssueAction(issue)}</article>`).join("")}</div>`
+      : `<p class="rod-focus-summary ui-explain">${esc(primary.reason || "当前无阻断项，可继续下一步。")}</p>`;
     document.getElementById("orderIssues").innerHTML = `
       <div class="rod-focus-head">${issues.length ? `<span class="rod-focus-count">${issues.length}</span>` : ""}<h2>${issues.length ? "待处理问题" : "预检就绪"}</h2></div>
-      ${issues.length ? `<p class="rod-focus-summary">预检未通过，请按下列 ${issues.length} 类问题逐项修复，右侧可快速跳转。</p>` : ""}
+      ${issues.length ? `<p class="rod-focus-summary ui-explain">预检未通过，请按下列 ${issues.length} 类问题逐项修复，右侧可快速跳转。</p>` : ""}
       ${cards}`;
   };
   const renderOrderFixRail = (item, links, pipelineInfo = null) => {
@@ -450,15 +458,19 @@
       } catch (nextError) {
         const status = String(item.status || "");
         const scopeLinks = orderScopeLinks(item);
+        const envKey = encodeURIComponent(item.env_key || "development");
+        const channelId = encodeURIComponent(item.channel_id || "1001");
+        const versionQ = item.version_id ? `version_id=${encodeURIComponent(item.version_id)}` : "";
+        const buildFallback = `/admin/projects/${projectId}/environments/${envKey}/channels/${channelId}/build${versionQ ? `?${versionQ}` : ""}`;
         const fallbackHref = status.includes("failed") || status === "artifacts_ready"
-          ? scopeLinks.build || `/admin/projects/${projectId}/channels/${encodeURIComponent(item.channel_id || "wechat")}/build?env_key=${encodeURIComponent(item.env_key || "development")}&version_id=${encodeURIComponent(item.version_id || "")}`
+          ? scopeLinks.build || buildFallback
           : `/admin/projects/${projectId}/release-orders/${encodeURIComponent(orderId)}`;
         nextAction = {
           primary: {
             label: status === "awaiting_approval" ? "前往审批" : status.includes("failed") ? "查看问题并修复" : "继续发版流程",
             href: fallbackHref,
             disabled: false,
-            reason: nextError.message || "下一步动作接口暂不可用，已提供备用入口",
+            reason: friendlyError(nextError, "下一步动作接口暂不可用，已提供备用入口"),
           },
           more: [],
           phases: ["准备", "构建", "发版"],
@@ -466,8 +478,9 @@
         };
       }
     } catch (error) {
-      document.getElementById("orderSubtitle").textContent = error.message || "加载失败";
-      toast(error.message || "加载失败", "error");
+      const msg = friendlyError(error, "加载失败");
+      document.getElementById("orderSubtitle").textContent = msg;
+      toast(msg, "error");
       return;
     }
     const links=orderScopeLinks(item);
@@ -492,7 +505,7 @@
       return `<button type="button" data-next-action="${esc(action.api_action||action.action||"")}">${esc(action.label)}</button>`;
     }).join("")}</div></div>`:"";
     actionsHost.innerHTML=primaryHtml+moreHtml;
-    document.getElementById("orderMeta").innerHTML=[["目标环境",envLabels[item.env_key]],["版本",`${item.version_name} / ${item.version_code}`],["渠道与平台",`${item.channel_name} / ${item.platform}`],["负责人",item.created_by],["总体状态",releaseLabel(item.status)]].map(([label,value])=>`<div class="meta-item"><span>${label}</span><strong>${esc(value)}</strong></div>`).join("");
+    document.getElementById("orderMeta").innerHTML=[["目标环境",envLabels[item.env_key]||item.env_key||"—"],["版本",`${item.version_name} / ${item.version_code}`],["渠道与平台",`${item.channel_name} / ${item.platform}`],["负责人",item.created_by],["总体状态",releaseLabel(item.status)]].map(([label,value])=>`<div class="meta-item"><span>${label}</span><strong>${esc(value)}</strong></div>`).join("");
     const check=item.latest_precheck||{},payload=check.payload||{};
     const issues=resolveOrderIssues(item, links, pipelineInfo);
     renderOrderIssues(issues, primary);
@@ -576,7 +589,7 @@
     document.getElementById("orderEvents").innerHTML=(item.events||[]).map(x=>`<div class="timeline-row"><strong>${esc(eventLabels[x.event_type]||x.event_type)} · ${esc(statusLabels[x.to_status]||x.to_status||"")}</strong><span>${esc(x.actor)} · ${esc(x.created_at)}</span></div>`).join("")||'<div class="ui-empty">暂无事件</div>';
     const dialog=document.getElementById("orderActionDialog"),reason=document.getElementById("orderActionReason");let pendingAction="";
     const closeDialog=()=>{pendingAction="";reason.value="";dialog.classList.add("is-hidden");dialog.setAttribute("aria-hidden","true");};
-    const executeAction=async(action,operationReason="")=>{try{await api(`/api/projects/${projectId}/release-orders/${orderId}/${action}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:operationReason})});toast("操作已提交");loadOrderDetail();}catch(error){toast(error.message,"error");}};
+    const executeAction=async(action,operationReason="")=>{try{await api(`/api/projects/${projectId}/release-orders/${orderId}/${action}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:operationReason})});toast("操作已提交");loadOrderDetail();}catch(error){toast(friendlyError(error,"操作失败"),"error");}};
     document.getElementById("orderActionDialogClose").onclick=closeDialog;document.getElementById("orderActionDialogCancel").onclick=closeDialog;
     document.getElementById("orderActionDialogConfirm").onclick=async()=>{const action=pendingAction,operationReason=reason.value.trim();if(["publish","rollback","cancel"].includes(action)&&!operationReason){toast("请填写操作原因","error");return;}closeDialog();await executeAction(action,operationReason);};
     const handleNextAction=async(button)=>{
@@ -600,7 +613,7 @@
           node_id: button.dataset.runtimeNode || "",
         };
         button.disabled = true;
-        try { await handleRuntimeStart(action); } catch (error) { toast(error.message, "error"); } finally { button.disabled = false; }
+        try { await handleRuntimeStart(action); } catch (error) { toast(friendlyError(error, "启动运行态失败"), "error"); } finally { button.disabled = false; }
       });
     });
     const moreToggle=actionsHost.querySelector("[data-toggle-order-more]");
@@ -618,5 +631,5 @@
     activateOrderDetailTab(tabIds.has(savedTab) ? savedTab : defaultOrderDetailTab(issues, item));
   }
 
-  loadOrderDetail().catch(error => toast(error.message, "error"));
+  loadOrderDetail().catch(error => toast(friendlyError(error, "加载失败"), "error"));
 })();

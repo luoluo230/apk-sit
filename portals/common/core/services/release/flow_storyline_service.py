@@ -152,7 +152,7 @@ def _main_track(project_id: str, env_key: str) -> Dict[str, str]:
     return {
         "label": "发版四步主轨",
         "href": f"{base}/versions?env_key={ek}",
-        "hint": "版本与管线 → 构建与产物 → 去发版 → 发布历史（见页顶步骤条）",
+        "hint": "发版主轨在左侧「版本与管线」；本页只读查看进度与线上状态。",
     }
 
 
@@ -185,17 +185,17 @@ def build_storyline(
             "status": "",
             "status_label": "",
             "title": "当前没有进行中的发版",
-            "detail": "日常发版请走页顶四步主轨；下方七步仅展示发布单内部进度（详情）。",
+            "detail": "本环境暂无活跃发布单。需要出包或上线时，去「版本与管线」。",
             "track_role": "order_detail",
-            "track_title": "发布单进度（详情）",
+            "track_title": "当前发布单",
             "main_track": main_track,
             "steps": steps,
             "primary": {
-                "label": "版本与管线",
+                "label": "去版本与管线",
                 "href": main_track["href"],
             },
             "secondary": {
-                "label": "详情 · 去发版执行",
+                "label": "查看发版执行",
                 "href": release_href,
             },
         }
@@ -224,10 +224,10 @@ def build_storyline(
         ).strip(" ·"),
         "release_order_id": current.get("release_order_id"),
         "track_role": "order_detail",
-        "track_title": "发布单进度（详情）",
+        "track_title": "当前发布单",
         "main_track": main_track,
         "order_detail_href": order_href,
         "steps": pipeline_steps(stage),
-        "primary": {"label": "版本与管线（主轨）", "href": main_track["href"]},
-        "secondary": {"label": f"详情 · {label}", "href": href},
+        "primary": {"label": "去版本与管线", "href": main_track["href"]},
+        "secondary": {"label": "查看发布单", "href": href},
     }

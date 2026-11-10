@@ -1,12 +1,15 @@
 # 入口地图（主路径）
 
+> **全站框架与按钮级功能清单**见 [`WEB_FRAMEWORK_AND_FEATURES.md`](./WEB_FRAMEWORK_AND_FEATURES.md)。  
+> **产品主轨（P6-01）**：唯一主轨 = 版本与管线四步；项目壳「发版」默认进 `versions`；发版中心 = 详情。
+
 人用的发版只有这五扇门。渠道 Journey 页面会跳到版本与管线或发版，不要再把它们写成唯一入口。
 
 | 用户意图 | 唯一 URL | API | Service 模块 |
 |----------|----------|-----|--------------|
-| 看线上与发布单详情 | `/admin/projects/{id}/release-hub` | `GET /api/projects/{id}/release-hub` | `release_hub_bff` + `flow_storyline_service`（七步为发布单详情；**四步主轨**见页顶步骤条与版本页） |
+| **主轨：版本与管线** | `/admin/projects/{id}/versions?env_key=` | `GET /api/projects/{id}/version-delivery-matrix` | `version_delivery_matrix_service` |
+| 看线上与发布单详情 | `/admin/projects/{id}/release-hub` | `GET /api/projects/{id}/release-hub` | `release_hub_bff` + `flow_storyline_service`（七步为发布单详情） |
 | 执行发版 | `/admin/projects/{id}/release` | `GET /api/projects/{id}/release-console` | `release_console_bff` |
-| 管版本与管线 | `/admin/projects/{id}/versions?env_key=` | `GET /api/projects/{id}/version-delivery-matrix` | `version_delivery_matrix_service` |
 | 看构建与产物 | `/admin/projects/{id}/build-history` | 构建历史 API | `build_history_service` |
 | 看发布历史 | `/admin/projects/{id}/release-orders` | 发布单列表 | `order_crud` |
 | 触发构建 | 版本行或发版台 | `POST .../versions/{vid}/quick-build` | `order_build_sync.request_build` |

@@ -46,13 +46,43 @@
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       credentials: "same-origin",
     }).then(function (res) {
+      var ct = (res.headers.get("content-type") || "").toLowerCase();
+      if (ct.indexOf("application/json") === -1) {
+        var httpMsg =
+          res.status >= 500
+            ? "服务暂时不可用，请稍后刷新"
+            : res.status === 401 || res.status === 403
+              ? "登录已失效，请重新登录"
+              : "请求失败（" + res.status + "）";
+        throw new Error(httpMsg);
+      }
       return res.json().then(function (data) {
         if (!res.ok || data.ok === false) {
-          throw new Error((data && data.error) || "请求失败");
+          var err = data && data.error;
+          var msg =
+            typeof err === "string"
+              ? err
+              : err && typeof err === "object"
+                ? err.message || err.error || "请求失败"
+                : "请求失败";
+          if (window.uiFriendlyError) msg = window.uiFriendlyError(new Error(msg), msg);
+          throw new Error(msg || "请求失败");
         }
         return data.data;
       });
     });
+  }
+
+  function showLoadError(msg) {
+    var text = msg || "加载失败";
+    if (storylineDetail) storylineDetail.textContent = text;
+    if (storylineEl) storylineEl.innerHTML = "";
+    if (runtimeSummary) runtimeSummary.textContent = text;
+    if (runtimeLines) runtimeLines.innerHTML = '<div class="rh-empty">' + esc(text) + "</div>";
+    if (pendingList) pendingList.innerHTML = '<div class="rh-empty">' + esc(text) + "</div>";
+    if (promotionList) promotionList.innerHTML = '<div class="rh-empty">' + esc(text) + "</div>";
+    if (serverPromotionList) serverPromotionList.innerHTML = '<div class="rh-empty">' + esc(text) + "</div>";
+    if (coordinatedList) coordinatedList.innerHTML = '<div class="rh-empty">' + esc(text) + "</div>";
   }
 
   function toast(msg) {
@@ -132,15 +162,23 @@
   function renderStoryline(story) {
     story = story || {};
     if (storylineTitle) {
-      storylineTitle.textContent = story.track_title || "发布单进度（详情）";
+      storylineTitle.textContent = story.track_title || "当前发布单";
     }
-    if (mainTrackHint && story.main_track) {
-      mainTrackHint.textContent = story.main_track.hint || "发版主轨见页顶步骤条。";
+    if (mainTrackHint) {
+      mainTrackHint.textContent =
+        (story.main_track && story.main_track.hint) ||
+        "下方七步是单次发布单内部进度；发版主轨在「版本与管线」。";
     }
     if (storylineDetail) {
       var title = story.title || "";
       var detail = story.detail || "";
-      storylineDetail.textContent = title && detail ? title + " — " + detail : title || detail || "";
+      storylineDetail.textContent =
+        title && detail ? title + " — " + detail : title || detail || "当前环境暂无进行中的发布单";
+    }
+    var primaryCta = document.getElementById("rhPrimaryCta");
+    if (primaryCta && story.primary && story.primary.href) {
+      primaryCta.href = story.primary.href;
+      primaryCta.textContent = story.primary.label || "去版本与管线";
     }
     if (storylineCta && story.primary) {
       storylineCta.textContent = story.primary.label || "版本与管线";
@@ -152,21 +190,28 @@
         secondary.href ||
         story.order_detail_href ||
         (storylineDetailCta.getAttribute("href") || "#");
-      storylineDetailCta.textContent = secondary.label || "详情 · 去发版";
+      storylineDetailCta.textContent = secondary.label || "查看发布单";
       storylineDetailCta.href = detailHref;
       storylineDetailCta.hidden = !detailHref || detailHref === "#";
+      storylineDetailCta.classList.remove("rh-btn--primary");
+      storylineDetailCta.classList.add("rh-btn--ghost");
     }
     if (!storylineEl) return;
-    storylineEl.innerHTML = (story.steps || [])
+    var steps = story.steps || [];
+    if (!steps.length) {
+      storylineEl.innerHTML = '<li class="rh-empty rh-empty--inline">暂无发布单进度</li>';
+      return;
+    }
+    storylineEl.innerHTML = steps
       .map(function (step) {
         return (
           '<li class="rh-storyline__step rh-storyline__step--' +
           esc(step.state || "todo") +
+          '" data-help-desc="' +
+          esc(step.desc || "") +
           '"><strong>' +
           esc(step.label) +
-          "</strong><span>" +
-          esc(step.desc) +
-          "</span></li>"
+          "</strong></li>"
         );
       })
       .join("");
@@ -308,7 +353,7 @@
               title += "（需 QA 审批）";
             }
             return (
-              '<button type="button" class="rh-btn rh-btn--sm rh-btn--primary rh-promote-btn"' +
+              '<button type="button" class="rh-btn rh-btn--sm rh-btn--ghost rh-promote-btn"' +
               disabled +
               ' data-bundle="' +
               esc(row.bundle_id) +
@@ -426,7 +471,7 @@
               );
             }
             return (
-              '<button type="button" class="rh-btn rh-btn--sm rh-btn--primary rh-server-promote-btn" data-sro="' +
+              '<button type="button" class="rh-btn rh-btn--sm rh-btn--ghost rh-server-promote-btn" data-sro="' +
               esc(row.server_release_id) +
               '" data-target="' +
               esc(t.env_key) +
@@ -610,9 +655,7 @@
   }
 
   loadHub().catch(function (err) {
-    var msg = esc(err.message || "加载失败");
-    if (promotionList) promotionList.innerHTML = '<div class="rh-empty">' + msg + "</div>";
-    if (serverPromotionList) serverPromotionList.innerHTML = '<div class="rh-empty">' + msg + "</div>";
-    if (coordinatedList) coordinatedList.innerHTML = '<div class="rh-empty">' + msg + "</div>";
+    showLoadError(err.message || "加载失败");
+    toast(err.message || "加载失败");
   });
 })();

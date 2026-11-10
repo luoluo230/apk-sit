@@ -27,7 +27,15 @@
     }).then(function (res) {
       return res.json().then(function (body) {
         if (!res.ok || body.ok === false) {
-          throw new Error((body && body.error) || "请求失败");
+          var err = body && body.error;
+          var msg =
+            typeof err === "string"
+              ? err
+              : err && typeof err === "object"
+                ? err.message || err.error || "请求失败"
+                : "请求失败";
+          if (window.uiFriendlyError) msg = window.uiFriendlyError(new Error(msg), msg);
+          throw new Error(msg || "请求失败");
         }
         return body.data;
       });
@@ -35,9 +43,10 @@
   }
 
   function toast(msg) {
+    var text = window.uiFriendlyError ? window.uiFriendlyError(msg, "操作失败") : String(msg || "操作失败");
     var el = document.createElement("div");
     el.className = "rc-toast";
-    el.textContent = msg;
+    el.textContent = text;
     document.body.appendChild(el);
     setTimeout(function () { el.remove(); }, 3200);
   }
@@ -274,11 +283,15 @@
   }
 
   function clientPanelHtml(order) {
+    var qs =
+      "from=release-order" +
+      "&env_key=" + encodeURIComponent(order.env_key || state.envKey) +
+      "&channel_id=" + encodeURIComponent(order.channel_id || "") +
+      "&platform=" + encodeURIComponent(order.platform || "android") +
+      (order.release_order_id ? "&release_order_id=" + encodeURIComponent(order.release_order_id) : "");
     var buildUrl =
       "/admin/projects/" + projectId + "/versions/" + encodeURIComponent(order.version_id || "") +
-      "/build-config?env_key=" + encodeURIComponent(order.env_key || state.envKey) +
-      "&channel_id=" + encodeURIComponent(order.channel_id || "") +
-      "&platform=" + encodeURIComponent(order.platform || "android");
+      "/build-config?" + qs;
     return (
       "<div><strong>VersionCode:</strong> " + esc(order.version_code || "暂无") +
       " · 状态: " + esc(statusLabel(order.status || "draft")) + "</div>" +

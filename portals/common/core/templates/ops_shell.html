@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/project_ui/design-tokens.css?v=20260613-1">
   <link rel="stylesheet" href="/static/ops_shell.css?v={{ ops_shell_asset_ver }}">
   <link rel="stylesheet" href="/static/artifact_download.css?v={{ ops_shell_asset_ver }}">
+  <link rel="stylesheet" href="/static/ui_page_help.css?v={{ ops_shell_asset_ver }}">
   {% if extra_css %}{{ extra_css|safe }}{% endif %}
 </head>
 <body>
@@ -51,7 +52,7 @@
         </label>
         <div class="ops-shell-search-dropdown" data-shell-search-dropdown hidden></div>
         </div>
-        <a class="ops-shell-icon-button" href="/docs?module=projects" title="帮助中心"><img src="/static/project_ui/svg/global_help.svg" alt=""></a>
+        <button type="button" class="ops-shell-icon-button" data-page-help-open title="本页帮助" aria-label="本页帮助"><img src="/static/project_ui/svg/global_help.svg" alt=""></button>
         <a class="ops-shell-icon-button" href="/admin/notifications" title="通知中心"><img src="/static/project_ui/svg/global_bell.svg" alt="">{% if unread_notification_count %}<span>{{ unread_notification_count }}</span>{% endif %}</a>
         <a class="ops-shell-profile" href="/profile"><span class="ops-shell-avatar"><img src="/static/project_ui/svg/global_user.svg" alt=""></span><span>{{ user_name or '管理员' }}</span><img class="ops-profile-chevron" src="/static/project_ui/svg/global_chevron_down.svg" alt=""></a>
       </div>
@@ -61,6 +62,7 @@
 </div>
 <script src="/static/artifact_download.js?v={{ ops_shell_asset_ver }}"></script>
 <script src="/static/user_favorites_sync.js?v={{ ops_shell_asset_ver }}"></script>
+<script src="/static/ui_page_help.js?v={{ ops_shell_asset_ver }}"></script>
 <script src="/static/ops_shell.js?v={{ ops_shell_asset_ver }}"></script>
 <script>
   (function () {

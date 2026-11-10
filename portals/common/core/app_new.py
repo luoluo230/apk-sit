@@ -74,6 +74,20 @@ def _security_headers(response):
     return apply_security_headers(response)
 
 
+@app.teardown_appcontext
+def _release_db_connection(_exc=None):
+    """Return PG pooled connections after each request. Skip SQLite (thread-local reuse)."""
+    try:
+        db_url = (os.getenv("DATABASE_URL") or "").strip().lower()
+        if not (db_url.startswith("postgresql://") or db_url.startswith("postgres://")):
+            return
+        from models.db import reset_db_connection
+
+        reset_db_connection(close_all=False)
+    except Exception:
+        logger.exception("teardown reset_db_connection failed")
+
+
 @app.before_request
 def _request_id():
     from flask import g

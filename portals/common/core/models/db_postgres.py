@@ -79,16 +79,74 @@ def _ensure_pg_pool():
     return _pg_pool
 
 
+def _pg_pool_enabled() -> bool:
+    return str(__import__("os").environ.get("BAAS_PG_POOL") or "1").strip() != "0"
+
+
+def _recover_pg_pool() -> None:
+    """Drop a corrupted/exhausted pool so the next borrow can rebuild."""
+    global _pg_pool
+    pool = _pg_pool
+    _pg_pool = None
+    if pool is None:
+        return
+    try:
+        pool.closeall()
+    except Exception:
+        pass
+
+
+def _borrow_raw_conn():
+    if not DATABASE_URL:
+        raise RuntimeError('DATABASE_URL is required for PostgreSQL backend')
+    if not _pg_pool_enabled():
+        return psycopg2.connect(DATABASE_URL)
+    last_exc = None
+    for _ in range(2):
+        try:
+            return _ensure_pg_pool().getconn()
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            text = f"{type(exc).__name__}: {exc}".lower()
+            if "pool exhausted" in text or "connection pool" in text:
+                _recover_pg_pool()
+                continue
+            raise
+    raise last_exc  # type: ignore[misc]
+
+
+def _return_raw_conn(raw) -> None:
+    if raw is None:
+        return
+    if not _pg_pool_enabled() or _pg_pool is None:
+        try:
+            raw.close()
+        except Exception:
+            pass
+        return
+    try:
+        try:
+            if getattr(raw, "closed", 0):
+                _pg_pool.putconn(raw, close=True)
+            else:
+                try:
+                    raw.rollback()
+                except Exception:
+                    pass
+                _pg_pool.putconn(raw)
+        except Exception:
+            try:
+                raw.close()
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def _get_conn():
     conn = getattr(_local, 'conn', None)
     if conn is None:
-        if not DATABASE_URL:
-            raise RuntimeError('DATABASE_URL is required for PostgreSQL backend')
-        use_pool = str(__import__("os").environ.get("BAAS_PG_POOL") or "1").strip() != "0"
-        if use_pool:
-            raw = _ensure_pg_pool().getconn()
-        else:
-            raw = psycopg2.connect(DATABASE_URL)
+        raw = _borrow_raw_conn()
         conn = _PGConn(raw)
         _local.conn = conn
     return conn
@@ -165,7 +223,11 @@ class _PGConn:
         self._raw.rollback()
 
     def close(self):
-        self._raw.close()
+        raw = self._raw
+        self._raw = None
+        if getattr(_local, "conn", None) is self:
+            _local.conn = None
+        _return_raw_conn(raw)
 
 
 def _split_sql_script(script: str):
@@ -240,17 +302,24 @@ def _quote_pg_reserved_identifiers(sql: str) -> str:
 
 
 def reset_db_connection(close_all: bool = False) -> None:
-    """Close thread-local DB handle (tests / worker recycle)."""
+    """Return thread-local DB handle to the pool (tests / worker recycle)."""
     global _schema_initialized
     conn = getattr(_local, 'conn', None)
     if conn is not None:
-        try:
-            conn.close()
-        except Exception:
-            pass
-    _local.conn = None
+        raw = getattr(conn, "_raw", None)
+        _local.conn = None
+        if _pg_pool_enabled() and raw is not None:
+            _return_raw_conn(raw)
+        else:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    else:
+        _local.conn = None
     if close_all:
         _schema_initialized = False
+        _recover_pg_pool()
 
 
 def _release_scope_platforms():

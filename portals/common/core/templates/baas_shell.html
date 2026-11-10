@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/static/project_ui/pm-modal.css?v={{ baas_shell_asset_ver }}">
   <link rel="stylesheet" href="/static/project_delivery.css?v={{ baas_shell_asset_ver }}">
   <link rel="stylesheet" href="/static/baas_shell.css?v={{ baas_shell_asset_ver }}">
+  <link rel="stylesheet" href="/static/ui_page_help.css?v={{ baas_shell_asset_ver }}">
   {% if extra_css %}{{ extra_css|safe }}{% endif %}
 </head>
 <body>
@@ -37,6 +38,7 @@
     <section class="ops-shell-content">{{ content|safe }}</section>
   </main>
 </div>
+<script src="/static/ui_page_help.js?v={{ baas_shell_asset_ver }}"></script>
 <script src="/static/ops_shell.js?v={{ baas_shell_asset_ver }}"></script>
 <script>
   (function () {

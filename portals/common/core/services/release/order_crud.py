@@ -32,6 +32,7 @@ from services.release.order_helpers import (
     _now_iso,
     _order_id,
 )
+from services.release.version_id_utils import canonicalize_version_id, version_id_matches
 
 
 def _order_build_sync():
@@ -50,7 +51,7 @@ def _order_from_row(row, *, include_details: bool = False) -> Dict[str, Any]:
         "channel_id": row["channel_id"],
         "channel_name": _channel_name(row["channel_id"]),
         "platform": row["platform"],
-        "version_id": row["version_id"],
+        "version_id": canonicalize_version_id(row["project_id"], row["version_id"]),
         "version_name": row["version_name"],
         "version_code": row["version_code"],
         "scope_id": row["scope_id"],
@@ -197,7 +198,7 @@ def find_draft_release_order(project_id: str, version_id: str) -> Optional[Dict[
     if not vid:
         return None
     for row in list_release_orders(project_id):
-        if str(row.get("version_id") or "") != vid:
+        if not version_id_matches(str(row.get("version_id") or ""), vid, project_id):
             continue
         if str(row.get("status") or "") in {"draft", "artifacts_ready", "precheck_failed"}:
             return row
@@ -398,7 +399,8 @@ def find_release_order_for_version(project_id: str, version_id: str) -> Optional
     candidates = [
         row
         for row in list_release_orders(project_id)
-        if str(row.get("version_id") or "") == vid and str(row.get("status") or "") not in terminal
+        if version_id_matches(str(row.get("version_id") or ""), vid, project_id)
+        and str(row.get("status") or "") not in terminal
     ]
     if not candidates:
         return None

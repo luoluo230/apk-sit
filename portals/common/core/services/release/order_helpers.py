@@ -47,23 +47,14 @@ def _event(cur, order_id: str, event_type: str, actor: str, from_status: str = "
 
 
 def _find_version(project_id: str, version_id: str = "", version_code: str = "") -> Dict[str, Any]:
-    rows = project_versions_db.get(project_id) or []
-    vid = str(version_id or "").strip()
-    vcode = str(version_code or "").strip()
-    if vid:
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            if str(row.get("id") or "") == vid:
-                return dict(row)
-        return {}
-    if vcode:
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            if str(row.get("version_code") or "") == vcode:
-                return dict(row)
-    return {}
+    from services.release.version_id_utils import resolve_version_row
+
+    return resolve_version_row(
+        project_id,
+        version_id=version_id,
+        version_code=version_code,
+        rows=project_versions_db.get(project_id) or [],
+    )
 
 
 def _artifact_rows(version: Dict[str, Any]) -> List[Tuple[str, str, str]]:

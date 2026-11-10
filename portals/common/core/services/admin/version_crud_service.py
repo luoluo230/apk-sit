@@ -230,8 +230,13 @@ def update_version(project_id: str, username: str, data: Dict[str, Any]) -> Tupl
     if not vid:
         return {"error": "缺少版本 ID"}, 400
 
+    from services.release.version_id_utils import version_id_matches
+
     versions = versions_repo.list_versions(project_id)
-    idx = next((i for i, x in enumerate(versions) if (x.get("id") or "") == vid), -1)
+    idx = next(
+        (i for i, x in enumerate(versions) if version_id_matches(str(x.get("id") or ""), vid, project_id)),
+        -1,
+    )
     if idx < 0:
         return {"error": "版本不存在"}, 404
 
@@ -387,9 +392,17 @@ def delete_version(project_id: str, version_id: str, username: str) -> Tuple[Dic
         if not versions_repo.has_approved_delete(project_id, version_id):
             return {"error": "删除版本需先提交审批并通过。请至 审批管理 发起「删除版本」申请，目标 ID 填写：%s:%s" % (project_id, version_id)}, 403
 
+    from services.release.version_id_utils import version_id_matches
+
     versions = versions_repo.list_versions(project_id)
-    versions = [x for x in versions if (x.get("id") or "") != version_id]
-    versions_repo.save_versions(project_id, versions)
+    kept = [
+        x
+        for x in versions
+        if not version_id_matches(str(x.get("id") or ""), str(version_id or ""), project_id)
+    ]
+    if len(kept) == len(versions):
+        return {"error": "版本不存在"}, 404
+    versions_repo.save_versions(project_id, kept)
     versions_repo.audit("delete_project_version", "%s %s" % (project_id, version_id))
     return {"success": True}, 200
 

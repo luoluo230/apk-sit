@@ -138,5 +138,5 @@ def gm_release_versions():
         "ok": True,
         "versions": versions if isinstance(versions, list) else [],
         "deprecated": True,
-        "prefer": f"/api/projects/{project_id}/versions",
+        "prefer": f"/admin/projects/{project_id}/versions/list",
     })

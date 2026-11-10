@@ -73,7 +73,7 @@ def _todo_row(title, meta, href, index, tag='', tag_tone='muted'):
         tone = tag_tone if tag_tone in ('success', 'warning', 'danger', 'official', 'muted') else 'muted'
         tag_html = f'<span class="pm-tag pm-tag--{tone}">{_esc(tag)}</span>'
     return (
-        f'<li class="studio-todo{hidden}" data-todo-index="{index}"><div><strong>'
+        f'<li class="studio-todo{hidden}" data-todo-index="{index}" data-todo-href="{_esc(href)}"><div><strong>'
         + _esc(title)
         + '</strong>'
         + tag_html
@@ -83,6 +83,19 @@ def _todo_row(title, meta, href, index, tag='', tag_tone='muted'):
         + _esc(href)
         + '">去处理</a></li>'
     )
+
+
+def _first_todo_href(row_html):
+    """Extract first actionable href from a rendered todo row."""
+    marker = 'data-todo-href="'
+    start = str(row_html or '').find(marker)
+    if start < 0:
+        return ''
+    start += len(marker)
+    end = str(row_html).find('"', start)
+    if end < 0:
+        return ''
+    return html_module.unescape(str(row_html)[start:end])
 
 
 def _grouped_approval_rows(pending):
@@ -199,7 +212,7 @@ def _inbox_panel(tab_id, label, rows, total, more_href, more_label, active):
     hidden = '' if active else ' is-hidden'
     row_count = len(rows or [])
     if not rows:
-        body = '<p class="studio-empty">这一类当前没有事项。</p>'
+        body = '<p class="studio-empty">暂无事项</p>'
         actions = ''
     else:
         body = '<ul class="studio-todo-list" data-todo-list="' + _esc(tab_id) + '">' + ''.join(rows) + '</ul>'
@@ -251,7 +264,7 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
             'label': '待审批',
             'total': len(pending),
             'href': '/admin/approval',
-            'more': '打开审批中心',
+            'more': '打开审批',
             'rows': _grouped_approval_rows(pending),
         },
         {
@@ -259,7 +272,7 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
             'label': '我的任务',
             'total': len(my_tasks),
             'href': '/admin/my-tasks',
-            'more': '打开我的任务',
+            'more': '打开任务',
             'rows': [
                 _todo_row(
                     item.get('title') or '未命名任务',
@@ -295,10 +308,15 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
             'label': '发版风险',
             'total': len(missing),
             'href': '/admin/projects',
-            'more': '打开项目列表',
+            'more': '打开项目',
             'rows': _grouped_risk_rows(missing, env_key),
         },
     ]
+    # 顶部「去处理」= 当前优先类第一条；底部「打开xxx」仍指向中心页。
+    for tab in tabs:
+        rows = tab.get('rows') or []
+        first_href = _first_todo_href(rows[0]) if rows else ''
+        tab['focus_href'] = first_href or tab['href']
 
     default_tab = 'approvals'
     for tab in tabs:
@@ -335,27 +353,25 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
     if total_open <= 0:
         focus_html = (
             '<div class="studio-focus studio-focus--clear">'
-            '<strong>暂无待办</strong>'
-            '<span>可以从项目列表或发版入口继续推进。</span>'
-            '<a class="pm-btn pm-btn--primary" href="/admin/projects">打开项目列表</a>'
+            '<div class="studio-focus-copy"><strong>暂无待办</strong>'
+            '<span class="ui-explain">可以从项目列表或发版入口继续推进。</span></div>'
+            '<a class="pm-btn pm-btn--primary" href="/admin/projects">打开项目</a>'
             '</div>'
         )
     else:
         focus_html = (
             '<div class="studio-focus">'
-            '<div class="studio-focus-copy"><strong>今天优先：'
+            '<div class="studio-focus-copy"><strong>'
             + _esc(primary['label'])
-            + ' '
+            + ' · '
             + str(primary['total'])
-            + ' 条</strong>'
-            '<span>合计 '
+            + '</strong>'
+            '<span class="ui-explain">合计 '
             + str(total_open)
             + ' 条待处理；先处理最高优先类，其余可切换查看。</span></div>'
             '<a class="pm-btn pm-btn--primary" href="'
-            + _esc(primary['href'])
-            + '">'
-            + _esc(primary['more'])
-            + '</a></div>'
+            + _esc(primary.get('focus_href') or primary['href'])
+            + '">去处理</a></div>'
         )
     summary_chips = ''.join(
         '<button type="button" class="studio-summary-chip'
@@ -381,7 +397,7 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
         + _esc(href)
         + '"><strong>'
         + _esc(title)
-        + '</strong><span>'
+        + '</strong><span class="ui-explain">'
         + _esc(meta)
         + '</span></a>'
         for title, meta, href in shortcuts
@@ -395,7 +411,8 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
 
     content = (
         '<header class="pm-page-head"><div class="pm-page-head-copy"><div>'
-        '<h1>工作台</h1><p>先看今天优先事项，再进中心处理。</p>'
+        '<h1>工作台</h1>'
+        '<p class="ui-explain">先看待办分类，再从列表进入对应中心处理。</p>'
         '</div></div>'
         '<div class="pm-page-head-actions">'
         '<a class="pm-btn" href="/admin/my-tasks">我的任务</a>'
@@ -403,11 +420,11 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
         '</div></header>'
         '<div class="studio-workbench">'
         '<section class="studio-workbench-main">'
-        + focus_html
         + '<div class="studio-summary-row" role="tablist" aria-label="待办分类">'
         + summary_chips
         + '</div>'
-        '<section class="studio-section studio-inbox-section">'
+        + focus_html
+        + '<section class="studio-section studio-inbox-section">'
         '<div class="studio-inbox-tabs is-hidden" aria-hidden="true">'
         + tab_buttons
         + '</div>'

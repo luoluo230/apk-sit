@@ -78,6 +78,15 @@
 
   const status = (value) => `<span class="status-pill ${esc(value)}">${esc(releaseLabel(value))}</span>`;
 
+  const friendlyError = (error, fallback = "操作失败") => {
+    const raw = String((error && error.message) || error || "").trim();
+    if (!raw) return fallback;
+    if (/ReferenceError|TypeError|SyntaxError|is not defined|Unexpected token|Failed to fetch|NetworkError/i.test(raw)) {
+      return fallback;
+    }
+    return raw;
+  };
+
   window.DeliveryCommon = {
     statusLabels,
     releaseLabel,
@@ -87,5 +96,7 @@
     api,
     toast,
     status,
+    friendlyError,
   };
+  window.uiFriendlyError = window.uiFriendlyError || friendlyError;
 })();

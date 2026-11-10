@@ -11,6 +11,7 @@ from data.platforms import get_platform_defs_for_project
 from models.db import init_db
 from services.release.env_registry import list_project_env_keys, normalize_release_env_key, project_env_label
 from services.release.overview_feed_service import build_overview_activities, build_overview_kpis
+from services.release.release_ops_kpi import build_release_ops_kpis
 from services.release.storage import find_manifest
 
 
@@ -199,6 +200,7 @@ def project_overview(project_id: str, filters: Optional[Dict[str, str]] = None) 
         "environments": cards,
         "activities": _overview_activities(project_id, filters),
         "kpis": build_overview_kpis(project_id, filters, cards),
+        "release_ops_kpis": build_release_ops_kpis(project_id, days=7),
         "environment_options": [
             {"env_key": key, "env_label": project_env_label(project_id, key)}
             for key in list_project_env_keys(project_id)

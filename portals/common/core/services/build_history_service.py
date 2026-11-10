@@ -29,10 +29,12 @@ def _save_records(records: list) -> None:
 
 
 def _version_meta(project_id: str, version_id: str) -> dict:
+    from services.release.version_id_utils import resolve_version_row
+
     versions = project_versions_db.get(project_id) or []
     if not isinstance(versions, list):
         return {}
-    row = next((x for x in versions if (x.get("id") or "") == version_id), None)
+    row = resolve_version_row(project_id, version_id=version_id, rows=versions)
     return row if isinstance(row, dict) else {}
 
 
@@ -404,7 +406,9 @@ def builds_for_version_enriched(version_id: str, instance_id: str = "") -> list:
         for project_id, versions in project_versions_db.items():
             if not isinstance(versions, list):
                 continue
-            hit = next((x for x in versions if isinstance(x, dict) and (x.get("id") or "") == version_id), None)
+            from services.release.version_id_utils import resolve_version_row
+
+            hit = resolve_version_row(str(project_id), version_id=version_id, rows=versions)
             if hit:
                 pid = str(project_id)
                 meta = hit
@@ -477,7 +481,9 @@ def latest_build_for_version(version_id: str, project_id: str = "", instance_id:
         for cand, versions in project_versions_db.items():
             if not isinstance(versions, list):
                 continue
-            if any(isinstance(x, dict) and (x.get("id") or "") == vid for x in versions):
+            from services.release.version_id_utils import resolve_version_row
+
+            if resolve_version_row(str(cand), version_id=vid, rows=versions):
                 pid = str(cand)
                 break
     if not pid:

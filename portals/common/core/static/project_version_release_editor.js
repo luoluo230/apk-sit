@@ -221,13 +221,28 @@
     });
   };
 
+  const scopeSummary = (row) => {
+    const r = row || currentRow || {};
+    const env = r.env_key || r.stage || "development";
+    const ch = r.channel_id || r.channel || "-";
+    const plat = r.platform || "-";
+    const vc = r.version_code || r.id || "-";
+    return `Scope ${env}/${ch}/${plat} · VC ${vc}`;
+  };
+
   const runAction = async (action) => {
     await savePlan();
-    if (action === "publish" && (currentRow?.env_key === "production" || currentRow?.stage === "production")) {
-      if (!window.confirm("确认发布到生产环境？")) return null;
+    const scope = scopeSummary(currentRow);
+    if (action === "publish") {
+      const env = currentRow?.env_key || currentRow?.stage || "development";
+      const tip =
+        env === "production"
+          ? `确认发布到生产？\n${scope}\n此操作会影响线上客户端拉取的 Bundle。`
+          : `确认发布到环境「${env}」？\n${scope}`;
+      if (!window.confirm(tip)) return null;
     }
-    if (action === "rollback" && !window.confirm("确认回滚该版本？")) return null;
-    if (action === "server-maintenance" && !window.confirm("确认将目标服务器切换为维护状态？")) return null;
+    if (action === "rollback" && !window.confirm(`确认回滚？\n${scope}`)) return null;
+    if (action === "server-maintenance" && !window.confirm(`确认服务器维护？\n${scope}`)) return null;
     return postAction(action, readPayload());
   };
 

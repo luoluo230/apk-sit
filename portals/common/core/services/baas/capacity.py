@@ -18,8 +18,13 @@ def redis_enabled() -> bool:
 def postgres_pool_settings() -> Dict[str, Any]:
     """Advisory pool sizes for 10万 DAU skeleton (per process)."""
     workers = max(1, int(os.environ.get("BAAS_WORKERS") or 1))
-    # Keep total connections under typical Postgres max_connections budget
-    max_conn = max(4, min(32, workers * 4))
+    # Waitress default threads=4; keep headroom for short-lived probe threads.
+    # Override with BAAS_PG_MAXCONN when needed.
+    env_max = str(os.environ.get("BAAS_PG_MAXCONN") or "").strip()
+    if env_max.isdigit():
+        max_conn = max(4, min(64, int(env_max)))
+    else:
+        max_conn = max(12, min(32, workers * 8))
     return {
         "workers": workers,
         "pool_size": max(2, workers * 2),

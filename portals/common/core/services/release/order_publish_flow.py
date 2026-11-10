@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 from models.data import get_channel_by_id, get_channels_for_project, project_versions_db, projects_db
 from data.delivery_scope import get_channels_for_env, get_platform_defs_for_env, is_channel_allowed_for_env
@@ -74,7 +77,7 @@ def _notify_awaiting_approval(project_id: str, order_id: str, order: Dict[str, A
             ),
         )
     except Exception:
-        pass
+        logger.exception("approval webhook notify failed order=%s", order_id)
 
 
 def scan_approval_sla_timeouts(*, project_id: str = "") -> int:
@@ -501,7 +504,7 @@ def publish_release_order(project_id: str, order_id: str, actor: str) -> Dict[st
 
             handle_publish_failure(project_id, failed, actor, str(exc))
         except Exception:
-            pass
+            logger.exception("publish failure incident hook failed order=%s", order_id)
         raise
 
 
@@ -673,7 +676,7 @@ def _publish_release_order_body(project_id: str, order_id: str, actor: str, orde
                 },
             )
     except Exception:
-        pass
+        logger.exception("catalog reload after publish failed order=%s", order_id)
     if str(os.getenv("RELEASE_FEISHU_NOTIFY", "true")).lower() in ("true", "1", "yes"):
         try:
             from services.webhook import fire_feishu
@@ -690,13 +693,13 @@ def _publish_release_order_body(project_id: str, order_id: str, actor: str, orde
                 ),
             )
         except Exception:
-            pass
+            logger.exception("feishu publish notify failed order=%s", order_id)
     try:
         from services.release.release_announcement_service import maybe_sync_order_announcement
 
         maybe_sync_order_announcement(project_id, order_id, actor)
     except Exception:
-        pass
+        logger.exception("announcement sync after publish failed order=%s", order_id)
     if plan.get("deploy_server_with_client"):
         try:
             from services.release.server_coordinated_deploy import maybe_deploy_server_with_client

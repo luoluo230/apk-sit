@@ -140,7 +140,7 @@ PM_UI_CSS = (
     '<link rel="stylesheet" href="/static/project_ui/product_polish.css?v=20261029-pp7">'
 )
 
-OPS_SHELL_ASSET_VER = "20261029-product-ui-v3"
+OPS_SHELL_ASSET_VER = "20261110-page-help"
 
 OPS_WORKSPACE_CSS = (
     '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260717-workspace-v5">'

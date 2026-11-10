@@ -30,6 +30,11 @@ def register_release_hub_routes(bp) -> None:
             return jsonify({"ok": True, "data": data})
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
+        except Exception as exc:  # noqa: BLE001 — never return HTML to hub fetch
+            text = f"{type(exc).__name__}: {exc}"
+            if "pool exhausted" in text.lower() or "connection pool" in text.lower():
+                return jsonify({"ok": False, "error": "数据库繁忙，请稍后刷新"}), 503
+            return jsonify({"ok": False, "error": "发版详情加载失败，请刷新重试"}), 500
 
     @bp.route("/api/projects/<project_id>/release-health", methods=["GET"])
     @admin_required("projects")
@@ -44,6 +49,16 @@ def register_release_hub_routes(bp) -> None:
             return jsonify({"ok": True, "data": data})
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
+
+    @bp.route("/api/projects/<project_id>/client-server-alignment", methods=["GET"])
+    @admin_required("projects")
+    def client_server_alignment_api(project_id: str):
+        if project_id not in projects_db:
+            return jsonify({"ok": False, "error": "项目不存在"}), 404
+        from services.release.client_server_alignment_banner import build_alignment_snapshot
+
+        env_key = str(request.args.get("env_key") or "development").strip() or "development"
+        return jsonify({"ok": True, "data": build_alignment_snapshot(project_id, env_key)})
 
     @bp.route("/api/projects/<project_id>/artifact-promotions", methods=["GET", "POST"])
     @admin_required("projects")

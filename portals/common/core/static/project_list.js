@@ -210,7 +210,7 @@
     }
 
     var overview = node.querySelector(".pm-project-card__overview");
-    if (overview) overview.href = "/admin/projects/" + encodeURIComponent(p.id) + "/overview";
+    if (overview) overview.href = "/admin/projects/" + encodeURIComponent(p.id);
   }
 
   function setMetric(node, key, value, tone, sub) {
@@ -866,7 +866,7 @@
     var actions =
       "<a href='/admin/projects/" +
       encodeURIComponent(p.id) +
-      "/overview'>总览</a>";
+      "'>进入</a>";
     if (p.can_edit) {
       actions +=
         "<button type='button' data-edit-project='" +
@@ -1155,7 +1155,7 @@
       return x.id === id;
     });
     if (!p) return;
-    var html = "<button type='button' data-goto-overview='" + escapeHtml(id) + "'>进入项目总览</button>";
+    var html = "<button type='button' data-goto-overview='" + escapeHtml(id) + "'>进入项目</button>";
     if (p.can_edit) {
       html += "<button type='button' data-edit-project='" + escapeHtml(id) + "'>编辑项目</button>";
       html += "<button type='button' data-delete-project='" + escapeHtml(id) + "' class='danger'>删除项目</button>";
@@ -1486,7 +1486,7 @@
       }
       var gotoOverview = e.target.closest("[data-goto-overview]");
       if (gotoOverview) {
-        location.href = "/admin/projects/" + encodeURIComponent(gotoOverview.getAttribute("data-goto-overview")) + "/overview";
+        location.href = "/admin/projects/" + encodeURIComponent(gotoOverview.getAttribute("data-goto-overview"));
         return;
       }
       var editParticipant = e.target.closest("[data-edit-participant]");
