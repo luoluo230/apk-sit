@@ -498,18 +498,7 @@ def _migrate_config_registry(conn) -> None:
                     'INSERT OR IGNORE INTO projects (project_id, payload, updated_at) VALUES (?, ?, ?)',
                     (pid, json.dumps(body, ensure_ascii=False), now),
                 )
-        if conn.execute('SELECT COUNT(*) AS cnt FROM projects').fetchone()['cnt'] == 0:
-            default_project = {
-                'name': '垃圾回收站',
-                'description': '垃圾回收站游戏',
-                'created_at': now,
-                'order': 1,
-                'status': 'active',
-            }
-            conn.execute(
-                'INSERT OR IGNORE INTO projects (project_id, payload, updated_at) VALUES (?, ?, ?)',
-                ('RecycleTycoon', json.dumps(default_project, ensure_ascii=False), now),
-            )
+        # Empty projects table is intentional for a clean workspace; do not seed demo projects.
 
     channel_count = conn.execute('SELECT COUNT(*) AS cnt FROM channels').fetchone()
     if int(channel_count['cnt'] if channel_count else 0) == 0:

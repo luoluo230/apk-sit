@@ -6,13 +6,23 @@ def _project_has_cluster_json(project_id: str = "") -> bool:
 
 
 def _resolve_ops_project_id(raw: str = "") -> str:
+    """Resolve current project; never invent a demo id when the registry is empty."""
+    try:
+        from models.data import projects_db
+    except Exception:
+        projects_db = {}
+
     pid = str(raw or "").strip()
     if pid:
         return pid
-    pid = str(session.get("ops_last_project") or "").strip()
-    if pid:
-        return pid
-    return "GomeKu"
+
+    cached = str(session.get("ops_last_project") or "").strip()
+    if cached and (not isinstance(projects_db, dict) or not projects_db or cached in projects_db):
+        return cached
+
+    if isinstance(projects_db, dict) and projects_db:
+        return str(next(iter(projects_db.keys())) or "").strip()
+    return ""
 
 
 def _resolve_ops_env_key(raw: str = "") -> str:
