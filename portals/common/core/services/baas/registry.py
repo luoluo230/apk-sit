@@ -10,6 +10,8 @@ FEATURE_CATALOG: List[Dict[str, Any]] = [
     {"key": "announce", "label": "公告", "phase": 1, "group": "core", "default_enabled": True},
     {"key": "mail", "label": "邮件", "phase": 1, "group": "core", "default_enabled": True},
     {"key": "cloudsave", "label": "云存档", "phase": 1, "group": "core", "default_enabled": True},
+    {"key": "remote_config", "label": "远程配置", "phase": 1, "group": "core", "default_enabled": True},
+    {"key": "telemetry", "label": "打点统计", "phase": 1, "group": "core", "default_enabled": True},
     {"key": "leaderboard", "label": "排行榜", "phase": 2, "group": "retention", "default_enabled": False},
     {"key": "economy", "label": "经济系统", "phase": 2, "group": "retention", "default_enabled": False},
     {"key": "achievement", "label": "成就", "phase": 2, "group": "retention", "default_enabled": False},
@@ -46,6 +48,8 @@ def default_feature_configs() -> Dict[str, Dict[str, Any]]:
         "announce": {"audience": "all"},
         "mail": {"max_inbox": 100, "expire_days": 30},
         "cloudsave": {"max_keys_per_player": 32, "max_value_bytes": 65536},
+        "remote_config": {},
+        "telemetry": {"max_batch": 50},
         "leaderboard": {
             "boards": [
                 {"id": "default", "name": "默认榜", "sort": "desc", "limit": 100},
@@ -220,6 +224,8 @@ def public_endpoints_for_features(flags: Dict[str, bool]) -> Dict[str, str]:
         "announce": f"{base}/announcements",
         "mail": f"{base}/mail",
         "cloudsave": f"{base}/cloudsave",
+        "remote_config": f"{base}/remote-config",
+        "telemetry": f"{base}/telemetry",
         "leaderboard": f"{base}/leaderboards",
         "economy": f"{base}/shop",
         "achievement": f"{base}/achievements",

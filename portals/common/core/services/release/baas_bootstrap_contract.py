@@ -17,6 +17,7 @@ REQUIRED_TOP_LEVEL: Sequence[str] = (
     "endpoints",
     "auth_header_service",
     "auth_header_key",
+    "server_time_unix_ms",
 )
 
 OPTIONAL_TOP_LEVEL: Sequence[str] = (
@@ -26,6 +27,10 @@ OPTIONAL_TOP_LEVEL: Sequence[str] = (
     "env_key",
     "config_version",
     "features",
+    "server_time_iso",
+    "timezone",
+    "maintenance",
+    "remote_config_version",
 )
 
 
@@ -72,6 +77,12 @@ def validate_baas_bootstrap_contract(payload: Mapping[str, Any]) -> List[str]:
     for key in ("auth_header_service", "auth_header_key"):
         if key in payload and not str(payload.get(key) or "").strip():
             errors.append(f"{key} must be non-empty")
+
+    if "server_time_unix_ms" in payload:
+        try:
+            int(payload.get("server_time_unix_ms"))
+        except (TypeError, ValueError):
+            errors.append("server_time_unix_ms must be an integer unix epoch ms")
 
     return errors
 

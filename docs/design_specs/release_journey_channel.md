@@ -1,9 +1,12 @@
-# 发版管线 — 环境×渠道
+# 发版管线 — 环境×渠道（详情页）
+
+> **主轨**见 [`entrypoint_map.md`](../architecture/entrypoint_map.md) 与 [`version_group_pipeline.md`](version_group_pipeline.md)。  
+> 本页为发版步骤**详情 / 诊断**；默认 URL 会 302 到版本与管线 `action=edit_release`。
 
 | 项 | 值 |
 |---|---|
 | 入口粒度 | 环境 × 渠道（平台在第 1 步选择） |
-| 运行 URL | `/admin/projects/{project_id}/environments/{env_key}/channels/{channel_id}/release` |
+| 运行 URL | `/admin/projects/{project_id}/environments/{env_key}/channels/{channel_id}/release`（详情） |
 | BFF API | `GET /api/projects/{pid}/environments/{env}/channels/{channel_id}/release-journey` |
 | 模板 | `project_channel_release_journey.html` |
 
@@ -29,4 +32,4 @@
 
 ## 环境详情入口
 
-渠道 group header 固定双按钮：**进入构建流程** / **进入发版流程**（始终可见，禁用时 tooltip 说明原因）。
+渠道相关 CTA 深链到 **版本与管线**（打包 / 上线），不再宣传并列「进入构建/发版流程」双主入口。

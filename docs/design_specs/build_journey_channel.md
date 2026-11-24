@@ -1,9 +1,12 @@
-# 构建管线 — 环境×渠道
+# 构建管线 — 环境×渠道（详情页）
+
+> **主轨**见 [`entrypoint_map.md`](../architecture/entrypoint_map.md)。  
+> 无 `?detail=1` 时 302 → `/versions?...&action=focus_build`；本页仅打包步骤进度详情。
 
 | 项 | 值 |
 |---|---|
 | 入口粒度 | 环境 × 渠道（平台在第 1 步选择） |
-| 运行 URL | `/admin/projects/{project_id}/environments/{env_key}/channels/{channel_id}/build` |
+| 运行 URL | `.../channels/{channel_id}/build?detail=1`（详情） |
 | BFF API | `GET /api/projects/{pid}/environments/{env}/channels/{channel_id}/build-journey` |
 | 模板 | `project_channel_build_journey.html` |
 

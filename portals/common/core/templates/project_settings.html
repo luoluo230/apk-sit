@@ -59,6 +59,11 @@
         </select>
       </label>
       <p id="settingsCasualHint" class="settings-hint ui-explain" hidden>本项目为轻度 BaaS：侧栏显示功能配置与 GM；客户端经 REST 直连，无需拓扑 / Agent。</p>
+      <div id="settingsCapacityBlock" class="settings-hint" hidden>
+        <p class="ui-explain"><strong>规模档位</strong>：<span id="settingsCapacityTier">—</span>（创建后仅可升档）</p>
+        <pre id="settingsCapacityRecommend" class="ui-explain" style="white-space:pre-wrap;margin:6px 0;"></pre>
+        <p class="ui-explain">完整规格：仓库 <code>docs/runbooks/baas_scale_profiles.md</code></p>
+      </div>
       <p id="settingsTopologyHint" class="settings-hint ui-explain" hidden>本项目为中重度拓扑：侧栏显示游戏服/代理；不含 BaaS GM。</p>
       <button id="settingsSaveServerMode" class="pm-btn" type="button" disabled hidden>已锁定</button>
     </div>

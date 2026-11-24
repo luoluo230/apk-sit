@@ -75,6 +75,7 @@ namespace MAClient.Network.Baas
         public const string BAAS_LEADERBOARD_DISABLED = "BAAS_LEADERBOARD_DISABLED";
         public const string BAAS_MAIL_DISABLED = "BAAS_MAIL_DISABLED";
         public const string BAAS_MAIL_NOT_FOUND = "BAAS_MAIL_NOT_FOUND";
+        public const string BAAS_MAINTENANCE = "BAAS_MAINTENANCE";
         public const string BAAS_NOT_LOGGED_IN = "BAAS_NOT_LOGGED_IN";
         public const string BAAS_PLAYER_ID_REQUIRED = "BAAS_PLAYER_ID_REQUIRED";
         public const string BAAS_PLAYER_NOT_FOUND = "BAAS_PLAYER_NOT_FOUND";

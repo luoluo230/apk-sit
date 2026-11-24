@@ -1,31 +1,36 @@
-# Closure Gate — BLOCKED 平台永久豁免（产品签字）
+# Closure Gate — BLOCKED 豁免说明
 
 | 字段 | 值 |
 |------|-----|
-| 签发日期 | 2026-11-10 |
+| 更新 | 2026-11-24（成熟度提升：撤销 iOS/微信产品排除） |
 | 适用范围 | `run_plan_closure_gate.py` / CI `plan closure gate` |
-| 决策方 | 产品（用户明确排除下列平台） |
 
-## 豁免项
+## 平台真发（已解 Capability）
 
-以下 GAP ID 在 **未解阻前** 不得标为 DONE，但 **允许** CI 与本地门禁使用 `--allow-blocked` 跳过，不阻断主轨合并：
+下列项 **不再** 因「产品排除」永久 `--allow-blocked`：
 
-| 平台 / 能力 | 关联 MASTER / Plan ID |
-|-------------|------------------------|
-| iOS TestFlight / IPA 真发 | `GAP-P2-02-E2E-01`, `C-P1-4`, `GAP-E2E-IOS-01`, `OPEN-2026-11-10-28` |
-| 微信小游戏真发 | `GAP-E2E-MG-01`, `GAP-P0-02-S5-01` |
+| 平台 | MASTER ID | 本仓状态 |
+|------|-----------|----------|
+| iOS | `GAP-P2-02-E2E-01`, `C-P1-4`, `GAP-E2E-IOS-01`, `OPEN-2026-11-10-28` | **PARTIAL** — 等打包机 E2E |
+| 微信小游戏 | `GAP-E2E-MG-01`, `GAP-P0-02-S5-01` | **PARTIAL** — 等 Agent E2E |
 
-## 约束（解阻前）
+Capability：`can_build=true`。缺机时 UI/API 通过 `assert_build_ready` 明确失败，不假装已商业闭环。  
+接入：[`packaging_agents_onboarding.md`](../../runbooks/packaging_agents_onboarding.md)。
 
-1. Capability / UI **不得**暗示上述端已可商业真发（见 `COMM-P0-2` / `COMM-P1-5`）。
-2. 本豁免 **不**免除 Wave A 生产库、Secret、多 worker 等 P0 项。
-3. 解阻后须从本文件移除对应行，并去掉 CI 对 blocked 项的长期 `--allow-blocked` 依赖（或改为仅 nightly 可选）。
+## 仍允许 gate 跳过的类别
+
+仅 **运维签字 / 无 Docker / 跨仓** 等不可抗项（Wave A OPS 队列等）可在 CI 使用有限 `--allow-blocked`；**不**覆盖上述平台假绿。
+
+## 约束
+
+1. 无 IPA / 微信发布证据前，MASTER 平台项保持 PARTIAL，禁止标 DONE。
+2. 本说明 **不**免除 Wave A 生产库、Secret、多 worker 等 P0 运维签字。
+3. 平台 E2E 绿后：MASTER → DONE，并去掉 CI 对该平台 ID 的任何 blocked skip。
 
 ## 复验命令
 
 ```bash
 cd portals/common/core
-py -3 scripts/run_plan_closure_gate.py --allow-blocked
+py -3 -m pytest tests/test_platform_capability.py -q
+py -3 scripts/run_plan_closure_gate.py
 ```
-
-证据：`docs/evidence/2026-11-10/OPEN-2026-11-10-03.json`

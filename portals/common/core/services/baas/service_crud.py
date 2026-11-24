@@ -372,7 +372,14 @@ def patch_feature_config(service_id: str, feature_key: str, patch: Dict[str, Any
 
 
 def feature_enabled(service_id: str, feature_key: str) -> bool:
+    from services.baas.registry import default_feature_flags
+
     svc = get_service(service_id)
     if not svc or svc.get("status") != "active":
         return False
-    return bool((svc.get("feature_flags") or {}).get(feature_key))
+    flags = dict(svc.get("feature_flags") or {})
+    key = str(feature_key or "").strip()
+    if key not in flags:
+        # New core defaults (remote_config/telemetry) apply to older services too.
+        return bool(default_feature_flags().get(key))
+    return bool(flags.get(key))

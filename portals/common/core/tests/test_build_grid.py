@@ -44,13 +44,16 @@ class BuildGridTests(unittest.TestCase):
         self.assertEqual(artifact_type_for_platform("ios"), "ipa")
         self.assertEqual(artifact_type_for_platform("wechat_minigame"), "wxgame_bundle")
 
-    def test_capability_blocks_excluded_platforms_despite_grid_jobs(self):
-        """Jenkins job mapping may exist, but capability must not offer commercial build."""
+    def test_capability_aligns_with_grid_jobs_for_ios_and_wx(self):
+        """Maturity uplift: iOS/Wx are buildable and match Jenkins job routing."""
         self.assertEqual(resolve_jenkins_job_for_platform("ios"), "iOS")
         ios_cap = resolve_platform_capability("ios")
-        self.assertFalse(ios_cap["can_build"])
-        self.assertFalse(can_build("ios"))
-        self.assertIn("用户排除", str(ios_cap.get("build_block_reason") or ""))
+        self.assertTrue(ios_cap["can_build"])
+        self.assertTrue(can_build("ios"))
+        self.assertEqual(ios_cap.get("jenkins_job"), "iOS")
+        wx_cap = resolve_platform_capability("wechat_minigame")
+        self.assertTrue(wx_cap["can_build"])
+        self.assertEqual(wx_cap.get("jenkins_job"), "WxMinigame")
 
     def test_node_heartbeat(self):
         node = register_or_heartbeat({

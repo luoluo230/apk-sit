@@ -575,6 +575,14 @@
       "client_action": "merge_prompt",
       "retry": false
     },
+    "BAAS_MAINTENANCE": {
+      "http_status": 503,
+      "message_zh": "服务器维护中",
+      "message_en": "Service under maintenance",
+      "category": "ops",
+      "client_action": "show_maintenance",
+      "retry": true
+    },
     "BAAS_MAIL_DISABLED": {
       "http_status": 403,
       "message_zh": "邮件功能未启用",
@@ -1039,6 +1047,8 @@
     "存档数据过大": "BAAS_CLOUDSAVE_TOO_LARGE",
     "存档 key 数量已达上限": "BAAS_CLOUDSAVE_KEY_LIMIT",
     "版本冲突": "BAAS_CLOUDSAVE_VERSION_CONFLICT",
+    "服务器维护中": "BAAS_MAINTENANCE",
+    "服务器维护中，请稍后再试": "BAAS_MAINTENANCE",
     "邮件功能未启用": "BAAS_MAIL_DISABLED",
     "邮件不存在": "BAAS_MAIL_NOT_FOUND",
     "排行榜功能未启用": "BAAS_LEADERBOARD_DISABLED",

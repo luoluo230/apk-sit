@@ -37,6 +37,8 @@
 
 **10 万日活 = 容量骨架 + 本机 smoke 仅**；`p4_01_baas_load_smoke.py` 与 `GAP-P4-01-*.json` 证明的是本地/开发栈骨架，**不构成**生产规模签字。生产容量与压测 sign-off **明确 OUT**，直至运维/容量评审完成。追踪 ID：`GAP-P4-01-PROD-SCALE`（见 `OPEN_ITEMS_MASTER.md`）。
 
+**后续（CCU / 部署合格）**：同时在线规模档、一键联调/业务压测、部署合格门禁见 **[`P4-02_baas_scale_qualify_gates.md`](./P4-02_baas_scale_qualify_gates.md)**（L=10 万 **CCU**，与本页日活 smoke 消歧）。
+
 ## Wave B Steps
 
 ### B1 多 worker 启动与 compose 副本 — [x] BAAS_WORKERS→threads；`docker-compose.baas.scale.yml`；Deploy `-Nodes`/`-Workers`/`-WithRedis`

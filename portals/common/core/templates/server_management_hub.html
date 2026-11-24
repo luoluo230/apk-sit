@@ -76,6 +76,19 @@
         <button class="pm-btn pm-btn--compact" type="button" id="smMonitorRefresh">刷新状态</button>
       </div>
       <div id="smRealmPanel" style="margin-top:12px;"></div>
+      <div class="ops-panel" id="smQualifyPanel" style="margin-top:16px;border-top:1px solid rgba(0,0,0,.08);padding-top:12px;">
+        <div class="ops-panel-head"><strong>部署合格</strong>
+          <span id="smQualifyBadge" class="baas-tag" style="margin-left:8px;">未测</span>
+        </div>
+        <p class="ui-explain" id="smQualifyTierHint" style="margin:6px 0 10px;">规模档与推荐配置加载中…</p>
+        <div class="ops-page-head-actions" style="gap:8px;display:flex;flex-wrap:wrap;align-items:center;">
+          <label class="ui-explain">服务密钥 <input id="smQualifyApiKey" type="password" placeholder="X-Baas-Api-Key" style="min-width:180px"></label>
+          <button type="button" class="pm-btn pm-btn--compact" id="smQualifyContractBtn">一键联调</button>
+          <button type="button" class="pm-btn pm-btn--compact" id="smQualifyLoadBtn">一键压测(smoke)</button>
+          <button type="button" class="pm-btn pm-btn--compact" id="smQualifyStatusBtn">刷新合格状态</button>
+        </div>
+        <pre id="smQualifyBody" class="sm-baas-monitor-body" style="white-space:pre-wrap;font-size:12px;margin-top:10px;max-height:280px;overflow:auto;">尚未运行联调/压测。</pre>
+      </div>
     </div>
     {% if not monitor_only %}
     <div class="env-line-cards-wrap">

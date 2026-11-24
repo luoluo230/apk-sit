@@ -39,10 +39,10 @@ def build_baas_bootstrap(
         else:
             svc, _secret = ensure_service(pid, ek)
     flags = dict(svc.get("feature_flags") or {})
-    endpoints = public_endpoints_for_features(flags)
     base = f"/api/baas/v1/{svc['service_id']}"
     from services.release.baas_bootstrap_contract import CONTRACT_VERSION
-    from services.baas import realm_service
+    from services.baas import clock_service, maintenance_service, realm_service, remote_config_service
+    from services.baas.registry import default_feature_flags
 
     default_realm = realm_service.ensure_default_realm(svc["service_id"])
     realms = [
@@ -55,6 +55,18 @@ def build_baas_bootstrap(
         for r in realm_service.list_realms(svc["service_id"], include_closed=False)
     ]
 
+    # Merge catalog defaults so older services still advertise new core endpoints.
+    merged_flags = default_feature_flags()
+    merged_flags.update({k: bool(v) for k, v in flags.items()})
+    endpoints = public_endpoints_for_features(merged_flags)
+    endpoints["time"] = f"{base}/time"
+    clock = clock_service.now_payload()
+    maintenance = maintenance_service.public_block_payload(svc["service_id"])
+    try:
+        rc_version = remote_config_service.get_version(svc["service_id"])
+    except Exception:
+        rc_version = 1
+
     return {
         "ok": True,
         "contract_version": CONTRACT_VERSION,
@@ -62,7 +74,7 @@ def build_baas_bootstrap(
         "service_id": svc["service_id"],
         "env_key": svc.get("env_key") or ek,
         "config_version": svc.get("config_version") or 1,
-        "feature_flags": flags,
+        "feature_flags": merged_flags,
         "features": list_catalog(),
         "endpoints": {k: v.replace("{service_id}", svc["service_id"]) for k, v in endpoints.items()},
         "public_api_base": base,
@@ -71,4 +83,9 @@ def build_baas_bootstrap(
         "realms": realms,
         "default_realm_id": default_realm.get("realm_id") or "",
         "realm_header": "X-Baas-Realm-Id",
+        "server_time_unix_ms": clock.get("server_time_unix_ms"),
+        "server_time_iso": clock.get("server_time_iso"),
+        "timezone": clock.get("timezone"),
+        "maintenance": maintenance,
+        "remote_config_version": rc_version,
     }

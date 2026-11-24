@@ -45,6 +45,29 @@
     if (hint) hint.hidden = mode !== "casual_baas";
     var topoHint = document.getElementById("settingsTopologyHint");
     if (topoHint) topoHint.hidden = mode === "casual_baas";
+    var capBlock = document.getElementById("settingsCapacityBlock");
+    if (capBlock) capBlock.hidden = mode !== "casual_baas";
+    if (mode === "casual_baas") {
+      try {
+        var tr = await fetch("/api/projects/" + encodeURIComponent(projectId) + "/capacity-tier", { credentials: "same-origin" });
+        var tj = await tr.json();
+        var td = (tj && tj.data) || {};
+        var tierEl = document.getElementById("settingsCapacityTier");
+        var recEl = document.getElementById("settingsCapacityRecommend");
+        if (tierEl) tierEl.textContent = td.capacity_tier || "S";
+        var profile = td.profile || {};
+        var rec = profile.recommend || {};
+        if (recEl) {
+          recEl.textContent = [
+            "CCU 目标 ≤ " + (profile.ccu_target || "—"),
+            "API: " + (rec.api || "—"),
+            "PostgreSQL: " + (rec.postgres || "—"),
+            "Redis: " + (rec.redis || "—"),
+            "Compose: " + (rec.compose_hint || "—")
+          ].join("\n");
+        }
+      } catch (e) { /* ignore */ }
+    }
   }
 
   async function saveServerMode() {

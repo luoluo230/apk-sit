@@ -6,7 +6,7 @@ Plan: P1-03 — UI/API 只承诺 build_grid 能构建的平台。
 
 1. `services/build/build_grid.py` — `PLATFORM_TO_JOB` 决定 `can_build`
 2. `data/platforms.py` — `PLATFORM_CATALOG` 展示名与 Unity BuildTarget
-3. `services/build/platform_capability.py` — 显式覆盖（webgl、wechat_minigame 等）
+3. `services/build/platform_capability.py` — 显式覆盖（android/ios/wechat_minigame 可构建；webgl 仅客户端）
 
 ## API
 

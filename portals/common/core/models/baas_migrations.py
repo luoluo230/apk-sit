@@ -352,3 +352,29 @@ CREATE TABLE IF NOT EXISTS baas_nodes (
 );
 CREATE INDEX IF NOT EXISTS idx_baas_nodes_service ON baas_nodes(service_id, status);
 """
+
+BAAS_OPS_INFRA_V1_SQL = """
+CREATE TABLE IF NOT EXISTS baas_remote_configs (
+    service_id TEXT PRIMARY KEY,
+    version INTEGER NOT NULL DEFAULT 1,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT '',
+    updated_by TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS baas_telemetry_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    service_id TEXT NOT NULL,
+    player_id TEXT NOT NULL DEFAULT '',
+    realm_id TEXT NOT NULL DEFAULT '',
+    event_name TEXT NOT NULL,
+    props_json TEXT NOT NULL DEFAULT '{}',
+    client_ts TEXT NOT NULL DEFAULT '',
+    server_ts TEXT NOT NULL,
+    ip TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_baas_telemetry_service_ts
+    ON baas_telemetry_events(service_id, server_ts);
+CREATE INDEX IF NOT EXISTS idx_baas_telemetry_event
+    ON baas_telemetry_events(service_id, event_name);
+"""

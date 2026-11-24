@@ -56,6 +56,7 @@ from routes.admin.api_media import register_routes as register_media_api_routes
 from routes.admin.api_site_config import register_routes as register_site_config_api_routes
 from routes.admin.api_audit import register_routes as register_audit_api_routes
 from routes.baas.admin_api import register_baas_admin_routes
+from routes.baas.qualify_api import register_baas_qualify_routes
 from routes.baas.gm_api import register_baas_gm_routes
 from routes.server_management.api import register_server_management_api_routes
 from routes.server_management.pages import register_server_management_page_routes
@@ -332,6 +333,7 @@ def _register_split_api_routes():
 
     if is_baas_enabled():
         register_baas_admin_routes(bp)
+        register_baas_qualify_routes(bp)
         register_baas_gm_routes(bp)
     if is_topology_enabled() or is_baas_enabled():
         register_server_management_api_routes(bp)

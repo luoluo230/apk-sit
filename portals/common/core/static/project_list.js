@@ -310,12 +310,43 @@
       card.classList.remove("is-selected");
       card.setAttribute("aria-pressed", "false");
     });
+    var tierEl = el("newProjectCapacityTier");
+    if (tierEl) {
+      tierEl.selectedIndex = 0;
+      tierEl.value = "";
+    }
+    updateCapacityTierVisibility();
     var iconFile = el("newProjectIconFile");
     if (iconFile) iconFile.value = "";
     setIconPreview("newProjectIconPreview", "");
     newParticipants = [];
     renderNewParticipants();
     setAddFeedback("", false);
+  }
+
+  var CAPACITY_HINTS = {
+    S: "推荐：单节点 BaaS + PG；Redis 可选。\nCompose：docker-compose.baas.yml",
+    M: "推荐：≥2 API 副本 + Redis + PG 连接池。\nCompose：docker-compose.baas.scale.yml",
+    L: "推荐：8～16 API 节点 + Redis 集群 + PG 主从/池化（≤10 万 CCU）。\n详见 docs/runbooks/baas_scale_profiles.md"
+  };
+
+  function updateCapacityTierVisibility() {
+    var modeEl = el("newProjectServerMode");
+    var wrap = el("newProjectCapacityWrap");
+    var isBaas = modeEl && modeEl.value === "casual_baas";
+    if (wrap) {
+      wrap.hidden = !isBaas;
+      wrap.classList.toggle("is-hidden", !isBaas);
+    }
+    renderCapacityHint();
+  }
+
+  function renderCapacityHint() {
+    var tierEl = el("newProjectCapacityTier");
+    var hint = el("newProjectCapacityHint");
+    if (!hint) return;
+    var tier = tierEl ? String(tierEl.value || "").trim().toUpperCase() : "";
+    hint.textContent = CAPACITY_HINTS[tier] || (tier ? "" : "选择档位后显示推荐配置摘要");
   }
 
   function selectServerMode(mode) {
@@ -327,6 +358,7 @@
       card.classList.toggle("is-selected", on);
       card.setAttribute("aria-pressed", on ? "true" : "false");
     });
+    updateCapacityTierVisibility();
   }
 
   function openCreateModal() {
@@ -698,6 +730,8 @@
       });
       var serverModeEl = el("newProjectServerMode");
       var serverMode = serverModeEl ? String(serverModeEl.value || "").trim() : "";
+      var capacityTierEl = el("newProjectCapacityTier");
+      var capacityTier = capacityTierEl ? String(capacityTierEl.value || "").trim().toUpperCase() : "";
       var payload = {
         id: String((el("newProjectId") || {}).value || "").trim(),
         name: String((el("newProjectName") || {}).value || "").trim(),
@@ -710,6 +744,7 @@
         game_id: String((el("newProjectGameId") || {}).value || "").trim(),
         game_key: String((el("newProjectGameKey") || {}).value || "").trim(),
         server_mode: serverMode,
+        capacity_tier: capacityTier
       };
       if (!payload.id || !payload.name) {
         setAddFeedback("请填写项目ID和名称", true);
@@ -721,6 +756,14 @@
       }
       if (payload.server_mode !== "topology" && payload.server_mode !== "casual_baas") {
         setAddFeedback("请选择服务器类型（GameServer 或 BaaS）", true);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "创建项目";
+        }
+        return;
+      }
+      if (payload.server_mode === "casual_baas" && ["S", "M", "L"].indexOf(payload.capacity_tier) < 0) {
+        setAddFeedback("请选择规模档位 S / M / L", true);
         if (btn) {
           btn.disabled = false;
           btn.textContent = "创建项目";
@@ -1380,6 +1423,9 @@
         selectServerMode(card.getAttribute("data-server-mode") || "");
       };
     });
+    if (el("newProjectCapacityTier")) {
+      el("newProjectCapacityTier").onchange = renderCapacityHint;
+    }
     if (el("addProjectBtn")) el("addProjectBtn").onclick = addProject;
     if (el("btnAddNewParticipant")) el("btnAddNewParticipant").onclick = addNewParticipant;
     if (el("btnAddEditParticipant")) el("btnAddEditParticipant").onclick = addEditParticipant;

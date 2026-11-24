@@ -2,6 +2,7 @@
 """Platform capability registry — build grid vs catalog-only platforms.
 
 Plan: P1-03 — UI/API only promise platforms build_grid can build.
+Maturity uplift: iOS / wechat_minigame are buildable; agent/signing gates stay in request_build.
 """
 
 from __future__ import annotations
@@ -33,41 +34,14 @@ _BADGE_LABELS = {
     _BADGE_PRODUCT_EXCLUDED: "产品排除",
 }
 
-# User-excluded platforms (OPEN_ITEMS_MASTER BLOCKED) — must not advertise commercial build.
-_USER_EXCLUDED_BUILD: frozenset[str] = frozenset({"ios", "wechat_minigame"})
-
-_HOTUPDATE_DEFERRED: frozenset[str] = frozenset({"webgl", "wechat_minigame"})
-
-
-def _user_exclusion_build_reason(platform_id: str) -> str:
-    names = {"ios": "iOS", "wechat_minigame": "微信小游戏"}
-    label = names.get(platform_id, platform_id)
-    return (
-        f"{label} 为产品用户排除平台，当前不提供商业真发与 quick-build；"
-        "Capability/UI 已锁定，解阻前勿经构建网格发起构建（见 OPEN_ITEMS_MASTER BLOCKED）。"
-    )
+# WebGL hotupdate still deferred; minigame uses CDN/bundle path (see wechat_minigame_hotupdate.md).
+_HOTUPDATE_DEFERRED: frozenset[str] = frozenset({"webgl"})
 
 
 def _hotupdate_deferred_reason(platform_id: str) -> str:
     if platform_id == "webgl":
         return "WebGL 热更方案未交付（C-P1-3 / GAP-P2-02-OUT-01），产品面 capability 关闭。"
-    if platform_id == "wechat_minigame":
-        return "微信小游戏热更随真发排除，暂不开放热更 capability。"
     return ""
-
-
-def _product_excluded_profile(platform_id: str) -> Dict[str, Any]:
-    return {
-        "can_build": False,
-        "can_hotupdate": False,
-        "store_backend": "",
-        "can_scope": True,
-        "catalog_only": False,
-        "badge": _BADGE_PRODUCT_EXCLUDED,
-        "build_block_reason": _user_exclusion_build_reason(platform_id),
-        "hotupdate_block_reason": _hotupdate_deferred_reason(platform_id)
-        or _user_exclusion_build_reason(platform_id),
-    }
 
 
 _EXPLICIT: Dict[str, Dict[str, Any]] = {
@@ -79,14 +53,23 @@ _EXPLICIT: Dict[str, Dict[str, Any]] = {
         "catalog_only": False,
         "badge": _BADGE_BUILDABLE,
     },
-    "ios": dict(
-        _product_excluded_profile("ios"),
-        store_backend=STORE_TESTFLIGHT,
-    ),
-    "wechat_minigame": dict(
-        _product_excluded_profile("wechat_minigame"),
-        store_backend=STORE_WX_BACKEND,
-    ),
+    "ios": {
+        "can_build": True,
+        "can_hotupdate": True,
+        "store_backend": STORE_TESTFLIGHT,
+        "can_scope": True,
+        "catalog_only": False,
+        "badge": _BADGE_BUILDABLE,
+    },
+    "wechat_minigame": {
+        "can_build": True,
+        # Bundle/CDN 资源链；非 HybridCLR。缺机/缺 AppId 由 request_build 门禁提示。
+        "can_hotupdate": True,
+        "store_backend": STORE_WX_BACKEND,
+        "can_scope": True,
+        "catalog_only": False,
+        "badge": _BADGE_BUILDABLE,
+    },
     "webgl": {
         "can_build": False,
         "can_hotupdate": False,
@@ -139,21 +122,14 @@ def resolve_platform_capability(platform_id: str) -> Dict[str, Any]:
     if pid in _EXPLICIT:
         flags = dict(_EXPLICIT[pid])
     elif pid in PLATFORM_TO_JOB:
-        if pid in _USER_EXCLUDED_BUILD:
-            flags = dict(_product_excluded_profile(pid))
-            if pid == "ios":
-                flags["store_backend"] = STORE_TESTFLIGHT
-            elif pid == "wechat_minigame":
-                flags["store_backend"] = STORE_WX_BACKEND
-        else:
-            flags = {
-                "can_build": True,
-                "can_hotupdate": pid == "android",
-                "store_backend": STORE_APK if pid == "android" else "",
-                "can_scope": True,
-                "catalog_only": False,
-                "badge": _BADGE_BUILDABLE,
-            }
+        flags = {
+            "can_build": True,
+            "can_hotupdate": pid == "android",
+            "store_backend": STORE_APK if pid == "android" else "",
+            "can_scope": True,
+            "catalog_only": False,
+            "badge": _BADGE_BUILDABLE,
+        }
     else:
         flags = _catalog_only_profile(pid)
 
@@ -235,7 +211,7 @@ def assert_platform_build_allowed(platform_id: str) -> None:
         raise ValueError(blocked)
     label = str(cap.get("name") or cap.get("platform_id") or platform_id)
     raise ValueError(
-        f"平台 {label} 未接入构建网格，暂不支持 quick-build；请选择已开放构建的 Android 平台，或见 P1-05 构建节点安装。"
+        f"平台 {label} 未接入构建网格，暂不支持 quick-build；请选择已开放构建的平台，或见构建节点安装 runbook。"
     )
 
 

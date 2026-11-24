@@ -61,7 +61,7 @@
 | COMM-P0-2 | Capability 与可选平台强绑定 | DONE | — | 证据：`docs/evidence/2026-11-10/COMM-P0-2.json`；`test_platform_capability` API+构建拦截 |
 | COMM-P1-3 | 同制品跨环境晋级 + sha256 BLOCK | DONE | 生产回放见 OPEN-2026-11-10-06 | 证据：`docs/evidence/2026-11-10/COMM-P1-3.json`（`promote_identity_e2e.py`） |
 | COMM-P1-4 | 灰度观测 + 强制 rollback baseline | DONE | — | baseline 硬拦 E2E；真 scrape 见 GAP-P2-03；`docs/evidence/2026-11-10/COMM-P1-4.json` |
-| COMM-P1-5 | 非 Android 真发 E2E 或产品明确不做 | DONE | iOS/微信真发仍 BLOCKED | 证据：`docs/evidence/2026-11-10/COMM-P1-5.json`；capability+交付矩阵「不可构建」 |
+| COMM-P1-5 | 非 Android 真发 E2E 或产品明确不做 | DONE | 产品曾排除；2026-11-24 已解 Capability | 历史证据 `COMM-P1-5.json`；现 `can_build=true`，真发 E2E 见下方 PARTIAL 机位项 |
 | GAP-P1-02-E2E-01 | Browser E2E quick-build | DONE | — | Jenkins 在线 + smoke/quick-build；证据 `GAP-P1-02-E2E-01.json` |
 | GAP-P1-02-E2E-02 | 新 clone 30 分钟 smoke | DONE | — | `run_devstack_full_closure_e2e.ps1 -SkipDevStackStart` PASS duration_sec=2；`docs/evidence/2026-11-10/GAP-P1-02-E2E-02.json` |
 | GAP-P0-02-DOD-02 | Registry API 跨 Plan 集成 smoke | DONE | — | `registry_integration_smoke.py`；`docs/evidence/2026-11-10/GAP-P0-02-DOD-02.json` |
@@ -158,20 +158,38 @@
 
 ---
 
-## BLOCKED（用户排除 — 不得标 DONE）
+## Wave G — P4-02 规模档与部署合格门禁
 
-> Closure gate 永久豁免（`--allow-blocked`）：[`CLOSURE_GATE_BLOCKED_WAIVER.md`](./CLOSURE_GATE_BLOCKED_WAIVER.md)（`OPEN-2026-11-10-03` DONE）
+> 真源 Plan：[`P4-02_baas_scale_qualify_gates.md`](./P4-02_baas_scale_qualify_gates.md)。  
+> 与 `GAP-P4-01-PROD-SCALE`（10 万**日活** smoke）消歧：本 Wave 以 **CCU** 与业务压测为准。
 
-| ID | 描述 | 状态 | 升 DONE 门槛（解阻后） |
-|----|------|------|------------------------|
-| GAP-P2-02-E2E-01 | iOS → IPA + TestFlight | BLOCKED | 完整 provisioning + TestFlight 证据 |
-| C-P1-4 / GAP-E2E-IOS-01 | iOS 生产签名 E2E | BLOCKED | 同上 |
-| GAP-E2E-MG-01 / GAP-P0-02-S5-01 | 微信小游戏真发 | BLOCKED | WxMinigame Job + 发布 E2E |
-| GAP-P2-02-E2E-01（Plan 勾选） | P2-02 iOS checkbox | BLOCKED | 随 iOS 解阻 |
-| COMM-P1-5 关联 | 产品面 iOS/微信不真发 | DONE | — | `platform_capability` can_build=false + block_reason；随 `COMM-P1-5.json` |
-| OPEN-2026-11-10-28 | iOS provisioning checklist 全未勾 | BLOCKED | checklist 全 PASS 或保持 BLOCKED 且 UI 无真发暗示 |
+| ID | 描述 | 状态 | 缺口证据 | 升 DONE 门槛 |
+|----|------|------|----------|--------------|
+| GAP-P4-02-A-PROFILES | 规模档 S/M/L + 创建必选 + 推荐配置/runbook | DONE | — | pytest `test_baas_scale_profiles`；`baas_scale_profiles.md` |
+| GAP-P4-02-B-CONTRACT | 一键接口联调 runner + UI/API | DONE | — | pytest contract；`docs/evidence/p4_02_contract_*.json` |
+| GAP-P4-02-C-LOAD-SM | S/M 业务压测（非 /health）PASS | PARTIAL | 本机无 Docker，未跑 scale compose full | smoke 证据已 PASS（`p4_02_load_S/M_smoke_*.json`）+ fixture pytest；升 DONE：Docker scale 栈对 M 跑 `--full` 或等价多副本证据 |
+| GAP-P4-02-D-QUALIFY-UI | 部署合格汇总面板 | DONE | — | 服务器管理「部署合格」+ `qualify/status`；pytest summary 合格 |
+| GAP-P4-02-L-LOAD | L=10 万 CCU 实测合格 | BLOCKED | 无达标大集群 | 对 L 画像规格环境跑通 full 阈值；禁止本机 smoke 冒充 |
 
-解阻前：**Capability / UI 不得暗示这些端已可商业真发**（与 COMM-P0-2 / COMM-P1-5 联动）。
+---
+
+## PARTIAL — 多端真发（代码已解阻，等打包机 E2E）
+
+> 2026-11-24：Capability 已打开 iOS / 微信小游戏；缺 Agent 时准备步红字「无在线构建节点」。  
+> 接入顺序：[`packaging_agents_onboarding.md`](../../runbooks/packaging_agents_onboarding.md)。  
+> **不得**在无 IPA / 微信发布证据前标 DONE。
+
+| ID | 描述 | 状态 | 升 DONE 门槛 |
+|----|------|------|--------------|
+| GAP-P2-02-E2E-01 | iOS → IPA + TestFlight | PARTIAL | macOS Agent + IPA；可选 TestFlight 日志 |
+| C-P1-4 / GAP-E2E-IOS-01 | iOS 生产签名 E2E | PARTIAL | 同上 + Signing wizard PASS |
+| GAP-E2E-MG-01 / GAP-P0-02-S5-01 | 微信小游戏真发 | PARTIAL | `build-wxminigame` Agent + WxMinigame SUCCESS + 发布证据 |
+| OPEN-2026-11-10-28 | iOS provisioning checklist | PARTIAL | [`ios_provisioning_checklist.md`](../../runbooks/ios_provisioning_checklist.md) 全勾 |
+
+## BLOCKED（运维签字 / 环境 — 不得本仓假绿）
+
+> 原「用户排除平台」豁免已撤销；Closure gate 不再依赖 iOS/微信 `--allow-blocked`。  
+> 生产项仍见 [`OPS_SIGN_OFF_QUEUE.md`](./OPS_SIGN_OFF_QUEUE.md)、[`CLOSURE_GATE_BLOCKED_WAIVER.md`](./CLOSURE_GATE_BLOCKED_WAIVER.md)（仅残留非平台类说明时更新）。
 
 ---
 
@@ -185,21 +203,21 @@
 
 ---
 
-## 计数（2026-11-10 按正文重算 — 禁止假绿）
+## 计数（2026-11-24 成熟度提升后 — 禁止假绿）
 
-> 以各 Wave 表行去重统计为准（91 项含 P6-01）。本地可推项已闭环；剩余均为 BLOCKED。
+> 以各 Wave 表行去重统计为准。平台真发改为 PARTIAL（等打包机）；Wave A 运维仍 BLOCKED。
 
 | 状态 | 项数 | 含义 |
 |------|------|------|
-| DONE | **74** | 证据门禁已过（含 P6-01 五 Wave + COMM-P2-7/OPEN-15） |
-| PARTIAL | **0** | 升 DONE 门槛未齐 |
-| BLOCKED | **17** | 不可抗/签字/排除/无 Docker |
+| DONE | **77** | 证据门禁已过（含 P4-02 A/B/D） |
+| PARTIAL | **5** | iOS/微信 + **P4-02 C 压测 full/scale** |
+| NOT_DONE | **0** | — |
+| BLOCKED | **~14** | 运维签字 / Docker / 跨仓 / **L 档 CCU 实测** 等 |
 | DEFERRED | **0** | 书面延期 |
-| 合计 | **91** | |
 
 
 生产升 DONE 队列：[`OPS_SIGN_OFF_QUEUE.md`](./OPS_SIGN_OFF_QUEUE.md)。  
-可执行闭环 Plan：[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)、[`P6-01_product_workbench_consolidation.md`](./P6-01_product_workbench_consolidation.md)。
+可执行闭环 Plan：[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)、[`P6-01_product_workbench_consolidation.md`](./P6-01_product_workbench_consolidation.md)、[`P4-02_baas_scale_qualify_gates.md`](./P4-02_baas_scale_qualify_gates.md)。
 
 **说明**：禁止把「DONE=45」读成产品已上线完成；PARTIAL/BLOCKED/DEFERRED 仍在。
 
@@ -220,3 +238,5 @@
 | 2026-11-10 | P5-01 本地可推收口：P3-02/OPEN-30 DONE；MASTER 无 PARTIAL；余 BLOCKED |
 | 2026-11-10 | **复查纠正**：`GAP-P1-02-E2E-02`/`GAP-P2-03-E2E-03` 误标 BLOCKED→DONE；计数 DONE67 / BLOCKED19 / PARTIAL0 |
 | 2026-11-10 | **P6-01**：产品工作台收敛 Wave0–4；COMM-P2-7/OPEN-15→DONE；计数 DONE74 / BLOCKED17 |
+| 2026-11-24 | **P4-02** 挂载：规模档+联调/压测/合格门禁；MASTER Wave G 四 NOT_DONE + L-LOAD BLOCKED |
+| 2026-11-24 | **P4-02 落地**：A/B/D DONE；C PARTIAL（smoke PASS、无 Docker 未跑 M `--full`）；L-LOAD BLOCKED |

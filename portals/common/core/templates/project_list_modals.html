@@ -31,6 +31,17 @@
                 <span>Portal 托管 REST + GM；客户端直连 API，无需部署拓扑。</span>
               </button>
             </div>
+            <div id="newProjectCapacityWrap" class="p01-capacity-tiers is-hidden" hidden>
+              <span class="p01-field-label">规模档位（按同时在线 CCU，创建后仅可升档）</span>
+              <p class="p01-hint ui-explain" style="margin:0 0 8px;">L 档对应 ≤10 万同时在线；规格详见部署合格与 runbook。</p>
+              <select id="newProjectCapacityTier" required>
+                <option value="" selected disabled>请选择规模</option>
+                <option value="S">S · ≤1,000 CCU（试玩/内测）</option>
+                <option value="M">M · ≤10,000 CCU（正式小中型）</option>
+                <option value="L">L · ≤100,000 CCU（大型）</option>
+              </select>
+              <div id="newProjectCapacityHint" class="p01-capacity-hint ui-explain" style="margin-top:8px;white-space:pre-wrap;"></div>
+            </div>
           </div>
           <div class="p01-field p01-field--icon">
             <label for="newProjectIconFile">项目图标</label>

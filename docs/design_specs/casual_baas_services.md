@@ -33,6 +33,8 @@
 | announce | 公告 | 1 |
 | mail | 邮件 | 1 |
 | cloudsave | 云存档 | 1 |
+| remote_config | 远程配置（客户端可读） | 1 |
+| telemetry | 打点统计 | 1 |
 | leaderboard | 排行榜 | 2 |
 | economy | 经济/商城 | 2 |
 | achievement | 成就 | 2 |
@@ -42,6 +44,14 @@
 | periodic_task | 周期任务 | 3 |
 | compliance | 防沉迷/实名 | 4 |
 | pvp | PVP 战斗同步 | 4 |
+
+## 运维基建（非独立 Feature 首页）
+
+- **时钟**：bootstrap / `GET .../time` 下发 `server_time_unix_ms`
+- **整服维护**：`ops_settings_json.maintenance`；写接口统一 `BAAS_MAINTENANCE`（与区服 open/close 正交）
+- **Remote Config**：`baas_remote_configs`；与 `feature_configs` 分离（后者仍为服务端权威玩法配置）
+- **Telemetry**：`POST .../telemetry/events` 批量入库；GM 仅 summary
+- **规模档 / 部署合格**：创建选 S/M/L（CCU）；见 [`baas_scale_profiles.md`](../runbooks/baas_scale_profiles.md) 与 P4-02
 
 ## Public API 鉴权
 

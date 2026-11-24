@@ -19,10 +19,20 @@ namespace MAClient.Network.Baas
         public const string COMPLIANCE = "/api/baas/v1/{service_id}/compliance";
         /// <summary>功能键: economy</summary>
         public const string ECONOMY = "/api/baas/v1/{service_id}/shop";
+        /// <summary>功能键: gacha</summary>
+        public const string GACHA = "/api/baas/v1/{service_id}/gacha";
         /// <summary>功能键: gift</summary>
         public const string GIFT = "/api/baas/v1/{service_id}/gifts";
         /// <summary>功能键: guild</summary>
         public const string GUILD = "/api/baas/v1/{service_id}/guilds";
+        /// <summary>功能键: hero</summary>
+        public const string HERO = "/api/baas/v1/{service_id}/heroes";
+        /// <summary>功能键: iap</summary>
+        public const string IAP = "/api/baas/v1/{service_id}/iap";
+        /// <summary>功能键: idle</summary>
+        public const string IDLE = "/api/baas/v1/{service_id}/idle";
+        /// <summary>功能键: inventory</summary>
+        public const string INVENTORY = "/api/baas/v1/{service_id}/inventory";
         /// <summary>功能键: leaderboard</summary>
         public const string LEADERBOARD = "/api/baas/v1/{service_id}/leaderboards";
         /// <summary>功能键: login</summary>
@@ -35,5 +45,11 @@ namespace MAClient.Network.Baas
         public const string PVE = "/api/baas/v1/{service_id}/pve";
         /// <summary>功能键: pvp</summary>
         public const string PVP = "/api/baas/v1/{service_id}/pvp";
+        /// <summary>功能键: remote_config</summary>
+        public const string REMOTE_CONFIG = "/api/baas/v1/{service_id}/remote-config";
+        /// <summary>功能键: telemetry</summary>
+        public const string TELEMETRY = "/api/baas/v1/{service_id}/telemetry";
+        /// <summary>功能键: tower</summary>
+        public const string TOWER = "/api/baas/v1/{service_id}/tower";
     }
 }

@@ -29,6 +29,7 @@
 | P2-03 | [P2-03_observability_incident_loop.md](./P2-03_observability_incident_loop.md) | P2 | 2–4 周 | P2-01 可选 | Prod 事故、自动回滚 |
 | P3-03 | [P3-03_commercial_release_hardening.md](./P3-03_commercial_release_hardening.md) | P3 | 3–5 周 | P0/P1-06/P2-03 | 商业发版缺口收口（排除 iOS/微信） |
 | P4-01 | [P4-01_baas_ops_scale_realms.md](./P4-01_baas_ops_scale_realms.md) | P4 | 分期 Wave A→C | P3-03 可选 | BaaS 选型分流/一键部署/容量/逻辑区服 |
+| P4-02 | [P4-02_baas_scale_qualify_gates.md](./P4-02_baas_scale_qualify_gates.md) | P4 | Wave A→D | P4-01 | 规模档 S/M/L（含 10 万 CCU）+ 一键联调/压测 + 部署合格门禁 |
 | P5-01 | [P5-01_remaining_open_closure.md](./P5-01_remaining_open_closure.md) | P5 | 持续 | MASTER 非 DONE | 未完成项正式闭环（纠正空延期） |
 | P6-01 | [P6-01_product_workbench_consolidation.md](./P6-01_product_workbench_consolidation.md) | P6 | 1–2 周 | P1-06 / PM 分析 | 产品工作台收敛（主轨/导航/CTA/端服/KPI） |
 

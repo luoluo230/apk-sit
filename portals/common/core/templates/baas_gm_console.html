@@ -255,6 +255,55 @@
         <div id="gmRoomDetail" class="baas-detail-card is-hidden"></div>
         <div class="baas-list" style="margin-top:16px"><h3>最近回放</h3><div id="gmReplayList"></div></div>
       </div>
+      <div class="baas-gm-pane" data-pane="maintenance">
+        <div class="baas-panel-head">
+          <div><h2>整服维护</h2><p>全 service 写闸（与区服开合正交）。开启后公共写接口返回 BAAS_MAINTENANCE；bootstrap 仍下发时钟与文案。</p></div>
+        </div>
+        <div class="baas-form-grid">
+          <label><span>维护开关</span>
+            <select id="gmMaintEnabled">
+              <option value="false">关闭</option>
+              <option value="true">开启</option>
+            </select>
+          </label>
+          <label><span>允许 GM</span>
+            <select id="gmMaintAllowGm">
+              <option value="true">是</option>
+              <option value="false">否</option>
+            </select>
+          </label>
+          <label class="wide"><span>维护文案</span><input id="gmMaintMessage" type="text" value="服务器维护中，请稍后再试"></label>
+          <label><span>预计结束 (unix ms，可选)</span><input id="gmMaintUntil" type="number" placeholder="0"></label>
+        </div>
+        <div class="baas-form-actions">
+          <button type="button" id="gmMaintRefreshBtn" class="pm-btn">刷新</button>
+          <button type="button" id="gmMaintSaveBtn" class="pm-btn" {% if not can_edit %}disabled{% endif %}>保存</button>
+        </div>
+      </div>
+      <div class="baas-gm-pane" data-pane="remoteconfig">
+        <div class="baas-panel-head">
+          <div><h2>远程配置</h2><p>客户端可读运营配置面（version 单调递增）。与服务端 feature_configs 分离，勿混用。</p></div>
+        </div>
+        <div id="gmRcMeta" class="baas-kpi-strip">加载中…</div>
+        <label class="wide" style="display:block;margin-top:12px"><span>payload JSON</span>
+          <textarea id="gmRcPayload" rows="14" class="baas-textarea" placeholder='{"activity_switch":true}'></textarea>
+        </label>
+        <div class="baas-form-actions">
+          <button type="button" id="gmRcRefreshBtn" class="pm-btn">刷新</button>
+          <button type="button" id="gmRcSaveBtn" class="pm-btn" {% if not can_edit %}disabled{% endif %}>保存（version+1）</button>
+        </div>
+      </div>
+      <div class="baas-gm-pane" data-pane="telemetry">
+        <div class="baas-panel-head">
+          <div><h2>打点汇总</h2><p>按事件名粗看近 N 小时计数与最近样本；非完整 BI。</p></div>
+        </div>
+        <div class="baas-inline-toolbar">
+          <label><span>小时</span><input id="gmTelHours" type="number" value="24" min="1" max="168" style="width:72px"></label>
+          <button type="button" id="gmTelRefreshBtn" class="pm-btn">刷新</button>
+        </div>
+        <div id="gmTelCounts" class="baas-list" style="margin-top:12px"></div>
+        <div class="baas-list" style="margin-top:16px"><h3>最近样本</h3><pre id="gmTelSamples" class="baas-pre"></pre></div>
+      </div>
       <div class="baas-gm-pane" data-pane="gameserver">
         <div class="baas-panel-head">
           <div><h2>GameServer 运维</h2><p>桥接本地 GameServer Ops：在线踢人、维护广播、Gateway 停服（NotifyKickOff）。</p></div>

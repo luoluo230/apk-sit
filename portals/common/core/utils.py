@@ -21,6 +21,12 @@ def _json_document_key(filepath):
 
 
 _sqlite_json_store = None
+_document_store_cache = None
+
+
+def _database_url_is_postgres() -> bool:
+    url = (os.getenv("DATABASE_URL") or getattr(Config, "DATABASE_URL", "") or "").strip().lower()
+    return url.startswith("postgresql://") or url.startswith("postgres://")
 
 
 def _sqlite_json_module():
@@ -37,6 +43,36 @@ def _sqlite_json_module():
     return mod
 
 
+def _document_store_module():
+    """JSON document backend: Postgres when DATABASE_URL is set, else SQLite if enabled.
+
+    Preferring Postgres even when USE_SQLITE=true avoids the dual-brain trap where
+    typed tables live in PG but login/users documents silently hit apk_site.db.
+    """
+    global _document_store_cache
+    if _document_store_cache is not None:
+        return _document_store_cache
+    if _database_url_is_postgres():
+        # Reuse the process backend selected by models.db (already postgres).
+        existing = sys.modules.get("models.db")
+        if existing is not None and hasattr(existing, "get_json_document"):
+            _document_store_cache = existing
+            return existing
+        import models.db as dbmod  # noqa: WPS433 — lazy to avoid import cycles at module load
+
+        _document_store_cache = dbmod
+        return dbmod
+    use_sqlite = getattr(Config, "USE_SQLITE", False) or str(os.getenv("USE_SQLITE") or "").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    if use_sqlite:
+        _document_store_cache = _sqlite_json_module()
+        return _document_store_cache
+    return None
+
+
 def html_escape(text):
     """安全地转义 HTML 特殊字符"""
     return str(escape(text))
@@ -45,13 +81,12 @@ def html_escape(text):
 def load_json(filepath, default=None):
     if default is None:
         default = {}
-    use_sqlite = getattr(Config, 'USE_SQLITE', False) or str(os.getenv('USE_SQLITE') or '').lower() in ('true', '1', 'yes')
     import_on_miss = getattr(Config, 'SQLITE_IMPORT_JSON_ON_MISS', False) or str(
         os.getenv('SQLITE_IMPORT_JSON_ON_MISS') or ''
     ).lower() in ('true', '1', 'yes')
-    if use_sqlite:
+    db = _document_store_module()
+    if db is not None:
         try:
-            db = _sqlite_json_module()
             get_json_document = db.get_json_document
             has_json_document = db.has_json_document
             set_json_document = db.set_json_document
@@ -75,8 +110,7 @@ def load_json(filepath, default=None):
                     raise last_error or ValueError('unable to decode json')
                 set_json_document(key, data)
                 return data
-            # SQLite is the runtime source of truth. Seed missing documents
-            # into the database instead of falling back to filesystem reads/writes.
+            # DB document store is the runtime source of truth for this process.
             set_json_document(key, default)
             return default
         except Exception:
@@ -102,15 +136,15 @@ def load_json(filepath, default=None):
 
 
 def save_json(filepath, data):
-    use_sqlite = getattr(Config, 'USE_SQLITE', False) or str(os.getenv('USE_SQLITE') or '').lower() in ('true', '1', 'yes')
-    if use_sqlite:
+    db = _document_store_module()
+    if db is not None:
         try:
-            db = _sqlite_json_module()
             db.set_json_document(_json_document_key(filepath), data)
         except Exception:
-            logging.getLogger(__name__).exception('save_json sqlite write failed: %s', filepath)
-    if use_sqlite and not getattr(Config, 'SQLITE_MIRROR_JSON', False):
-        return
+            logging.getLogger(__name__).exception('save_json document write failed: %s', filepath)
+        # Document DB is SSOT; filesystem mirror only when SQLITE_MIRROR_JSON=true.
+        if not getattr(Config, 'SQLITE_MIRROR_JSON', False):
+            return
     import tempfile
     target_dir = os.path.dirname(filepath)
     os.makedirs(target_dir, exist_ok=True)

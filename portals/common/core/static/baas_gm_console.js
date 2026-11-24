@@ -21,6 +21,7 @@
     { group: "触达", items: [{ id: "mail", label: "邮件补偿" }, { id: "templates", label: "邮件模板" }, { id: "announce", label: "公告跑马灯" }] },
     { group: "活动留存", items: [{ id: "retention", label: "留存运营" }, { id: "gifts", label: "兑换码" }, { id: "activities", label: "活动配置" }] },
     { group: "经济数据", items: [{ id: "wallet", label: "钱包调整" }, { id: "items", label: "道具发放" }, { id: "leaderboard", label: "排行榜" }, { id: "cloudsave", label: "云存档" }] },
+    { group: "运维基建", items: [{ id: "maintenance", label: "维护" }, { id: "remoteconfig", label: "远程配置" }, { id: "telemetry", label: "打点" }] },
     { group: "GameServer", items: [{ id: "gameserver", label: "在线运维" }] },
     { group: "休闲对战", items: [{ id: "rooms", label: "房间与对战" }] },
     { group: "AFK 养成", items: [{ id: "afk", label: "AFK 运维" }] },
@@ -43,7 +44,10 @@
     { title: "休闲服房间 / 对战运维", status: "done", note: "rooms 页签：在线房间、强制解散、踢人、结束对局、回放列表。" },
     { title: "审计日志 UI", status: "done", note: "audit 页签展示 baas_gm* 操作记录。" },
     { title: "AFK 英雄 / 体力 / 推图 / 装备 GM", status: "done", note: "afk 页签：快照、发英雄、设等级星级、体力、关卡、装备、重置副本。" },
-    { title: "留存运营（赛季/战令/VIP/爬塔）", status: "done", note: "retention 页签：兑换码概览、竞技结算、战令 rollover、VIP/爬塔 GM。" }
+    { title: "留存运营（赛季/战令/VIP/爬塔）", status: "done", note: "retention 页签：兑换码概览、竞技结算、战令 rollover、VIP/爬塔 GM。" },
+    { title: "整服维护闸", status: "done", note: "运维基建 → 维护；公共写接口 BAAS_MAINTENANCE。" },
+    { title: "远程配置 Remote Config", status: "done", note: "运维基建 → 远程配置；客户端 since_version 增量。" },
+    { title: "打点 Telemetry 汇总", status: "done", note: "运维基建 → 打点；按 event_name 粗看。" }
   ];
 
   function csrf() {
@@ -89,6 +93,51 @@
       p.classList.toggle("is-active", p.getAttribute("data-pane") === activePane);
     });
     if (activePane === "retention") loadRetention().catch(function () {});
+    if (activePane === "maintenance") loadMaintenance().catch(function () {});
+    if (activePane === "remoteconfig") loadRemoteConfig().catch(function () {});
+    if (activePane === "telemetry") loadTelemetry().catch(function () {});
+  }
+
+  async function loadMaintenance() {
+    var d = await api("/maintenance");
+    var en = document.getElementById("gmMaintEnabled");
+    var ag = document.getElementById("gmMaintAllowGm");
+    var msg = document.getElementById("gmMaintMessage");
+    var until = document.getElementById("gmMaintUntil");
+    if (en) en.value = d.enabled ? "true" : "false";
+    if (ag) ag.value = d.allow_gm === false ? "false" : "true";
+    if (msg) msg.value = d.message || "";
+    if (until) until.value = d.until_unix_ms || 0;
+  }
+
+  async function loadRemoteConfig() {
+    var d = await api("/remote-config");
+    var meta = document.getElementById("gmRcMeta");
+    var ta = document.getElementById("gmRcPayload");
+    if (meta) {
+      meta.innerHTML =
+        '<span class="baas-kpi-chip">version <b>' + esc(d.version) + "</b></span>" +
+        '<span class="baas-kpi-chip">更新 <b>' + esc(d.updated_at || "-") + "</b></span>" +
+        '<span class="baas-kpi-chip">操作者 <b>' + esc(d.updated_by || "-") + "</b></span>";
+    }
+    if (ta) ta.value = JSON.stringify(d.payload || {}, null, 2);
+  }
+
+  async function loadTelemetry() {
+    var hoursEl = document.getElementById("gmTelHours");
+    var hours = hoursEl ? Number(hoursEl.value || 24) : 24;
+    var d = await api("/telemetry/summary?hours=" + encodeURIComponent(hours));
+    var host = document.getElementById("gmTelCounts");
+    var samples = document.getElementById("gmTelSamples");
+    var rows = d.by_event || [];
+    if (host) {
+      host.innerHTML = rows.length
+        ? rows.map(function (r) {
+            return '<div class="baas-list-row"><b>' + esc(r.event_name) + "</b> <span>" + esc(r.count) + "</span></div>";
+          }).join("")
+        : '<div class="baas-empty">暂无事件</div>';
+    }
+    if (samples) samples.textContent = JSON.stringify(d.recent || [], null, 2);
   }
 
   function renderCoverage() {
@@ -693,6 +742,36 @@
         })
       }).then(function () { toast("爬塔层数已设置", "success"); loadAudit(); }).catch(function (e) { toast(e.message, "error"); });
     };
+    var maintRefresh = document.getElementById("gmMaintRefreshBtn");
+    if (maintRefresh) maintRefresh.onclick = function () { loadMaintenance().catch(function (e) { toast(e.message, "error"); }); };
+    var maintSave = document.getElementById("gmMaintSaveBtn");
+    if (maintSave) maintSave.onclick = function () {
+      if (!canEdit) return;
+      api("/maintenance", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: document.getElementById("gmMaintEnabled").value === "true",
+          allow_gm: document.getElementById("gmMaintAllowGm").value !== "false",
+          message: document.getElementById("gmMaintMessage").value.trim(),
+          until_unix_ms: Number(document.getElementById("gmMaintUntil").value || 0)
+        })
+      }).then(function () { toast("维护设置已保存", "success"); loadMaintenance(); loadAudit(); })
+        .catch(function (e) { toast(e.message, "error"); });
+    };
+    var rcRefresh = document.getElementById("gmRcRefreshBtn");
+    if (rcRefresh) rcRefresh.onclick = function () { loadRemoteConfig().catch(function (e) { toast(e.message, "error"); }); };
+    var rcSave = document.getElementById("gmRcSaveBtn");
+    if (rcSave) rcSave.onclick = function () {
+      if (!canEdit) return;
+      var raw = document.getElementById("gmRcPayload").value || "{}";
+      var payload;
+      try { payload = JSON.parse(raw); } catch (err) { toast("JSON 无效", "error"); return; }
+      api("/remote-config", { method: "PUT", body: JSON.stringify({ payload: payload }) })
+        .then(function (d) { toast("远程配置已保存 v" + (d.version || ""), "success"); loadRemoteConfig(); loadAudit(); })
+        .catch(function (e) { toast(e.message, "error"); });
+    };
+    var telRefresh = document.getElementById("gmTelRefreshBtn");
+    if (telRefresh) telRefresh.onclick = function () { loadTelemetry().catch(function (e) { toast(e.message, "error"); }); };
   }
 
   renderNav();

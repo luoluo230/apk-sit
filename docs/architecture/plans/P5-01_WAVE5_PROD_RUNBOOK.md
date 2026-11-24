@@ -3,9 +3,12 @@
 > **日期**：2026-11-10  
 > **Plan**：[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md) §6  
 > **队列**：[`OPS_SIGN_OFF_QUEUE.md`](./OPS_SIGN_OFF_QUEUE.md)  
-> **规则**：`.cursor/rules/no-false-completion.mdc` — 本 runbook 准备包 **不等于** 生产 DONE。
+> **规则**：`.cursor/rules/no-false-completion.mdc` — 本 runbook 准备包 **不等于** 生产 DONE。  
+> **拓扑/SSOT**：[`deployment_topology.md`](../../runbooks/deployment_topology.md)（有 `DATABASE_URL` 时文档层走 PG，勿再信 `apk_site.db`）。
 
 本文档为运维逐步操作说明；优先闭环 **COMM-P0-1**、**W-P0-3**、**OPEN-2026-11-10-05**。其余 Wave 5 ID 见签字队列表。
+
+本机可复现（ExpectFail / RequirePostgres）命令摘要亦见部署拓扑文末；签字仍以本 runbook + [`OPS_SIGN_OFF_QUEUE.md`](./OPS_SIGN_OFF_QUEUE.md) 为准。
 
 ---
 

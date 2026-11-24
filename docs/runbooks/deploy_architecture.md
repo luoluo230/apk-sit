@@ -55,6 +55,10 @@ powershell -ExecutionPolicy Bypass -File scripts\Start-BaaSStack.ps1 -Background
 - 地址：`http://127.0.0.1:5004`
 - 入口：`/admin/baas`
 
+## BaaS 规模档与部署合格（P4-02）
+
+创建轻度 BaaS 项目时必选规模档 **S / M / L**（按同时在线 CCU）。规格、一键联调/压测与合格规则见 [`baas_scale_profiles.md`](./baas_scale_profiles.md)。
+
 ## 客户端导入
 
 1. 复制 `packages/client_network/common/Runtime/PortalHttp.cs`（HTTP 实现）

@@ -1335,6 +1335,14 @@ def init_db():
 
             conn.executescript(BAAS_REALMS_V1_SQL)
             _mark_migration(conn, "baas_realms_v1")
+        if not _migration_applied(conn, "baas_ops_infra_v1"):
+            from models.baas_migrations import BAAS_OPS_INFRA_V1_SQL
+
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_services)").fetchall()}
+            if "ops_settings_json" not in cols:
+                conn.execute("ALTER TABLE baas_services ADD COLUMN ops_settings_json TEXT DEFAULT '{}'")
+            conn.executescript(BAAS_OPS_INFRA_V1_SQL)
+            _mark_migration(conn, "baas_ops_infra_v1")
         # Restore / seed can leave SERIAL sequences behind MAX(id); resync every boot.
         _resync_pg_serial_sequences(conn)
         conn.commit()

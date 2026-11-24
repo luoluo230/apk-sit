@@ -14,6 +14,10 @@ namespace MAClient.Network.Baas
         public const string Mail = "mail";
         /// <summary>云存档 KV。</summary>
         public const string CloudSave = "cloudsave";
+        /// <summary>客户端可读远程配置。</summary>
+        public const string RemoteConfig = "remote_config";
+        /// <summary>打点统计。</summary>
+        public const string Telemetry = "telemetry";
         /// <summary>排行榜。</summary>
         public const string Leaderboard = "leaderboard";
         /// <summary>商城与经济（金币/商品）。</summary>

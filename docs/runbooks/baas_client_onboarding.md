@@ -85,7 +85,12 @@ public class BaasQuickStart : MonoBehaviour
 ## 6. PVE + 竞技场典型流程
 
 ```
-Bootstrap → GuestLogin
+Bootstrap（读 server_time_unix_ms + maintenance）
+  → 若 maintenance.enabled：停在维护页
+  → 可选 hub.Clock.SyncAsync / GET /time
+  → GuestLogin
+  → 可选 hub.RemoteConfig.FetchAsync(sinceVersion)
+  → 可选 hub.Telemetry.TrackEventsAsync([...])
   → hub.Pve.GetStamina
   → hub.Pve.StartBattle(stage, team) → seed
   → BaasSeedBattleSimulator.SimulatePve(seed, heroes)

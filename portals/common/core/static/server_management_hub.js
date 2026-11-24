@@ -414,6 +414,65 @@
     state.pollTimer = setInterval(function () { loadCards(true); }, 25000);
   }
 
+  function renderQualify(data) {
+    var q = (data && data.qualify) || {};
+    var badge = document.getElementById('smQualifyBadge');
+    var hint = document.getElementById('smQualifyTierHint');
+    var body = document.getElementById('smQualifyBody');
+    if (badge) badge.textContent = q.badge_zh || '未测';
+    var profile = (data && data.capacity_profile) || (q.profile) || {};
+    if (hint) {
+      hint.textContent = '档位 ' + (data.capacity_tier || q.capacity_tier || '—') +
+        ' · CCU≤' + (profile.ccu_target || '—') +
+        ' · ' + (profile.recommend && profile.recommend.api ? profile.recommend.api : '') +
+        ' · 规则: ' + (q.rule_zh || '联调∧压测∧基建');
+    }
+    if (body && q.contract) {
+      body.textContent = JSON.stringify({
+        deployment_qualified: q.deployment_qualified,
+        badge: q.badge_zh,
+        contract: q.contract,
+        load: q.load,
+        infra: q.infra
+      }, null, 2);
+    }
+  }
+
+  function qualifyApiKey() {
+    var input = document.getElementById('smQualifyApiKey');
+    return input ? String(input.value || '').trim() : '';
+  }
+
+  function runQualify(kind) {
+    if (!state.runtime || !state.runtime.service_id) {
+      alert('无服务 ID');
+      return;
+    }
+    var key = qualifyApiKey();
+    if (!key) {
+      alert('请填写服务密钥（创建服务时下发的 api_secret）');
+      return;
+    }
+    var sid = state.runtime.service_id;
+    var path = '/api/projects/' + encodeURIComponent(lockedProject) +
+      '/baas/services/' + encodeURIComponent(sid) + '/qualify/' + kind;
+    var payload = { api_key: key, use_local_app: true, smoke: kind === 'load' };
+    var out = document.getElementById('smQualifyBody');
+    if (out) out.textContent = '运行中…';
+    api(path, { method: 'POST', body: JSON.stringify(payload) })
+      .then(function (data) {
+        if (out) out.textContent = JSON.stringify(data, null, 2);
+        return api('/api/projects/' + encodeURIComponent(lockedProject) +
+          '/baas/services/' + encodeURIComponent(sid) + '/qualify/status');
+      })
+      .then(function (status) {
+        renderQualify({ capacity_tier: state.runtime.capacity_tier, capacity_profile: state.runtime.capacity_profile, qualify: status });
+      })
+      .catch(function (e) {
+        if (out) out.textContent = '失败: ' + (e.message || e);
+      });
+  }
+
   function loadBaasMonitor() {
     var panel = document.getElementById('smBaasMonitor');
     if (!panel || !monitorOnly || !lockedProject) {
@@ -428,15 +487,18 @@
         if (body) {
           body.textContent = [
             '模式: ' + (data.server_mode || ''),
+            '规模档: ' + (data.capacity_tier || '—'),
             '监听: ' + ((data.listen && data.listen.host) || '') + ':' + ((data.listen && data.listen.port) || ''),
             'Health: ' + (data.health && data.health.ok ? 'OK' : 'FAIL') + '  Ready: ' + (data.ready && data.ready.ok ? 'OK' : 'FAIL'),
             '数据库: ' + (data.database && data.database.ok ? 'OK' : 'FAIL'),
             'Redis: ' + (data.redis_ping && data.redis_ping.ok ? 'OK' : (data.redis && data.redis.configured ? '配置了但不通' : '未配置')),
             'Workers: ' + (data.workers_env || '1'),
             'Service: ' + (data.service_id || '—'),
+            '合格: ' + ((data.qualify && data.qualify.badge_zh) || '未测'),
             '更新: ' + (data.at || ''),
           ].join('\n');
         }
+        renderQualify(data);
         var gm = document.getElementById('smOpenGm');
         var casual = document.getElementById('smOpenCasual');
         if (gm) gm.href = data.gm_href || '#';
@@ -473,6 +535,20 @@
 
   var monRefresh = document.getElementById('smMonitorRefresh');
   if (monRefresh) monRefresh.onclick = function () { loadBaasMonitor(); };
+  var qContract = document.getElementById('smQualifyContractBtn');
+  if (qContract) qContract.onclick = function () { runQualify('contract'); };
+  var qLoad = document.getElementById('smQualifyLoadBtn');
+  if (qLoad) qLoad.onclick = function () { runQualify('load'); };
+  var qStatus = document.getElementById('smQualifyStatusBtn');
+  if (qStatus) qStatus.onclick = function () {
+    if (!state.runtime || !state.runtime.service_id) return;
+    api('/api/projects/' + encodeURIComponent(lockedProject) +
+      '/baas/services/' + encodeURIComponent(state.runtime.service_id) + '/qualify/status')
+      .then(function (status) {
+        renderQualify({ capacity_tier: state.runtime.capacity_tier, capacity_profile: state.runtime.capacity_profile, qualify: status });
+      })
+      .catch(function (e) { alert(e.message || e); });
+  };
 
   var cardsMode = !(monitorOnly && lockedProject);
   loadProjects();

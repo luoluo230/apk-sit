@@ -44,6 +44,22 @@
 - **典型流程**：`GetAsync` / `PutAsync`（KV）
 - **服务端**：`cloudsave_service.py`
 
+### 时钟 — `BaasClockClient`（core，无 feature 门控）
+
+- **典型流程**：bootstrap 读 `server_time_unix_ms` → 需要时 `SyncAsync` 调 `GET /time`
+- **服务端**：`clock_service.py`
+
+### 远程配置 — `BaasRemoteConfigClient`（remote_config）
+
+- **典型流程**：`FetchAsync(sinceVersion)`；unchanged 时跳过应用 payload
+- **边界**：客户端运营配置面；服务端权威玩法配置仍走 `feature_configs`
+- **服务端**：`remote_config_service.py`
+
+### 打点 — `BaasTelemetryClient`（telemetry）
+
+- **典型流程**：`TrackEventsAsync(eventsJsonArray)` 批量上报（≤50）
+- **服务端**：`telemetry_service.py`（关闭 feature 时 no-op 200）
+
 ### 排行榜 — `BaasLeaderboardClient`（leaderboard）
 
 - **典型流程**：`SubmitScoreAsync` → `GetBoardAsync`

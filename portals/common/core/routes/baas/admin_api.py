@@ -156,6 +156,14 @@ def register_baas_admin_routes(bp) -> None:
         data = project_runtime_status(project_id)
         data["capacity"] = postgres_pool_settings()
         data["redis_ping"] = redis_ping()
+        try:
+            from services.baas.qualify.summary_service import build_summary
+
+            sid = str(data.get("service_id") or "")
+            if sid:
+                data["qualify"] = build_summary(project_id=project_id, service_id=sid)
+        except Exception:
+            data["qualify"] = None
         return jsonify({"ok": True, "data": data})
 
     @bp.route("/api/projects/<project_id>/baas/services/<service_id>/realms", methods=["GET", "POST"])

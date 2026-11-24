@@ -35,6 +35,15 @@ namespace MAClient.Network.Baas
         /// <summary>云存档：玩家 KV 读写。</summary>
         public BaasCloudSaveClient CloudSave => Require(BaasFeatureKeys.CloudSave, () => new BaasCloudSaveClient(_ctx));
 
+        /// <summary>服务器时钟：bootstrap 已带时间；可 SyncAsync 再校时（无 feature 门控）。</summary>
+        public BaasClockClient Clock => new BaasClockClient(_ctx);
+
+        /// <summary>远程配置：since_version 增量拉取。</summary>
+        public BaasRemoteConfigClient RemoteConfig => Require(BaasFeatureKeys.RemoteConfig, () => new BaasRemoteConfigClient(_ctx));
+
+        /// <summary>打点：批量上报事件。</summary>
+        public BaasTelemetryClient Telemetry => Require(BaasFeatureKeys.Telemetry, () => new BaasTelemetryClient(_ctx));
+
         /// <summary>排行榜：提交分数与查询榜单。</summary>
         public BaasLeaderboardClient Leaderboard => Require(BaasFeatureKeys.Leaderboard, () => new BaasLeaderboardClient(_ctx));
 

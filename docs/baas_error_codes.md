@@ -103,6 +103,7 @@ py -3 scripts/generate_baas_error_artifacts.py
 | `BAAS_LEADERBOARD_DISABLED` | 403 | 排行榜功能未启用 | feature | toast | False |
 | `BAAS_MAIL_DISABLED` | 403 | 邮件功能未启用 | feature | toast | False |
 | `BAAS_MAIL_NOT_FOUND` | 404 | 邮件不存在 | mail | refresh | False |
+| `BAAS_MAINTENANCE` | 503 | 服务器维护中 | ops | show_maintenance | True |
 | `BAAS_NOT_LOGGED_IN` | 401 | 未登录 | auth | login | False |
 | `BAAS_PLAYER_ID_REQUIRED` | 400 | player_id 必填 | validation | fix_input | False |
 | `BAAS_PLAYER_NOT_FOUND` | 404 | 玩家不存在 | player | toast | False |

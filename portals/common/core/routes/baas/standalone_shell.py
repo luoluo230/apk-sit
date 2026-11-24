@@ -19,11 +19,13 @@ from services.baas.service_crud import ensure_service, list_services
 from routes.baas.admin_api import register_baas_admin_routes
 from routes.baas.gm_api import register_baas_gm_routes
 from routes.baas.pages import register_baas_pages
+from routes.baas.qualify_api import register_baas_qualify_routes
 from server_frameworks.bootstrap import register_client_bootstrap_routes
 
 bp = Blueprint("baas_standalone", __name__)
 
 register_baas_admin_routes(bp)
+register_baas_qualify_routes(bp)
 register_baas_pages(bp)
 register_baas_gm_routes(bp)
 register_client_bootstrap_routes(bp)

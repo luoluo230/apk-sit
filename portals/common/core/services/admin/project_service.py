@@ -147,6 +147,7 @@ def create_project(data: Dict[str, Any], created_by: str, tenant_id: str = "defa
         "default_env": str((data.get("default_env") or "dev")).strip() or "dev",
         "default_channel": str((data.get("default_channel") or "")).strip(),
         "server_mode": str(data.get("server_mode") or "").strip().lower(),
+        "capacity_tier": "",
     }
     mode = payload["server_mode"]
     if mode not in ("topology", "casual_baas"):
@@ -157,6 +158,19 @@ def create_project(data: Dict[str, Any], created_by: str, tenant_id: str = "defa
                 legacy={"error": "请选择服务器类型"},
             )
         ), 400
+    if mode == "casual_baas":
+        from services.baas.scale_profiles import normalize_tier, require_tier
+
+        try:
+            payload["capacity_tier"] = require_tier(data.get("capacity_tier"))
+        except ValueError as exc:
+            return attach_legacy_error(
+                fail(str(exc), code="validation_error", legacy={"error": str(exc)})
+            ), 400
+    else:
+        from services.baas.scale_profiles import normalize_tier
+
+        payload["capacity_tier"] = normalize_tier(data.get("capacity_tier")) or ""
     apply_build_config_to_project_payload(payload, data)
     projects_repo.upsert_project(project_id, payload)
     if payload["server_mode"] == "casual_baas":
@@ -196,6 +210,7 @@ def get_project(project_id: str) -> Tuple[Dict[str, Any], int]:
         "disabled_platforms": v.get("disabled_platforms") if isinstance(v.get("disabled_platforms"), list) else [],
         "server_mode": str(v.get("server_mode") or "topology"),
         "baas_service_id": str(v.get("baas_service_id") or ""),
+        "capacity_tier": str(v.get("capacity_tier") or ""),
         "game_id": str(v.get("game_id") or ""),
         "game_key": str(v.get("game_key") or ""),
     }

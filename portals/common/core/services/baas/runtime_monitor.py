@@ -54,9 +54,22 @@ def project_runtime_status(project_id: str) -> Dict[str, Any]:
     health = _probe(f"{base}/health")
     ready = _probe(f"{base}/health/ready")
     redis_url = str(os.environ.get("REDIS_URL") or "").strip()
+    capacity_tier = ""
+    capacity_profile = None
+    try:
+        from services.baas.capacity_tier_service import get_project_tier
+
+        tier_row = get_project_tier(pid)
+        capacity_tier = str(tier_row.get("capacity_tier") or "")
+        capacity_profile = tier_row.get("profile")
+    except Exception:
+        capacity_tier = str(proj.get("capacity_tier") or "")
+
     return {
         "project_id": pid,
         "server_mode": mode,
+        "capacity_tier": capacity_tier,
+        "capacity_profile": capacity_profile,
         "at": _now(),
         "hostname": socket.gethostname(),
         "listen": {"host": host, "port": port},

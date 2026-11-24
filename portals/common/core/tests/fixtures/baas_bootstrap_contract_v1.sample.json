@@ -12,14 +12,28 @@
     "login": true,
     "announce": true,
     "mail": true,
-    "cloudsave": true
+    "cloudsave": true,
+    "remote_config": true,
+    "telemetry": true
   },
   "endpoints": {
     "login": "/api/baas/v1/00000000-0000-0000-0000-000000000001/auth",
     "announce": "/api/baas/v1/00000000-0000-0000-0000-000000000001/announcements",
     "mail": "/api/baas/v1/00000000-0000-0000-0000-000000000001/mail",
-    "cloudsave": "/api/baas/v1/00000000-0000-0000-0000-000000000001/cloudsave"
+    "cloudsave": "/api/baas/v1/00000000-0000-0000-0000-000000000001/cloudsave",
+    "remote_config": "/api/baas/v1/00000000-0000-0000-0000-000000000001/remote-config",
+    "telemetry": "/api/baas/v1/00000000-0000-0000-0000-000000000001/telemetry",
+    "time": "/api/baas/v1/00000000-0000-0000-0000-000000000001/time"
   },
   "auth_header_service": "X-Baas-Service-Id",
-  "auth_header_key": "X-Baas-Api-Key"
+  "auth_header_key": "X-Baas-Api-Key",
+  "server_time_unix_ms": 1730000000000,
+  "server_time_iso": "2024-10-27T05:53:20+08:00",
+  "timezone": "Asia/Shanghai",
+  "maintenance": {
+    "enabled": false,
+    "message": "",
+    "until_unix_ms": 0
+  },
+  "remote_config_version": 1
 }

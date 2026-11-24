@@ -628,6 +628,78 @@ def register_baas_gm_routes(bp) -> None:
         ok = data.get("success") is True
         return jsonify({"ok": ok, "data": data}), (200 if ok else 502)
 
+    @bp.route(f"{prefix}/maintenance", methods=["GET", "POST"])
+    @admin_required("projects")
+    def baas_gm_maintenance(project_id: str, service_id: str):
+        from services.baas import maintenance_service
+
+        svc = get_service(service_id)
+        if not svc or svc.get("project_id") != project_id:
+            return baas_fail_exc(Exception("休闲服务不存在"))
+        if request.method == "GET":
+            return jsonify({"ok": True, "data": maintenance_service.get_maintenance(service_id)})
+        if not can_edit_project(project_id, _actor()):
+            return baas_fail_exc(Exception("无权限"))
+        body = request.get_json(silent=True) or {}
+        try:
+            data = maintenance_service.set_maintenance(service_id, body, actor=_actor())
+            from models.db import log_audit_db
+
+            log_audit_db(
+                "default",
+                _actor(),
+                "baas_gm_service_maintenance",
+                f"{service_id} enabled={data.get('enabled')}",
+                "",
+            )
+            return jsonify({"ok": True, "data": data})
+        except Exception as exc:
+            return baas_fail_exc(exc)
+
+    @bp.route(f"{prefix}/remote-config", methods=["GET", "PUT"])
+    @admin_required("projects")
+    def baas_gm_remote_config(project_id: str, service_id: str):
+        from services.baas import remote_config_service
+
+        svc = get_service(service_id)
+        if not svc or svc.get("project_id") != project_id:
+            return baas_fail_exc(Exception("休闲服务不存在"))
+        if request.method == "GET":
+            return jsonify({"ok": True, "data": remote_config_service.get_remote_config(service_id)})
+        if not can_edit_project(project_id, _actor()):
+            return baas_fail_exc(Exception("无权限"))
+        body = request.get_json(silent=True) or {}
+        payload = body.get("payload") if isinstance(body.get("payload"), dict) else body
+        try:
+            data = remote_config_service.put_remote_config(service_id, payload, actor=_actor())
+            from models.db import log_audit_db
+
+            log_audit_db(
+                "default",
+                _actor(),
+                "baas_gm_remote_config",
+                f"{service_id} v{data.get('version')}",
+                "",
+            )
+            return jsonify({"ok": True, "data": data})
+        except Exception as exc:
+            return baas_fail_exc(exc)
+
+    @bp.route(f"{prefix}/telemetry/summary", methods=["GET"])
+    @admin_required("projects")
+    def baas_gm_telemetry_summary(project_id: str, service_id: str):
+        from services.baas import telemetry_service
+
+        svc = get_service(service_id)
+        if not svc or svc.get("project_id") != project_id:
+            return baas_fail_exc(Exception("休闲服务不存在"))
+        hours = request.args.get("hours") or 24
+        try:
+            data = telemetry_service.summarize(service_id, hours=int(hours))
+            return jsonify({"ok": True, "data": data})
+        except Exception as exc:
+            return baas_fail_exc(exc)
+
     @bp.route("/admin/projects/<project_id>/baas-gm")
     @bp.route("/admin/projects/<project_id>/baas-gm/<service_id>")
     @admin_required("projects")
