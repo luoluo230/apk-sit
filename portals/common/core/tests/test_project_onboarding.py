@@ -24,6 +24,7 @@ def registry_db(tmp_path, monkeypatch):
     monkeypatch.setattr("data._store.DATA_DIR", str(data_dir))
     monkeypatch.setattr("models.db.DATA_DIR", str(data_dir))
     monkeypatch.setattr("models.db.DB_PATH", str(db_path))
+    monkeypatch.setattr("services.release.storage.MANIFESTS_FILE", str(data_dir / "manifests.json"))
     from models import db as db_mod
 
     db_mod.reset_db_connection(close_all=True)
@@ -88,6 +89,7 @@ def test_onboard_project_creates_full_state(onboarding_db):
     payload = {
         "id": project_id,
         "name": "Onboard Test",
+        "server_mode": "topology",
         "git_url": "git@example.com/demo.git",
         "unity_project_path": "E:/maclient",
         "channels": ["1001"],
@@ -134,6 +136,8 @@ def test_onboard_project_rolls_back_on_version_failure(onboarding_db):
     payload = {
         "id": project_id,
         "name": "Rollback Test",
+        "server_mode": "casual_baas",
+        "capacity_tier": "S",
         "channels": ["1001"],
         "platforms": ["android"],
         "env_keys": ["development"],
@@ -146,6 +150,9 @@ def test_onboard_project_rolls_back_on_version_failure(onboarding_db):
         result, status = _run_onboard(payload, username)
     assert status == 500
     assert not projects_repo.has_project(project_id)
+    from services.baas.service_crud import list_services
+    assert not list_services(project_id)
+    assert _run_onboard(payload, username)[1] == 200
 
 
 def test_assign_channels_adds_delivery_scope(onboarding_db):
@@ -158,6 +165,7 @@ def test_assign_channels_adds_delivery_scope(onboarding_db):
     onboard_payload = {
         "id": project_id,
         "name": "Assign Test",
+        "server_mode": "topology",
         "channels": ["1001"],
         "platforms": ["android"],
         "env_keys": ["development"],
@@ -193,3 +201,58 @@ def test_onboarding_next_step_uses_versions_and_release():
     assert any("/versions?env_key=development" in url and "channel_id=1001" in url for url in urls)
     assert any("/release?env_key=development" in url for url in urls)
     assert not any("/channels/" in url for url in urls)
+
+
+@pytest.mark.parametrize("mode", ["topology", "casual_baas"])
+@pytest.mark.parametrize("entry", ["normal", "wizard", "csv"])
+def test_project_creation_contract(onboarding_db, mode, entry):
+    from app_new import app
+    from repositories.admin import projects_repo
+    from services.admin import project_service
+    from services.baas.service_crud import get_service
+
+    actor = onboarding_db[2]
+    pid = "intake-" + uuid.uuid4().hex[:8]
+    payload = dict(id=pid, name=pid, server_mode=mode, capacity_tier="S", channels=["1001"],
+                   default_env="test", env_keys=["test"], platforms=["android"])
+
+    def submit(data):
+        if entry == "wizard":
+            return _run_onboard(data, actor)
+        with app.test_request_context():
+            if entry == "csv":
+                csv = "id,server_mode,capacity_tier,default_env,channels\n"
+                csv += f"{pid},{data['server_mode']},{data['capacity_tier']},test,1001"
+                return project_service.import_projects_csv(csv, actor)
+            return project_service.create_project(data, actor)
+
+    assert submit({**payload, "server_mode": ""})[1] == 400
+    if mode == "casual_baas":
+        assert submit({**payload, "capacity_tier": ""})[1] == 400
+    assert not projects_repo.has_project(pid)
+    result, status = submit(payload)
+    assert status == 200, result.get("error")
+    saved = projects_repo.get_project(pid)
+    assert saved["server_mode"] == mode and saved["default_env"] == "testing"
+    assert saved["game_id"] and saved["game_key"]
+    if mode == "casual_baas":
+        assert get_service(saved["baas_service_id"])["env_key"] == "testing"
+    assert submit(payload)[1] in (400, 409)
+    assert projects_repo.get_project(pid) == saved
+
+
+def test_csv_preview_partial_retry(onboarding_db):
+    from app_new import app
+    from repositories.admin import projects_repo
+    from services.admin.project_service import import_projects_csv
+
+    actor = onboarding_db[2]
+    text = "\ufeffid,server_mode,capacity_tier\nfirst,topology,\nsecond,casual_baas,"
+    with app.test_request_context():
+        preview, status = import_projects_csv(text, actor, preview=True)
+        assert status == 200 and preview["valid_rows"] == [2] and preview["failed_rows"] == [3]
+        assert not projects_repo.has_project("first")
+        report, status = import_projects_csv(text, actor)
+        assert status == 200 and report["created"] == ["first"] and report["failed_rows"] == [3]
+        report, status = import_projects_csv(text + "M", actor, retry_rows=report["failed_rows"])
+        assert status == 200 and report["created"] == ["second"] and not report["errors"]

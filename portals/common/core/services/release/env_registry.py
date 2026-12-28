@@ -145,6 +145,16 @@ def is_valid_custom_env_key(env_key: str) -> bool:
     return True
 
 
+def require_environment(raw: Any, *, project_id: str = "") -> str:
+    """Explicit selections must never fall back to another environment."""
+    text = str(raw or "").strip().lower()
+    key = _ENV_ALIASES.get(text, text)
+    valid = list_project_env_keys(project_id) if project_id else CANONICAL_ENV_KEYS
+    if key not in valid:
+        raise ValueError("环境不存在或未启用")
+    return key
+
+
 def normalize_release_env_key(raw: Any, *, default: str = "production", project_id: str = "") -> str:
     text = str(raw or "").strip().lower()
     if not text:

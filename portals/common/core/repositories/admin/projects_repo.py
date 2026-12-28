@@ -25,6 +25,17 @@ def upsert_project(project_id: str, payload: Dict[str, Any]) -> None:
     get_project_repository().save(project_id, payload)
 
 
+def insert_project(project_id: str, payload: Dict[str, Any]) -> bool:
+    return get_project_repository().insert_once(project_id, payload)
+
+
+def remove_initial_scopes(project_id: str) -> None:
+    from models.db import get_cursor
+
+    with get_cursor() as cur:
+        cur.execute("DELETE FROM release_scopes WHERE project_id=?", (project_id,))
+
+
 def save_projects_repo() -> None:
     get_project_repository()._mirror_all()
 

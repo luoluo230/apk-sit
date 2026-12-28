@@ -32,7 +32,12 @@ def projects_update_response():
 def projects_import_csv_response(created_by: str, tenant_id: str):
     data = request.get_json(force=True, silent=True) or {}
     csv_text = str(data.get("csv") or data.get("content") or "").strip()
-    payload, status = project_service.import_projects_csv(csv_text, created_by, tenant_id)
+    if "preview" in data and type(data["preview"]) is not bool:
+        return jsonify({"error": "预检标志必须是布尔值"}), 400
+    payload, status = project_service.import_projects_csv(
+        csv_text, created_by, tenant_id, preview=data.get("preview", False),
+        retry_rows=data.get("retry_rows"),
+    )
     return jsonify(payload), status
 
 

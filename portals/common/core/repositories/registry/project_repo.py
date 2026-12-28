@@ -52,6 +52,19 @@ class ProjectRepository:
             out[pid] = payload if isinstance(payload, dict) else {}
         return out
 
+    def insert_once(self, project_id: str, payload: Dict[str, Any]) -> bool:
+        init_db()
+        with get_cursor() as cur:
+            cur.execute(
+                "INSERT INTO projects (project_id, payload, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(project_id) DO NOTHING",
+                (project_id, json.dumps(payload, ensure_ascii=False), datetime.now().isoformat()),
+            )
+            inserted = cur.rowcount == 1
+        if inserted:
+            self._mirror_all()
+        return inserted
+
     def save(self, project_id: str, payload: Dict[str, Any]) -> None:
         pid = str(project_id or '').strip()
         if not pid:

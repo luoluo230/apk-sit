@@ -12,6 +12,7 @@ from models.data import get_approved_approval
 from repositories.admin import projects_repo
 from data.platforms import DEFAULT_PROJECT_PLATFORMS, is_valid_platform_id
 from services.admin.envelope import ok, fail, attach_legacy_error
+from services.admin.project_intake import import_projects_csv as import_projects_csv, normalize_creation
 from services.admin.project_build_config_service import (
     apply_build_config_to_project_payload,
     build_config_for_api,
@@ -61,10 +62,11 @@ def generate_credentials(project_id: str) -> Tuple[Dict[str, Any], int]:
 
 
 def create_project(data: Dict[str, Any], created_by: str, tenant_id: str = "default") -> Tuple[Dict[str, Any], int]:
-    project_id = str(data.get("id") or data.get("project_id") or "").strip()
-    name = str(data.get("name") or "").strip()
-    if not project_id or not name:
-        return attach_legacy_error(fail("项目ID和名称不能为空", code="validation_error", legacy={"error": "项目ID和名称不能为空"})), 400
+    try:
+        data = normalize_creation(data)
+    except ValueError as exc:
+        return attach_legacy_error(fail(str(exc), code="validation_error")), 400
+    project_id, name = data["id"], data["name"]
     if projects_repo.has_project(project_id):
         return attach_legacy_error(fail("项目ID已存在", code="conflict", legacy={"error": "项目ID已存在"})), 409
 
@@ -100,6 +102,8 @@ def create_project(data: Dict[str, Any], created_by: str, tenant_id: str = "defa
 
     game_id = str(data.get("game_id") or "").strip()
     game_key = str(data.get("game_key") or "").strip()
+    if not game_id and not game_key:
+        game_id, game_key = _generate_unique_game_credentials(project_id)
     if not game_id or not game_key:
         return attach_legacy_error(fail("创建项目必须填写 gameId 和 gameKey（可点系统生成）", code="validation_error", legacy={"error": "创建项目必须填写 gameId 和 gameKey（可点系统生成）"})), 400
     existed_game_ids = {
@@ -144,42 +148,32 @@ def create_project(data: Dict[str, Any], created_by: str, tenant_id: str = "defa
         "game_key_updated_at": datetime.now().isoformat(),
         "game_key_updated_by": created_by,
         "default_server_profile": str((data.get("default_server_profile") or "default")).strip() or "default",
-        "default_env": str((data.get("default_env") or "dev")).strip() or "dev",
+        "default_env": data["default_env"],
         "default_channel": str((data.get("default_channel") or "")).strip(),
-        "server_mode": str(data.get("server_mode") or "").strip().lower(),
-        "capacity_tier": "",
+        "server_mode": data["server_mode"],
+        "capacity_tier": data["capacity_tier"],
     }
-    mode = payload["server_mode"]
-    if mode not in ("topology", "casual_baas"):
-        return attach_legacy_error(
-            fail(
-                "请选择服务器类型：中重度 GameServer（topology）或轻度 BaaS（casual_baas）",
-                code="validation_error",
-                legacy={"error": "请选择服务器类型"},
-            )
-        ), 400
-    if mode == "casual_baas":
-        from services.baas.scale_profiles import normalize_tier, require_tier
-
-        try:
-            payload["capacity_tier"] = require_tier(data.get("capacity_tier"))
-        except ValueError as exc:
-            return attach_legacy_error(
-                fail(str(exc), code="validation_error", legacy={"error": str(exc)})
-            ), 400
-    else:
-        from services.baas.scale_profiles import normalize_tier
-
-        payload["capacity_tier"] = normalize_tier(data.get("capacity_tier")) or ""
     apply_build_config_to_project_payload(payload, data)
-    projects_repo.upsert_project(project_id, payload)
-    if payload["server_mode"] == "casual_baas":
-        from services.baas.service_crud import ensure_service
+    if not projects_repo.insert_project(project_id, payload):
+        return attach_legacy_error(fail("项目ID已存在", code="conflict")), 409
+    new_service_id = ""
+    try:
+        if payload["server_mode"] == "casual_baas":
+            from services.baas.service_crud import delete_service, ensure_service
 
-        svc, _secret = ensure_service(project_id, str(data.get("default_env") or "development"), actor=created_by)
-        payload["baas_service_id"] = svc.get("service_id") or ""
-        projects_repo.upsert_project(project_id, payload)
-    projects_repo.audit("create_project", project_id)
+            svc, issued = ensure_service(project_id, data["default_env"], actor=created_by)
+            if not issued:
+                raise ValueError("服务已存在，请先核对原项目")
+            new_service_id = payload["baas_service_id"] = svc["service_id"]
+            projects_repo.upsert_project(project_id, payload)
+        projects_repo.audit("create_project", project_id)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Project initialization failed: %s", project_id)
+        if new_service_id:
+            delete_service(project_id, new_service_id)
+        projects_repo.delete_project(project_id)
+        return attach_legacy_error(fail("项目初始化失败，请重试", code="initialization_failed")), 500
     return ok({"project_id": project_id}, legacy={"success": True}), 200
 
 
@@ -570,41 +564,3 @@ def delete_project(project_id: str, require_approval_for_delete: bool) -> Tuple[
     projects_repo.delete_project_versions(project_id)
     projects_repo.audit("delete_project", project_id)
     return ok({"project_id": project_id}, legacy={"success": True}), 200
-
-
-def import_projects_csv(csv_text: str, created_by: str, tenant_id: str = "default") -> Tuple[Dict[str, Any], int]:
-    import csv
-    import io
-
-    text = str(csv_text or "").strip()
-    if not text:
-        return attach_legacy_error(fail("CSV 内容为空", code="validation_error", legacy={"error": "CSV 内容为空"})), 400
-    reader = csv.DictReader(io.StringIO(text))
-    created: List[str] = []
-    errors: List[str] = []
-    for idx, row in enumerate(reader, start=2):
-        if not isinstance(row, dict):
-            continue
-        pid = str(row.get("project_id") or row.get("id") or "").strip()
-        name = str(row.get("name") or pid).strip()
-        if not pid:
-            errors.append(f"行 {idx}: 缺少 project_id")
-            continue
-        if projects_repo.has_project(pid):
-            errors.append(f"行 {idx}: 项目 {pid} 已存在")
-            continue
-        payload = {
-            "project_id": pid,
-            "name": name or pid,
-            "intro": str(row.get("intro") or "").strip(),
-            "channels": [x.strip() for x in str(row.get("channels") or "wechat").replace("，", ",").split(",") if x.strip()],
-        }
-        result, status = create_project(payload, created_by, tenant_id)
-        if status >= 400:
-            err = result.get("error") or result.get("message") or "创建失败"
-            errors.append(f"行 {idx}: {err}")
-            continue
-        created.append(pid)
-    if not created and errors:
-        return attach_legacy_error(fail("导入失败", code="import_failed", legacy={"error": "; ".join(errors), "errors": errors})), 400
-    return ok({"created": created, "errors": errors, "created_count": len(created)}, legacy={"success": True}), 200
