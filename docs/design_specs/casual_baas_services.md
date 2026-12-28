@@ -45,12 +45,19 @@
 | compliance | 防沉迷/实名 | 4 |
 | pvp | PVP 战斗同步 | 4 |
 
+## 功能可配置化（P4-03）
+
+- 契约：[`baas_feature_config_contract.md`](./baas_feature_config_contract.md)
+- Admin 保存走 `validate_feature_config`；控制台 `casual_services_config_forms.js` 按 feature 表单化
+- 排行榜：`boards[]` 支持 `sort` / `update_policy`(`latest|best|sum`) / `period`；分数表含 `period_key`
+- Public：`GET .../leaderboards` 发现 boards；`submit`/`top` 尊重 board 策略
+
 ## 运维基建（非独立 Feature 首页）
 
 - **时钟**：bootstrap / `GET .../time` 下发 `server_time_unix_ms`
 - **整服维护**：`ops_settings_json.maintenance`；写接口统一 `BAAS_MAINTENANCE`（与区服 open/close 正交）
 - **Remote Config**：`baas_remote_configs`；与 `feature_configs` 分离（后者仍为服务端权威玩法配置）
-- **Telemetry**：`POST .../telemetry/events` 批量入库；GM 仅 summary
+- **Telemetry / 运营驾驶舱**：`POST .../telemetry/events`（客户端白名单）；服务端 `emit`；GM「运营驾驶舱」KPI/漏斗/热力/目标（P4-04）
 - **规模档 / 部署合格**：创建选 S/M/L（CCU）；见 [`baas_scale_profiles.md`](../runbooks/baas_scale_profiles.md) 与 P4-02
 
 ## Public API 鉴权

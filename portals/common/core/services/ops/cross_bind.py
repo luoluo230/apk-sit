@@ -11,7 +11,11 @@ MODULES = (
     "topology_contracts",
     "cluster_importer",
     "topology_registry",
+    "agent_registry_metrics",
+    "agent_registry_jobs",
+    "agent_registry_listing",
     "agent_registry",
+    "agent_registry_detail",
     "runtime_orchestrator",
 )
 

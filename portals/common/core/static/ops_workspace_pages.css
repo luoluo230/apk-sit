@@ -385,6 +385,23 @@
   margin-top: 8px;
 }
 
+.ops-actions-app .ops-exec-summary { margin: 8px 0 12px; }
+.ops-actions-app .ops-exec-table {
+  width: 100%; border-collapse: collapse; font-size: 13px;
+  background: #fff; border: 1px solid #eef1f6; border-radius: 8px; overflow: hidden;
+}
+.ops-actions-app .ops-exec-table th,
+.ops-actions-app .ops-exec-table td {
+  padding: 8px 10px; text-align: left; border-bottom: 1px solid #eef1f6;
+}
+.ops-actions-app .ops-exec-table th { font-size: 11px; color: #8a96a8; background: #fafbfc; }
+.ops-actions-app .ops-exec-raw {
+  margin-top: 10px; border: 1px solid #eef1f6; border-radius: 8px; background: #fafbfc;
+}
+.ops-actions-app .ops-exec-raw > summary {
+  cursor: pointer; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #667085; list-style: none;
+}
+.ops-actions-app .ops-exec-raw > summary::-webkit-details-marker { display: none; }
 .ops-actions-app .ops-exec-output {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
@@ -398,6 +415,7 @@
   color: #e5e7eb;
   max-height: 320px;
   overflow: auto;
+  margin: 0 12px 12px;
 }
 .ops-actions-app .ops-exec-output--ok { border-color: #b7eb8f; box-shadow: inset 3px 0 0 #52c41a; }
 .ops-actions-app .ops-exec-output--warn { border-color: #ffe58f; box-shadow: inset 3px 0 0 #faad14; }

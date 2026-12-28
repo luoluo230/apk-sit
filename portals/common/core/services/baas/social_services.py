@@ -16,10 +16,29 @@ def create_guild(service_id: str, player_id: str, name: str) -> Dict[str, Any]:
     gname = str(name or "").strip()
     if not gname:
         raise ValueError("公会名必填")
+    cfg = get_feature_config(service_id, "guild")
+    create_cost = int(cfg.get("create_cost") or 0)
     guild_id = new_id("guild_")
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
+        if create_cost > 0:
+            wallet = cur.execute(
+                "SELECT balance FROM baas_wallets WHERE service_id=? AND player_id=? AND currency_id=?",
+                (service_id, player_id, "gold"),
+            ).fetchone()
+            balance = int(wallet["balance"] or 0) if wallet else 0
+            if balance < create_cost:
+                raise ValueError("创建公会费用不足")
+            cur.execute(
+                """
+                INSERT INTO baas_wallets (service_id, player_id, currency_id, balance, updated_at)
+                VALUES (?,?,?,?,?)
+                ON CONFLICT(service_id, player_id, currency_id) DO UPDATE SET
+                    balance=excluded.balance, updated_at=excluded.updated_at
+                """,
+                (service_id, player_id, "gold", balance - create_cost, now),
+            )
         cur.execute(
             """
             INSERT INTO baas_guilds (guild_id, service_id, name, leader_player_id, member_count, payload_json, created_at, updated_at)
@@ -31,7 +50,7 @@ def create_guild(service_id: str, player_id: str, name: str) -> Dict[str, Any]:
             "INSERT INTO baas_guild_members (guild_id, service_id, player_id, role, joined_at) VALUES (?,?,?,?,?)",
             (guild_id, service_id, player_id, "leader", now),
         )
-    return {"guild_id": guild_id, "name": gname, "leader_player_id": player_id}
+    return {"guild_id": guild_id, "name": gname, "leader_player_id": player_id, "create_cost": create_cost}
 
 
 def join_guild(service_id: str, player_id: str, guild_id: str) -> Dict[str, Any]:
@@ -170,13 +189,15 @@ def battlepass_claim(service_id: str, player_id: str, level: int) -> Dict[str, A
         for row in cfg.get("level_rewards") or []:
             if int(row.get("level") or 0) != int(level):
                 continue
-            free_rewards = dict(row.get("free_rewards") or {})
+            free_rewards = dict(row.get("free_rewards") or row.get("free") or {})
             if grant_free and free_rewards:
                 from services.baas.afk.afk_reward_grants import grant_rewards
                 rewards_granted.extend(grant_rewards(cur, service_id, player_id, free_rewards))
                 claimed.append(int(level))
+            elif grant_free:
+                claimed.append(int(level))
             if grant_prem:
-                prem = dict(row.get("premium_rewards") or {})
+                prem = dict(row.get("premium_rewards") or row.get("premium") or {})
                 if prem:
                     from services.baas.afk.afk_reward_grants import grant_rewards
                     rewards_granted.extend(grant_rewards(cur, service_id, player_id, prem))
@@ -218,6 +239,9 @@ def battlepass_claim(service_id: str, player_id: str, level: int) -> Dict[str, A
             """,
             (service_id, player_id, state["season_id"], _json_dump(claimed_premium), now),
         )
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(service_id, "battlepass_claim", player_id=player_id, props={"level": int(level)})
     return {"level": int(level), "claimed_levels": claimed, "claimed_premium_levels": claimed_premium, "rewards": rewards_granted}
 
 
@@ -252,6 +276,14 @@ def claim_periodic_task(service_id: str, player_id: str, task_id: str) -> Dict[s
     if not feature_enabled(service_id, "periodic_task"):
         raise ValueError("周期任务未启用")
     tid = str(task_id or "").strip()
+    cfg = get_feature_config(service_id, "periodic_task")
+    task_def = None
+    for bucket in (cfg.get("daily_tasks") or []) + (cfg.get("weekly_tasks") or []):
+        if str(bucket.get("id")) == tid:
+            task_def = bucket
+            break
+    if not task_def:
+        raise ValueError("未知任务")
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
@@ -265,15 +297,12 @@ def claim_periodic_task(service_id: str, player_id: str, task_id: str) -> Dict[s
             "UPDATE baas_periodic_tasks SET status='claimed', claimed_at=?, updated_at=? WHERE service_id=? AND player_id=? AND task_id=?",
             (now, now, service_id, player_id, tid),
         )
-        cfg = get_feature_config(service_id, "periodic_task")
-        task_def = None
-        for bucket in (cfg.get("daily_tasks") or []) + (cfg.get("weekly_tasks") or []):
-            if str(bucket.get("id")) == tid:
-                task_def = bucket
-                break
-        if task_def and task_def.get("rewards"):
+        if task_def.get("rewards"):
             from services.baas.afk.afk_reward_grants import grant_rewards
             grant_rewards(cur, service_id, player_id, dict(task_def["rewards"]))
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(service_id, "task_claim", player_id=player_id, props={"task_id": tid})
     return {"task_id": tid, "status": "claimed"}
 
 
@@ -282,11 +311,13 @@ def update_periodic_task(service_id: str, player_id: str, task_id: str, progress
         raise ValueError("周期任务未启用")
     tid = str(task_id or "").strip()
     cfg = get_feature_config(service_id, "periodic_task")
-    target = 1
+    target = None
     for bucket in (cfg.get("daily_tasks") or []) + (cfg.get("weekly_tasks") or []):
         if str(bucket.get("id")) == tid:
             target = int(bucket.get("target") or 1)
             break
+    if target is None:
+        raise ValueError("未知任务")
     status = "completed" if int(progress) >= target else "active"
     now = _now_iso()
     init_db()

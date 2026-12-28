@@ -1335,6 +1335,27 @@ def init_db():
 
             conn.executescript(BAAS_REALMS_V1_SQL)
             _mark_migration(conn, "baas_realms_v1")
+        if not _migration_applied(conn, "baas_realms_v2"):
+            realm_cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_realms)").fetchall()}
+            if realm_cols:
+                if "entry_host" not in realm_cols:
+                    conn.execute("ALTER TABLE baas_realms ADD COLUMN entry_host TEXT DEFAULT ''")
+                if "entry_port" not in realm_cols:
+                    conn.execute("ALTER TABLE baas_realms ADD COLUMN entry_port INTEGER DEFAULT 0")
+                if "remark" not in realm_cols:
+                    conn.execute("ALTER TABLE baas_realms ADD COLUMN remark TEXT DEFAULT ''")
+            _mark_migration(conn, "baas_realms_v2")
+        if not _migration_applied(conn, "baas_realms_v3"):
+            from models.baas_migrations import BAAS_REALMS_V3_SQL
+
+            realm_cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_realms)").fetchall()}
+            if realm_cols:
+                if "max_registrations" not in realm_cols:
+                    conn.execute("ALTER TABLE baas_realms ADD COLUMN max_registrations INTEGER DEFAULT 0")
+                if "max_online" not in realm_cols:
+                    conn.execute("ALTER TABLE baas_realms ADD COLUMN max_online INTEGER DEFAULT 0")
+            conn.executescript(BAAS_REALMS_V3_SQL)
+            _mark_migration(conn, "baas_realms_v3")
         if not _migration_applied(conn, "baas_ops_infra_v1"):
             from models.baas_migrations import BAAS_OPS_INFRA_V1_SQL
 
@@ -1343,6 +1364,46 @@ def init_db():
                 conn.execute("ALTER TABLE baas_services ADD COLUMN ops_settings_json TEXT DEFAULT '{}'")
             conn.executescript(BAAS_OPS_INFRA_V1_SQL)
             _mark_migration(conn, "baas_ops_infra_v1")
+        if not _migration_applied(conn, "baas_telemetry_cockpit_v1"):
+            from models.baas_migrations import BAAS_TELEMETRY_COCKPIT_V1_SQL
+
+            tel_cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_telemetry_events)").fetchall()}
+            if tel_cols and "source" not in tel_cols:
+                conn.execute("ALTER TABLE baas_telemetry_events ADD COLUMN source TEXT DEFAULT 'client'")
+            conn.executescript(BAAS_TELEMETRY_COCKPIT_V1_SQL)
+            _mark_migration(conn, "baas_telemetry_cockpit_v1")
+        if not _migration_applied(conn, "baas_leaderboard_period_v1"):
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_leaderboard_scores)").fetchall()}
+            if cols and "period_key" not in cols:
+                conn.execute(
+                    """
+                    CREATE TABLE baas_leaderboard_scores_v2 (
+                        service_id TEXT NOT NULL,
+                        board_id TEXT NOT NULL,
+                        period_key TEXT NOT NULL DEFAULT '',
+                        player_id TEXT NOT NULL,
+                        display_name TEXT DEFAULT '',
+                        score REAL DEFAULT 0,
+                        metric TEXT DEFAULT '',
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY (service_id, board_id, period_key, player_id)
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    INSERT INTO baas_leaderboard_scores_v2 (
+                        service_id, board_id, period_key, player_id, display_name, score, metric, updated_at
+                    )
+                    SELECT service_id, board_id, '', player_id, display_name, score, '', updated_at
+                    FROM baas_leaderboard_scores
+                    """
+                )
+                conn.execute("DROP TABLE baas_leaderboard_scores")
+                conn.execute("ALTER TABLE baas_leaderboard_scores_v2 RENAME TO baas_leaderboard_scores")
+            elif cols and "metric" not in cols:
+                conn.execute("ALTER TABLE baas_leaderboard_scores ADD COLUMN metric TEXT DEFAULT ''")
+            _mark_migration(conn, "baas_leaderboard_period_v1")
         # Restore / seed can leave SERIAL sequences behind MAX(id); resync every boot.
         _resync_pg_serial_sequences(conn)
         conn.commit()

@@ -47,8 +47,11 @@ def register_server_management_page_routes(bp) -> None:
         ctx = _hub_page_context("")
         content = _render_local_template("server_management_hub.html", **ctx)
         css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261030-sm3">'
-        js = '<script src="/static/server_management_hub.js?v=20261109-p401"></script>'
+        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261124-sm-cap">'
+        js = (
+            '<script src="/static/server_management_qualify.js?v=20261124-sm-cap"></script>'
+            '<script src="/static/server_management_hub.js?v=20261124-sm-cap"></script>'
+        )
         return _render_ops_page(
             content,
             "服务器管理",
@@ -69,8 +72,11 @@ def register_server_management_page_routes(bp) -> None:
         ctx = _hub_page_context(pid)
         content = _render_local_template("server_management_hub.html", **ctx)
         css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261030-sm3">'
-        js = '<script src="/static/server_management_hub.js?v=20261109-p401"></script>'
+        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261124-sm-cap">'
+        js = (
+            '<script src="/static/server_management_qualify.js?v=20261124-sm-cap"></script>'
+            '<script src="/static/server_management_hub.js?v=20261124-sm-cap"></script>'
+        )
         return _render_ops_page(
             content,
             "服务器管理",

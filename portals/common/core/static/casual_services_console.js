@@ -117,30 +117,37 @@
   }
 
   function configFields(key, cfg) {
-    cfg = cfg || {};
-    if (key === "login") {
-      return (
-        '<label class="baas-toggle"><input type="checkbox" data-cfg="guest_login_enabled"' + (cfg.guest_login_enabled !== false ? " checked" : "") + (canEdit ? "" : " disabled") + "> 游客登录</label>" +
-        '<label class="baas-toggle"><input type="checkbox" data-cfg="password_login_enabled"' + (cfg.password_login_enabled !== false ? " checked" : "") + (canEdit ? "" : " disabled") + "> 账号密码登录</label>" +
-        '<label><span>Token TTL（小时）</span><input type="number" data-cfg="token_ttl_hours" value="' + esc(cfg.token_ttl_hours != null ? cfg.token_ttl_hours : 168) + '"' + (canEdit ? "" : " disabled") + "></label>"
-      );
+    if (window.CasualServicesConfigForms && typeof window.CasualServicesConfigForms.render === "function") {
+      var html = window.CasualServicesConfigForms.render(key, cfg || {}, canEdit);
+      if (html && String(html).indexOf("data-cfg-json") < 0) return html;
+      // renderer 若仍回退到纯 JSON，套一层说明，避免主区像调试页
+      if (html && String(html).indexOf("data-cfg-json") >= 0 && String(html).indexOf("baas-cfg-fallback") < 0) {
+        return (
+          '<div class="baas-cfg-fallback">' +
+          '<p class="ui-explain">该模块暂无专用表单，请用下方高级 JSON 编辑；保存后即时生效。</p>' +
+          html +
+          "</div>"
+        );
+      }
+      return html;
     }
-    if (key === "announce") {
-      return '<label class="wide"><span>受众</span><input type="text" data-cfg="audience" value="' + esc(cfg.audience || "all") + '"' + (canEdit ? "" : " disabled") + "></label>";
+    return (
+      '<div class="baas-cfg-fallback">' +
+      '<p class="ui-explain">该模块暂无专用表单，请用下方高级 JSON 编辑。</p>' +
+      '<label class="wide"><span>高级配置 JSON</span><textarea data-cfg-json data-json-field data-json-empty="object" data-json-type="object" data-json-label="配置 JSON" rows="8"' +
+      (canEdit ? "" : " disabled") + ">" + esc(JSON.stringify(cfg || {}, null, 2)) + "</textarea></label></div>"
+    );
+  }
+
+  function rerenderConfigForm(nextCfg) {
+    var form = document.getElementById("baasConfigForm");
+    if (!form) return;
+    var key = state.activeKey;
+    form.innerHTML = configFields(key, nextCfg || {});
+    bindJsonEditor();
+    if (window.CasualServicesConfigForms && window.CasualServicesConfigForms.bindListActions) {
+      window.CasualServicesConfigForms.bindListActions(form, key, nextCfg || {}, canEdit, rerenderConfigForm);
     }
-    if (key === "mail") {
-      return (
-        '<label><span>收件箱上限</span><input type="number" data-cfg="max_inbox" value="' + esc(cfg.max_inbox != null ? cfg.max_inbox : 100) + '"' + (canEdit ? "" : " disabled") + "></label>" +
-        '<label><span>过期天数</span><input type="number" data-cfg="expire_days" value="' + esc(cfg.expire_days != null ? cfg.expire_days : 30) + '"' + (canEdit ? "" : " disabled") + "></label>"
-      );
-    }
-    if (key === "cloudsave") {
-      return (
-        '<label><span>每玩家 Key 上限</span><input type="number" data-cfg="max_keys_per_player" value="' + esc(cfg.max_keys_per_player != null ? cfg.max_keys_per_player : 32) + '"' + (canEdit ? "" : " disabled") + "></label>" +
-        '<label><span>单值最大字节</span><input type="number" data-cfg="max_value_bytes" value="' + esc(cfg.max_value_bytes != null ? cfg.max_value_bytes : 65536) + '"' + (canEdit ? "" : " disabled") + "></label>"
-      );
-    }
-    return '<label class="wide"><span>配置 JSON</span><textarea data-cfg-json data-json-field data-json-empty="object" data-json-type="object" data-json-label="配置 JSON" rows="8"' + (canEdit ? "" : " disabled") + ">" + esc(JSON.stringify(cfg, null, 2)) + "</textarea></label>";
   }
 
   function renderPanel() {
@@ -165,6 +172,10 @@
     if (item.key === "announce") loadAnnouncements();
     if (item.key === "mail") loadMail();
     bindJsonEditor();
+    var form = document.getElementById("baasConfigForm");
+    if (form && window.CasualServicesConfigForms && window.CasualServicesConfigForms.bindListActions) {
+      window.CasualServicesConfigForms.bindListActions(form, item.key, cfg, canEdit, rerenderConfigForm);
+    }
   }
 
   async function loadAnnouncements() {
@@ -204,6 +215,9 @@
   function readConfigForm(key) {
     var form = document.getElementById("baasConfigForm");
     if (!form) return {};
+    if (window.CasualServicesConfigForms && typeof window.CasualServicesConfigForms.read === "function") {
+      return window.CasualServicesConfigForms.read(form, key, jsonField);
+    }
     var jsonArea = form.querySelector("[data-cfg-json]");
     if (jsonArea) {
       if (jsonField) return jsonField.parse(jsonArea);

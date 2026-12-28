@@ -123,6 +123,7 @@
 | OPEN-2026-11-10-27 | BaaS/拓扑部署 runbook 未勾 | DONE | — | BaaS :5004 health + topology 本机项；生产 compose BLOCKED |
 | OPEN-2026-11-10-29 | `product_ui_scorecard.md` 不存在 | DONE | — | `docs/design_specs/product_ui_scorecard.md` |
 | OPEN-2026-11-10-30 | workstation_ui F0/W2 FAIL 未清 | DONE | — | F0/W2 随 P3-02 scorecard；证据 OPEN-30.json |
+| OPEN-2026-11-24-01 | P4 审计巨石残留：versions / project_list / agent_detail / listing 软上限 | PARTIAL | 软上限 PASS：versions≈480、project_list≈400、agent_detail≈460、listing≈400；`node --check`/`py_compile`/helpers import PASS；证据 `docs/evidence/OPEN-2026-11-24-01-monolith-split.json`；HTTP 页 smoke BLOCKED（本机 :5000 无进程） | 相关页 HTTP smoke（versions / project_list / agent detail 静态+页面 200） |
 
 ---
 
@@ -173,6 +174,82 @@
 
 ---
 
+## Wave H — P4-03 BaaS 功能可配置化
+
+> 真源 Plan：[`P4-03_baas_feature_configurability.md`](./P4-03_baas_feature_configurability.md)；契约：`docs/design_specs/baas_feature_config_contract.md`。
+
+| ID | 描述 | 状态 | 缺口证据 | 升 DONE 门槛 |
+|----|------|------|----------|--------------|
+| GAP-P4-03-W0-BASE | schema/validate + Admin 校验 + forms 骨架 + 契约 | DONE | — | `baas_feature_config_contract.md`；`services/baas/config/*`；forms JS；`docs/evidence/2026-11-24/P4-03_wave_gates.json` |
+| GAP-P4-03-W1-LB | 排行榜策略 + period_key + API + pytest | DONE | — | `test_baas_feature_config_p4_03`；证据同上 |
+| GAP-P4-03-W2-RET | economy/achievement/gift 表单+运行时 | DONE | — | 限购/未知成就/礼包码；证据同上 |
+| GAP-P4-03-W3-SOC | guild/battlepass/periodic_task | DONE | — | create_cost/levels/任务定义；证据同上 |
+| GAP-P4-03-W4-BAT | pve/arena/gacha/idle/tower/hero/inventory | DONE | — | 表单+读配置；证据同上 |
+| GAP-P4-03-W5-INF | remote_config/telemetry/compliance/iap + 门禁 | DONE | — | max_batch/商品校验；证据同上 |
+
+---
+
+## Wave I — P4-04 运营打点驾驶舱
+
+> 真源 Plan：[`P4-04_ops_telemetry_cockpit.md`](./P4-04_ops_telemetry_cockpit.md)；字典：`docs/design_specs/baas_telemetry_event_dictionary.md`。
+
+| ID | 描述 | 状态 | 缺口证据 | 升 DONE 门槛 |
+|----|------|------|----------|--------------|
+| GAP-P4-04-W0-DICT | 事件字典 + emit + source 列 + telemetry goals | DONE | — | `docs/evidence/2026-11-24/P4-04_wave_gates.json` |
+| GAP-P4-04-W1-HOOKS | 服务端权威埋点 | DONE | — | 同上 |
+| GAP-P4-04-W2-ROLLUP | 日聚合 + cockpit API | DONE | — | 同上 |
+| GAP-P4-04-W3-GOALS | 目标与建议引擎 | DONE | — | 同上 |
+| GAP-P4-04-W4-UI | GM 运营驾驶舱 UI | DONE | — | 同上 |
+| GAP-P4-04-W5-GATES | 客户端契约 + pytest + MASTER | DONE | — | 同上 |
+
+---
+
+## Wave J — P4-05 运营分析台（多模块）
+
+> 真源 Plan：[`P4-05_ops_analytics_modules.md`](./P4-05_ops_analytics_modules.md)。
+
+| ID | 描述 | 状态 | 缺口证据 | 升 DONE 门槛 |
+|----|------|------|----------|--------------|
+| GAP-P4-05-W0-API | D3/D7/churn + series/modules API + SVG charts | DONE | — | `docs/evidence/2026-11-24/P4-05_wave_gates.json` |
+| GAP-P4-05-W1-OV | ops-overview 瘦总览 + NAV | DONE | — | 同上 |
+| GAP-P4-05-W2-RET | ops-retention | DONE | — | 同上 |
+| GAP-P4-05-W3-FUN | ops-funnel | DONE | — | 同上 |
+| GAP-P4-05-W4-FEAT | ops-features | DONE | — | 同上 |
+| GAP-P4-05-W5-MONEY | ops-money + pytest/evidence | DONE | — | 同上 |
+
+---
+
+## Wave L — UI 半成品 / 原始 JSON 壳
+
+> 真源：[`UI_RAW_DUMP_AUDIT.md`](./UI_RAW_DUMP_AUDIT.md)。截图事故：服务器管理 BaaS 监听页。
+
+| ID | 描述 | 状态 | 升 DONE 门槛 |
+|----|------|------|--------------|
+| UI-RAW-SM-01 | 服务器管理 monitor/qualify 结构化 | DONE | KPI+区服表+合格卡片；浏览器 8 KPI |
+| UI-RAW-GM-01 | GM 玩家/房间/云存档/AFK/样本 | DONE | 摘要卡+表；JSON 仅折叠 |
+| UI-RAW-OPS-01 | Ops 执行结果结构化 | DONE | 步骤表为主；原始折叠 |
+| UI-RAW-01 | 拓扑节点日志/探测 JSON | DONE | 探测摘要 + 分行日志；原始折叠 |
+| UI-RAW-06 | 发版 onboarding manifestResult | DONE | 成功/失败摘要 + 原始折叠 |
+| UI-RAW-07 | Casual 无 renderer 回退 JSON | DONE | fallback 说明 +「高级 JSON」标注 |
+| UI-RAW-08 | Agent 配置回执 JSON | DONE | KV 表 + 原始折叠 |
+| UI-RAW-04 | 远程配置非 textarea 主编辑 | DONE | KV 主编辑 + 高级 JSON 折叠 |
+
+---
+
+## Wave K — P4-06 功能深潜 + 广告 + 整体观察
+
+> 真源 Plan：[`P4-06_feature_ads_analytics.md`](./P4-06_feature_ads_analytics.md)。
+
+| ID | 描述 | 状态 | 缺口证据 | 升 DONE 门槛 |
+|----|------|------|----------|--------------|
+| GAP-P4-06-W0-EVT | feature_step + ad_* 字典与日 rollup | DONE | — | `docs/evidence/2026-11-24/P4-06_wave_gates.json` |
+| GAP-P4-06-W1-FEAT | 功能总览对比 + 单功能详情/流失点 UI | DONE | — | 同上 |
+| GAP-P4-06-W2-HOL | ops-holistic 整体观察对照 | DONE | — | 同上 |
+| GAP-P4-06-W3-ADS | ops-ads 广告统计全套 | DONE | — | 同上 |
+| GAP-P4-06-W4-GATE | pytest + evidence + asset bump | DONE | — | 同上；pytest 4 passed |
+
+---
+
 ## PARTIAL — 多端真发（代码已解阻，等打包机 E2E）
 
 > 2026-11-24：Capability 已打开 iOS / 微信小游戏；缺 Agent 时准备步红字「无在线构建节点」。  
@@ -209,7 +286,7 @@
 
 | 状态 | 项数 | 含义 |
 |------|------|------|
-| DONE | **77** | 证据门禁已过（含 P4-02 A/B/D） |
+| DONE | **100** | 证据门禁已过（含 P4-02…P4-06 Wave K） |
 | PARTIAL | **5** | iOS/微信 + **P4-02 C 压测 full/scale** |
 | NOT_DONE | **0** | — |
 | BLOCKED | **~14** | 运维签字 / Docker / 跨仓 / **L 档 CCU 实测** 等 |
@@ -217,7 +294,7 @@
 
 
 生产升 DONE 队列：[`OPS_SIGN_OFF_QUEUE.md`](./OPS_SIGN_OFF_QUEUE.md)。  
-可执行闭环 Plan：[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)、[`P6-01_product_workbench_consolidation.md`](./P6-01_product_workbench_consolidation.md)、[`P4-02_baas_scale_qualify_gates.md`](./P4-02_baas_scale_qualify_gates.md)。
+可执行闭环 Plan：[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)、[`P6-01_product_workbench_consolidation.md`](./P6-01_product_workbench_consolidation.md)、[`P4-02_baas_scale_qualify_gates.md`](./P4-02_baas_scale_qualify_gates.md)、[`P4-03_baas_feature_configurability.md`](./P4-03_baas_feature_configurability.md)、[`P4-04_ops_telemetry_cockpit.md`](./P4-04_ops_telemetry_cockpit.md)、[`P4-05_ops_analytics_modules.md`](./P4-05_ops_analytics_modules.md)。
 
 **说明**：禁止把「DONE=45」读成产品已上线完成；PARTIAL/BLOCKED/DEFERRED 仍在。
 
@@ -240,3 +317,7 @@
 | 2026-11-10 | **P6-01**：产品工作台收敛 Wave0–4；COMM-P2-7/OPEN-15→DONE；计数 DONE74 / BLOCKED17 |
 | 2026-11-24 | **P4-02** 挂载：规模档+联调/压测/合格门禁；MASTER Wave G 四 NOT_DONE + L-LOAD BLOCKED |
 | 2026-11-24 | **P4-02 落地**：A/B/D DONE；C PARTIAL（smoke PASS、无 Docker 未跑 M `--full`）；L-LOAD BLOCKED |
+| 2026-11-24 | **P4-03**：Wave H W0–W5 DONE（配置契约+排行榜样板+Catalog 表单/运行时）；证据 `P4-03_wave_gates.json` |
+| 2026-11-24 | **P4-04**：Wave I W0–W5 DONE（事件字典+服务端埋点+日聚合驾驶舱+目标建议）；证据 `P4-04_wave_gates.json` |
+| 2026-11-24 | **P4-05**：Wave J W0–W5 DONE（多模块分析台+D3/D7/流失+本地 SVG）；证据 `P4-05_wave_gates.json` |
+| 2026-11-24 | **P4-06**：Wave K W0–W4 DONE（功能详情/对比/整体观察/广告统计）；证据 `P4-06_wave_gates.json` |

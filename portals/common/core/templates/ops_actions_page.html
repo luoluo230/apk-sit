@@ -52,8 +52,12 @@
         <div class="project-ops-panel-head env-panel-head"><h2>执行结果</h2></div>
         <div class="project-ops-panel-body">
           <div id="execMeta" class="project-ops-note is-hidden"></div>
-          <pre id="execOutput" class="project-ops-output"></pre>
+          <div id="execSummary" class="ops-exec-summary"></div>
           <div id="execEvents"></div>
+          <details class="ops-exec-raw" id="execRawWrap">
+            <summary>原始响应</summary>
+            <pre id="execOutput" class="project-ops-output"></pre>
+          </details>
         </div>
       </section>
     </div>
@@ -100,7 +104,7 @@
   </div>
 </section>
 <script src="/static/ops_platform_api.js?v=20261030-actions-w5"></script>
-<script src="/static/ops_platform_actions.js?v=20261030-actions-w5"></script>
+<script src="/static/ops_platform_actions.js?v=20261124-ui-fix"></script>
 <script>
 (function(){
   var root=document.querySelector('[data-ops-actions-page]');

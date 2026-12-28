@@ -10,7 +10,7 @@ from flask import render_template, request, session
 from models.data import projects_db
 
 BAAS_SHELL_ASSET_VER = "20260827-baas-shell1"
-BAAS_CONSOLE_ASSET_VER = "20260827-json1"
+BAAS_CONSOLE_ASSET_VER = "20261124-ui-fix"
 
 
 def is_baas_standalone() -> bool:
@@ -46,8 +46,20 @@ def _baas_console_css(*extra_files: str) -> str:
 def _baas_console_js(template_name: str) -> str:
     _, json_js = _baas_json_assets()
     if template_name == "baas_gm_console.html":
-        return json_js + f'<script src="/static/baas_gm_console.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
-    return json_js + f'<script src="/static/casual_services_console.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+        return (
+            json_js
+            + f'<script src="/static/baas_gm_ops_charts.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_ops_infra.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_ops_analytics.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_runtime.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_afk_retention.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_console.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+        )
+    return (
+        json_js
+        + f'<script src="/static/casual_services_config_forms.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+        + f'<script src="/static/casual_services_console.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+    )
 
 
 def render_baas_shell_page(

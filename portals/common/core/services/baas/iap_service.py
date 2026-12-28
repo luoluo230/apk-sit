@@ -33,6 +33,8 @@ def create_order(service_id: str, player_id: str, product_id: str, *, platform: 
     if not feature_enabled(service_id, "iap"):
         raise ValueError("IAP 功能未启用")
     product = _product_cfg(get_feature_config(service_id, "iap"), product_id)
+    if not product:
+        raise ValueError("商品不存在")
     order_id = new_id("iap_")
     now = _now_iso()
     init_db()
@@ -59,6 +61,36 @@ def verify_and_deliver(
 ) -> Dict[str, Any]:
     if not feature_enabled(service_id, "iap"):
         raise ValueError("IAP 功能未启用")
+    try:
+        return _verify_and_deliver_inner(
+            service_id,
+            player_id,
+            order_id,
+            receipt=receipt,
+            platform=platform,
+            transaction_id=transaction_id,
+        )
+    except ValueError as exc:
+        from services.baas.telemetry.emit import emit_safe
+
+        emit_safe(
+            service_id,
+            "iap_fail",
+            player_id=player_id,
+            props={"order_id": str(order_id or ""), "reason": str(exc)[:120]},
+        )
+        raise
+
+
+def _verify_and_deliver_inner(
+    service_id: str,
+    player_id: str,
+    order_id: str,
+    *,
+    receipt: str = "",
+    platform: str = "",
+    transaction_id: str = "",
+) -> Dict[str, Any]:
     cfg = get_feature_config(service_id, "iap")
     oid = str(order_id or "").strip()
     init_db()
@@ -162,4 +194,12 @@ def verify_and_deliver(
             """,
             ("delivered", receipt_hash, now, _json_dump(result), oid),
         )
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(
+        service_id,
+        "iap_delivered",
+        player_id=player_id,
+        props={"order_id": oid, "product_id": str(row["product_id"] or "")},
+    )
     return result

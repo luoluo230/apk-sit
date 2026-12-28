@@ -414,63 +414,416 @@
     state.pollTimer = setInterval(function () { loadCards(true); }, 25000);
   }
 
+  var qualifyPanel = window.ServerManagementQualify
+    ? window.ServerManagementQualify.create({
+        api: api,
+        getRuntime: function () { return state.runtime; },
+        getProjectId: function () { return lockedProject; }
+      })
+    : null;
+
   function renderQualify(data) {
-    var q = (data && data.qualify) || {};
-    var badge = document.getElementById('smQualifyBadge');
-    var hint = document.getElementById('smQualifyTierHint');
-    var body = document.getElementById('smQualifyBody');
-    if (badge) badge.textContent = q.badge_zh || '未测';
-    var profile = (data && data.capacity_profile) || (q.profile) || {};
-    if (hint) {
-      hint.textContent = '档位 ' + (data.capacity_tier || q.capacity_tier || '—') +
-        ' · CCU≤' + (profile.ccu_target || '—') +
-        ' · ' + (profile.recommend && profile.recommend.api ? profile.recommend.api : '') +
-        ' · 规则: ' + (q.rule_zh || '联调∧压测∧基建');
-    }
-    if (body && q.contract) {
-      body.textContent = JSON.stringify({
-        deployment_qualified: q.deployment_qualified,
-        badge: q.badge_zh,
-        contract: q.contract,
-        load: q.load,
-        infra: q.infra
-      }, null, 2);
-    }
+    if (qualifyPanel) qualifyPanel.renderQualify(data);
   }
 
-  function qualifyApiKey() {
-    var input = document.getElementById('smQualifyApiKey');
-    return input ? String(input.value || '').trim() : '';
+  function kpiTone(ok, warn) {
+    if (warn) return 'is-warn';
+    if (ok === true) return 'is-ok';
+    if (ok === false) return 'is-bad';
+    return '';
   }
 
-  function runQualify(kind) {
-    if (!state.runtime || !state.runtime.service_id) {
-      alert('无服务 ID');
-      return;
-    }
-    var key = qualifyApiKey();
-    if (!key) {
-      alert('请填写服务密钥（创建服务时下发的 api_secret）');
-      return;
-    }
-    var sid = state.runtime.service_id;
-    var path = '/api/projects/' + encodeURIComponent(lockedProject) +
-      '/baas/services/' + encodeURIComponent(sid) + '/qualify/' + kind;
-    var payload = { api_key: key, use_local_app: true, smoke: kind === 'load' };
-    var out = document.getElementById('smQualifyBody');
-    if (out) out.textContent = '运行中…';
-    api(path, { method: 'POST', body: JSON.stringify(payload) })
-      .then(function (data) {
-        if (out) out.textContent = JSON.stringify(data, null, 2);
-        return api('/api/projects/' + encodeURIComponent(lockedProject) +
-          '/baas/services/' + encodeURIComponent(sid) + '/qualify/status');
-      })
-      .then(function (status) {
-        renderQualify({ capacity_tier: state.runtime.capacity_tier, capacity_profile: state.runtime.capacity_profile, qualify: status });
-      })
-      .catch(function (e) {
-        if (out) out.textContent = '失败: ' + (e.message || e);
+  function renderBaasMonitorBody(data) {
+    var body = document.getElementById('smBaasMonitorBody');
+    if (!body) return;
+    var healthOk = !!(data.health && data.health.ok);
+    var readyOk = !!(data.ready && data.ready.ok);
+    var dbOk = !!(data.database && data.database.ok);
+    var redisConfigured = !!(data.redis && data.redis.configured);
+    var redisOk = !!(data.redis_ping && data.redis_ping.ok);
+    var redisLabel = redisOk ? 'OK' : (redisConfigured ? '不通' : '未配置');
+    var listen = ((data.listen && data.listen.host) || '—') + ':' + ((data.listen && data.listen.port) || '—');
+    var qualifyZh = (data.qualify && data.qualify.badge_zh) || '未测';
+    body.innerHTML =
+      '<div class="sm-kpi-grid">' +
+      '<div class="sm-kpi"><div class="lab">模式</div><div class="val">' + esc(data.server_mode || '—') + '</div></div>' +
+      '<div class="sm-kpi"><div class="lab">规模档</div><div class="val">' + esc(data.capacity_tier || '—') + '</div></div>' +
+      '<div class="sm-kpi"><div class="lab">监听</div><div class="val">' + esc(listen) + '</div></div>' +
+      '<div class="sm-kpi"><div class="lab">Workers</div><div class="val">' + esc(data.workers_env || '1') + '</div></div>' +
+      '<div class="sm-kpi ' + kpiTone(healthOk) + '"><div class="lab">Health</div><div class="val">' + (healthOk ? 'OK' : 'FAIL') + '</div></div>' +
+      '<div class="sm-kpi ' + kpiTone(readyOk) + '"><div class="lab">Ready</div><div class="val">' + (readyOk ? 'OK' : 'FAIL') + '</div></div>' +
+      '<div class="sm-kpi ' + kpiTone(dbOk) + '"><div class="lab">数据库</div><div class="val">' + (dbOk ? 'OK' : 'FAIL') + '</div></div>' +
+      '<div class="sm-kpi ' + kpiTone(redisOk, redisConfigured && !redisOk) + '"><div class="lab">Redis</div><div class="val">' + esc(redisLabel) + '</div></div>' +
+      '</div>' +
+      '<div class="sm-meta-row">' +
+      '<span class="sm-pill sm-pill--neutral">Service ' + esc(data.service_id || '—') + '</span>' +
+      '<span class="sm-pill">' + esc(qualifyZh) + '</span>' +
+      '<span class="sm-pill sm-pill--neutral">更新 ' + esc(data.at || '—') + '</span>' +
+      '</div>';
+  }
+
+  function realmBasePath() {
+    if (!state.runtime || !state.runtime.service_id) return '';
+    return '/api/projects/' + encodeURIComponent(lockedProject) +
+      '/baas/services/' + encodeURIComponent(state.runtime.service_id) + '/realms';
+  }
+
+  function runtimeListenText() {
+    var listen = state.runtime && state.runtime.listen;
+    if (!listen) return '';
+    if (typeof listen === 'string') return listen;
+    var h = listen.host || '';
+    var p = listen.port;
+    if (h || p != null) return String(h || '') + ':' + String(p == null ? '' : p);
+    return '';
+  }
+
+  function entryLabel(r) {
+    var host = String((r && r.entry_host) || '').trim();
+    var port = Number((r && r.entry_port) || 0);
+    if (host && port > 0) return host + ':' + port;
+    if (host) return host;
+    if (port > 0) return ':' + port;
+    var listen = runtimeListenText();
+    return listen ? ('默认 ' + listen) : '默认服务监听';
+  }
+
+  function closeRealmDialog() {
+    var dlg = document.getElementById('smRealmDialog');
+    if (dlg) dlg.hidden = true;
+  }
+
+  function openRealmDialog(mode, realm) {
+    var dlg = document.getElementById('smRealmDialog');
+    var form = document.getElementById('smRealmForm');
+    var title = document.getElementById('smRealmDialogTitle');
+    var fb = document.getElementById('smRealmDialogFeedback');
+    if (!dlg || !form) return;
+    form.mode.value = mode === 'create' ? 'create' : 'edit';
+    form.realm_id.value = (realm && realm.realm_id) || '';
+    form.name.value = (realm && realm.name) || (mode === 'create' ? '新区' : '');
+    form.status.value = (realm && realm.status) || 'new';
+    form.entry_host.value = (realm && realm.entry_host) || '';
+    form.entry_port.value = (realm && realm.entry_port) ? String(realm.entry_port) : '';
+    form.max_registrations.value = (realm && realm.max_registrations != null) ? String(realm.max_registrations) : '0';
+    form.max_online.value = (realm && realm.max_online != null) ? String(realm.max_online) : '0';
+    form.remark.value = (realm && realm.remark) || '';
+    if (title) title.textContent = mode === 'create' ? '新开区' : '编辑区服';
+    if (fb) fb.textContent = '';
+    dlg.hidden = false;
+    try { form.name.focus(); } catch (e) {}
+  }
+
+  function bindRealmDialog() {
+    var form = document.getElementById('smRealmForm');
+    var closeBtn = document.getElementById('smRealmDialogClose');
+    var cancelBtn = document.getElementById('smRealmDialogCancel');
+    if (closeBtn) closeBtn.onclick = closeRealmDialog;
+    if (cancelBtn) cancelBtn.onclick = closeRealmDialog;
+    if (!form || form.dataset.bound === '1') return;
+    form.dataset.bound = '1';
+    form.onsubmit = function (ev) {
+      ev.preventDefault();
+      var base = realmBasePath();
+      if (!base) {
+        alert('无服务 ID');
+        return;
+      }
+      var fb = document.getElementById('smRealmDialogFeedback');
+      var payload = {
+        name: String(form.name.value || '').trim(),
+        status: String(form.status.value || 'new'),
+        entry_host: String(form.entry_host.value || '').trim(),
+        entry_port: Number(form.entry_port.value || 0),
+        max_registrations: Number(form.max_registrations.value || 0),
+        max_online: Number(form.max_online.value || 0),
+        remark: String(form.remark.value || '').trim(),
+      };
+      if (!payload.name) {
+        if (fb) fb.textContent = '名称不能为空';
+        return;
+      }
+      var mode = form.mode.value;
+      var rid = String(form.realm_id.value || '').trim();
+      var req = mode === 'create'
+        ? api(base, { method: 'POST', body: JSON.stringify(payload) })
+        : api(base + '/' + encodeURIComponent(rid), { method: 'PATCH', body: JSON.stringify(payload) });
+      if (fb) fb.textContent = '保存中…';
+      req.then(function () {
+        closeRealmDialog();
+        loadBaasMonitor();
+      }).catch(function (e) {
+        if (fb) fb.textContent = e.message || String(e);
       });
+    };
+  }
+
+  function deleteRealm(realm) {
+    var base = realmBasePath();
+    if (!base || !realm || !realm.realm_id) return;
+    if (!window.confirm('确认删除区服「' + (realm.name || realm.realm_id) + '」？\n有玩家绑定时需强制删除。')) return;
+    var path = base + '/' + encodeURIComponent(realm.realm_id);
+    api(path, { method: 'DELETE' })
+      .then(function () { loadBaasMonitor(); })
+      .catch(function (e) {
+        var msg = e.message || String(e);
+        if (msg.indexOf('玩家') >= 0) {
+          if (window.confirm(msg + '\n是否强制删除并解绑玩家？')) {
+            api(path + '?force=1', { method: 'DELETE' })
+              .then(function () { loadBaasMonitor(); })
+              .catch(function (e2) { alert(e2.message || e2); });
+          }
+          return;
+        }
+        alert(msg);
+      });
+  }
+
+  function displayStatusPill(r) {
+    var ds = String((r && (r.display_status || r.status)) || '—');
+    var zh = String((r && r.display_status_zh) || ds);
+    var cls = 'sm-pill';
+    if (ds === 'open' || ds === 'new') cls += ' sm-pill--ok';
+    else if (ds === 'full' || ds === 'busy' || ds === 'offline') cls += ' sm-pill--bad';
+    else if (ds === 'merging') cls += ' sm-pill--warn';
+    var runtimeOk = r && r.runtime && r.runtime.ok;
+    var tip = runtimeOk === false ? '入口离线' : (r.reason || '');
+    return '<span class="' + cls + '" title="' + esc(tip) + '">' + esc(zh) + '</span>';
+  }
+
+  function capLabel(cur, max) {
+    var c = Number(cur || 0);
+    var m = Number(max || 0);
+    if (m > 0) return c + ' / ' + m;
+    return c + ' / ∞';
+  }
+
+  function runtimeLabel(r) {
+    var rt = (r && r.runtime) || {};
+    if (rt.ok === true) return '<span class="sm-pill sm-pill--ok">运行中</span>';
+    if (rt.ok === false) return '<span class="sm-pill sm-pill--bad" title="' + esc(rt.error || '') + '">离线</span>';
+    return '<span class="sm-pill sm-pill--neutral">未探测</span>';
+  }
+
+  function renderRealmPanel(realmData) {
+    var host = document.getElementById('smRealmPanel');
+    if (!host) return;
+    var items = (realmData && realmData.items) || [];
+    state.realms = items;
+    var rows = items.length
+      ? items.map(function (r) {
+        return '<tr data-realm-id="' + esc(r.realm_id) + '">' +
+          '<td>' + esc(r.name || r.realm_id) + '</td>' +
+          '<td><code class="sm-code">' + esc(r.realm_id) + '</code></td>' +
+          '<td>' + displayStatusPill(r) + '</td>' +
+          '<td>' + runtimeLabel(r) + '</td>' +
+          '<td><code class="sm-code">' + esc(entryLabel(r)) + '</code></td>' +
+          '<td>' + esc(capLabel(r.registered_count, r.max_registrations)) + '</td>' +
+          '<td>' + esc(capLabel(r.online_count, r.max_online)) + '</td>' +
+          '<td class="sm-realm-actions">' +
+          '<button type="button" class="pm-btn pm-btn--compact sm-realm-edit">编辑</button>' +
+          '<button type="button" class="pm-btn pm-btn--compact sm-realm-rename">改名</button>' +
+          '<button type="button" class="pm-btn pm-btn--compact pm-btn--danger sm-realm-del">删除</button>' +
+          '</td></tr>';
+      }).join('')
+      : '<tr><td colspan="8" class="sm-mon-empty">暂无区服</td></tr>';
+    host.innerHTML =
+      '<div class="sm-mon-card-head">' +
+      '<div><h2 class="sm-mon-title">逻辑区服</h2>' +
+      '<p class="sm-mon-sub ui-explain">可设最大注册/在线；达上限自动「已满/繁忙」，入口 /health 不通显示「离线」。客户端 POST …/realms/presence 上报在线。</p></div>' +
+      '<div class="sm-mon-actions"><button type="button" class="pm-btn pm-btn--compact" id="smOpenRealm">新开区</button></div>' +
+      '</div>' +
+      '<table class="sm-realm-table"><thead><tr>' +
+      '<th>名称</th><th>区服 ID</th><th>显示状态</th><th>运行</th><th>入口 IP:端口</th><th>注册</th><th>在线</th><th>操作</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+    var btn = document.getElementById('smOpenRealm');
+    if (btn) {
+      btn.onclick = function () {
+        var listen = state.runtime && state.runtime.listen;
+        var host = '';
+        var port = 0;
+        if (listen && typeof listen === 'object') {
+          host = String(listen.host || '');
+          port = Number(listen.port || 0);
+        } else if (listen) {
+          var parts = String(listen).split(':');
+          host = parts.length >= 2 ? parts.slice(0, -1).join(':') : parts[0];
+          port = parts.length >= 2 ? Number(parts[parts.length - 1]) || 0 : 0;
+        }
+        openRealmDialog('create', {
+          name: '新区',
+          status: 'new',
+          entry_host: host,
+          entry_port: port,
+          max_registrations: 0,
+          max_online: 0,
+        });
+      };
+    }
+    host.querySelectorAll('.sm-realm-edit').forEach(function (el) {
+      el.onclick = function () {
+        var tr = el.closest('tr');
+        var id = tr && tr.getAttribute('data-realm-id');
+        var realm = (state.realms || []).find(function (x) { return String(x.realm_id) === String(id); });
+        if (realm) openRealmDialog('edit', realm);
+      };
+    });
+    host.querySelectorAll('.sm-realm-rename').forEach(function (el) {
+      el.onclick = function () {
+        var tr = el.closest('tr');
+        var id = tr && tr.getAttribute('data-realm-id');
+        var realm = (state.realms || []).find(function (x) { return String(x.realm_id) === String(id); });
+        if (!realm) return;
+        var name = window.prompt('修改名称', realm.name || '');
+        if (name == null) return;
+        name = String(name).trim();
+        if (!name) return;
+        api(realmBasePath() + '/' + encodeURIComponent(realm.realm_id), {
+          method: 'PATCH',
+          body: JSON.stringify({ name: name }),
+        }).then(function () { loadBaasMonitor(); }).catch(function (e) { alert(e.message || e); });
+      };
+    });
+    host.querySelectorAll('.sm-realm-del').forEach(function (el) {
+      el.onclick = function () {
+        var tr = el.closest('tr');
+        var id = tr && tr.getAttribute('data-realm-id');
+        var realm = (state.realms || []).find(function (x) { return String(x.realm_id) === String(id); });
+        if (realm) deleteRealm(realm);
+      };
+    });
+  }
+
+  function secretStorageKey() {
+    var sid = state.runtime && state.runtime.service_id;
+    return sid ? ('baas_api_secret:' + sid) : '';
+  }
+
+  function setApiSecretValue(secret, opts) {
+    opts = opts || {};
+    var input = document.getElementById('smQualifyApiKey');
+    if (!input) return;
+    input.value = String(secret || '');
+    var key = secretStorageKey();
+    if (key && secret) {
+      try { sessionStorage.setItem(key, String(secret)); } catch (e) {}
+    }
+    if (opts.showOnce) {
+      var box = document.getElementById('smSecretOnce');
+      if (box) {
+        box.hidden = false;
+        box.innerHTML =
+          '<strong>新密钥（仅此一次，请立刻复制保存）：</strong> ' +
+          '<code class="sm-code" id="smSecretOnceVal">' + esc(secret) + '</code> ' +
+          '<button type="button" class="pm-btn pm-btn--compact" id="smSecretOnceCopy">复制新密钥</button>';
+        var c = document.getElementById('smSecretOnceCopy');
+        if (c) {
+          c.onclick = function () {
+            copyText(secret).then(function () { c.textContent = '已复制'; }).catch(function () { alert('复制失败'); });
+          };
+        }
+      }
+    }
+  }
+
+  function restoreApiSecret() {
+    var input = document.getElementById('smQualifyApiKey');
+    if (!input || input.value) return;
+    var key = secretStorageKey();
+    if (!key) return;
+    try {
+      var v = sessionStorage.getItem(key);
+      if (v) input.value = v;
+    } catch (e) {}
+  }
+
+  function copyText(text) {
+    var t = String(text || '');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(t);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = t;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        resolve();
+      } catch (e) {
+        reject(e);
+      } finally {
+        document.body.removeChild(ta);
+      }
+    });
+  }
+
+  function bindSecretUx() {
+    var input = document.getElementById('smQualifyApiKey');
+    var toggle = document.getElementById('smSecretToggle');
+    var copyBtn = document.getElementById('smSecretCopy');
+    var rotateBtn = document.getElementById('smSecretRotate');
+    if (toggle && !toggle.dataset.bound) {
+      toggle.dataset.bound = '1';
+      toggle.onclick = function () {
+        if (!input) return;
+        var show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        toggle.textContent = show ? '隐藏' : '显示';
+      };
+    }
+    if (copyBtn && !copyBtn.dataset.bound) {
+      copyBtn.dataset.bound = '1';
+      copyBtn.onclick = function () {
+        var v = input ? String(input.value || '').trim() : '';
+        if (!v) {
+          alert('当前没有可复制的密钥。请粘贴已有密钥，或点「轮换密钥」生成。');
+          return;
+        }
+        copyText(v).then(function () {
+          copyBtn.textContent = '已复制';
+          setTimeout(function () { copyBtn.textContent = '复制'; }, 1200);
+        }).catch(function () { alert('复制失败，请手动选中复制'); });
+      };
+    }
+    if (rotateBtn && !rotateBtn.dataset.bound) {
+      rotateBtn.dataset.bound = '1';
+      rotateBtn.onclick = function () {
+        if (!state.runtime || !state.runtime.service_id) {
+          alert('无服务 ID');
+          return;
+        }
+        if (!window.confirm('轮换后旧密钥立即失效，客户端需改用新密钥。继续？')) return;
+        api('/api/projects/' + encodeURIComponent(lockedProject) +
+          '/baas/services/' + encodeURIComponent(state.runtime.service_id) + '/rotate-secret', {
+          method: 'POST',
+          body: '{}',
+        }).then(function (data) {
+          var secret = (data && data.api_secret) || '';
+          if (!secret) {
+            alert('轮换成功但未返回明文，请检查服务端');
+            return;
+          }
+          setApiSecretValue(secret, { showOnce: true });
+          if (input) input.type = 'text';
+          if (toggle) toggle.textContent = '隐藏';
+        }).catch(function (e) { alert(e.message || e); });
+      };
+    }
+    if (input && !input.dataset.boundPersist) {
+      input.dataset.boundPersist = '1';
+      input.addEventListener('change', function () {
+        var key = secretStorageKey();
+        var v = String(input.value || '').trim();
+        if (!key) return;
+        try {
+          if (v) sessionStorage.setItem(key, v);
+          else sessionStorage.removeItem(key);
+        } catch (e) {}
+      });
+    }
   }
 
   function loadBaasMonitor() {
@@ -484,21 +837,9 @@
     api('/api/projects/' + encodeURIComponent(lockedProject) + '/baas/runtime-status')
       .then(function (data) {
         state.runtime = data;
-        if (body) {
-          body.textContent = [
-            '模式: ' + (data.server_mode || ''),
-            '规模档: ' + (data.capacity_tier || '—'),
-            '监听: ' + ((data.listen && data.listen.host) || '') + ':' + ((data.listen && data.listen.port) || ''),
-            'Health: ' + (data.health && data.health.ok ? 'OK' : 'FAIL') + '  Ready: ' + (data.ready && data.ready.ok ? 'OK' : 'FAIL'),
-            '数据库: ' + (data.database && data.database.ok ? 'OK' : 'FAIL'),
-            'Redis: ' + (data.redis_ping && data.redis_ping.ok ? 'OK' : (data.redis && data.redis.configured ? '配置了但不通' : '未配置')),
-            'Workers: ' + (data.workers_env || '1'),
-            'Service: ' + (data.service_id || '—'),
-            '合格: ' + ((data.qualify && data.qualify.badge_zh) || '未测'),
-            '更新: ' + (data.at || ''),
-          ].join('\n');
-        }
+        renderBaasMonitorBody(data);
         renderQualify(data);
+        restoreApiSecret();
         var gm = document.getElementById('smOpenGm');
         var casual = document.getElementById('smOpenCasual');
         if (gm) gm.href = data.gm_href || '#';
@@ -508,47 +849,18 @@
           : null;
       })
       .then(function (realmData) {
-        var host = document.getElementById('smRealmPanel');
-        if (!host || !realmData) return;
-        var items = realmData.items || [];
-        host.innerHTML = '<strong>逻辑区服</strong><ul style="margin:6px 0 0 18px;">' +
-          items.map(function (r) {
-            return '<li>' + esc(r.name || r.realm_id) + ' · ' + esc(r.status) + ' · ' + esc(r.realm_id) + '</li>';
-          }).join('') + '</ul>' +
-          '<button type="button" class="pm-btn pm-btn--compact" id="smOpenRealm">新开区（滚服）</button>';
-        var btn = document.getElementById('smOpenRealm');
-        if (btn && state.runtime && state.runtime.service_id) {
-          btn.onclick = function () {
-            var name = window.prompt('新区名称', '新区');
-            if (!name) return;
-            api('/api/projects/' + encodeURIComponent(lockedProject) + '/baas/services/' + encodeURIComponent(state.runtime.service_id) + '/realms', {
-              method: 'POST',
-              body: JSON.stringify({ name: name, status: 'new' }),
-            }).then(function () { loadBaasMonitor(); }).catch(function (e) { alert(e.message || e); });
-          };
-        }
+        if (realmData) renderRealmPanel(realmData);
       })
       .catch(function (e) {
-        if (body) body.textContent = '状态加载失败: ' + (e.message || e);
+        if (body) body.innerHTML = '<div class="sm-mon-empty" style="color:#cf1322">状态加载失败: ' + esc(e.message || e) + '</div>';
       });
   }
 
   var monRefresh = document.getElementById('smMonitorRefresh');
   if (monRefresh) monRefresh.onclick = function () { loadBaasMonitor(); };
-  var qContract = document.getElementById('smQualifyContractBtn');
-  if (qContract) qContract.onclick = function () { runQualify('contract'); };
-  var qLoad = document.getElementById('smQualifyLoadBtn');
-  if (qLoad) qLoad.onclick = function () { runQualify('load'); };
-  var qStatus = document.getElementById('smQualifyStatusBtn');
-  if (qStatus) qStatus.onclick = function () {
-    if (!state.runtime || !state.runtime.service_id) return;
-    api('/api/projects/' + encodeURIComponent(lockedProject) +
-      '/baas/services/' + encodeURIComponent(state.runtime.service_id) + '/qualify/status')
-      .then(function (status) {
-        renderQualify({ capacity_tier: state.runtime.capacity_tier, capacity_profile: state.runtime.capacity_profile, qualify: status });
-      })
-      .catch(function (e) { alert(e.message || e); });
-  };
+  if (qualifyPanel) qualifyPanel.bind();
+  bindRealmDialog();
+  bindSecretUx();
 
   var cardsMode = !(monitorOnly && lockedProject);
   loadProjects();

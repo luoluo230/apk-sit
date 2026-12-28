@@ -1658,6 +1658,43 @@ button {
   overflow: auto;
   border-radius: 0 0 16px 16px;
 }
+.agent-detail-kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.agent-detail-kv th,
+.agent-detail-kv td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #eef1f6;
+  text-align: left;
+  vertical-align: top;
+}
+.agent-detail-kv th {
+  width: 36%;
+  color: #667085;
+  font-weight: 600;
+  background: #fafbfc;
+}
+.agent-detail-raw {
+  margin-top: 12px;
+  border: 1px solid #eef1f6;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+.agent-detail-raw > summary {
+  cursor: pointer;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #667085;
+  list-style: none;
+}
+.agent-detail-raw > summary::-webkit-details-marker { display: none; }
+.agent-detail-raw .agent-detail-code {
+  border-radius: 0 0 8px 8px;
+  max-height: 280px;
+}
 
 .agent-modal-card--log {
   width: min(960px, calc(100vw - 48px));

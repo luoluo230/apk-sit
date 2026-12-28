@@ -26,8 +26,8 @@
       <div class="baas-gm-pane is-active" data-pane="overview">
         <div class="baas-panel-head">
           <div>
-            <h2>运营概览</h2>
-            <p>查看当前休闲服务玩家规模、未读邮件与活动/兑换码数量；下方为 GM 能力覆盖与待接入项。</p>
+            <h2>工作台概览</h2>
+            <p>查看当前休闲服务玩家规模、未读邮件与活动/兑换码数量；侧栏按 运营 / GM / 运维 / 治理 分类进入各能力。</p>
           </div>
         </div>
         <div id="gmOverviewStats" class="baas-kpi-strip"></div>
@@ -202,7 +202,7 @@
           <input id="gmCsKey" type="text" placeholder="Key（留空=列表）">
           <button type="button" id="gmCsLoadBtn" class="pm-btn">读取</button>
         </div>
-        <pre id="gmCsOut" class="baas-pre"></pre>
+        <div id="gmCsOut" class="baas-detail-card"></div>
       </div>
       <div class="baas-gm-pane" data-pane="items">
         <div class="baas-panel-head">
@@ -285,24 +285,343 @@
           <div><h2>远程配置</h2><p>客户端可读运营配置面（version 单调递增）。与服务端 feature_configs 分离，勿混用。</p></div>
         </div>
         <div id="gmRcMeta" class="baas-kpi-strip">加载中…</div>
-        <label class="wide" style="display:block;margin-top:12px"><span>payload JSON</span>
-          <textarea id="gmRcPayload" rows="14" class="baas-textarea" placeholder='{"activity_switch":true}'></textarea>
-        </label>
+        <div class="baas-rc-kv-toolbar">
+          <button type="button" class="pm-btn pm-btn--compact" id="gmRcAddRow" {% if not can_edit %}disabled{% endif %}>添加键</button>
+          <span class="ui-explain">布尔请填 true/false；对象/数组请用 JSON 字面量。</span>
+        </div>
+        <div id="gmRcKv" class="baas-rc-kv" aria-label="远程配置键值"></div>
+        <details class="baas-raw-details" id="gmRcAdvanced">
+          <summary>高级 JSON</summary>
+          <label class="wide" style="display:block;margin:8px 12px 12px"><span>payload JSON</span>
+            <textarea id="gmRcPayload" rows="10" class="baas-textarea" placeholder='{"activity_switch":true}'></textarea>
+          </label>
+        </details>
         <div class="baas-form-actions">
           <button type="button" id="gmRcRefreshBtn" class="pm-btn">刷新</button>
           <button type="button" id="gmRcSaveBtn" class="pm-btn" {% if not can_edit %}disabled{% endif %}>保存（version+1）</button>
         </div>
       </div>
-      <div class="baas-gm-pane" data-pane="telemetry">
+      <div class="baas-gm-pane" data-pane="ops-overview">
         <div class="baas-panel-head">
-          <div><h2>打点汇总</h2><p>按事件名粗看近 N 小时计数与最近样本；非完整 BI。</p></div>
+          <div>
+            <h2>驾驶舱总览</h2>
+            <p>按 env 隔离的健康摘要与建议；详细曲线请进入下方各分析模块。非自助 BI。</p>
+          </div>
+          <div id="gmOpsOvMeta" class="baas-kpi-strip"></div>
         </div>
-        <div class="baas-inline-toolbar">
-          <label><span>小时</span><input id="gmTelHours" type="number" value="24" min="1" max="168" style="width:72px"></label>
-          <button type="button" id="gmTelRefreshBtn" class="pm-btn">刷新</button>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>从</span><input id="gmOpsOvFrom" type="date" data-ops-from></label>
+            <label><span>到</span><input id="gmOpsOvTo" type="date" data-ops-to></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" id="gmOpsOvRefresh" class="pm-btn" data-ops-refresh="overview">刷新</button>
+            <button type="button" id="gmOpsOvRollup" class="pm-btn pm-btn--primary" data-ops-rollup {% if not can_edit %}disabled{% endif %}>重算今日</button>
+          </div>
         </div>
-        <div id="gmTelCounts" class="baas-list" style="margin-top:12px"></div>
-        <div class="baas-list" style="margin-top:16px"><h3>最近样本</h3><pre id="gmTelSamples" class="baas-pre"></pre></div>
+        <div id="gmOpsOvAdvice" class="baas-tel-advice" aria-live="polite"></div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>健康 KPI</h3><span>区间均值 / 合计</span></div>
+          <div id="gmOpsOvKpis" class="baas-tel-kpi-grid"></div>
+        </section>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>迷你趋势</h3><span>点击模块看完整曲线</span></div>
+          <div id="gmOpsOvSparks" class="baas-ops-spark-grid"></div>
+        </section>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>分析模块</h3><span>各大盘独立界面</span></div>
+          <div id="gmOpsOvModules" class="baas-ops-module-grid"></div>
+        </section>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>目标设置</h3><span>预警比例 = 实际/目标</span></div>
+          <div id="gmOpsOvGoals" class="baas-tel-goals"></div>
+          <div class="baas-form-actions">
+            <button type="button" id="gmOpsOvGoalsSave" class="pm-btn pm-btn--primary" {% if not can_edit %}disabled{% endif %}>保存目标</button>
+          </div>
+        </section>
+        <details class="baas-tel-drill">
+          <summary><span>下钻：近 24h 原始事件</span><span class="baas-tel-drill-hint">排查用</span></summary>
+          <div class="baas-tel-drill-body">
+            <div class="baas-tel-toolbar baas-tel-toolbar--compact">
+              <div class="baas-tel-toolbar-filters">
+                <label><span>小时</span><input id="gmTelHours" type="number" value="24" min="1" max="168"></label>
+              </div>
+              <div class="baas-tel-toolbar-actions">
+                <button type="button" id="gmTelRawBtn" class="pm-btn">刷新原始</button>
+              </div>
+            </div>
+            <div id="gmTelCounts" class="baas-tel-raw-counts"></div>
+            <div class="baas-tel-raw-samples"><h4>最近样本</h4><div id="gmTelSamples"></div></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="baas-gm-pane" data-pane="ops-retention">
+        <div class="baas-panel-head">
+          <div><h2>留存与流失</h2><p>D1/D3/D7 留存曲线与次日流失代理（1−D1）。分日 cohort 表。</p></div>
+          <div id="gmOpsRetMeta" class="baas-kpi-strip"></div>
+        </div>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>从</span><input id="gmOpsRetFrom" type="date"></label>
+            <label><span>到</span><input id="gmOpsRetTo" type="date"></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" class="pm-btn" data-ops-refresh="retention">刷新</button>
+          </div>
+        </div>
+        <div id="gmOpsRetKpis" class="baas-tel-kpi-grid"></div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>留存曲线</h3><span>D1 / D3 / D7</span></div>
+          <div id="gmOpsRetLine" class="baas-ops-chart-host"></div>
+        </section>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>次日流失代理</h3><span>1 − D1</span></div>
+            <div id="gmOpsRetChurn" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>新增柱状</h3><span>按日</span></div>
+            <div id="gmOpsRetBar" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>分日明细</h3><span id="gmOpsRetNote"></span></div>
+          <div id="gmOpsRetTable" class="baas-ops-table-wrap"></div>
+        </section>
+      </div>
+
+      <div class="baas-gm-pane" data-pane="ops-funnel">
+        <div class="baas-panel-head">
+          <div><h2>新手转化</h2><p>漏斗柱状（末日）与各阶段按日曲线；登录/启动转化明细。</p></div>
+          <div id="gmOpsFunMeta" class="baas-kpi-strip"></div>
+        </div>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>从</span><input id="gmOpsFunFrom" type="date"></label>
+            <label><span>到</span><input id="gmOpsFunTo" type="date"></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" class="pm-btn" data-ops-refresh="funnel">刷新</button>
+          </div>
+        </div>
+        <div id="gmOpsFunKpis" class="baas-tel-kpi-grid"></div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>漏斗柱状</h3><span>区间末日</span></div>
+            <div id="gmOpsFunBar" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>分阶段日曲线</h3><span>人数</span></div>
+            <div id="gmOpsFunLine" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>启动→登录转化</h3><span>按日</span></div>
+          <div id="gmOpsFunTable" class="baas-ops-table-wrap"></div>
+        </section>
+      </div>
+
+      <div class="baas-gm-pane" data-pane="ops-holistic">
+        <div class="baas-panel-head">
+          <div><h2>整体观察</h2><p>把留存流失、新手转化与功能参与放到同一观察面；勾选功能看对照 lift。</p></div>
+          <div id="gmOpsHolMeta" class="baas-kpi-strip"></div>
+        </div>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>从</span><input id="gmOpsHolFrom" type="date"></label>
+            <label><span>到</span><input id="gmOpsHolTo" type="date"></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" class="pm-btn" data-ops-refresh="holistic">刷新</button>
+          </div>
+        </div>
+        <div id="gmOpsHolCompare" class="baas-ops-compare" aria-label="对照功能"></div>
+        <div id="gmOpsHolKpis" class="baas-tel-kpi-grid"></div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>留存与流失</h3><span>D1 / 次日流失</span></div>
+            <div id="gmOpsHolRet" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>新手转化</h3><span>漏斗日曲线</span></div>
+            <div id="gmOpsHolFun" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>功能参与对照</h3><span>勾选功能</span></div>
+            <div id="gmOpsHolHeat" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>功能 D1 lift</h3><span>正≈拉动留存</span></div>
+            <div id="gmOpsHolLift" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>功能信号</h3><span id="gmOpsHolNote"></span></div>
+          <div id="gmOpsHolTable" class="baas-ops-table-wrap"></div>
+        </section>
+      </div>
+
+      <div class="baas-gm-pane" data-pane="ops-features">
+        <div class="baas-panel-head">
+          <div><h2>功能总览</h2><p>勾选功能对比参与率与 D1 lift；点击行进入单功能详情与步骤流失。</p></div>
+          <div id="gmOpsFeatMeta" class="baas-kpi-strip"></div>
+        </div>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>从</span><input id="gmOpsFeatFrom" type="date"></label>
+            <label><span>到</span><input id="gmOpsFeatTo" type="date"></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" class="pm-btn" data-ops-refresh="features">刷新</button>
+          </div>
+        </div>
+        <div id="gmOpsFeatCompare" class="baas-ops-compare" aria-label="对比功能"></div>
+        <div id="gmOpsFeatKpis" class="baas-tel-kpi-grid"></div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>对比柱状</h3><span>参与率</span></div>
+            <div id="gmOpsFeatBar" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>对比曲线</h3><span>参与率</span></div>
+            <div id="gmOpsFeatLine" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>D1 lift 曲线</h3><span>勾选功能</span></div>
+          <div id="gmOpsFeatLift" class="baas-ops-chart-host"></div>
+        </section>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>功能明细</h3><span id="gmOpsFeatNote"></span></div>
+          <div id="gmOpsFeatTable" class="baas-ops-table-wrap"></div>
+        </section>
+      </div>
+
+      <div class="baas-gm-pane" data-pane="ops-feature-detail">
+        <div class="baas-panel-head">
+          <div>
+            <h2 id="gmOpsFdTitle">功能详情</h2>
+            <p>单功能参与趋势、D1 lift 与步骤流失点。</p>
+          </div>
+          <div id="gmOpsFdMeta" class="baas-kpi-strip"></div>
+        </div>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>功能</span>
+              <select id="gmOpsFdFeature"></select>
+            </label>
+            <label><span>从</span><input id="gmOpsFdFrom" type="date"></label>
+            <label><span>到</span><input id="gmOpsFdTo" type="date"></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" class="pm-btn" data-ops-refresh="feature-detail">刷新</button>
+            <button type="button" class="pm-btn" id="gmOpsFdBack">返回总览</button>
+          </div>
+        </div>
+        <div id="gmOpsFdKpis" class="baas-tel-kpi-grid"></div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>参与率</h3><span>按日</span></div>
+            <div id="gmOpsFdHeat" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>D1 lift</h3><span>按日</span></div>
+            <div id="gmOpsFdLift" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>步骤 / 流失点</h3><span>末日柱状</span></div>
+          <div id="gmOpsFdStepsBar" class="baas-ops-chart-host"></div>
+          <div id="gmOpsFdSteps" class="baas-ops-table-wrap" style="margin-top:10px"></div>
+        </section>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>分日明细</h3><span id="gmOpsFdNote"></span></div>
+          <div id="gmOpsFdTable" class="baas-ops-table-wrap"></div>
+        </section>
+      </div>
+
+      <div class="baas-gm-pane" data-pane="ops-ads">
+        <div class="baas-panel-head">
+          <div><h2>广告统计</h2><p>展示/完播/中断/点击、人均、分类型、分功能、时段与收益指数。</p></div>
+          <div id="gmOpsAdsMeta" class="baas-kpi-strip"></div>
+        </div>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>从</span><input id="gmOpsAdsFrom" type="date"></label>
+            <label><span>到</span><input id="gmOpsAdsTo" type="date"></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" class="pm-btn" data-ops-refresh="ads">刷新</button>
+          </div>
+        </div>
+        <div id="gmOpsAdsKpis" class="baas-tel-kpi-grid"></div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>量级曲线</h3><span>展示/完播/中断/点击</span></div>
+            <div id="gmOpsAdsVol" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>人数与人均</h3><span></span></div>
+            <div id="gmOpsAdsUsers" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>广告类型</h3><span>展示合计</span></div>
+            <div id="gmOpsAdsType" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>时段分布</h3><span>UTC 小时</span></div>
+            <div id="gmOpsAdsHour" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>分功能广告</h3><span>展示柱状</span></div>
+          <div id="gmOpsAdsFeatBar" class="baas-ops-chart-host"></div>
+          <div id="gmOpsAdsFeatTable" class="baas-ops-table-wrap" style="margin-top:10px"></div>
+        </section>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>分日明细</h3><span id="gmOpsAdsNote"></span></div>
+          <div id="gmOpsAdsTable" class="baas-ops-table-wrap"></div>
+        </section>
+      </div>
+
+      <div class="baas-gm-pane" data-pane="ops-money">
+        <div class="baas-panel-head">
+          <div><h2>变现健康</h2><p>IAP/商城/失败柱状与按日曲线、付费率趋势（事件量指数，非金额 ARPU）。</p></div>
+          <div id="gmOpsMoneyMeta" class="baas-kpi-strip"></div>
+        </div>
+        <div class="baas-tel-toolbar">
+          <div class="baas-tel-toolbar-filters">
+            <label><span>从</span><input id="gmOpsMoneyFrom" type="date"></label>
+            <label><span>到</span><input id="gmOpsMoneyTo" type="date"></label>
+          </div>
+          <div class="baas-tel-toolbar-actions">
+            <button type="button" class="pm-btn" data-ops-refresh="money">刷新</button>
+          </div>
+        </div>
+        <div id="gmOpsMoneyKpis" class="baas-tel-kpi-grid"></div>
+        <div class="baas-tel-split">
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>区间合计柱状</h3><span>事件次数</span></div>
+            <div id="gmOpsMoneyBar" class="baas-ops-chart-host"></div>
+          </section>
+          <section class="baas-tel-section">
+            <div class="baas-tel-section-head"><h3>付费率曲线</h3><span>按日</span></div>
+            <div id="gmOpsMoneyPay" class="baas-ops-chart-host"></div>
+          </section>
+        </div>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>成交量日曲线</h3><span>IAP / 商城 / 失败</span></div>
+          <div id="gmOpsMoneyLine" class="baas-ops-chart-host"></div>
+        </section>
+        <section class="baas-tel-section">
+          <div class="baas-tel-section-head"><h3>分日明细</h3><span></span></div>
+          <div id="gmOpsMoneyTable" class="baas-ops-table-wrap"></div>
+        </section>
       </div>
       <div class="baas-gm-pane" data-pane="gameserver">
         <div class="baas-panel-head">
@@ -328,7 +647,7 @@
           <input id="gmAfkPlayerId" type="text" placeholder="玩家 ID">
           <button type="button" id="gmAfkSnapshotBtn" class="pm-btn">加载快照</button>
         </div>
-        <pre id="gmAfkSnapshot" class="baas-pre is-hidden"></pre>
+        <div id="gmAfkSnapshot" class="baas-detail-card is-hidden"></div>
         <div class="baas-form-grid" style="margin-top:12px">
           <label><span>英雄 ID</span><input id="gmAfkHeroId" type="number" value="1"></label>
           <label><span>等级</span><input id="gmAfkHeroLevel" type="number" placeholder="可选"></label>

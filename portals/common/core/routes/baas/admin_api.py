@@ -178,7 +178,19 @@ def register_baas_admin_routes(bp) -> None:
 
         if request.method == "GET":
             realm_service.ensure_default_realm(service_id, actor=_actor())
-            return jsonify({"ok": True, "data": {"items": realm_service.list_realms(service_id, include_closed=True)}})
+            from services.baas import realm_capacity
+
+            items = realm_service.list_realms(service_id, include_closed=True)
+            listen = realm_capacity.default_listen()
+            return jsonify(
+                {
+                    "ok": True,
+                    "data": {
+                        "items": realm_capacity.enrich_realms(items, fallback_listen=listen, probe=True),
+                        "online_window_sec": realm_capacity.ONLINE_WINDOW_SEC,
+                    },
+                }
+            )
         if not can_edit_project(project_id, _actor()):
             return baas_fail_exc(Exception("无权限"))
         payload = request.get_json(silent=True) or {}
@@ -188,8 +200,71 @@ def register_baas_admin_routes(bp) -> None:
                 name=str(payload.get("name") or "新区"),
                 actor=_actor(),
                 status=str(payload.get("status") or "new"),
+                entry_host=str(payload.get("entry_host") or ""),
+                entry_port=int(payload.get("entry_port") or 0),
+                remark=str(payload.get("remark") or ""),
+                max_registrations=int(payload.get("max_registrations") or 0),
+                max_online=int(payload.get("max_online") or 0),
             )
-            return jsonify({"ok": True, "data": row}), 201
+            from services.baas import realm_capacity
+
+            return jsonify(
+                {"ok": True, "data": realm_capacity.enrich_realm(row, fallback_listen=realm_capacity.default_listen())}
+            ), 201
+        except ValueError as exc:
+            return baas_fail_exc(exc)
+
+    @bp.route(
+        "/api/projects/<project_id>/baas/services/<service_id>/realms/<realm_id>",
+        methods=["GET", "PATCH", "DELETE"],
+    )
+    @admin_required("projects")
+    def baas_realm_item_api(project_id: str, service_id: str, realm_id: str):
+        if project_id not in projects_db or not is_casual_baas_project(project_id):
+            return baas_fail_exc(Exception("项目不存在或非 BaaS"))
+        svc = get_service(service_id)
+        if not svc or str(svc.get("project_id")) != project_id:
+            return baas_fail_exc(Exception("服务不存在"))
+        from services.baas import realm_service
+
+        from services.baas import realm_capacity
+
+        if request.method == "GET":
+            row = realm_service.get_realm(service_id, realm_id)
+            if not row:
+                return baas_fail_exc(Exception("区服不存在"))
+            return jsonify(
+                {"ok": True, "data": realm_capacity.enrich_realm(row, fallback_listen=realm_capacity.default_listen())}
+            )
+        if not can_edit_project(project_id, _actor()):
+            return baas_fail_exc(Exception("无权限"))
+        if request.method == "DELETE":
+            force = str(request.args.get("force") or "").strip() in ("1", "true", "yes")
+            try:
+                return jsonify({"ok": True, "data": realm_service.delete_realm(service_id, realm_id, force=force)})
+            except ValueError as exc:
+                return baas_fail_exc(exc)
+        payload = request.get_json(silent=True) or {}
+        kwargs = {}
+        if "name" in payload:
+            kwargs["name"] = payload.get("name")
+        if "status" in payload:
+            kwargs["status"] = payload.get("status")
+        if "entry_host" in payload:
+            kwargs["entry_host"] = payload.get("entry_host")
+        if "entry_port" in payload:
+            kwargs["entry_port"] = payload.get("entry_port")
+        if "remark" in payload:
+            kwargs["remark"] = payload.get("remark")
+        if "max_registrations" in payload:
+            kwargs["max_registrations"] = payload.get("max_registrations")
+        if "max_online" in payload:
+            kwargs["max_online"] = payload.get("max_online")
+        try:
+            row = realm_service.update_realm(service_id, realm_id, **kwargs)
+            return jsonify(
+                {"ok": True, "data": realm_capacity.enrich_realm(row, fallback_listen=realm_capacity.default_listen())}
+            )
         except ValueError as exc:
             return baas_fail_exc(exc)
 

@@ -67,28 +67,94 @@
     </div>
     <div class="sm-hub-meta" id="smMeta"></div>
     {% endif %}
-    <div class="sm-baas-monitor env-panel" id="smBaasMonitor"{% if not monitor_only %} hidden{% endif %}>
-      <div class="ops-panel-head"><strong>BaaS 运行状态</strong></div>
-      <pre id="smBaasMonitorBody" class="sm-baas-monitor-body" style="white-space:pre-wrap;font-size:13px;margin:8px 0;">加载中…</pre>
-      <div class="ops-page-head-actions" style="gap:8px;display:flex;flex-wrap:wrap;">
-        <a class="pm-btn pm-btn--primary pm-btn--compact" id="smOpenGm" href="#">打开 GM</a>
-        <a class="pm-btn pm-btn--compact" id="smOpenCasual" href="#">功能配置</a>
-        <button class="pm-btn pm-btn--compact" type="button" id="smMonitorRefresh">刷新状态</button>
-      </div>
-      <div id="smRealmPanel" style="margin-top:12px;"></div>
-      <div class="ops-panel" id="smQualifyPanel" style="margin-top:16px;border-top:1px solid rgba(0,0,0,.08);padding-top:12px;">
-        <div class="ops-panel-head"><strong>部署合格</strong>
-          <span id="smQualifyBadge" class="baas-tag" style="margin-left:8px;">未测</span>
+    <div class="sm-baas-monitor" id="smBaasMonitor"{% if not monitor_only %} hidden{% endif %}>
+      <section class="sm-mon-card">
+        <div class="sm-mon-card-head">
+          <div>
+            <h2 class="sm-mon-title">BaaS 运行状态</h2>
+            <p class="sm-mon-sub ui-explain">监听健康探针与入口；安装扩容请用 Deploy-BaasOneClick。</p>
+          </div>
+          <div class="sm-mon-actions">
+            <a class="pm-btn pm-btn--primary pm-btn--compact" id="smOpenGm" href="#">打开 GM</a>
+            <a class="pm-btn pm-btn--compact" id="smOpenCasual" href="#">功能配置</a>
+            <button class="pm-btn pm-btn--compact" type="button" id="smMonitorRefresh">刷新状态</button>
+          </div>
         </div>
-        <p class="ui-explain" id="smQualifyTierHint" style="margin:6px 0 10px;">规模档与推荐配置加载中…</p>
-        <div class="ops-page-head-actions" style="gap:8px;display:flex;flex-wrap:wrap;align-items:center;">
-          <label class="ui-explain">服务密钥 <input id="smQualifyApiKey" type="password" placeholder="X-Baas-Api-Key" style="min-width:180px"></label>
-          <button type="button" class="pm-btn pm-btn--compact" id="smQualifyContractBtn">一键联调</button>
-          <button type="button" class="pm-btn pm-btn--compact" id="smQualifyLoadBtn">一键压测(smoke)</button>
-          <button type="button" class="pm-btn pm-btn--compact" id="smQualifyStatusBtn">刷新合格状态</button>
+        <div id="smBaasMonitorBody" class="sm-mon-body" aria-live="polite">
+          <div class="sm-mon-empty">加载中…</div>
         </div>
-        <pre id="smQualifyBody" class="sm-baas-monitor-body" style="white-space:pre-wrap;font-size:12px;margin-top:10px;max-height:280px;overflow:auto;">尚未运行联调/压测。</pre>
-      </div>
+      </section>
+
+      <section class="sm-mon-card" id="smRealmPanel">
+        <div class="sm-mon-card-head">
+          <h2 class="sm-mon-title">逻辑区服</h2>
+        </div>
+        <div class="sm-mon-empty">加载中…</div>
+      </section>
+
+      <section class="sm-mon-card" id="smQualifyPanel">
+        <div class="sm-mon-card-head">
+          <div class="sm-mon-title-row">
+            <h2 class="sm-mon-title">部署合格</h2>
+            <span id="smQualifyBadge" class="sm-pill sm-pill--neutral">未测</span>
+          </div>
+          <p class="sm-mon-sub ui-explain" id="smQualifyTierHint">规模档与推荐配置加载中…</p>
+        </div>
+        <div class="sm-qualify-toolbar">
+          <div class="sm-qualify-key-wrap">
+            <label class="sm-qualify-key" for="smQualifyApiKey"><span>服务密钥</span></label>
+            <div class="sm-secret-row">
+              <input id="smQualifyApiKey" type="password" placeholder="粘贴已有密钥，或点「轮换密钥」生成" autocomplete="off">
+              <button type="button" class="pm-btn pm-btn--compact" id="smSecretToggle" title="显示/隐藏">显示</button>
+              <button type="button" class="pm-btn pm-btn--compact" id="smSecretCopy" title="复制当前密钥">复制</button>
+              <button type="button" class="pm-btn pm-btn--compact" id="smSecretRotate" title="生成新密钥（旧密钥立即失效）">轮换密钥</button>
+            </div>
+            <p class="sm-secret-hint" id="smSecretHint">密钥仅创建/轮换时明文可见；库中只存哈希，无法回显历史明文。联调需填入密钥。</p>
+            <div class="sm-secret-once" id="smSecretOnce" hidden></div>
+          </div>
+          <div class="sm-mon-actions">
+            <button type="button" class="pm-btn pm-btn--compact" id="smQualifyContractBtn">一键联调</button>
+            <button type="button" class="pm-btn pm-btn--compact" id="smQualifyLoadBtn">一键压测(smoke)</button>
+            <button type="button" class="pm-btn pm-btn--compact" id="smQualifyStatusBtn">刷新合格状态</button>
+          </div>
+        </div>
+        <div id="smQualifyBody" class="sm-qualify-body">
+          <div class="sm-mon-empty">尚未运行联调/压测。</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="ops-dialog" id="smRealmDialog" hidden>
+      <form class="ops-dialog-card sm-hub-dialog" id="smRealmForm">
+        <div class="ops-dialog-head">
+          <h2 id="smRealmDialogTitle">编辑区服</h2>
+          <button class="pm-btn pm-btn--compact" id="smRealmDialogClose" type="button" aria-label="关闭">×</button>
+        </div>
+        <div class="ops-dialog-body">
+          <input type="hidden" name="realm_id" value="">
+          <input type="hidden" name="mode" value="edit">
+          <label class="ops-dialog-field"><span>名称</span><input name="name" required maxlength="80" placeholder="一区"></label>
+          <label class="ops-dialog-field"><span>状态</span>
+            <select name="status">
+              <option value="new">new（新区）</option>
+              <option value="open">open（开放）</option>
+              <option value="full">full（满员）</option>
+              <option value="closed">closed（关闭）</option>
+            </select>
+          </label>
+          <label class="ops-dialog-field"><span>入口 IP / 主机</span><input name="entry_host" maxlength="128" placeholder="如 127.0.0.1 或 api.example.com"></label>
+          <label class="ops-dialog-field"><span>入口端口</span><input name="entry_port" type="number" min="0" max="65535" placeholder="如 5004；0=沿用服务监听"></label>
+          <label class="ops-dialog-field"><span>最大注册数</span><input name="max_registrations" type="number" min="0" placeholder="0=不限制"></label>
+          <label class="ops-dialog-field"><span>最大在线数</span><input name="max_online" type="number" min="0" placeholder="0=不限制"></label>
+          <label class="ops-dialog-field wide"><span>备注</span><textarea name="remark" rows="2" maxlength="200" placeholder="可选"></textarea></label>
+          <p class="sm-mon-sub">入口地址用于运行探测（/health）与客户端选服；达注册/在线上限会自动切到「已满/繁忙」，入口不通显示「离线」。客户端需调 presence 心跳统计在线。</p>
+        </div>
+        <div class="ops-dialog-feedback" id="smRealmDialogFeedback"></div>
+        <div class="ops-dialog-actions">
+          <button class="pm-btn pm-btn--compact" id="smRealmDialogCancel" type="button">取消</button>
+          <button class="pm-btn pm-btn--primary pm-btn--compact" type="submit">保存</button>
+        </div>
+      </form>
     </div>
     {% if not monitor_only %}
     <div class="env-line-cards-wrap">

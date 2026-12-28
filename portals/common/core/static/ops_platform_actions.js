@@ -169,9 +169,9 @@
       out.className='ops-exec-output ops-exec-output--'+tone;
       out.textContent=raw;
     }
-    var statusLabel = d.ok ? '成功: ' : '失败: ';
-    if (d.degraded) statusLabel = '降级执行: ';
-    var metaText = statusLabel+(d.message||d.error||mode)+(d.trace_id?(' | trace='+d.trace_id):'')+(d.approval_id?(' | approval='+d.approval_id):'');
+    var statusLabel = d.ok ? '成功' : '失败';
+    if (d.degraded) statusLabel = '降级执行';
+    var metaText = statusLabel+' · '+(d.message||d.error||mode)+(d.trace_id?(' · trace '+d.trace_id):'')+(d.approval_id?(' · approval '+d.approval_id):'');
     const execMeta=$('execMeta');
     if(execMeta){
       execMeta.textContent=metaText;
@@ -183,6 +183,19 @@
       } else {
         execMeta.style.cssText='background:#fff2f0;color:#cf1322;padding:6px 10px;border-radius:6px;border:1px solid #ffccc7';
       }
+    }
+    const sum=$('execSummary');
+    if(sum){
+      const steps=Array.isArray(d.steps)?d.steps:(Array.isArray(d.effects)?d.effects:[]);
+      const rows=steps.map(function(s){
+        const name=s.name||s.action||s.step||s.type||'-';
+        const st=s.ok===false||s.status==='failed'?'FAIL':(s.ok||s.status==='ok'||s.status==='success'?'PASS':(s.status||'—'));
+        const msg=s.message||s.detail||s.error||'';
+        return '<tr><td>'+esc(name)+'</td><td>'+esc(st)+'</td><td>'+esc(msg)+'</td></tr>';
+      }).join('');
+      sum.innerHTML = rows
+        ? '<table class="ops-exec-table"><thead><tr><th>步骤</th><th>结果</th><th>说明</th></tr></thead><tbody>'+rows+'</tbody></table>'
+        : '<div class="project-ops-note">'+(esc(d.message||d.error||'无分步结果，见原始响应'))+'</div>';
     }
     if(mode==='execute' && d.ok) await loadAgentRegistryAndQueue();
   }

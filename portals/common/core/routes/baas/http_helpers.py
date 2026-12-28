@@ -33,9 +33,18 @@ def baas_player_auth(service_id: str, auth_service):
     if not player_id or not token:
         return None, baas_fail("BAAS_AUTH_PLAYER_REQUIRED")
     try:
-        return auth_service.resolve_player(service_id, player_id, token), None
+        player = auth_service.resolve_player(service_id, player_id, token)
     except Exception as exc:
         return None, baas_fail_exc(exc)
+    # 鉴权成功即刷新在线 presence（失败不影响业务请求）
+    try:
+        from services.baas import realm_capacity
+
+        realm_hdr = str(request.headers.get("X-Baas-Realm-Id") or "").strip()
+        realm_capacity.touch_presence(service_id, str(player.get("player_id") or player_id), realm_hdr)
+    except Exception:
+        pass
+    return player, None
 
 
 def run_baas(fn: Callable[[], Any]) -> Tuple[Any, int]:

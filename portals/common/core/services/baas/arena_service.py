@@ -412,5 +412,13 @@ def settle_battle(
         on_arena_settled(service_id, player_id)
     except Exception:
         pass
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(
+        service_id,
+        "arena_battle",
+        player_id=player_id,
+        props={"win": bool(result.get("win")), "battle_id": bid},
+    )
     return result
 

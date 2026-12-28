@@ -13,42 +13,162 @@ from services.baas.service_crud import feature_enabled, get_feature_config
 # --- Leaderboard ---
 
 
-def submit_score(service_id: str, player_id: str, board_id: str, score: float, *, display_name: str = "") -> Dict[str, Any]:
+def _leaderboard_boards(service_id: str) -> List[Dict[str, Any]]:
+    cfg = get_feature_config(service_id, "leaderboard")
+    boards = cfg.get("boards") if isinstance(cfg, dict) else None
+    return [b for b in (boards or []) if isinstance(b, dict) and str(b.get("id") or "").strip()]
+
+
+def _resolve_board(service_id: str, board_id: str) -> Dict[str, Any]:
+    bid = str(board_id or "").strip()
+    if not bid:
+        raise ValueError("榜单 id 必填")
+    for board in _leaderboard_boards(service_id):
+        if str(board.get("id")) == bid:
+            return board
+    # Guild-war specialty boards may be generated from active season without a catalog row.
+    if bid.startswith("guild_war:"):
+        season = bid.split(":", 1)[-1].strip() or "default"
+        return {
+            "id": bid,
+            "name": bid,
+            "metric": "score",
+            "sort": "desc",
+            "update_policy": "best",
+            "period": "none",
+            "season_id": season,
+            "limit": 100,
+            "scope": "cross_server",
+        }
+    raise ValueError(f"未知榜单：{bid}")
+
+
+def list_boards(service_id: str) -> List[Dict[str, Any]]:
+    """Client discovery: board config summary."""
+    if not feature_enabled(service_id, "leaderboard"):
+        return []
+    out = []
+    for board in _leaderboard_boards(service_id):
+        out.append(
+            {
+                "id": str(board.get("id")),
+                "name": str(board.get("name") or board.get("id")),
+                "metric": str(board.get("metric") or "score"),
+                "sort": str(board.get("sort") or "desc"),
+                "update_policy": str(board.get("update_policy") or "best"),
+                "period": str(board.get("period") or "none"),
+                "season_id": str(board.get("season_id") or ""),
+                "limit": int(board.get("limit") or 100),
+                "scope": str(board.get("scope") or "service"),
+            }
+        )
+    return out
+
+
+def _apply_update_policy(policy: str, sort: str, incoming: float, existing: float | None) -> float:
+    pol = str(policy or "best").lower()
+    order = str(sort or "desc").lower()
+    value = float(incoming)
+    if existing is None or pol == "latest":
+        return value
+    prev = float(existing)
+    if pol == "sum":
+        return prev + value
+    # best
+    if order == "asc":
+        return min(prev, value)
+    return max(prev, value)
+
+
+def submit_score(
+    service_id: str,
+    player_id: str,
+    board_id: str,
+    score: float,
+    *,
+    display_name: str = "",
+    metric: str = "",
+) -> Dict[str, Any]:
     if not feature_enabled(service_id, "leaderboard"):
         raise ValueError("排行榜功能未启用")
-    bid = str(board_id or "default").strip()
+    board = _resolve_board(service_id, board_id)
+    bid = str(board["id"])
+    from services.baas.config.period_keys import board_period_key
+
+    period_key = board_period_key(board)
+    board_metric = str(board.get("metric") or "score")
+    # Client-supplied metric is ignored; board config wins.
+    _ = metric
+    policy = str(board.get("update_policy") or "best")
+    sort = str(board.get("sort") or "desc")
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
         existing = cur.execute(
-            "SELECT score FROM baas_leaderboard_scores WHERE service_id=? AND board_id=? AND player_id=?",
-            (service_id, bid, player_id),
+            """
+            SELECT score FROM baas_leaderboard_scores
+            WHERE service_id=? AND board_id=? AND period_key=? AND player_id=?
+            """,
+            (service_id, bid, period_key, player_id),
         ).fetchone()
-        new_score = max(float(score), float(existing["score"] or 0)) if existing else float(score)
+        prev = float(existing["score"]) if existing else None
+        new_score = _apply_update_policy(policy, sort, float(score), prev)
         cur.execute(
             """
-            INSERT INTO baas_leaderboard_scores (service_id, board_id, player_id, display_name, score, updated_at)
-            VALUES (?,?,?,?,?,?)
-            ON CONFLICT(service_id, board_id, player_id) DO UPDATE SET
-                score=excluded.score, display_name=excluded.display_name, updated_at=excluded.updated_at
+            INSERT INTO baas_leaderboard_scores (
+                service_id, board_id, period_key, player_id, display_name, score, metric, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?)
+            ON CONFLICT(service_id, board_id, period_key, player_id) DO UPDATE SET
+                score=excluded.score,
+                display_name=excluded.display_name,
+                metric=excluded.metric,
+                updated_at=excluded.updated_at
             """,
-            (service_id, bid, player_id, display_name or player_id, new_score, now),
+            (service_id, bid, period_key, player_id, display_name or player_id, new_score, board_metric, now),
         )
-    return {"board_id": bid, "player_id": player_id, "score": new_score}
+    return {
+        "board_id": bid,
+        "player_id": player_id,
+        "score": new_score,
+        "period_key": period_key,
+        "metric": board_metric,
+        "update_policy": policy,
+    }
 
 
-def top_scores(service_id: str, board_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+def top_scores(
+    service_id: str,
+    board_id: str,
+    limit: int = 50,
+    *,
+    period_key: str | None = None,
+) -> List[Dict[str, Any]]:
     if not feature_enabled(service_id, "leaderboard"):
         return []
-    bid = str(board_id or "default").strip()
+    board = _resolve_board(service_id, board_id)
+    bid = str(board["id"])
+    from services.baas.config.period_keys import board_period_key
+
+    pk = period_key if period_key is not None else board_period_key(board)
+    sort = str(board.get("sort") or "desc").lower()
+    order_sql = "ASC" if sort == "asc" else "DESC"
+    cfg_limit = int(board.get("limit") or 100)
+    try:
+        req_limit = int(limit or cfg_limit)
+    except (TypeError, ValueError):
+        req_limit = cfg_limit
+    take = max(1, min(req_limit, cfg_limit, 500))
     init_db()
     with get_cursor() as cur:
         rows = cur.execute(
-            """
-            SELECT player_id, display_name, score, updated_at FROM baas_leaderboard_scores
-            WHERE service_id=? AND board_id=? ORDER BY score DESC LIMIT ?
+            f"""
+            SELECT player_id, display_name, score, metric, period_key, updated_at
+            FROM baas_leaderboard_scores
+            WHERE service_id=? AND board_id=? AND period_key=?
+            ORDER BY score {order_sql}, updated_at ASC
+            LIMIT ?
             """,
-            (service_id, bid, min(limit, 200)),
+            (service_id, bid, pk, take),
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -104,8 +224,10 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
     try:
         from services.baas.afk.afk_shop_service import purchase as afk_purchase
         return afk_purchase(service_id, player_id, product_id)
-    except ValueError:
-        raise
+    except ValueError as exc:
+        # Fall through to economy catalog when AFK shop does not own the product.
+        if "不存在" not in str(exc):
+            raise
     except Exception:
         pass
     if not feature_enabled(service_id, "economy"):
@@ -117,8 +239,16 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
         raise ValueError("商品不存在")
     price = int(product.get("price") or 0)
     currency = str(product.get("currency_id") or "gold")
+    limit_per_player = int(product.get("limit_per_player") or 0)
     init_db()
     with get_cursor() as cur:
+        if limit_per_player > 0:
+            bought = cur.execute(
+                "SELECT COUNT(*) AS cnt FROM baas_shop_orders WHERE service_id=? AND player_id=? AND product_id=?",
+                (service_id, player_id, pid),
+            ).fetchone()
+            if int(bought["cnt"] or 0) >= limit_per_player:
+                raise ValueError("已达限购次数")
         wallet = _wallet_row(cur, service_id, player_id, currency)
         balance = int(wallet["balance"] or 0) if wallet else 0
         if balance < price:
@@ -141,6 +271,14 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
             """,
             (order_id, service_id, player_id, pid, price, currency, now),
         )
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(
+        service_id,
+        "shop_purchase",
+        player_id=player_id,
+        props={"product_id": pid, "price": price, "currency_id": currency},
+    )
     return {"order_id": order_id, "product_id": pid, "spent": price, "currency_id": currency}
 
 
@@ -177,6 +315,10 @@ def claim_achievement(service_id: str, player_id: str, achievement_id: str) -> D
     if not feature_enabled(service_id, "achievement"):
         raise ValueError("成就功能未启用")
     aid = str(achievement_id or "").strip()
+    cfg = get_feature_config(service_id, "achievement")
+    defn = next((d for d in (cfg.get("definitions") or []) if str(d.get("id")) == aid), None)
+    if not defn:
+        raise ValueError("未知成就")
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
@@ -190,9 +332,7 @@ def claim_achievement(service_id: str, player_id: str, achievement_id: str) -> D
             "UPDATE baas_player_achievements SET status='claimed', claimed_at=?, updated_at=? WHERE service_id=? AND player_id=? AND achievement_id=?",
             (now, now, service_id, player_id, aid),
         )
-        cfg = get_feature_config(service_id, "achievement")
-        defn = next((d for d in (cfg.get("definitions") or []) if str(d.get("id")) == aid), None)
-        if defn and defn.get("rewards"):
+        if defn.get("rewards"):
             from services.baas.afk.afk_reward_grants import grant_rewards
             grant_rewards(cur, service_id, player_id, dict(defn["rewards"]))
     return {"achievement_id": aid, "status": "claimed", "claimed_at": now}
@@ -203,7 +343,10 @@ def report_achievement_progress(service_id: str, player_id: str, achievement_id:
         raise ValueError("成就功能未启用")
     aid = str(achievement_id or "").strip()
     cfg = get_feature_config(service_id, "achievement")
-    target = next((int(d.get("target") or 1) for d in (cfg.get("definitions") or []) if str(d.get("id")) == aid), 1)
+    defn = next((d for d in (cfg.get("definitions") or []) if str(d.get("id")) == aid), None)
+    if not defn:
+        raise ValueError("未知成就")
+    target = int(defn.get("target") or 1)
     status = "completed" if int(progress) >= target else "in_progress"
     now = _now_iso()
     init_db()
@@ -230,8 +373,16 @@ def redeem_gift(service_id: str, player_id: str, code: str) -> Dict[str, Any]:
     if not c:
         raise ValueError("兑换码必填")
     cfg = get_feature_config(service_id, "gift")
-    pack = next((p for p in (cfg.get("codes") or []) if str(p.get("code", "")).upper() == c), None)
-    rewards = (pack or {}).get("rewards") or []
+    code_cfg = next((p for p in (cfg.get("codes") or []) if str(p.get("code", "")).upper() == c), None)
+    packs_by_id = {str(p.get("id")): p for p in (cfg.get("packs") or []) if p.get("id")}
+    rewards = list((code_cfg or {}).get("rewards") or [])
+    if code_cfg and not rewards:
+        pack_ref = packs_by_id.get(str(code_cfg.get("pack_id") or ""))
+        if pack_ref and isinstance(pack_ref.get("rewards"), dict):
+            rewards = [{"type": "currency", "currency_id": k, "amount": int(v or 0)} for k, v in pack_ref["rewards"].items()]
+        elif pack_ref and isinstance(pack_ref.get("rewards"), list):
+            rewards = list(pack_ref.get("rewards") or [])
+    max_cfg_redeems = int((code_cfg or {}).get("max_redemptions") or (code_cfg or {}).get("max_redeems") or 1)
     init_db()
     with get_cursor() as cur:
         gm_code = cur.execute(
@@ -262,10 +413,15 @@ def redeem_gift(service_id: str, player_id: str, code: str) -> Dict[str, Any]:
                 ).fetchone()
                 if int(used_count["cnt"] or 0) >= per_player_limit:
                     raise ValueError("已达个人兑换上限")
-        elif not pack:
+        elif not code_cfg:
             raise ValueError("兑换码无效")
-        elif int(pack.get("redeemed_count") or 0) >= int(pack.get("max_redeems") or 1):
-            raise ValueError("兑换码已用完")
+        else:
+            global_used = cur.execute(
+                "SELECT COUNT(*) AS cnt FROM baas_gift_redemptions WHERE service_id=? AND code=?",
+                (service_id, c),
+            ).fetchone()
+            if max_cfg_redeems > 0 and int(global_used["cnt"] or 0) >= max_cfg_redeems:
+                raise ValueError("兑换码已用完")
         used = cur.execute(
             "SELECT 1 FROM baas_gift_redemptions WHERE service_id=? AND player_id=? AND code=? LIMIT 1",
             (service_id, player_id, c),
@@ -307,4 +463,7 @@ def redeem_gift(service_id: str, player_id: str, code: str) -> Dict[str, Any]:
                         quantity=int(reward.get("quantity") or reward.get("amount") or 1),
                     )
                     granted.append(reward)
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(service_id, "gift_redeem", player_id=player_id, props={"code": c})
     return {"code": c, "rewards": granted or rewards}

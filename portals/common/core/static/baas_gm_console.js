@@ -9,23 +9,107 @@
   var canEdit = root.dataset.canEdit === "true";
   var base = "/api/projects/" + encodeURIComponent(projectId) + "/baas/services/" + encodeURIComponent(serviceId) + "/gm";
   var activePane = "overview";
+  /** 大类折叠状态：默认全收起；含当前页的大类自动展开。 */
+  var navExpanded = null;
 
   var toast = window.DeliveryCommon && window.DeliveryCommon.toast
     ? function (m, t) { window.DeliveryCommon.toast(m, t || "info"); }
     : function (m) { alert(m); };
   var jsonField = window.BaasJsonField;
 
+  /**
+   * 侧栏两级分类：section（大类）→ group（小类）→ items。
+   * 大类固定：总览 / 运营 / GM / 运维 / 治理。
+   */
   var NAV = [
-    { group: "概览", items: [{ id: "overview", label: "运营概览" }] },
-    { group: "玩家运营", items: [{ id: "players", label: "玩家查询" }, { id: "moderation", label: "封禁与禁言" }] },
-    { group: "触达", items: [{ id: "mail", label: "邮件补偿" }, { id: "templates", label: "邮件模板" }, { id: "announce", label: "公告跑马灯" }] },
-    { group: "活动留存", items: [{ id: "retention", label: "留存运营" }, { id: "gifts", label: "兑换码" }, { id: "activities", label: "活动配置" }] },
-    { group: "经济数据", items: [{ id: "wallet", label: "钱包调整" }, { id: "items", label: "道具发放" }, { id: "leaderboard", label: "排行榜" }, { id: "cloudsave", label: "云存档" }] },
-    { group: "运维基建", items: [{ id: "maintenance", label: "维护" }, { id: "remoteconfig", label: "远程配置" }, { id: "telemetry", label: "打点" }] },
-    { group: "GameServer", items: [{ id: "gameserver", label: "在线运维" }] },
-    { group: "休闲对战", items: [{ id: "rooms", label: "房间与对战" }] },
-    { group: "AFK 养成", items: [{ id: "afk", label: "AFK 运维" }] },
-    { group: "治理", items: [{ id: "audit", label: "审计日志" }, { id: "coverage", label: "能力清单" }] }
+    {
+      section: "总览",
+      groups: [
+        { group: "", items: [{ id: "overview", label: "工作台概览" }] }
+      ]
+    },
+    {
+      section: "运营",
+      groups: [
+        {
+          group: "分析看板",
+          items: [
+            { id: "ops-overview", label: "驾驶舱总览" },
+            { id: "ops-holistic", label: "整体观察" },
+            { id: "ops-retention", label: "留存与流失" },
+            { id: "ops-funnel", label: "新手转化" },
+            { id: "ops-features", label: "功能总览" },
+            { id: "ops-feature-detail", label: "功能详情" },
+            { id: "ops-ads", label: "广告统计" },
+            { id: "ops-money", label: "变现健康" }
+          ]
+        }
+      ]
+    },
+    {
+      section: "GM",
+      groups: [
+        {
+          group: "玩家与风控",
+          items: [
+            { id: "players", label: "玩家查询" },
+            { id: "moderation", label: "封禁与禁言" }
+          ]
+        },
+        {
+          group: "触达与活动",
+          items: [
+            { id: "mail", label: "邮件补偿" },
+            { id: "templates", label: "邮件模板" },
+            { id: "announce", label: "公告跑马灯" },
+            { id: "retention", label: "留存运营" },
+            { id: "gifts", label: "兑换码" },
+            { id: "activities", label: "活动配置" }
+          ]
+        },
+        {
+          group: "经济与养成",
+          items: [
+            { id: "wallet", label: "钱包调整" },
+            { id: "items", label: "道具发放" },
+            { id: "leaderboard", label: "排行榜" },
+            { id: "cloudsave", label: "云存档" },
+            { id: "afk", label: "AFK 运维" }
+          ]
+        }
+      ]
+    },
+    {
+      section: "运维",
+      groups: [
+        {
+          group: "服务配置",
+          items: [
+            { id: "maintenance", label: "整服维护" },
+            { id: "remoteconfig", label: "远程配置" }
+          ]
+        },
+        {
+          group: "在线与对战",
+          items: [
+            { id: "gameserver", label: "GameServer 在线" },
+            { id: "rooms", label: "房间与对战" }
+          ]
+        }
+      ]
+    },
+    {
+      section: "治理",
+      groups: [
+        {
+          group: "",
+          items: [
+            { id: "audit", label: "审计日志" },
+            { id: "coverage", label: "能力清单" }
+          ]
+        }
+      ]
+    }
   ];
 
   var COVERAGE = [
@@ -47,7 +131,7 @@
     { title: "留存运营（赛季/战令/VIP/爬塔）", status: "done", note: "retention 页签：兑换码概览、竞技结算、战令 rollover、VIP/爬塔 GM。" },
     { title: "整服维护闸", status: "done", note: "运维基建 → 维护；公共写接口 BAAS_MAINTENANCE。" },
     { title: "远程配置 Remote Config", status: "done", note: "运维基建 → 远程配置；客户端 since_version 增量。" },
-    { title: "打点 Telemetry 汇总", status: "done", note: "运维基建 → 打点；按 event_name 粗看。" }
+    { title: "运营分析台（P4-05）", status: "done", note: "运营分析：总览/留存流失/新手转化/功能参与/变现；本地 SVG 曲线。" }
   ];
 
   function csrf() {
@@ -69,18 +153,66 @@
     return d.data;
   }
 
+  function sectionContainsPane(sec, paneId) {
+    return (sec.groups || []).some(function (g) {
+      return (g.items || []).some(function (item) { return item.id === paneId; });
+    });
+  }
+
+  function initNavExpanded() {
+    if (navExpanded) return;
+    navExpanded = {};
+    NAV.forEach(function (sec) { navExpanded[sec.section] = false; });
+  }
+
+  /** 仅在切页时展开目标大类；手动折叠不会被强制弹回。 */
+  function expandSectionForPane(paneId) {
+    initNavExpanded();
+    NAV.forEach(function (sec) {
+      if (sectionContainsPane(sec, paneId)) navExpanded[sec.section] = true;
+    });
+  }
+
   function renderNav() {
     var host = document.getElementById("gmNav");
     if (!host) return;
+    initNavExpanded();
     var html = "";
-    NAV.forEach(function (g) {
-      html += '<div class="baas-nav-group">' + esc(g.group) + "</div>";
-      g.items.forEach(function (item) {
-        var cls = item.id === activePane ? " baas-nav-item is-active" : " baas-nav-item";
-        html += '<button type="button" class="' + cls.trim() + '" data-pane="' + esc(item.id) + '">' + esc(item.label) + "</button>";
+    NAV.forEach(function (sec, si) {
+      var open = !!navExpanded[sec.section];
+      html +=
+        '<section class="baas-nav-section' +
+        (si === 0 ? " is-first" : "") +
+        (open ? " is-open" : " is-collapsed") +
+        '" data-nav-sec="' + esc(sec.section) + '">' +
+        '<button type="button" class="baas-nav-section-title" data-nav-toggle="' +
+        esc(sec.section) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
+        '<span class="baas-nav-chevron" aria-hidden="true"></span>' +
+        '<span class="baas-nav-section-label">' + esc(sec.section) + "</span>" +
+        "</button>" +
+        '<div class="baas-nav-section-body">';
+      (sec.groups || []).forEach(function (g) {
+        if (g.group) {
+          html += '<div class="baas-nav-group">' + esc(g.group) + "</div>";
+        }
+        (g.items || []).forEach(function (item) {
+          var cls = "baas-nav-item" + (item.id === activePane ? " is-active" : "");
+          html +=
+            '<button type="button" class="' + cls + '" data-pane="' + esc(item.id) + '">' +
+            esc(item.label) + "</button>";
+        });
       });
+      html += "</div></section>";
     });
     host.innerHTML = html;
+    host.querySelectorAll("[data-nav-toggle]").forEach(function (btn) {
+      btn.onclick = function () {
+        var key = btn.getAttribute("data-nav-toggle");
+        initNavExpanded();
+        navExpanded[key] = !navExpanded[key];
+        renderNav();
+      };
+    });
     host.querySelectorAll("[data-pane]").forEach(function (btn) {
       btn.onclick = function () { switchPane(btn.getAttribute("data-pane")); };
     });
@@ -88,56 +220,24 @@
 
   function switchPane(id) {
     activePane = id || "overview";
+    if (activePane === "telemetry") activePane = "ops-overview";
+    expandSectionForPane(activePane);
     renderNav();
     document.querySelectorAll(".baas-gm-pane").forEach(function (p) {
       p.classList.toggle("is-active", p.getAttribute("data-pane") === activePane);
     });
-    if (activePane === "retention") loadRetention().catch(function () {});
-    if (activePane === "maintenance") loadMaintenance().catch(function () {});
-    if (activePane === "remoteconfig") loadRemoteConfig().catch(function () {});
-    if (activePane === "telemetry") loadTelemetry().catch(function () {});
-  }
-
-  async function loadMaintenance() {
-    var d = await api("/maintenance");
-    var en = document.getElementById("gmMaintEnabled");
-    var ag = document.getElementById("gmMaintAllowGm");
-    var msg = document.getElementById("gmMaintMessage");
-    var until = document.getElementById("gmMaintUntil");
-    if (en) en.value = d.enabled ? "true" : "false";
-    if (ag) ag.value = d.allow_gm === false ? "false" : "true";
-    if (msg) msg.value = d.message || "";
-    if (until) until.value = d.until_unix_ms || 0;
-  }
-
-  async function loadRemoteConfig() {
-    var d = await api("/remote-config");
-    var meta = document.getElementById("gmRcMeta");
-    var ta = document.getElementById("gmRcPayload");
-    if (meta) {
-      meta.innerHTML =
-        '<span class="baas-kpi-chip">version <b>' + esc(d.version) + "</b></span>" +
-        '<span class="baas-kpi-chip">更新 <b>' + esc(d.updated_at || "-") + "</b></span>" +
-        '<span class="baas-kpi-chip">操作者 <b>' + esc(d.updated_by || "-") + "</b></span>";
+    if (activePane === "retention" && afkPanel) {
+      afkPanel.loadRetention().catch(function () {});
     }
-    if (ta) ta.value = JSON.stringify(d.payload || {}, null, 2);
-  }
-
-  async function loadTelemetry() {
-    var hoursEl = document.getElementById("gmTelHours");
-    var hours = hoursEl ? Number(hoursEl.value || 24) : 24;
-    var d = await api("/telemetry/summary?hours=" + encodeURIComponent(hours));
-    var host = document.getElementById("gmTelCounts");
-    var samples = document.getElementById("gmTelSamples");
-    var rows = d.by_event || [];
-    if (host) {
-      host.innerHTML = rows.length
-        ? rows.map(function (r) {
-            return '<div class="baas-list-row"><b>' + esc(r.event_name) + "</b> <span>" + esc(r.count) + "</span></div>";
-          }).join("")
-        : '<div class="baas-empty">暂无事件</div>';
+    if (opsInfra) {
+      opsInfra.onPane(activePane).catch(function () {});
     }
-    if (samples) samples.textContent = JSON.stringify(d.recent || [], null, 2);
+    if (opsAnalytics) {
+      opsAnalytics.onPane(activePane).catch(function () {});
+    }
+    if (runtimePanel) {
+      runtimePanel.onPane(activePane).catch(function () {});
+    }
   }
 
   function renderCoverage() {
@@ -209,7 +309,27 @@
     var box = document.getElementById("gmPlayerDetail");
     if (!box) return;
     box.classList.remove("is-hidden");
-    box.innerHTML = "<pre>" + esc(JSON.stringify(d, null, 2)) + "</pre>";
+    var profile = d.profile || d.player || d || {};
+    var wallet = d.wallet || d.balances || profile.wallet || {};
+    var walletRows = Object.keys(wallet).map(function (k) {
+      return '<tr><td>' + esc(k) + "</td><td>" + esc(wallet[k]) + "</td></tr>";
+    }).join("");
+    var mailN = (d.unread_mail_count != null ? d.unread_mail_count : (d.mail && d.mail.unread)) || 0;
+    box.innerHTML =
+      '<div class="baas-detail-grid">' +
+      '<div class="baas-detail-block"><div class="lab">玩家</div><div class="val">' +
+      esc(profile.display_name || d.display_name || pid) + "</div>" +
+      '<div class="meta">' + esc(d.player_id || pid) + "</div></div>" +
+      '<div class="baas-detail-block"><div class="lab">未读邮件</div><div class="val">' + esc(mailN) + "</div></div>" +
+      '<div class="baas-detail-block"><div class="lab">禁言至</div><div class="val">' +
+      esc(profile.mute_until || d.mute_until || "—") + "</div></div>" +
+      "</div>" +
+      (walletRows
+        ? '<table class="baas-ops-table" style="margin-top:10px"><thead><tr><th>货币</th><th>余额</th></tr></thead><tbody>' +
+          walletRows + "</tbody></table>"
+        : "") +
+      '<details class="baas-raw-details"><summary>原始数据</summary><pre class="baas-pre">' +
+      esc(JSON.stringify(d, null, 2)) + "</pre></details>";
   }
 
   async function loadBans() {
@@ -260,26 +380,6 @@
     host.innerHTML = rows.map(function (r) {
       return '<div class="baas-list-row"><div><div>' + esc(r.code) + " · " + esc(r.code_type || "shared") + '</div><div class="meta">已用 ' + esc(r.use_count) + " / " + esc(r.max_uses || "∞") + "</div></div></div>";
     }).join("") || '<div class="baas-list-row"><span>暂无兑换码</span></div>';
-  }
-
-  async function loadRetention() {
-    var d = await api("/retention/overview");
-    var ov = document.getElementById("gmRetentionOverview");
-    if (ov) {
-      var arena = d.arena || {};
-      var bp = d.battlepass || {};
-      ov.innerHTML =
-        '<div class="baas-list-row"><div><div>竞技赛季</div><div class="meta">' + esc(arena.season_name || arena.season_id || "—") + " · 截止 " + esc(arena.season_ends_at || "—") + '</div></div></div>' +
-        '<div class="baas-list-row"><div><div>战令赛季</div><div class="meta">' + esc(bp.season_name || bp.season_id || "—") + " · 截止 " + esc(bp.season_ends_at || "—") + '</div></div></div>' +
-        '<div class="baas-list-row"><div><div>兑换码</div><div class="meta">共 ' + esc(d.gift_code_count || 0) + " 条</div></div></div>";
-    }
-    var giftHost = document.getElementById("gmRetentionGiftList");
-    if (giftHost) {
-      var rows = d.gift_codes || [];
-      giftHost.innerHTML = rows.slice(0, 20).map(function (r) {
-        return '<div class="baas-list-row"><div><div>' + esc(r.code) + '</div><div class="meta">' + esc(r.code_type || "shared") + " · " + esc(r.use_count) + "/" + esc(r.max_uses || "∞") + "</div></div></div>";
-      }).join("") || '<div class="baas-list-row"><span>暂无兑换码</span></div>';
-    }
   }
 
   async function loadAnnouncements() {
@@ -350,90 +450,6 @@
     }).join("") || '<div class="baas-list-row"><span>暂无审计记录</span></div>';
   }
 
-  async function loadRooms() {
-    var statusEl = document.getElementById("gmRoomStatus");
-    var status = statusEl ? statusEl.value : "";
-    var rows = await api("/rooms?limit=50" + (status ? "&status=" + encodeURIComponent(status) : ""));
-    var host = document.getElementById("gmRoomList");
-    if (!host) return;
-    host.innerHTML = rows.length
-      ? rows.map(function (r) {
-        return '<div class="baas-list-row"><div><div><b>' + esc(r.room_id) + "</b> · " + esc(r.status) + "</div>" +
-          '<div class="meta">' + esc((r.players || []).join(", ")) + " · battle=" + esc(r.battle_id || "-") + " · frames=" + esc(r.frame_count || 0) + "</div></div>" +
-          '<div class="actions">' +
-          '<button type="button" class="pm-btn pm-btn--ghost" data-room-detail="' + esc(r.room_id) + '">详情</button>' +
-          (canEdit ? '<button type="button" class="pm-btn pm-btn--ghost" data-room-close="' + esc(r.room_id) + '">解散</button>' : "") +
-          "</div></div>";
-      }).join("")
-      : '<div class="baas-list-row"><span>暂无在线房间（请先在休闲服务配置中启用 PVP）</span></div>';
-    host.querySelectorAll("[data-room-detail]").forEach(function (btn) {
-      btn.onclick = function () { showRoomDetail(btn.getAttribute("data-room-detail")); };
-    });
-    host.querySelectorAll("[data-room-close]").forEach(function (btn) {
-      btn.onclick = function () {
-        if (!confirm("确认强制解散该房间？")) return;
-        api("/rooms/" + encodeURIComponent(btn.getAttribute("data-room-close")) + "/close", {
-          method: "POST",
-          body: JSON.stringify({ reason: "gm_force_close" }),
-        }).then(function () { loadRooms(); toast("房间已解散", "success"); loadAudit(); })
-          .catch(function (e) { toast(e.message, "error"); });
-      };
-    });
-    var replays = await api("/rooms/replays?limit=10");
-    var rpHost = document.getElementById("gmReplayList");
-    if (rpHost) {
-      rpHost.innerHTML = (replays || []).length
-        ? replays.map(function (r) {
-          return '<div class="baas-list-row"><div><div>' + esc(r.replay_id) + '</div><div class="meta">' + esc(r.battle_id || "") + " · " + esc(r.created_at || "") + "</div></div></div>";
-        }).join("")
-        : '<div class="baas-list-row"><span>暂无回放</span></div>';
-    }
-  }
-
-  async function showRoomDetail(roomId) {
-    var d = await api("/rooms/" + encodeURIComponent(roomId));
-    var box = document.getElementById("gmRoomDetail");
-    if (!box) return;
-    box.classList.remove("is-hidden");
-    var actions = canEdit
-      ? '<div class="baas-form-actions">' +
-        '<button type="button" class="pm-btn" id="gmRoomFinishBtn">强制结束对局</button>' +
-        '<input id="gmRoomKickTarget" type="text" placeholder="踢出 player_id" style="max-width:200px">' +
-        '<button type="button" class="pm-btn" id="gmRoomKickBtn">踢人</button>' +
-        "</div>"
-      : "";
-    box.innerHTML = actions + "<pre>" + esc(JSON.stringify(d, null, 2)) + "</pre>";
-    var finishBtn = document.getElementById("gmRoomFinishBtn");
-    if (finishBtn) {
-      finishBtn.onclick = function () {
-        api("/rooms/" + encodeURIComponent(roomId) + "/finish", { method: "POST", body: JSON.stringify({ result: { reason: "gm" } }) })
-          .then(function () { loadRooms(); showRoomDetail(roomId); toast("对局已结束", "success"); })
-          .catch(function (e) { toast(e.message, "error"); });
-      };
-    }
-    var kickBtn = document.getElementById("gmRoomKickBtn");
-    if (kickBtn) {
-      kickBtn.onclick = function () {
-        var target = (document.getElementById("gmRoomKickTarget") || {}).value || "";
-        if (!target.trim()) { toast("请填写 player_id", "error"); return; }
-        api("/rooms/" + encodeURIComponent(roomId) + "/kick", { method: "POST", body: JSON.stringify({ player_id: target.trim() }) })
-          .then(function () { loadRooms(); showRoomDetail(roomId); toast("已踢出", "success"); })
-          .catch(function (e) { toast(e.message, "error"); });
-      };
-    }
-  }
-
-  async function loadGsHealth() {
-    var host = document.getElementById("gmGsHealth");
-    if (!host) return;
-    try {
-      var d = await api("/gameserver/health");
-      host.innerHTML = '<span class="baas-kpi-chip">Ops <b>' + (d.success === true || d.ready ? "在线" : "可达") + "</b></span>";
-    } catch (e) {
-      host.innerHTML = '<span class="baas-kpi-chip">Ops <b>离线</b></span><span class="meta">' + esc(e.message) + "</span>";
-    }
-  }
-
   function initJsonGuards() {
     if (!jsonField) return;
     jsonField.bindScope(root);
@@ -458,7 +474,29 @@
       var key = document.getElementById("gmCsKey").value.trim();
       var path = "/cloudsave/" + encodeURIComponent(pid) + (key ? "/" + encodeURIComponent(key) : "");
       api(path).then(function (d) {
-        document.getElementById("gmCsOut").textContent = JSON.stringify(d, null, 2);
+        var out = document.getElementById("gmCsOut");
+        if (!out) return;
+        var keys = d.keys || d.items || [];
+        if (Array.isArray(keys) && keys.length && !key) {
+          out.innerHTML =
+            '<table class="baas-ops-table"><thead><tr><th>Key</th><th>更新</th></tr></thead><tbody>' +
+            keys.map(function (k) {
+              var kid = typeof k === "string" ? k : (k.key || k.name || "");
+              var ts = typeof k === "string" ? "" : (k.updated_at || k.ts || "");
+              return "<tr><td>" + esc(kid) + "</td><td>" + esc(ts || "—") + "</td></tr>";
+            }).join("") +
+            "</tbody></table>" +
+            '<details class="baas-raw-details"><summary>原始数据</summary><pre class="baas-pre">' +
+            esc(JSON.stringify(d, null, 2)) + "</pre></details>";
+        } else {
+          var payload = d.value != null ? d.value : (d.data != null ? d.data : d);
+          out.innerHTML =
+            '<div class="baas-detail-grid">' +
+            '<div class="baas-detail-block"><div class="lab">玩家</div><div class="val">' + esc(pid) + "</div></div>" +
+            '<div class="baas-detail-block"><div class="lab">Key</div><div class="val">' + esc(key || d.key || "—") + "</div></div>" +
+            "</div>" +
+            '<pre class="baas-pre" style="margin-top:10px">' + esc(JSON.stringify(payload, null, 2)) + "</pre>";
+        }
       }).catch(function (e) { toast(e.message, "error"); });
     };
     if (!canEdit) return;
@@ -611,168 +649,52 @@
       }).then(function () { loadTemplates(); toast("模板已保存", "success"); })
         .catch(function (e) { toast(e.message, "error"); });
     };
-    var gsHealthBtn = document.getElementById("gmGsHealthBtn");
-    if (gsHealthBtn) gsHealthBtn.onclick = function () { loadGsHealth().catch(function (e) { toast(e.message, "error"); }); };
-    var gsKickBtn = document.getElementById("gmGsKickBtn");
-    if (gsKickBtn) gsKickBtn.onclick = function () {
-      var target = document.getElementById("gmGsKickTarget").value.trim();
-      if (!target) { toast("请填写玩家 ID 或 token", "error"); return; }
-      var body = target.indexOf("_") >= 0 && target.length < 64 ? { player_id: target } : { session_token: target };
-      api("/gameserver/kick", { method: "POST", body: JSON.stringify(body) })
-        .then(function () { toast("踢人请求已发送", "success"); loadAudit(); })
-        .catch(function (e) { toast(e.message, "error"); });
-    };
-    var gsMaintBtn = document.getElementById("gmGsMaintBtn");
-    if (gsMaintBtn) gsMaintBtn.onclick = function () {
-      api("/gameserver/maintenance", {
-        method: "POST",
-        body: JSON.stringify({ message: document.getElementById("gmGsMessage").value.trim() })
-      }).then(function () { toast("维护广播已触发", "success"); loadAudit(); })
-        .catch(function (e) { toast(e.message, "error"); });
-    };
-    var gsStopBtn = document.getElementById("gmGsStopBtn");
-    if (gsStopBtn) gsStopBtn.onclick = function () {
-      if (!confirm("确认停服 Gateway？在线玩家将收到踢线通知。")) return;
-      api("/gameserver/stop", {
-        method: "POST",
-        body: JSON.stringify({ message: document.getElementById("gmGsMessage").value.trim() })
-      }).then(function () { toast("停服指令已发送", "success"); loadGsHealth(); loadAudit(); })
-        .catch(function (e) { toast(e.message, "error"); });
-    };
     var auditBtn = document.getElementById("gmAuditRefreshBtn");
     if (auditBtn) auditBtn.onclick = function () { loadAudit().catch(function (e) { toast(e.message, "error"); }); };
-    var roomRefreshBtn = document.getElementById("gmRoomRefreshBtn");
-    if (roomRefreshBtn) roomRefreshBtn.onclick = function () { loadRooms().catch(function (e) { toast(e.message, "error"); }); };
-    var roomStatusEl = document.getElementById("gmRoomStatus");
-    if (roomStatusEl) roomStatusEl.onchange = function () { loadRooms().catch(function (e) { toast(e.message, "error"); }); };
+    if (runtimePanel) runtimePanel.bind();
 
-    function afkPlayerId() {
-      return (document.getElementById("gmAfkPlayerId") || {}).value.trim();
-    }
-    var snapBtn = document.getElementById("gmAfkSnapshotBtn");
-    if (snapBtn) snapBtn.onclick = function () {
-      var pid = afkPlayerId();
-      if (!pid) { toast("请填写玩家 ID", "error"); return; }
-      api("/afk/snapshot/" + encodeURIComponent(pid)).then(function (d) {
-        var el = document.getElementById("gmAfkSnapshot");
-        if (el) { el.textContent = JSON.stringify(d, null, 2); el.classList.remove("is-hidden"); }
-      }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var grantHeroBtn = document.getElementById("gmAfkGrantHeroBtn");
-    if (grantHeroBtn) grantHeroBtn.onclick = function () {
-      api("/afk/grant-hero", { method: "POST", body: JSON.stringify({ player_id: afkPlayerId(), hero_id: Number(document.getElementById("gmAfkHeroId").value) }) })
-        .then(function () { toast("英雄已发放", "success"); loadAudit(); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var setHeroBtn = document.getElementById("gmAfkSetHeroBtn");
-    if (setHeroBtn) setHeroBtn.onclick = function () {
-      var body = { player_id: afkPlayerId(), hero_id: Number(document.getElementById("gmAfkHeroId").value) };
-      var lv = document.getElementById("gmAfkHeroLevel").value;
-      var st = document.getElementById("gmAfkHeroStar").value;
-      var sh = document.getElementById("gmAfkHeroShards").value;
-      if (lv) body.level = Number(lv);
-      if (st) body.star = Number(st);
-      if (sh) body.shards = Number(sh);
-      api("/afk/set-hero", { method: "POST", body: JSON.stringify(body) })
-        .then(function () { toast("英雄已更新", "success"); loadAudit(); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var setStBtn = document.getElementById("gmAfkSetStaminaBtn");
-    if (setStBtn) setStBtn.onclick = function () {
-      api("/afk/set-stamina", { method: "POST", body: JSON.stringify({ player_id: afkPlayerId(), value: Number(document.getElementById("gmAfkStamina").value) }) })
-        .then(function () { toast("体力已设置", "success"); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var setStageBtn = document.getElementById("gmAfkSetStageBtn");
-    if (setStageBtn) setStageBtn.onclick = function () {
-      api("/afk/set-pve-stage", { method: "POST", body: JSON.stringify({ player_id: afkPlayerId(), stage_id: document.getElementById("gmAfkStageId").value.trim() }) })
-        .then(function () { toast("关卡已解锁", "success"); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var setEquipBtn = document.getElementById("gmAfkSetEquipBtn");
-    if (setEquipBtn) setEquipBtn.onclick = function () {
-      var enh = document.getElementById("gmAfkEnhance").value;
-      api("/afk/set-equipment", {
-        method: "POST",
-        body: JSON.stringify({
-          player_id: afkPlayerId(),
-          slot: document.getElementById("gmAfkEquipSlot").value.trim(),
-          enhance_level: enh ? Number(enh) : undefined
-        })
-      }).then(function () { toast("装备已设置", "success"); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var resetDgBtn = document.getElementById("gmAfkResetDgBtn");
-    if (resetDgBtn) resetDgBtn.onclick = function () {
-      api("/afk/reset-dungeons", { method: "POST", body: JSON.stringify({ player_id: afkPlayerId() }) })
-        .then(function () { toast("副本次数已重置", "success"); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var retRefreshBtn = document.getElementById("gmRetentionRefreshBtn");
-    if (retRefreshBtn) retRefreshBtn.onclick = function () { loadRetention().catch(function (e) { toast(e.message, "error"); }); };
-    var retArenaBtn = document.getElementById("gmRetentionArenaSettleBtn");
-    if (retArenaBtn) retArenaBtn.onclick = function () {
-      if (!canEdit) return;
-      api("/retention/arena-settle", { method: "POST", body: "{}" })
-        .then(function (d) { toast("竞技赛季已结算，邮件 " + (d.mails_sent || 0), "success"); loadRetention(); loadAudit(); })
-        .catch(function (e) { toast(e.message, "error"); });
-    };
-    var retBpBtn = document.getElementById("gmRetentionBpRolloverBtn");
-    if (retBpBtn) retBpBtn.onclick = function () {
-      if (!canEdit) return;
-      api("/retention/battlepass-rollover", { method: "POST", body: "{}" })
-        .then(function (d) { toast("战令已 rollover → " + (d.new_season_id || ""), "success"); loadRetention(); loadAudit(); })
-        .catch(function (e) { toast(e.message, "error"); });
-    };
-    var retVipBtn = document.getElementById("gmRetentionVipBtn");
-    if (retVipBtn) retVipBtn.onclick = function () {
-      if (!canEdit) return;
-      api("/retention/vip", {
-        method: "POST",
-        body: JSON.stringify({
-          player_id: document.getElementById("gmRetentionPlayerId").value.trim(),
-          vip_level: Number(document.getElementById("gmRetentionVipLevel").value || 0),
-          vip_exp: Number(document.getElementById("gmRetentionVipExp").value || 0)
-        })
-      }).then(function () { toast("VIP 已设置", "success"); loadAudit(); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var retTowerBtn = document.getElementById("gmRetentionTowerBtn");
-    if (retTowerBtn) retTowerBtn.onclick = function () {
-      if (!canEdit) return;
-      api("/retention/tower-floor", {
-        method: "POST",
-        body: JSON.stringify({
-          player_id: document.getElementById("gmRetentionPlayerId").value.trim(),
-          floor: Number(document.getElementById("gmRetentionTowerFloor").value || 0),
-          tower_id: document.getElementById("gmRetentionTowerId").value.trim() || "main"
-        })
-      }).then(function () { toast("爬塔层数已设置", "success"); loadAudit(); }).catch(function (e) { toast(e.message, "error"); });
-    };
-    var maintRefresh = document.getElementById("gmMaintRefreshBtn");
-    if (maintRefresh) maintRefresh.onclick = function () { loadMaintenance().catch(function (e) { toast(e.message, "error"); }); };
-    var maintSave = document.getElementById("gmMaintSaveBtn");
-    if (maintSave) maintSave.onclick = function () {
-      if (!canEdit) return;
-      api("/maintenance", {
-        method: "POST",
-        body: JSON.stringify({
-          enabled: document.getElementById("gmMaintEnabled").value === "true",
-          allow_gm: document.getElementById("gmMaintAllowGm").value !== "false",
-          message: document.getElementById("gmMaintMessage").value.trim(),
-          until_unix_ms: Number(document.getElementById("gmMaintUntil").value || 0)
-        })
-      }).then(function () { toast("维护设置已保存", "success"); loadMaintenance(); loadAudit(); })
-        .catch(function (e) { toast(e.message, "error"); });
-    };
-    var rcRefresh = document.getElementById("gmRcRefreshBtn");
-    if (rcRefresh) rcRefresh.onclick = function () { loadRemoteConfig().catch(function (e) { toast(e.message, "error"); }); };
-    var rcSave = document.getElementById("gmRcSaveBtn");
-    if (rcSave) rcSave.onclick = function () {
-      if (!canEdit) return;
-      var raw = document.getElementById("gmRcPayload").value || "{}";
-      var payload;
-      try { payload = JSON.parse(raw); } catch (err) { toast("JSON 无效", "error"); return; }
-      api("/remote-config", { method: "PUT", body: JSON.stringify({ payload: payload }) })
-        .then(function (d) { toast("远程配置已保存 v" + (d.version || ""), "success"); loadRemoteConfig(); loadAudit(); })
-        .catch(function (e) { toast(e.message, "error"); });
-    };
-    var telRefresh = document.getElementById("gmTelRefreshBtn");
-    if (telRefresh) telRefresh.onclick = function () { loadTelemetry().catch(function (e) { toast(e.message, "error"); }); };
+    if (afkPanel) afkPanel.bind();
+    if (opsInfra) opsInfra.bind();
+    if (opsAnalytics) opsAnalytics.bind();
+
   }
+
+  var opsInfra = window.BaasGmOpsInfra
+    ? window.BaasGmOpsInfra.create({
+        api: api,
+        toast: toast,
+        canEdit: canEdit,
+        onAudit: function () { loadAudit().catch(function () {}); }
+      })
+    : null;
+
+  var opsAnalytics = window.BaasGmOpsAnalytics
+    ? window.BaasGmOpsAnalytics.create({
+        api: api,
+        toast: toast,
+        canEdit: canEdit,
+        switchPane: switchPane
+      })
+    : null;
+
+  var afkPanel = window.BaasGmAfkRetention
+    ? window.BaasGmAfkRetention.create({
+        api: api,
+        toast: toast,
+        canEdit: canEdit,
+        esc: esc,
+        onAudit: function () { loadAudit().catch(function () {}); }
+      })
+    : null;
+
+  var runtimePanel = window.BaasGmRuntime
+    ? window.BaasGmRuntime.create({
+        api: api,
+        toast: toast,
+        canEdit: canEdit,
+        onAudit: function () { loadAudit().catch(function () {}); }
+      })
+    : null;
 
   renderNav();
   renderCoverage();
@@ -785,6 +707,8 @@
   loadActivities().catch(function () {});
   loadTemplates().catch(function () {});
   loadAudit().catch(function () {});
-  loadGsHealth().catch(function () {});
-  loadRooms().catch(function () {});
+  if (runtimePanel) {
+    runtimePanel.loadGsHealth().catch(function () {});
+    runtimePanel.loadRooms().catch(function () {});
+  }
 })();

@@ -8,7 +8,7 @@ from services.authz import admin_required
 from services.ops.helpers import _render_ops_page
 from routes.admin.views.projects import projects_page_context, onboarding_wizard_page_context
 
-PROJECT_LIST_ASSET_VER = "20261030-edit-creds-ro"
+PROJECT_LIST_ASSET_VER = "20261124-p402-capacity"
 ONBOARDING_WIZARD_ASSET_VER = "20260728-p102"
 
 
@@ -39,6 +39,13 @@ def register_routes(bp):
         js = (
             f'<script src="/static/user_favorites_sync.js?v={PROJECT_LIST_ASSET_VER}"></script>'
             f'<script src="/static/project_ui/pm-display-labels.js?v={PROJECT_LIST_ASSET_VER}"></script>'
+            f'<script src="/static/project_list_capacity.js?v={PROJECT_LIST_ASSET_VER}"></script>'
+            f'<script src="/static/project_list_channels.js?v={PROJECT_LIST_ASSET_VER}"></script>'
+            f'<script src="/static/project_list_participants.js?v={PROJECT_LIST_ASSET_VER}"></script>'
+            f'<script src="/static/project_list_cards.js?v={PROJECT_LIST_ASSET_VER}"></script>'
+            f'<script src="/static/project_list_view.js?v={PROJECT_LIST_ASSET_VER}"></script>'
+            f'<script src="/static/project_list_forms.js?v={PROJECT_LIST_ASSET_VER}"></script>'
+            f'<script src="/static/project_list_edit.js?v={PROJECT_LIST_ASSET_VER}"></script>'
             f'<script src="/static/project_list.js?v={PROJECT_LIST_ASSET_VER}"></script>'
         )
         return _render_ops_page(

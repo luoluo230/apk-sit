@@ -373,6 +373,10 @@ def _create_session(
         on_player_login(service_id, player_id)
     except Exception:
         pass
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(service_id, "login_success", player_id=player_id, props={"auth_provider": provider, "new_player": True})
+    emit_safe(service_id, "session_start", player_id=player_id)
     return {
         "player_id": player_id,
         "token": token,
@@ -399,6 +403,15 @@ def _refresh_token(cur, row, cfg: Dict[str, Any]) -> Dict[str, Any]:
         on_player_login(str(row["service_id"]), str(row["player_id"]))
     except Exception:
         pass
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(
+        str(row["service_id"]),
+        "login_success",
+        player_id=str(row["player_id"]),
+        props={"auth_provider": data["auth_provider"], "new_player": False},
+    )
+    emit_safe(str(row["service_id"]), "session_start", player_id=str(row["player_id"]))
     return {
         "player_id": data["player_id"],
         "token": token,

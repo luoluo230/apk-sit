@@ -40,7 +40,11 @@ import services.ops.diagnostics as _ops_diagnostics
 import services.ops.topology_contracts as _ops_topology_contracts
 import services.ops.cluster_importer as _ops_cluster_importer
 import services.ops.topology_registry as _ops_topology_registry
+import services.ops.agent_registry_metrics as _ops_agent_registry_metrics
+import services.ops.agent_registry_jobs as _ops_agent_registry_jobs
+import services.ops.agent_registry_listing as _ops_agent_registry_listing
 import services.ops.agent_registry as _ops_agent_registry
+import services.ops.agent_registry_detail as _ops_agent_registry_detail
 import services.ops.runtime_orchestrator as _ops_runtime_orchestrator
 
 for _mod in (
@@ -48,7 +52,11 @@ for _mod in (
     _ops_topology_contracts,
     _ops_cluster_importer,
     _ops_topology_registry,
+    _ops_agent_registry_metrics,
+    _ops_agent_registry_jobs,
+    _ops_agent_registry_listing,
     _ops_agent_registry,
+    _ops_agent_registry_detail,
     _ops_runtime_orchestrator,
 ):
     _merge_ops_module(_mod)
@@ -61,7 +69,11 @@ for _mod in (
     _ops_topology_contracts,
     _ops_cluster_importer,
     _ops_topology_registry,
+    _ops_agent_registry_metrics,
+    _ops_agent_registry_jobs,
+    _ops_agent_registry_listing,
     _ops_agent_registry,
+    _ops_agent_registry_detail,
     _ops_runtime_orchestrator,
 ):
     _merge_ops_module(_mod)

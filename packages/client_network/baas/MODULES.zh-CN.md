@@ -57,8 +57,10 @@
 
 ### 打点 — `BaasTelemetryClient`（telemetry）
 
-- **典型流程**：`TrackEventsAsync(eventsJsonArray)` 批量上报（≤50）
-- **服务端**：`telemetry_service.py`（关闭 feature 时 no-op 200）
+- **典型流程**：`TrackEventsAsync(eventsJsonArray)` 批量上报（≤ max_batch）
+- **客户端仅允许白名单事件**（见 `docs/design_specs/baas_telemetry_event_dictionary.md`）：`app_open`、`tutorial_step`、`tutorial_complete`、`ui_open`、`load_fail` 等；未登记事件名 → 4xx
+- **服务端权威事件**（登录/结算/购买等）由服务端 `emit`，客户端不要重复上报
+- **服务端**：`telemetry_service.py` + `services/baas/telemetry/`（关闭 feature 时 no-op 200）；GM「运营驾驶舱」看 KPI/漏斗/目标
 
 ### 排行榜 — `BaasLeaderboardClient`（leaderboard）
 

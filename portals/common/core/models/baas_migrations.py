@@ -83,11 +83,13 @@ CREATE TABLE IF NOT EXISTS baas_mail_messages (
 CREATE TABLE IF NOT EXISTS baas_leaderboard_scores (
     service_id TEXT NOT NULL,
     board_id TEXT NOT NULL,
+    period_key TEXT NOT NULL DEFAULT '',
     player_id TEXT NOT NULL,
     display_name TEXT DEFAULT '',
     score REAL DEFAULT 0,
+    metric TEXT DEFAULT '',
     updated_at TEXT NOT NULL,
-    PRIMARY KEY (service_id, board_id, player_id)
+    PRIMARY KEY (service_id, board_id, period_key, player_id)
 );
 
 CREATE TABLE IF NOT EXISTS baas_wallets (
@@ -353,6 +355,24 @@ CREATE TABLE IF NOT EXISTS baas_nodes (
 CREATE INDEX IF NOT EXISTS idx_baas_nodes_service ON baas_nodes(service_id, status);
 """
 
+# 区服客户端入口（逻辑区可挂入口 host:port；非强制独立进程）
+BAAS_REALMS_V2_SQL = """
+-- applied via ALTER in sqlite/postgres migrators when columns missing
+"""
+
+# 区服容量上限 + 在线 presence（ALTER + CREATE 在 migrator）
+BAAS_REALMS_V3_SQL = """
+CREATE TABLE IF NOT EXISTS baas_player_presence (
+    service_id TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    realm_id TEXT NOT NULL DEFAULT '',
+    last_seen TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (service_id, player_id)
+);
+CREATE INDEX IF NOT EXISTS idx_baas_player_presence_realm
+    ON baas_player_presence(service_id, realm_id, last_seen);
+"""
+
 BAAS_OPS_INFRA_V1_SQL = """
 CREATE TABLE IF NOT EXISTS baas_remote_configs (
     service_id TEXT PRIMARY KEY,
@@ -371,10 +391,32 @@ CREATE TABLE IF NOT EXISTS baas_telemetry_events (
     props_json TEXT NOT NULL DEFAULT '{}',
     client_ts TEXT NOT NULL DEFAULT '',
     server_ts TEXT NOT NULL,
-    ip TEXT NOT NULL DEFAULT ''
+    ip TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'client'
 );
 CREATE INDEX IF NOT EXISTS idx_baas_telemetry_service_ts
     ON baas_telemetry_events(service_id, server_ts);
 CREATE INDEX IF NOT EXISTS idx_baas_telemetry_event
     ON baas_telemetry_events(service_id, event_name);
+"""
+
+BAAS_TELEMETRY_COCKPIT_V1_SQL = """
+CREATE TABLE IF NOT EXISTS baas_telemetry_daily (
+    service_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    metric_key TEXT NOT NULL,
+    value REAL NOT NULL DEFAULT 0,
+    dims_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (service_id, day, metric_key)
+);
+CREATE TABLE IF NOT EXISTS baas_telemetry_player_day (
+    service_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    first_seen INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (service_id, day, player_id)
+);
+CREATE INDEX IF NOT EXISTS idx_baas_telemetry_player_day_svc
+    ON baas_telemetry_player_day(service_id, day);
 """

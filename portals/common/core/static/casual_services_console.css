@@ -21,6 +21,15 @@
 .baas-form-grid label.wide{grid-column:1/-1}
 .baas-form-grid input,.baas-form-grid textarea,.baas-form-grid select{border:1px solid #d0d5dd;border-radius:6px;padding:8px;font-size:13px}
 .baas-form-grid textarea{min-height:80px;resize:vertical}
+.baas-form-grid h3.wide,.baas-list-editor.wide,.baas-advanced-json.wide{grid-column:1/-1}
+.baas-form-grid h3{margin:8px 0 0;font-size:13px;color:#344054}
+.baas-list-editor{overflow:auto}
+.baas-cfg-table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px}
+.baas-cfg-table th,.baas-cfg-table td{border:1px solid #e8ecf2;padding:4px;vertical-align:middle}
+.baas-cfg-table input,.baas-cfg-table select{width:100%;min-width:72px;border:1px solid #d0d5dd;border-radius:4px;padding:4px 6px;font-size:12px}
+.baas-link-btn{border:0;background:transparent;color:var(--color-primary,#1677ff);cursor:pointer;font-size:12px;padding:4px}
+.baas-advanced-json{margin-top:8px}
+.baas-advanced-json summary{cursor:pointer;font-size:12px;color:#667085;margin-bottom:6px}
 .baas-list{margin-top:12px;border-top:1px solid #eef1f6;padding-top:12px}
 .baas-list h3{margin:0 0 8px;font-size:13px;color:#344054}
 .baas-list-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #f2f4f7;font-size:12px}

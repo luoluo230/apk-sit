@@ -279,6 +279,9 @@ def start_battle(
                 "",
             ),
         )
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(service_id, "stage_enter", player_id=player_id, props={"stage_id": stage_id})
     return {
         "battle_id": battle_id,
         "battle_type": "pve",
@@ -450,6 +453,14 @@ def settle_battle(
             on_pve_win(service_id, player_id, stage_id=stage_id)
         except Exception:
             pass
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(
+        service_id,
+        "stage_clear" if server_win else "stage_fail",
+        player_id=player_id,
+        props={"stage_id": stage_id, "battle_id": bid},
+    )
     result["progress"] = get_progress(service_id, player_id)
     return result
 

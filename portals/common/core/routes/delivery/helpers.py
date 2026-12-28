@@ -8,7 +8,7 @@ from flask import render_template, request, session
 from models.data import projects_db
 from services.ops.helpers import _render_ops_page
 
-DELIVERY_ASSET_VER = "20261110-sys3"
+DELIVERY_ASSET_VER = "20261124-ui-fix"
 
 BREADCRUMB_BY_PAGE = {
     "project-home": "总览",
@@ -199,7 +199,11 @@ def render_delivery_page(template_name: str, title: str, project_id: str, active
             f'<script src="/static/baas_json_field.js?v={DELIVERY_ASSET_VER}"></script>',
         )
         css = json_css + f'<link rel="stylesheet" href="/static/casual_services_console.css?v={DELIVERY_ASSET_VER}">'
-        js = json_js + f'<script src="/static/casual_services_console.js?v={DELIVERY_ASSET_VER}"></script>'
+        js = (
+            json_js
+            + f'<script src="/static/casual_services_config_forms.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/casual_services_console.js?v={DELIVERY_ASSET_VER}"></script>'
+        )
     elif template_name == "baas_gm_console.html":
         json_css, json_js = (
             f'<link rel="stylesheet" href="/static/baas_json_field.css?v={DELIVERY_ASSET_VER}">',
@@ -210,7 +214,15 @@ def render_delivery_page(template_name: str, title: str, project_id: str, active
             + f'<link rel="stylesheet" href="/static/casual_services_console.css?v={DELIVERY_ASSET_VER}">'
             + f'<link rel="stylesheet" href="/static/baas_gm_console.css?v={DELIVERY_ASSET_VER}">'
         )
-        js = json_js + f'<script src="/static/baas_gm_console.js?v={DELIVERY_ASSET_VER}"></script>'
+        js = (
+            json_js
+            + f'<script src="/static/baas_gm_ops_charts.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_ops_infra.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_ops_analytics.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_runtime.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_afk_retention.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_console.js?v={DELIVERY_ASSET_VER}"></script>'
+        )
     else:
         css = f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
         if template_name in ("release_orders.html", "project_download_center.html"):

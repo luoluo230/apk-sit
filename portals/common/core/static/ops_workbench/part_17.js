@@ -214,9 +214,23 @@
       const nid = String(($("insNodeId") || {}).value || "").trim();
       if (!nid) return;
       await refreshAgentsIfNeeded(true);
-      const raw = rawNodeMeta(nid);
+      const raw = rawNodeMeta(nid) || {};
+      const binding = (state.nodeBindings || {})[nid] || "";
+      const runtime = (runtimeById() || {})[nid] || null;
+      const agent = (state.agents || []).find((item) => String((item || {}).agent_id || "") === String(binding || "")) || null;
       const box = $("nodeLogModalBody");
-      if (box) box.textContent = JSON.stringify({ node_id: nid, node: raw, binding: (state.nodeBindings || {})[nid] || "", runtime: (runtimeById() || {})[nid] || null, agent: (state.agents || []).find((item) => String((item || {}).agent_id || "") === String((state.nodeBindings || {})[nid] || "")) || null }, null, 2);
+      const payload = { node_id: nid, node: raw, binding, runtime, agent };
+      if (box) {
+        box.innerHTML =
+          '<div class="ops-node-inspect">' +
+          '<div><b>节点</b> ' + esc(nid) + "</div>" +
+          "<div><b>角色</b> " + esc(raw.role || raw.node_role || "—") + "</div>" +
+          "<div><b>绑定 Agent</b> " + esc(binding || "—") + "</div>" +
+          "<div><b>运行态</b> " + esc((runtime && (runtime.status || runtime.state)) || "—") + "</div>" +
+          "<div><b>Agent</b> " + esc((agent && (agent.name || agent.agent_id)) || "—") + "</div>" +
+          '</div><details open class="ops-node-raw"><summary>原始探测</summary><pre class="topology-log-preview">' +
+          esc(JSON.stringify(payload, null, 2)) + "</pre></details>";
+      }
       $("nodeLogModal").classList.remove("hidden");
       setModalOpen(true);
     };
@@ -225,7 +239,25 @@
       if (!nid) return;
       const resp = await OpsApi.nodeLogs(Object.assign(currentScope(), { node_id: nid, limit: 50 }));
       const box = $("nodeLogModalBody");
-      if (box) box.textContent = JSON.stringify(resp || { ok: false, error: "empty_response" }, null, 2);
+      const lines = (resp && (resp.lines || resp.logs || resp.items)) || [];
+      if (box) {
+        if (Array.isArray(lines) && lines.length) {
+          box.innerHTML =
+            '<div class="ops-node-log-list">' +
+            lines.map(function (line) {
+              const text = typeof line === "string" ? line : (line.message || line.line || JSON.stringify(line));
+              return "<div class=\"ops-node-log-line\">" + esc(text) + "</div>";
+            }).join("") +
+            '</div><details class="ops-node-raw"><summary>原始响应</summary><pre class="topology-log-preview">' +
+            esc(JSON.stringify(resp, null, 2)) + "</pre></details>";
+        } else {
+          box.innerHTML =
+            '<div class="ops-node-inspect">暂无分行日志</div>' +
+            '<details open class="ops-node-raw"><summary>原始响应</summary><pre class="topology-log-preview">' +
+            esc(JSON.stringify(resp || { ok: false, error: "empty_response" }, null, 2)) +
+            "</pre></details>";
+        }
+      }
       $("nodeLogModal").classList.remove("hidden");
       setModalOpen(true);
     };

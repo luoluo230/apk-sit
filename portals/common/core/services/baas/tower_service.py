@@ -303,5 +303,13 @@ def settle_battle(
             on_tower_win(service_id, player_id, floor=settled_floor)
         except Exception:
             pass
+        from services.baas.telemetry.emit import emit_safe
+
+        emit_safe(
+            service_id,
+            "tower_clear",
+            player_id=player_id,
+            props={"tower_id": result.get("tower_id"), "floor": settled_floor},
+        )
     return result
 

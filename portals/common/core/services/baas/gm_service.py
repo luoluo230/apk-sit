@@ -186,20 +186,38 @@ def list_gift_codes(service_id: str) -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def reset_leaderboard(service_id: str, board_id: str, *, actor: str = "") -> Dict[str, Any]:
+def reset_leaderboard(
+    service_id: str,
+    board_id: str,
+    *,
+    actor: str = "",
+    period_key: str | None = None,
+) -> Dict[str, Any]:
     bid = str(board_id or "default").strip()
     init_db()
     with get_cursor() as cur:
-        cur.execute(
-            "DELETE FROM baas_leaderboard_scores WHERE service_id=? AND board_id=?",
-            (service_id, bid),
-        )
-    log_audit_db("default", actor, "baas_gm_lb_reset", f"{service_id}/{bid}", "")
-    return {"board_id": bid, "reset": True}
+        if period_key is None:
+            cur.execute(
+                "DELETE FROM baas_leaderboard_scores WHERE service_id=? AND board_id=?",
+                (service_id, bid),
+            )
+        else:
+            cur.execute(
+                "DELETE FROM baas_leaderboard_scores WHERE service_id=? AND board_id=? AND period_key=?",
+                (service_id, bid, str(period_key)),
+            )
+    log_audit_db("default", actor, "baas_gm_lb_reset", f"{service_id}/{bid}/{period_key or '*'}", "")
+    return {"board_id": bid, "period_key": period_key, "reset": True}
 
 
-def admin_leaderboard(service_id: str, board_id: str, limit: int = 100) -> List[Dict[str, Any]]:
-    return retention_services.top_scores(service_id, board_id, limit=limit)
+def admin_leaderboard(
+    service_id: str,
+    board_id: str,
+    limit: int = 100,
+    *,
+    period_key: str | None = None,
+) -> List[Dict[str, Any]]:
+    return retention_services.top_scores(service_id, board_id, limit=limit, period_key=period_key)
 
 
 def inspect_cloudsave(service_id: str, player_id: str, key: str = "") -> Any:

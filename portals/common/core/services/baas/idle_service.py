@@ -55,7 +55,13 @@ def get_status(service_id: str, player_id: str) -> Dict[str, Any]:
         raise ValueError("挂机功能未启用")
     cfg = get_feature_config(service_id, "idle")
     formulas = afk_formulas() or None
-    max_hours = float(eval_formula("idle_max_hours", {}, formulas=formulas))
+    cfg_max_hours = float(cfg.get("max_hours") or 12)
+    try:
+        max_hours = float(eval_formula("idle_max_hours", {}, formulas=formulas))
+    except Exception:
+        max_hours = cfg_max_hours
+    if max_hours <= 0:
+        max_hours = cfg_max_hours
     required_stage = str(cfg.get("requires_stage_cleared") or "").strip()
     if required_stage:
         progress = get_progress(service_id, player_id)
@@ -83,6 +89,8 @@ def get_status(service_id: str, player_id: str) -> Dict[str, Any]:
     from services.baas.afk.afk_formula_engine import idle_gold_per_hour_value, idle_item_rewards
 
     gold_per_hour = idle_gold_per_hour_value(max_cleared, team_pwr)
+    if gold_per_hour <= 0:
+        gold_per_hour = int(cfg.get("gold_per_hour") or 100)
     vip_mul = 1.0
     try:
         from services.baas.afk.afk_vip_service import idle_bonus_mul
@@ -177,6 +185,9 @@ def claim(service_id: str, player_id: str) -> Dict[str, Any]:
         on_idle_claim(service_id, player_id)
     except Exception:
         pass
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(service_id, "idle_claim", player_id=player_id, props={"gold": gold, "minutes": status.get("accumulated_minutes")})
     return {
         "claimed_gold": gold,
         "claimed_account_exp": exp, "claimed_diamond": diamonds, "account": account,

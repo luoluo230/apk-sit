@@ -7,6 +7,13 @@ from routes.baas.public._deps import *  # noqa: F401,F403
 def register(target):
     prefix = "/api/baas/v1/<service_id>"
 
+    @target.route(f"{prefix}/leaderboards", methods=["GET"])
+    def baas_lb_list(service_id: str):
+        sid, err = _service_auth(service_id)
+        if err:
+            return err
+        return jsonify({"ok": True, "data": retention_services.list_boards(service_id)})
+
     @target.route(f"{prefix}/leaderboards/<board_id>/submit", methods=["POST"])
     def baas_lb_submit(service_id: str, board_id: str):
         sid, err = _service_auth(service_id)
@@ -17,7 +24,19 @@ def register(target):
             return perr
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify({"ok": True, "data": retention_services.submit_score(service_id, player["player_id"], board_id, body.get("score", 0), display_name=player.get("display_name") or "")})
+            return jsonify(
+                {
+                    "ok": True,
+                    "data": retention_services.submit_score(
+                        service_id,
+                        player["player_id"],
+                        board_id,
+                        body.get("score", 0),
+                        display_name=player.get("display_name") or "",
+                        metric=str(body.get("metric") or ""),
+                    ),
+                }
+            )
         except ValueError as exc:
             return baas_fail_exc(exc)
 
@@ -28,10 +47,16 @@ def register(target):
             return err
         limit = int(request.args.get("limit") or 50)
         scope = str(request.args.get("scope") or "").strip()
+        period_key = request.args.get("period_key")
         if scope == "cross_server" or board_id.startswith("guild_war:"):
             data = guild_war_service.cross_server_top(service_id, board_id, limit=limit)
         else:
-            data = retention_services.top_scores(service_id, board_id, limit)
+            data = retention_services.top_scores(
+                service_id,
+                board_id,
+                limit,
+                period_key=period_key if period_key is not None else None,
+            )
         return jsonify({"ok": True, "data": data})
 
     @target.route(f"{prefix}/shop/catalog", methods=["GET"])

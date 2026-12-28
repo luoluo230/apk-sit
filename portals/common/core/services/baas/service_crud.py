@@ -254,7 +254,11 @@ def update_service(
         flags.update({k: bool(v) for k, v in payload["feature_flags"].items()})
     now = _now_iso()
     config_version = int(svc.get("config_version") or 0)
+    validated_configs = None
     if isinstance(payload.get("feature_configs"), dict):
+        from services.baas.config import normalize_feature_configs
+
+        validated_configs = normalize_feature_configs(payload["feature_configs"], strict=True)
         config_version += 1
     with get_cursor() as cur:
         cur.execute(
@@ -275,8 +279,8 @@ def update_service(
                 project_id,
             ),
         )
-        if isinstance(payload.get("feature_configs"), dict):
-            for key, cfg in payload["feature_configs"].items():
+        if validated_configs is not None:
+            for key, cfg in validated_configs.items():
                 if not isinstance(cfg, dict):
                     continue
                 cur.execute(
@@ -342,6 +346,12 @@ def get_feature_config(service_id: str, feature_key: str) -> Dict[str, Any]:
         return {}
     configs = svc.get("feature_configs") or {}
     cfg = dict(configs.get(feature_key) or default_feature_configs().get(feature_key, {}))
+    try:
+        from services.baas.config import validate_feature_config
+
+        cfg = validate_feature_config(feature_key, cfg, strict=False)
+    except Exception:
+        pass
     return _merge_exported_feature(feature_key, cfg)
 
 

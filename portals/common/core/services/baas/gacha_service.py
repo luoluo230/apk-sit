@@ -123,6 +123,9 @@ def pull(service_id: str, player_id: str, pool_id: str, *, count: int = 1) -> Di
         on_gacha_pull(service_id, player_id, count=pulls)
     except Exception:
         pass
+    from services.baas.telemetry.emit import emit_safe
+
+    emit_safe(service_id, "gacha_pull", player_id=player_id, props={"pool_id": pid, "count": pulls})
     return {
         "pool_id": pid,
         "count": pulls,

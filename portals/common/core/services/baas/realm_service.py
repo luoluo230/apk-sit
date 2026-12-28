@@ -65,6 +65,11 @@ def open_realm(
     actor: str = "",
     status: str = "new",
     realm_id: str = "",
+    entry_host: str = "",
+    entry_port: int = 0,
+    remark: str = "",
+    max_registrations: int = 0,
+    max_online: int = 0,
 ) -> Dict[str, Any]:
     """滚服：新开逻辑区（不强制新物理机）。"""
     init_db()
@@ -75,35 +80,143 @@ def open_realm(
     st = str(status or "new").strip().lower()
     if st not in ("open", "new", "full", "merging", "closed"):
         st = "new"
+    host = str(entry_host or "").strip()
+    try:
+        port = int(entry_port or 0)
+    except (TypeError, ValueError):
+        port = 0
+    if port < 0 or port > 65535:
+        raise ValueError("entry_port 无效")
+    try:
+        max_reg = max(0, int(max_registrations or 0))
+        max_on = max(0, int(max_online or 0))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("容量上限无效") from exc
     now = _now()
     with get_cursor() as cur:
         cur.execute(
             """
             INSERT INTO baas_realms (
                 realm_id, service_id, name, status, open_at, target_merge_realm_id,
-                created_by, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?)
+                created_by, created_at, updated_at, entry_host, entry_port, remark,
+                max_registrations, max_online
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
-            (rid, sid, str(name or rid).strip() or rid, st, now, "", actor, now, now),
+            (
+                rid,
+                sid,
+                str(name or rid).strip() or rid,
+                st,
+                now,
+                "",
+                actor,
+                now,
+                now,
+                host,
+                port,
+                str(remark or "").strip(),
+                max_reg,
+                max_on,
+            ),
         )
     return get_realm(sid, rid) or {}
 
 
-def set_realm_status(service_id: str, realm_id: str, status: str) -> Dict[str, Any]:
-    st = str(status or "").strip().lower()
-    if st not in ("open", "new", "full", "merging", "closed"):
-        raise ValueError("无效 status")
-    init_db()
-    now = _now()
-    with get_cursor() as cur:
-        cur.execute(
-            "UPDATE baas_realms SET status=?, updated_at=? WHERE service_id=? AND realm_id=?",
-            (st, now, str(service_id), str(realm_id)),
-        )
+def update_realm(
+    service_id: str,
+    realm_id: str,
+    *,
+    name: Optional[str] = None,
+    status: Optional[str] = None,
+    entry_host: Optional[str] = None,
+    entry_port: Optional[int] = None,
+    remark: Optional[str] = None,
+    max_registrations: Optional[int] = None,
+    max_online: Optional[int] = None,
+) -> Dict[str, Any]:
+    """编辑区服：改名 / 状态 / 入口 / 容量上限。"""
     row = get_realm(service_id, realm_id)
     if not row:
         raise ValueError("区服不存在")
-    return row
+    fields: Dict[str, Any] = {}
+    if name is not None:
+        nm = str(name).strip()
+        if not nm:
+            raise ValueError("名称不能为空")
+        fields["name"] = nm
+    if status is not None:
+        st = str(status or "").strip().lower()
+        if st not in ("open", "new", "full", "merging", "closed"):
+            raise ValueError("无效 status")
+        fields["status"] = st
+    if entry_host is not None:
+        fields["entry_host"] = str(entry_host or "").strip()
+    if entry_port is not None:
+        try:
+            port = int(entry_port)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("entry_port 无效") from exc
+        if port < 0 or port > 65535:
+            raise ValueError("entry_port 无效")
+        fields["entry_port"] = port
+    if remark is not None:
+        fields["remark"] = str(remark or "").strip()
+    if max_registrations is not None:
+        try:
+            fields["max_registrations"] = max(0, int(max_registrations))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("max_registrations 无效") from exc
+    if max_online is not None:
+        try:
+            fields["max_online"] = max(0, int(max_online))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("max_online 无效") from exc
+    if not fields:
+        return row
+    fields["updated_at"] = _now()
+    cols = ", ".join(f"{k}=?" for k in fields)
+    vals = list(fields.values()) + [str(service_id), str(realm_id)]
+    init_db()
+    with get_cursor() as cur:
+        cur.execute(
+            f"UPDATE baas_realms SET {cols} WHERE service_id=? AND realm_id=?",
+            tuple(vals),
+        )
+    return get_realm(service_id, realm_id) or {}
+
+
+def set_realm_status(service_id: str, realm_id: str, status: str) -> Dict[str, Any]:
+    return update_realm(service_id, realm_id, status=status)
+
+
+def delete_realm(service_id: str, realm_id: str, *, force: bool = False) -> Dict[str, Any]:
+    """删除区服：默认有玩家绑定时拒绝；force 时先解绑再删。"""
+    row = get_realm(service_id, realm_id)
+    if not row:
+        raise ValueError("区服不存在")
+    init_db()
+    with get_cursor() as cur:
+        bound = 0
+        try:
+            r = cur.execute(
+                "SELECT COUNT(1) AS c FROM baas_player_realm WHERE service_id=? AND realm_id=?",
+                (str(service_id), str(realm_id)),
+            ).fetchone()
+            bound = int((r["c"] if r else 0) or 0)
+        except Exception:
+            bound = 0
+        if bound > 0 and not force:
+            raise ValueError(f"区服仍有 {bound} 名玩家绑定，请先合服或传 force=1")
+        if bound > 0 and force:
+            cur.execute(
+                "DELETE FROM baas_player_realm WHERE service_id=? AND realm_id=?",
+                (str(service_id), str(realm_id)),
+            )
+        cur.execute(
+            "DELETE FROM baas_realms WHERE service_id=? AND realm_id=?",
+            (str(service_id), str(realm_id)),
+        )
+    return {"deleted": True, "realm_id": realm_id, "unbound_players": bound}
 
 
 def start_merge(service_id: str, source_realm_id: str, target_realm_id: str, actor: str = "") -> Dict[str, Any]:
@@ -174,6 +287,18 @@ def assign_player_realm(service_id: str, player_id: str, realm_id: str) -> Dict[
     realm = get_realm(service_id, realm_id)
     if not realm or str(realm.get("status")) in ("closed", "merging"):
         raise ValueError("区服不可进入")
+    # 新绑定才占注册名额；同区续进只刷新 presence
+    with get_cursor() as cur:
+        existing = cur.execute(
+            "SELECT realm_id FROM baas_player_realm WHERE service_id=? AND player_id=?",
+            (str(service_id), str(player_id)),
+        ).fetchone()
+    prev = str((existing["realm_id"] if existing else "") or "")
+    is_new_bind = prev != str(realm_id)
+    if is_new_bind:
+        from services.baas import realm_capacity
+
+        realm_capacity.assert_can_register(service_id, realm_id)
     now = _now()
     with get_cursor() as cur:
         cur.execute(
@@ -186,6 +311,14 @@ def assign_player_realm(service_id: str, player_id: str, realm_id: str) -> Dict[
             """,
             (service_id, player_id, realm_id, now),
         )
+    try:
+        from services.baas import realm_capacity
+
+        realm_capacity.touch_presence(service_id, player_id, realm_id)
+        if is_new_bind:
+            realm_capacity.sync_realm_auto_status(service_id, realm_id)
+    except Exception:
+        pass
     return {"service_id": service_id, "player_id": player_id, "realm_id": realm_id}
 
 

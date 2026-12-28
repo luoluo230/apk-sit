@@ -51,13 +51,16 @@
     <div class="baas-create-actions">
       <button type="button" id="btnCreateBaasProject" class="pm-btn pm-btn--primary">创建并生成 API Key</button>
     </div>
-    <pre id="createResult" class="baas-create-result is-hidden"></pre>
+    <div id="createResult" class="baas-create-result is-hidden" role="status"></div>
   </section>
 </section>
 <script>
 (function () {
   var btn = document.getElementById("btnCreateBaasProject");
   if (!btn) return;
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  }
   btn.onclick = function () {
     var id = document.getElementById("newProjectId").value.trim();
     var name = document.getElementById("newProjectName").value.trim();
@@ -70,10 +73,21 @@
       credentials: "same-origin",
       body: JSON.stringify({ id: id, name: name }),
     }).then(function (r) { return r.json(); }).then(function (d) {
-      var pre = document.getElementById("createResult");
-      pre.classList.remove("is-hidden");
-      if (d.error || d.ok === false) { pre.textContent = d.error || "创建失败"; return; }
-      pre.textContent = JSON.stringify(d.data, null, 2);
+      var box = document.getElementById("createResult");
+      box.classList.remove("is-hidden");
+      if (d.error || d.ok === false) {
+        box.innerHTML = '<div class="baas-create-err">' + esc(d.error || "创建失败") + "</div>";
+        return;
+      }
+      var data = d.data || {};
+      box.innerHTML =
+        '<div class="baas-create-ok"><strong>项目已创建</strong>' +
+        '<div>ID：' + esc(data.id || id) + "</div>" +
+        (data.api_secret || data.api_key
+          ? '<div class="baas-create-secret">密钥（仅显示一次）：<code>' +
+            esc(data.api_secret || data.api_key) + "</code></div>"
+          : "") +
+        "<div>即将刷新…</div></div>";
       setTimeout(function () { location.reload(); }, 2000);
     });
   };
