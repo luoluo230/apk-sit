@@ -38,10 +38,10 @@
 | ID | 范围 | 状态 | 实证 / 解除条件 |
 |---|---|---|---|
 | P7-00 | 基线、问题映射、依赖 | DONE | [四入口台账](../../design_specs/p7_surface_inventory.md)，`py -3 tools/p7_inventory.py`，942 注册规则、165 页面或跳转候选；用户及性能实测归 06A |
-| P7-01A | 建项三入口 | PARTIAL | `test_project_onboarding.py` 三失败及 CSV 400，重验六组合和失败补偿，关联 GAP-P1-02-E2E-01/02 |
-| P7-01B | 角色与环境 | PARTIAL | P6-01-W1 需路由级验证：四角色、双模式、双环境及误选拒绝 |
-| P7-01C | CI | PARTIAL | 41 项基线、开发分支触发、干净检出与失败阻断 |
-| P7-02 | 全站样板 | PARTIAL | 四组样板及状态、设计规范、产品确认 |
+| P7-01A | 建项三入口后端 | DONE | `13323d1b`，`test_project_onboarding.py` 六组合、预检、失败补偿和重试；旧向导前端仍未传模式，接入和真实首包归 04A，不能沿用旧 E2E 结论 |
+| P7-01B | 角色与环境路由 | DONE | `65b88c2d`，`test_p7_01b_project_routes.py` 四角色、双模式、双环境及拒绝写入；外部网关写入需 `GAME_OPS_SERVICE_ID` 明确绑定，真实执行归 04C |
+| P7-01C | CI | BLOCKED | `4ac18d83` 干净工作树 `py -3 portals/common/core/scripts/project_regression.py` 78 PASS（含原 41）；独立 PG17 `test_project_storage_contract.py` 2 PASS。无 Docker 时 compose 返回 2。缺 gh 及仓库管理侧证明，需远端工作流记录、必需状态检查和失败阻断证据；集成 runner 需 `release-integration`、`MACLIENT_ROOT`、`RELEASE_GATE_BASE_URL`、`UNITY_PATH` |
+| P7-02 | 全站样板 | PARTIAL | [四组 15 屏及规范](../../design_specs/p7_design_system.md)；产品确认前不改业务 UI |
 | P7-03 | 组件与反馈 | PARTIAL | 双壳和玩家端实测、异常恢复、危险动作确认 |
 | P7-04A | 工作台和首包 | PARTIAL | 需构建负责人提供授权测试工程和在线节点，验证成功、失败和恢复 |
 | P7-04B | 发版主轨 | PARTIAL | P6-01-W2/W3、测试环境实际审批、灰度、验证与回退 |

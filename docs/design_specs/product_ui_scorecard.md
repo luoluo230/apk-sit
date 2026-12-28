@@ -1,13 +1,13 @@
-# 管理端商业 UI 验收打分卡（八维）
+# 全站产品 UI 验收卡（九项）
 
 > **真源**：配合 [workstation_ui_system.md](./workstation_ui_system.md) 与 [P3-02](../architecture/plans/P3-02_workstation_ui_commercial.md)。  
-> **结案规则**：单页八维全部 `PASS` 才可标该页商业可用；任一为 `FAIL` 则整页 `FAIL`；未测为 `UNKNOWN`。
+> **结案规则**：九项和视觉十一维、主态、功能实测均须 `PASS`，未测为 `UNKNOWN`，不得复用旧版结果。
 
-## 八维定义
+## 九项定义
 
 | 维 | 代号 | 验收要点 |
 |----|------|----------|
-| 1 | **壳层** | `ops_shell` 内渲染；无独立 Tailwind/CDN 壳 |
+| 1 | **壳层** | 后台 `ops_shell`、独立 `baas_shell`、玩家内容壳或专业画布，遵循同一品牌与组件契约 |
 | 2 | **Token** | 颜色/圆角/间距来自 `design-tokens.css`，无页内乱写色板 |
 | 3 | **信息架构** | 标题区 + 筛选 + 主内容骨架符合规范 §3 |
 | 4 | **组件** | `pm-btn` / `pm-table` / `pm-filter-bar` 等复用，无散装按钮 |
@@ -19,7 +19,19 @@
 
 状态枚举：`PASS` | `FAIL` | `UNKNOWN`（未浏览器复验）
 
-## 页面矩阵（2026-11-10 浏览器复验）
+## P7 页面矩阵
+
+依据[页面台账](p7_surface_inventory.md)，按入口、URL、角色、模式、环境、视口和主态分行。每行保留九项结果与证据，不因模板复用合并。下列为尚未实测的批次索引。
+
+| 批次 | 壳层 | Token | 信息架构 | 组件 | 空错载 | 可读性 | 主路径 | 文案 | 主操作 | 结论 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 04A 接入 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+| 04B 交付 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+| 04C 运维 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+| 04D 管理 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+| 04E 玩家 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+
+## 历史八项页面矩阵（2026-11-10 浏览器复验，不含第九项）
 
 > 复验方式：已登录浏览器访问；CDP 检查无 `tailwind.css` / cdnjs；可见中文空态与主操作。
 
