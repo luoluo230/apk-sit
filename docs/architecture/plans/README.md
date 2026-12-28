@@ -32,6 +32,7 @@
 | P4-02 | [P4-02_baas_scale_qualify_gates.md](./P4-02_baas_scale_qualify_gates.md) | P4 | Wave A→D | P4-01 | 规模档 S/M/L（含 10 万 CCU）+ 一键联调/压测 + 部署合格门禁 |
 | P5-01 | [P5-01_remaining_open_closure.md](./P5-01_remaining_open_closure.md) | P5 | 持续 | MASTER 非 DONE | 未完成项正式闭环（纠正空延期） |
 | P6-01 | [P6-01_product_workbench_consolidation.md](./P6-01_product_workbench_consolidation.md) | P6 | 1–2 周 | P1-06 / PM 分析 | 产品工作台收敛（主轨/导航/CTA/端服/KPI） |
+| P7 | [全站产品化、架构治理与上线验收](./OPEN_ITEMS_MASTER.md#p7) · [四入口台账](../../design_specs/p7_surface_inventory.md) | P7 | 按批验收 | P6-01、P4-02、P5-01 | 建项、角色环境、全站统一设计、存储和交付验证 |
 
 ---
 
