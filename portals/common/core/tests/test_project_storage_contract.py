@@ -1,0 +1,49 @@
+"""Verify the same registry contract on SQLite and a dedicated test PostgreSQL."""
+import os
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+
+@pytest.fixture
+def registry(tmp_path, monkeypatch):
+    import config
+    from repositories.registry import _db
+    from repositories.registry.project_repo import ProjectRepository
+
+    use_pg = os.getenv("P7_TEST_POSTGRES") == "1"
+    if not use_pg:
+        monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(_db, "_db_mod", None)
+    db = _db.db_module()
+    assert db.__file__.endswith("db_postgres.py" if use_pg else "db_sqlite.py")
+    db.init_db()
+    repo = ProjectRepository()
+    pid = "contract-" + uuid.uuid4().hex
+    try:
+        yield repo, pid
+    finally:
+        repo.delete(pid)
+        db.reset_db_connection(close_all=True)
+
+
+def test_project_registry_roundtrip(registry):
+    repo, pid = registry
+    original = {"name": "双库测试", "server_mode": "topology"}
+    assert repo.insert_once(pid, original)
+    assert not repo.insert_once(pid, {"name": "不可覆盖"})
+    assert repo.get(pid) == original
+    repo.save(pid, {**original, "name": "更新"})
+    assert repo.get(pid)["name"] == "更新"
+    repo.delete(pid)
+    assert repo.get(pid) is None
+
+
+def test_project_id_has_one_creator(registry):
+    repo, pid = registry
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        won = list(pool.map(lambda i: repo.insert_once(pid, {"index": i}), range(2)))
+    assert won.count(True) == 1
+    assert repo.get(pid) == {"index": won.index(True)}

@@ -2,16 +2,31 @@ name: Release Platform Gate
 
 on:
   pull_request:
-    branches: [main, master, develop]
+    branches: [main, master, develop, newVersion]
   push:
-    branches: [main, master]
+    branches: [main, master, newVersion]
   workflow_dispatch:
   schedule:
     - cron: "0 18 * * *"
 
 jobs:
+  project-regression:
+    name: Project and release regression
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: portals/common/core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -X utf8 scripts/project_regression.py
+
   web-gate:
     name: Commercial Startup Sequence Gate (T2-T3)
+    needs: project-regression
     runs-on: windows-latest
     defaults:
       run:
@@ -25,7 +40,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: python -m pip install -r requirements-dev.txt
 
       - name: production secret gate
         run: py -3 scripts/production_secret_gate.py
@@ -59,20 +74,11 @@ jobs:
       - name: plan closure gate
         run: py -3 scripts/run_plan_closure_gate.py --allow-blocked
 
-      - name: postgres compose pytest gate
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: py -3 scripts/postgres_compose_pytest_gate.py
-
       - name: version module size gate
         run: py -3 scripts/version_module_size_gate.py
 
       - name: release module size gate
         run: py -3 scripts/release_module_size_gate.py
-
-      - name: maclient bootstrap config gate
-        env:
-          MACLIENT_ROOT: ${{ github.workspace }}/../maclient/Client
-        run: py -3 scripts/verify_hotupdate_config_checksum.py --maclient-root E:/maclient/Client --contract-v2
 
       - name: Protocol alignment gates
         env:
@@ -80,6 +86,39 @@ jobs:
         run: |
           py -3 scripts/codegen_protocol_dictionary.py --check
           py -3 scripts/protocol_alignment_ci_gate.py
+
+  postgres:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r portals/common/core/requirements-dev.txt psycopg2-binary
+      - run: python portals/common/core/scripts/postgres_compose_pytest_gate.py
+
+  client-integration:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, Windows, release-integration]
+    timeout-minutes: 45
+    env:
+      MACLIENT_ROOT: ${{ vars.MACLIENT_ROOT }}
+      RELEASE_GATE_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL }}
+    defaults:
+      run:
+        working-directory: portals/common/core
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check integration prerequisites
+        run: |
+          if (!$env:MACLIENT_ROOT -or !$env:RELEASE_GATE_BASE_URL) { throw "Set MACLIENT_ROOT and RELEASE_GATE_BASE_URL" }
+          $asset = Join-Path $env:MACLIENT_ROOT 'Assets/Content/Resources/HotUpdateConfig.asset'
+          if (!(Test-Path $asset)) { throw "Client configuration missing" }
+          "HOTUPDATE_CONFIG_ASSET=$asset" >> $env:GITHUB_ENV
+      - run: py -3 -m pip install -r requirements-dev.txt
+      - name: maclient bootstrap config gate
+        run: py -3 scripts/verify_hotupdate_config_checksum.py --contract-v2
 
       - name: bootstrap gate e2e
         env:
@@ -89,10 +128,9 @@ jobs:
       - name: runtime hotupdate domain gate
         env:
           PORTAL_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL || 'http://127.0.0.1:5003' }}
-          HOTUPDATE_CONFIG_ASSET: E:/maclient/Client/Assets/Content/Resources/HotUpdateConfig.asset
           # Fixture-active scopes may still PASS HTTP domain if files non-empty; Unity optional.
           RUNTIME_DOMAIN_UNITY: "0"
-        run: py -3 portals/common/core/scripts/runtime_hotupdate_domain_gate.py
+        run: py -3 scripts/runtime_hotupdate_domain_gate.py
 
       - name: ops platform e2e gate
         run: py -3 scripts/ops_platform_e2e_gate.py
@@ -127,12 +165,10 @@ jobs:
 
   unity-session:
     name: Unity session acceptance (T6-T7)
-    runs-on: windows-latest
-    if: |
-      (github.event_name == 'pull_request' && contains(toJSON(github.event.pull_request.labels.*.name), 'session-ci')) ||
-      github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && contains(github.event.head_commit.message, '[session-ci]'))
-    needs: web-gate
+    runs-on: [self-hosted, Windows, release-integration]
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: [web-gate, client-integration]
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: portals/common/core
@@ -150,12 +186,15 @@ jobs:
       - name: Run Unity session acceptance
         env:
           UNITY_PATH: ${{ vars.UNITY_PATH }}
+          UNITY_PROJECT: ${{ vars.MACLIENT_ROOT }}
           RELEASE_GATE_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL || 'http://127.0.0.1:5003' }}
         run: |
           py -3 -c "
           from services.unity_client_hotupdate_runner import run_unity_client_startup_acceptance
           import os, sys
-          unity_project = os.environ.get('UNITY_PROJECT', r'E:\maclient\Client')
+          unity_project = os.environ['UNITY_PROJECT']
+          if not unity_project or not os.environ.get('UNITY_PATH'):
+              sys.exit('Unity integration configuration missing')
           r = run_unity_client_startup_acceptance(
               unity_project=unity_project,
               scenario='session',
