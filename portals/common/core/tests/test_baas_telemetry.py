@@ -62,9 +62,9 @@ class BaasTelemetryTests(unittest.TestCase):
             data=json.dumps(
                 {
                     "events": [
-                        {"name": "tutorial_start", "props": {"step": 1}},
-                        {"name": "tutorial_start", "props": {"step": 2}},
-                        {"name": "purchase_click", "props": {}},
+                        {"name": "tutorial_step", "props": {"step": 1}},
+                        {"name": "tutorial_step", "props": {"step": 2}},
+                        {"name": "app_open", "props": {}},
                     ]
                 }
             ),
@@ -76,10 +76,10 @@ class BaasTelemetryTests(unittest.TestCase):
 
         summary = telemetry_service.summarize(self.service_id, hours=24)
         names = {row["event_name"]: row["count"] for row in summary.get("by_event") or []}
-        self.assertGreaterEqual(names.get("tutorial_start", 0), 2)
+        self.assertGreaterEqual(names.get("tutorial_step", 0), 2)
 
     def test_batch_limit(self):
-        events = [{"name": f"e{i}"} for i in range(51)]
+        events = [{"name": "app_open"} for _ in range(51)]
         resp = self.client.post(
             f"/api/baas/v1/{self.service_id}/telemetry/events",
             headers=self._headers(),
