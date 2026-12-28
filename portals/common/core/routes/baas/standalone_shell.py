@@ -12,10 +12,12 @@ from flask import Blueprint, jsonify, redirect, render_template, request, sessio
 
 from routes.baas.layout import render_baas_home_page
 
-from models.data import can_edit_project, can_view_project, projects_db
+from models.data import can_view_project, projects_db
 from repositories.admin import projects_repo
 from services.authz import admin_required, login_required
-from services.baas.service_crud import ensure_service, list_services
+from routes.project_scope import request_selection
+from services.baas.service_crud import ensure_service
+from services.baas.service_scope import resolve_service
 from routes.baas.admin_api import register_baas_admin_routes
 from routes.baas.gm_api import register_baas_gm_routes
 from routes.baas.pages import register_baas_pages
@@ -36,26 +38,20 @@ def _actor() -> str:
 
 
 def _resolve_baas_service_id(project_id: str, item: dict) -> str:
-    sid = str(item.get("baas_service_id") or "").strip()
-    if sid:
-        return sid
-    services = list_services(project_id, "development")
-    if services:
-        sid = str(services[0].get("service_id") or "").strip()
-    if not sid:
-        svc, _ = ensure_service(project_id, "development")
-        sid = str(svc.get("service_id") or "").strip()
-    if sid and sid != str(item.get("baas_service_id") or "").strip():
-        item["baas_service_id"] = sid
-        projects_repo.upsert_project(project_id, item)
-    return sid
+    try:
+        sid, env = request_selection(project_id)
+        if not env and not sid:
+            sid = str(item.get("baas_service_id") or "")
+        return resolve_service(project_id, sid, env)["service_id"]
+    except (LookupError, ValueError):
+        return ""
 
 
 def _baas_projects():
     rows = []
     for pid, item in projects_db.items():
         mode = str(item.get("server_mode") or "topology").strip().lower()
-        if mode != "casual_baas":
+        if mode != "casual_baas" or not can_view_project(pid, _actor()):
             continue
         sid = _resolve_baas_service_id(pid, item)
         rows.append({
@@ -73,7 +69,7 @@ def _baas_projects():
 @login_required
 def baas_home():
     username = _actor()
-    projects = [p for p in _baas_projects() if can_view_project(p["id"], username)]
+    projects = _baas_projects()
     content = render_template(
         "baas_standalone_home.html",
         projects=projects,
@@ -85,10 +81,8 @@ def baas_home():
 @bp.route("/api/baas/projects", methods=["GET", "POST"])
 @admin_required("projects")
 def baas_projects_api():
-    if request.method == "GET":
-        username = _actor()
-        data = [p for p in _baas_projects() if can_view_project(p["id"], username)]
-        return jsonify({"ok": True, "data": data})
+    if request.method in ("GET", "HEAD"):
+        return jsonify({"ok": True, "data": _baas_projects()})
     if not session.get("user"):
         return baas_fail_exc(Exception("未登录"))
     body = request.get_json(silent=True) or {}
@@ -111,8 +105,14 @@ def baas_projects_api():
         "viewers": [],
         "editors": [_actor()],
     }
+    try:
+        sid, env = request_selection(project_id, include_body=True)
+        if sid:
+            raise ValueError("新建项目不能指定已有服务")
+    except ValueError as exc:
+        return baas_fail_exc(exc, http_status=400)
     projects_repo.upsert_project(project_id, payload)
-    svc, secret = ensure_service(project_id, str(body.get("env_key") or "development"), actor=_actor())
+    svc, secret = ensure_service(project_id, env or "development", actor=_actor())
     payload["baas_service_id"] = svc.get("service_id") or ""
     projects_repo.upsert_project(project_id, payload)
     return jsonify({

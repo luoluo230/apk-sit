@@ -5,6 +5,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, FrozenSet, Set
 
+from flask import has_request_context
+
+from services.authz import get_visible_modules
 from services.server_mode import project_server_mode
 
 # Nav item ids under project groups
@@ -52,16 +55,37 @@ def visible_nav_item_ids(project_id: str) -> Set[str]:
     return visible
 
 
+def _authorized_ids(allowed: set[str]) -> set[str]:
+    if not has_request_context():
+        return allowed
+    modules = {row[0] for row in get_visible_modules()}
+    by_module = {
+        "gm_ops": TOPOLOGY_ONLY | {"server-management", "change-governance"},
+        "approval": {"approval-center"},
+        "community": {"community"},
+    }
+    result = set(allowed) if "projects" in modules else set()
+    for module, ids in by_module.items():
+        if module in modules:
+            result.update(allowed & ids)
+        else:
+            result.difference_update(ids)
+    if "build" in modules:
+        result.add("builds")
+    return result
+
+
 def filter_shell_groups(groups: list[dict], project_id: str) -> list[dict]:
-    """Drop nav items/groups not allowed for this project's server_mode."""
+    """Keep mode and request permissions separate: deep-link guards only use mode."""
     if not str(project_id or "").strip():
         return groups
-    allowed = visible_nav_item_ids(project_id)
+    allowed = _authorized_ids(visible_nav_item_ids(project_id))
     out: list[dict] = []
     for group in groups:
         gid = str(group.get("id") or "")
-        # studio / studio_admin are global; keep as-is
         if gid in ("studio", "studio_admin"):
+            if gid == "studio" and "project-home" not in allowed:
+                group = {**group, "items": [it for it in group["items"] if it["id"] != "projects"]}
             out.append(group)
             continue
         items = [it for it in (group.get("items") or []) if str(it.get("id") or "") in allowed]
@@ -69,12 +93,8 @@ def filter_shell_groups(groups: list[dict], project_id: str) -> list[dict]:
             continue
         row = dict(group)
         row["items"] = items
-        mode = project_server_mode(project_id)
         if gid == "runtime_ops":
             row["label"] = "运行与运维"
-            if mode == "casual_baas":
-                # drop empty topology-only leftovers already filtered
-                pass
         out.append(row)
     return out
 

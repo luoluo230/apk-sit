@@ -1,0 +1,205 @@
+# -*- coding: utf-8 -*-
+"""P7-01B: exercise registered Flask routes with real project ACLs and isolated SQLite."""
+
+import pytest
+
+
+@pytest.fixture(scope="module")
+def portal(tmp_path_factory):
+    import config
+
+    root = tmp_path_factory.mktemp("p7_scope")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(config, "DATA_DIR", str(root))
+        patch.setattr(config, "load_dotenv", lambda *a, **k: None)
+        patch.setenv("DATABASE_URL", "sqlite://")
+        patch.setenv("APP_PORTAL_MODE", "admin")
+        patch.setenv("PORTAL_SERVER_FRAMEWORKS", "all")
+        patch.setenv("BAAS_STANDALONE", "0")
+        patch.delenv("GAME_OPS_SERVICE_ID", raising=False)
+        from models import db
+        from repositories.registry import _db
+
+        assert db.__name__ == "models.db_sqlite"
+        patch.setattr(db, "DB_PATH", str(root / "scope.db"))
+        patch.setattr(db, "DATA_DIR", str(root))
+        patch.setattr(_db, "_db_mod", db)
+        db.reset_db_connection(close_all=True)
+        db.init_db()
+        from app_new import app
+        from data.repositories.user_repository import get_user_repository
+        from repositories.admin.projects_repo import upsert_project
+        from services.baas.service_crud import create_service
+
+        patch.setitem(app.config, "WTF_CSRF_ENABLED", False)
+        patch.setitem(app.config, "TESTING", True)
+        users = get_user_repository().data
+        for name, modules in {
+            "manager": [], "editor": ["projects"], "reader": ["projects"], "ops": ["gm_ops"],
+            "outside": ["projects", "gm_ops"], "other": ["docs"],
+        }.items():
+            patch.setitem(users, name, {"role": "admin" if name == "manager" else "user", "allowed_modules": modules})
+        for pid in ("topo", "baas", "private", "empty"):
+            upsert_project(pid, {
+                "name": pid, "server_mode": "topology" if pid == "topo" else "casual_baas",
+                "created_by": "manager", "editors": [] if pid == "private" else ["editor", "ops"],
+                "viewers": ["reader", "other"], "baas_service_id": "svc_dev" if pid == "baas" else "",
+                "release_environments": [{"env_key": "testing", "enabled": False}],
+            })
+        for sid, pid, env in (
+            ("svc_dev", "baas", "development"), ("svc_prod", "baas", "production"),
+            ("svc_off", "baas", "testing"), ("svc_else", "private", "production"),
+        ):
+            create_service({"service_id": sid, "name": sid, "project_id": pid, "env_key": env})
+        yield app
+        db.reset_db_connection(close_all=True)
+
+
+@pytest.fixture
+def login(portal):
+    def client_for(username):
+        client = portal.test_client()
+        with client.session_transaction() as sess:
+            sess["user"] = username
+        return client
+
+    return client_for
+
+
+@pytest.mark.parametrize("pid", ["baas", "topo"])
+@pytest.mark.parametrize("env", ["development", "production"])
+@pytest.mark.parametrize("role", ["manager", "editor", "reader", "ops"])
+def test_landing_and_project_navigation(login, pid, env, role):
+    client = login(role)
+    base = f"/admin/projects/{pid}"
+    landing = "server-management" if role == "ops" else "versions"
+    response = client.get(f"{base}?env_key={env}")
+    assert response.status_code == 302
+    assert response.location == f"{base}/{landing}?env_key={env}"
+    page = client.get(response.location)
+    assert page.status_code == 200 and f'data-env-key="{env}"' in page.text
+    hub = client.get(f"{base}/server-management?env_key={env}")
+    has_ops = role in ("manager", "ops")
+    assert hub.status_code == (200 if has_ops else 403)
+    if has_ops:
+        assert f'data-filter-env="{env}"' in hub.text
+        assert (f"{base}/versions?" in hub.text) == (role == "manager")
+        assert (f"{base}/agents?" in hub.text) == (pid == "topo")
+        assert (f"{base}/baas-gm?" in hub.text) == (pid == "baas" and role == "manager")
+    if role == "ops":
+        for path in ("versions", "casual-services", "baas-gm", "overview"):
+            assert client.get(f"{base}/{path}?env_key={env}").status_code == 403
+
+
+@pytest.mark.parametrize("page", ["casual-services", "baas-gm"])
+def test_console_environment_and_mode_guards(login, page):
+    client = login("reader")
+    url = f"/admin/projects/baas/{page}"
+    for suffix, env, sid in (
+        ("?env_key=dev", "development", "svc_dev"), ("?env_key=prod", "production", "svc_prod"),
+        ("/svc_prod", "production", "svc_prod"), ("?service_id=svc_dev", "development", "svc_dev"),
+    ):
+        response = client.get(url + suffix)
+        assert response.status_code == 200
+        assert f'data-service-id="{sid}"' in response.text and f'data-env-key="{env}"' in response.text
+        assert 'data-can-edit="false"' in response.text and "/baas/server-management?" not in response.text
+    for suffix in ("/svc_dev?env_key=prod", "?service_id=svc_prod&env_key=dev",
+                   "/svc_prod?service_id=svc_dev", "?env_key=unknown", "/svc_off", "?env_key=dev&env_key=prod"):
+        assert client.get(url + suffix).status_code == 400
+    for suffix in ("/svc_else", "/absent", "?env_key=staging"):
+        assert client.get(url + suffix).status_code == 404
+    blocked = client.get(f"/admin/projects/topo/{page}?env_key=prod")
+    assert blocked.status_code == 302 and "/topo/overview?env_key=production" in blocked.location
+    assert client.get(f"/admin/projects/empty/{page}").status_code == 404
+    from services.baas.service_crud import list_services
+
+    assert not list_services("empty")
+
+
+def test_deep_links_recheck_permissions_and_scope(login):
+    for path in ("", "/versions", "/server-management", "/agents", "/baas-gm"):
+        assert login("outside").get("/admin/projects/baas" + path).status_code == 403
+        assert login("manager").get(f"/admin/projects/baas{path}?env_key=testing").status_code == 400
+    assert login("other").get("/admin/projects/baas").status_code == 403
+    blocked = login("ops").get("/admin/projects/baas/actions?env_key=production")
+    assert blocked.status_code == 302 and "/baas/server-management?env_key=production" in blocked.location
+    assert login("ops").get("/api/projects/baas/baas/services/svc_dev/gm/dashboard").status_code == 403
+    assert login("outside").get("/api/projects/baas/baas/services").status_code == 403
+
+
+def _stored_state():
+    from models.db import get_cursor
+
+    with get_cursor() as cur:
+        tables = cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'baas_%'").fetchall()
+        assert tables
+        return {name: [tuple(r) for r in cur.execute(f'SELECT * FROM "{name}"')] for name, in tables}
+
+
+def test_refused_writes_have_no_side_effects(login):
+    before = _stored_state()
+    base = "/api/projects/baas/baas/services"
+    data = {"player_id": "p1", "delta": 17, "description": "不应写入"}
+    for role in ("reader", "ops", "outside"):
+        client = login(role)
+        assert client.post(base + "/svc_dev/gm/wallet", json=data).status_code == 403
+        assert client.patch(base + "/svc_dev", json=data).status_code == 403
+    client = login("editor")
+    for method, path in (
+        ("PATCH", ""), ("POST", "/announcements"), ("POST", "/rotate-secret"), ("POST", "/mail"),
+        ("POST", "/realms"), ("POST", "/gm/wallet"), ("POST", "/gm/mail/broadcast"),
+        ("POST", "/gm/grant-items"), ("POST", "/gm/afk/set-stamina"), ("PUT", "/gm/remote-config"),
+        ("DELETE", "/gm/bans"), ("POST", "/gm/rooms/1/close"), ("POST", "/qualify/contract"),
+    ):
+        for sid, status in (("svc_else", 404), ("svc_off", 400), ("svc_prod", 400)):
+            response = client.open(f"{base}/{sid}{path}?env_key=dev", method=method, json=data)
+            assert response.status_code == status and not response.json["ok"], path
+    assert client.post(base + "/svc_else/gm/wallet", json=data).status_code == 404
+    assert client.post(base + "/svc_prod/gm/gameserver/stop", json={}).status_code == 409
+    assert client.post(base + "?env_key=staging", json={"env_key": "prod"}).status_code == 400
+    assert client.post("/api/projects/topo/baas/services", json={}).status_code == 404
+    for conflict in ({"project_id": "private"}, {"service_id": "svc_dev"}, {"env_key": "dev"}):
+        assert client.patch(base + "/svc_prod", json={**data, **conflict}).status_code == 400
+        assert client.delete("/api/server-management/baas-services/svc_prod", json=conflict).status_code == 400
+    assert _stored_state() == before
+
+
+def test_explicit_id_legacy_and_scoped_writes(login):
+    from services.baas.service_crud import get_service
+    from services.baas.gm_service import inspect_cloudsave
+
+    client = login("editor")
+    base = "/api/projects/baas/baas/services/svc_prod"
+    assert client.patch(base, json={"description": "生产服务"}).status_code == 200
+    assert get_service("svc_prod")["description"] == "生产服务" and not get_service("svc_dev")["description"]
+    for query in ("", "?env_key=prod"):
+        result = client.put(base + "/gm/cloudsave/p1/state" + query, json={"value": {"level": 7}})
+        assert result.status_code == 200
+    assert inspect_cloudsave("svc_prod", "p1", "state")["value"] == {"level": 7}
+    assert inspect_cloudsave("svc_dev", "p1", "state") == {"key": "state", "value": None, "version": 0}
+
+
+def test_unscoped_hub_and_node_writes(login):
+    client = login("editor")
+    url = "/api/projects/baas/baas/nodes"
+    node = {"node_id": "test-node", "host": "localhost"}
+    assert client.post(url, json=node).status_code == 400
+    assert client.post(url + "?env_key=prod", json=node).status_code == 200
+    before = _stored_state()
+    assert client.post(url + "?env_key=dev", json=node).status_code == 400
+    assert _stored_state() == before
+    source = "http://localhost/admin/projects/baas/server-management?env_key=production"
+    selected = client.get(url, headers={"Referer": source})
+    assert selected.json["data"]["items"][0]["service_id"] == "svc_prod"
+    assert not client.get(url + "?env_key=dev").json["data"]["items"]
+
+
+@pytest.mark.parametrize("path,field", [("announcements", "announcement_id"), ("gm/activities", "activity_id")])
+def test_resource_id_cannot_reassign_another_service(login, path, field):
+    client = login("editor")
+    base = "/api/projects/baas/baas/services"
+    body = {field: "same-id", "title": "原内容"}
+    assert client.post(f"{base}/svc_prod/{path}", json=body).status_code == 200
+    before = _stored_state()
+    assert client.post(f"{base}/svc_dev/{path}", json={**body, "title": "拒绝"}).status_code == 400
+    assert _stored_state() == before

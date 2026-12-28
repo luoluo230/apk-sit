@@ -27,15 +27,15 @@ def shell_groups(project_id: str = "", env_key: str = "", active_page: str = "",
     page = str(active_page or "").strip()
     current = str(path or "").strip()
     # 发版相关页：侧栏只保留发版导航，避免无关模块干扰主流程
-    if project and (page in _RELEASE_PAGES or _path_is_release(current, project)):
-        return [_release_only_group(project, env, page, current)]
-    groups = list(_studio(page, current))
-    if project:
-        groups.extend(_project_groups(project, env, page, current))
-        from services.baas.project_nav_policy import filter_shell_groups
+    if not project:
+        return _studio(page, current)
+    from services.baas.project_nav_policy import filter_shell_groups
 
-        groups = filter_shell_groups(groups, project)
-    return groups
+    if page in _RELEASE_PAGES or _path_is_release(current, project):
+        groups = [_release_only_group(project, env, page, current)]
+    else:
+        groups = _studio(page, current) + _project_groups(project, env, page, current)
+    return filter_shell_groups(groups, project)
 
 
 def _path_is_release(path: str, project: str) -> bool:
@@ -294,7 +294,8 @@ def shell_breadcrumb(project_id: str = "", project_name: str = "", active_page: 
             break
     crumbs = [{"label": "工作台", "href": "/admin"}]
     if project:
-        crumbs.append({"label": name, "href": _with_env(f"/admin/projects/{quote(project, safe='')}/overview", env)})
+        links = {item["id"]: item["href"] for group in groups for item in group["items"]}
+        crumbs.append({"label": name, "href": links.get("project-home") or links.get("server-management", "")})
         if group_label and group_label not in ("工作室", "管理"):
             crumbs.append({"label": group_label, "href": group_href})
     if current and current["id"] != "home":

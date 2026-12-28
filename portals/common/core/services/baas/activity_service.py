@@ -90,6 +90,7 @@ def save_activity(service_id: str, payload: Dict[str, Any], *, actor: str = "") 
                 payload_json=excluded.payload_json,
                 status=excluded.status,
                 updated_at=excluded.updated_at
+            WHERE baas_activities.service_id=excluded.service_id
             """,
             (
                 aid,
@@ -106,4 +107,6 @@ def save_activity(service_id: str, payload: Dict[str, Any], *, actor: str = "") 
                 now,
             ),
         )
+        if cur.rowcount == 0:
+            raise ValueError("活动不属于当前服务")
     return next((r for r in admin_list(service_id) if r["activity_id"] == aid), {"activity_id": aid})

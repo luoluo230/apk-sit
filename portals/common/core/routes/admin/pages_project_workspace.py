@@ -13,6 +13,7 @@ from models.data import (
     project_versions_db,
     projects_db,
 )
+from routes.project_scope import page_environment
 from services.authz import admin_required, admin_required_any
 
 
@@ -49,7 +50,7 @@ def register_routes(bp, *, current_username):
         return jsonify({"success": True})
 
     @bp.route("/admin/projects/<project_id>")
-    @admin_required("projects")
+    @admin_required_any("projects", "gm_ops")
     def project_detail_page(project_id):
         """项目入口：按角色推断着陆（P6-01 默认版本与管线）。"""
         if project_id not in projects_db:
@@ -58,7 +59,7 @@ def register_routes(bp, *, current_username):
             abort(403)
         from services.admin.project_landing import project_landing_path
 
-        return redirect(project_landing_path(project_id, request.args.get("env_key") or "development"))
+        return redirect(project_landing_path(project_id, page_environment(project_id)))
 
     @bp.route("/api/admin/unity-versions/detect")
     @admin_required_any("projects", "jenkins")
@@ -78,10 +79,10 @@ def register_routes(bp, *, current_username):
         if not can_view_project(project_id, current_username()):
             abort(403)
 
-        env_key = str(request.args.get("env_key") or "").strip()
-        if not env_key:
+        env_key = page_environment(project_id)
+        if "env_key" not in request.args:
             return redirect(
-                f"/admin/projects/{project_id}/versions?{urlencode({'env_key': 'development'})}"
+                f"/admin/projects/{project_id}/versions?{urlencode({'env_key': env_key})}"
             )
         channel_filter = str(request.args.get("channel_id") or "").strip()
         platform_filter = str(request.args.get("platform") or "").strip().lower()

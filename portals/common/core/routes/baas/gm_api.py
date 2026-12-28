@@ -3,11 +3,10 @@
 
 from __future__ import annotations
 
-from services.baas.errors import baas_fail, baas_fail_exc, baas_success
 from flask import jsonify, request, session
 
-from models.data import can_edit_project, projects_db
-from services.authz import admin_required
+from routes.baas.access import baas_service_required
+from services.baas.errors import baas_fail_exc
 from services.baas.gm_service import (
     admin_leaderboard,
     adjust_wallet,
@@ -37,7 +36,6 @@ from services.baas.gm_service import (
     unmute_player,
     upsert_gift_code,
 )
-from services.baas.service_crud import get_service
 
 
 def _actor() -> str:
@@ -48,39 +46,28 @@ def register_baas_gm_routes(bp) -> None:
     prefix = "/api/projects/<project_id>/baas/services/<service_id>/gm"
 
     @bp.route(f"{prefix}/dashboard", methods=["GET"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_dashboard(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
         return jsonify({"ok": True, "data": gm_dashboard(service_id)})
 
     @bp.route(f"{prefix}/players", methods=["GET"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_players(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
         q = str(request.args.get("q") or request.args.get("query") or "")
         limit = int(request.args.get("limit") or 50)
         return jsonify({"ok": True, "data": list_players(service_id, query=q, limit=limit)})
 
     @bp.route(f"{prefix}/players/<player_id>", methods=["GET"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_player_detail(project_id: str, service_id: str, player_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
         try:
             return jsonify({"ok": True, "data": get_player_detail(service_id, player_id)})
         except ValueError as exc:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/wallet", methods=["POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_wallet(project_id: str, service_id: str):
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         body = request.get_json(silent=True) or {}
         try:
             data = adjust_wallet(
@@ -96,10 +83,8 @@ def register_baas_gm_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/mail/broadcast", methods=["POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_mail_broadcast(project_id: str, service_id: str):
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         try:
             data = broadcast_mail(service_id, request.get_json(silent=True) or {}, actor=_actor())
             return jsonify({"ok": True, "data": data})
@@ -107,15 +92,10 @@ def register_baas_gm_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/gift-codes", methods=["GET", "POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_gift_codes(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify({"ok": True, "data": list_gift_codes(service_id)})
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         try:
             row = upsert_gift_code(service_id, request.get_json(silent=True) or {}, actor=_actor())
             return jsonify({"ok": True, "data": row})
@@ -123,15 +103,10 @@ def register_baas_gm_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/bans", methods=["GET", "POST", "DELETE"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_bans(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify({"ok": True, "data": list_bans(service_id)})
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         body = request.get_json(silent=True) or {}
         try:
             if request.method == "DELETE":
@@ -159,13 +134,8 @@ def register_baas_gm_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/mutes", methods=["POST", "DELETE"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_mutes(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         body = request.get_json(silent=True) or {}
         try:
             if request.method == "DELETE":
@@ -184,43 +154,30 @@ def register_baas_gm_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/announcements", methods=["GET", "POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_announcements(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify({"ok": True, "data": list_announcements(service_id)})
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         try:
             return jsonify({"ok": True, "data": save_announcement(service_id, request.get_json(silent=True) or {}, actor=_actor())})
         except ValueError as exc:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/activities", methods=["GET", "POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_activities(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify({"ok": True, "data": list_activities(service_id)})
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         try:
             return jsonify({"ok": True, "data": save_activity(service_id, request.get_json(silent=True) or {}, actor=_actor())})
         except ValueError as exc:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/leaderboards/<board_id>", methods=["GET", "DELETE"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_leaderboard(project_id: str, service_id: str, board_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
         period_key = request.args.get("period_key")
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify(
                 {
                     "ok": True,
@@ -231,8 +188,6 @@ def register_baas_gm_routes(bp) -> None:
                     ),
                 }
             )
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         return jsonify(
             {
                 "ok": True,
@@ -247,15 +202,10 @@ def register_baas_gm_routes(bp) -> None:
 
     @bp.route(f"{prefix}/cloudsave/<player_id>", methods=["GET"])
     @bp.route(f"{prefix}/cloudsave/<player_id>/<key>", methods=["GET", "PUT"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_cloudsave(project_id: str, service_id: str, player_id: str, key: str = ""):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify({"ok": True, "data": inspect_cloudsave(service_id, player_id, key)})
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         body = request.get_json(silent=True) or {}
         try:
             data = set_cloudsave(
@@ -270,24 +220,16 @@ def register_baas_gm_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/audit", methods=["GET"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_audit(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
         limit = int(request.args.get("limit") or 80)
         return jsonify({"ok": True, "data": list_gm_audit(service_id, limit=limit)})
 
     @bp.route(f"{prefix}/mail-templates", methods=["GET", "POST", "DELETE"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_mail_templates(project_id: str, service_id: str):
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify({"ok": True, "data": list_mail_templates(service_id)})
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         body = request.get_json(silent=True) or {}
         try:
             if request.method == "DELETE":
@@ -297,10 +239,8 @@ def register_baas_gm_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/grant-items", methods=["POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_gm_grant_items(project_id: str, service_id: str):
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         body = request.get_json(silent=True) or {}
         try:
             data = grant_items(

@@ -4,21 +4,25 @@ from __future__ import annotations
 from urllib.parse import urlencode
 
 from routes.ops.common import *  # noqa: F403
-from flask import Response, jsonify, redirect, render_template_string, request, session
+from flask import Response, abort, jsonify, redirect, render_template_string, request, session
 
-from models.data import log_audit
+from models.data import can_view_project, log_audit, projects_db
+from routes.project_scope import page_environment
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
 
 def _page_scope(project_id_override: str = ""):
-    if not project_id_override:
-        missing = ops_helpers._ops_platform_redirect_to_runtime_project()
-        if missing is not None:
-            return None, None, None, missing
-    else:
-        missing = None
-    project_id = ops_helpers._resolve_ops_project_id(project_id_override or request.args.get("project_id") or "")
+    if project_id_override:
+        if project_id_override not in projects_db:
+            abort(404)
+        if not can_view_project(project_id_override, session["user"]):
+            abort(403)
+        return project_id_override, page_environment(project_id_override), None, None
+    missing = ops_helpers._ops_platform_redirect_to_runtime_project()
+    if missing is not None:
+        return None, None, None, missing
+    project_id = ops_helpers._resolve_ops_project_id(request.args.get("project_id") or "")
     env_key = ops_helpers._resolve_ops_env_key(request.args.get("env_key") or "")
     return project_id, env_key, None, None
 

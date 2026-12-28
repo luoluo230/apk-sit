@@ -69,6 +69,7 @@ def save_announcement(service_id: str, payload: Dict[str, Any], *, actor: str = 
                 effective_at=excluded.effective_at, expires_at=excluded.expires_at,
                 status=excluded.status, updated_at=excluded.updated_at,
                 display_type=excluded.display_type, priority=excluded.priority
+            WHERE baas_announcements.service_id=excluded.service_id
             """,
             (
                 ann_id,
@@ -86,6 +87,8 @@ def save_announcement(service_id: str, payload: Dict[str, Any], *, actor: str = 
                 int(payload.get("priority") or 0),
             ),
         )
+        if cur.rowcount == 0:
+            raise ValueError("公告不属于当前服务")
     rows = admin_list(service_id)
     return next((r for r in rows if r["announcement_id"] == ann_id), {})
 

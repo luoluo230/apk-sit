@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
-from flask import render_template, request
+from flask import abort, request, session
 
-from models.data import projects_db
+from models.data import can_view_project, projects_db
+from routes.project_scope import page_environment
 from services.authz import admin_required
 from services.ops.helpers import _render_local_template, _render_ops_page
 from server_frameworks.registry import is_module_enabled
@@ -30,12 +31,13 @@ def _hub_page_context(locked_project_id: str = ""):
         "server_mode": flags.get("server_mode") or "",
         "monitor_only": bool(flags.get("monitor_only")),
         "filter_project_id": locked or str(request.args.get("project_id") or "").strip(),
-        "filter_env_key": str(request.args.get("env_key") or "").strip(),
+        "filter_env_key": page_environment(locked) if locked else str(request.args.get("env_key") or "").strip(),
         "filter_status": str(request.args.get("status") or "").strip(),
         "filter_query": str(request.args.get("q") or "").strip(),
         "projects_json": [
             {"id": pid, "name": str(row.get("name") or pid)}
             for pid, row in sorted((projects_db or {}).items(), key=lambda x: str((x[1] or {}).get("name") or x[0]))
+            if (not locked or locked == pid) and can_view_project(pid, session["user"])
         ],
     }
 
@@ -66,9 +68,9 @@ def register_server_management_page_routes(bp) -> None:
     def server_management_project_page(project_id: str):
         pid = str(project_id or "").strip()
         if pid not in projects_db:
-            from flask import abort
-
             abort(404)
+        if not can_view_project(pid, session["user"]):
+            abort(403)
         ctx = _hub_page_context(pid)
         content = _render_local_template("server_management_hub.html", **ctx)
         css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
@@ -82,6 +84,7 @@ def register_server_management_page_routes(bp) -> None:
             "服务器管理",
             active_page="server-management",
             project_id=pid,
+            env_key=ctx["filter_env_key"],
             breadcrumb_module="运行管理",
             extra_css=css,
             extra_js=js,

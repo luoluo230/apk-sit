@@ -5,9 +5,13 @@ from __future__ import annotations
 
 from flask import jsonify, request, send_file, session
 
-from models.data import can_edit_project, log_audit, projects_db
+from models.data import can_edit_project, can_view_project, log_audit, projects_db
+from routes.project_scope import request_selection
 from services.authz import admin_required
 from services.baas.service_crud import create_service, delete_service, get_service, update_service
+from services.baas.service_scope import require_baas_project, resolve_service
+from services.release.env_registry import require_environment
+from services.server_mode import is_topology_project
 from services.ops.topology_registry import (
     delete_topology_registry_entry,
     update_topology_registry_entry,
@@ -36,17 +40,32 @@ def _filters_from_request():
 
 def _can_manage_project(project_id: str) -> bool:
     pid = str(project_id or "").strip()
-    if not pid:
-        return True
-    return can_edit_project(pid, _actor())
+    return pid in projects_db and can_edit_project(pid, _actor())
+
+
+def _visible_cards(cards):
+    visible = {pid for pid in projects_db if can_view_project(pid, _actor())}
+    return [card for card in cards if card["project"]["id"] in visible]
+
+
+def _topology_environment(project_id: str, actual: str | None = None) -> str:
+    if not is_topology_project(project_id):
+        raise ValueError("当前项目不是拓扑模式")
+    _, selected = request_selection(project_id, include_body=True)
+    if actual is None:
+        return require_environment(selected or "development", project_id=project_id)
+    env = require_environment(actual, project_id=project_id)
+    if selected and selected != env:
+        raise ValueError("所选环境与拓扑所属环境不一致")
+    return env
 
 
 def register_server_management_api_routes(bp) -> None:
     @bp.route("/api/server-management/topologies", methods=["GET", "POST"])
     @admin_required("gm_ops")
     def server_mgmt_topologies_api():
-        if request.method == "GET":
-            cards = list_topology_cards(**_filters_from_request())
+        if request.method in ("GET", "HEAD"):
+            cards = _visible_cards(list_topology_cards(**_filters_from_request()))
             return jsonify({"ok": True, "data": {"items": cards, "count": len(cards)}})
         payload = request.get_json(silent=True) or {}
         project_id = str(payload.get("project_id") or "").strip()
@@ -55,6 +74,7 @@ def register_server_management_api_routes(bp) -> None:
         if not _can_manage_project(project_id):
             return jsonify({"ok": False, "error": "无权限"}), 403
         try:
+            payload["env_key"] = _topology_environment(project_id)
             card = create_topology_card(payload, actor=_actor())
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
@@ -71,6 +91,10 @@ def register_server_management_api_routes(bp) -> None:
         project_id = str(card.get("project", {}).get("id") or "")
         if not _can_manage_project(project_id):
             return jsonify({"ok": False, "error": "无权限"}), 403
+        try:
+            _topology_environment(project_id, card["env_key"])
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
         if request.method == "DELETE":
             guard = topology_delete_guard(topology_id)
             if guard:
@@ -91,8 +115,8 @@ def register_server_management_api_routes(bp) -> None:
     @bp.route("/api/server-management/baas-services", methods=["GET", "POST"])
     @admin_required("projects")
     def server_mgmt_baas_api():
-        if request.method == "GET":
-            cards = list_baas_cards(**_filters_from_request())
+        if request.method in ("GET", "HEAD"):
+            cards = _visible_cards(list_baas_cards(**_filters_from_request()))
             return jsonify({"ok": True, "data": {"items": cards, "count": len(cards)}})
         payload = request.get_json(silent=True) or {}
         project_id = str(payload.get("project_id") or "").strip()
@@ -101,13 +125,16 @@ def register_server_management_api_routes(bp) -> None:
         if not _can_manage_project(project_id):
             return jsonify({"ok": False, "error": "无权限"}), 403
         try:
+            require_baas_project(project_id)
+            _, env = request_selection(project_id, include_body=True)
+            payload["env_key"] = require_environment(env or "development", project_id=project_id)
             svc, secret = create_service(payload, actor=_actor())
             from services.server_management.hub_service import build_baas_card
 
             card = build_baas_card(svc)
             if secret:
                 card["api_secret"] = secret
-        except ValueError as exc:
+        except (LookupError, ValueError) as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
         log_audit("server_mgmt_baas_create", f"project={project_id}; service={card.get('id')}")
         return jsonify({"ok": True, "data": card}), 201
@@ -121,6 +148,11 @@ def register_server_management_api_routes(bp) -> None:
         project_id = str(svc.get("project_id") or "")
         if not _can_manage_project(project_id):
             return jsonify({"ok": False, "error": "无权限"}), 403
+        try:
+            _, env = request_selection(project_id, service_id, include_body=True)
+            resolve_service(project_id, service_id, env)
+        except (LookupError, ValueError) as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
         if request.method == "DELETE":
             try:
                 if not delete_service(project_id, service_id):
@@ -146,6 +178,7 @@ def register_server_management_api_routes(bp) -> None:
         items = [
             {"id": pid, "name": str(row.get("name") or pid), "icon_url": str(row.get("icon") or "")}
             for pid, row in sorted((projects_db or {}).items(), key=lambda x: str((x[1] or {}).get("name") or x[0]))
+            if can_view_project(pid, _actor())
         ]
         return jsonify({"ok": True, "data": items})
 

@@ -11,6 +11,11 @@ import urllib.request
 from typing import Any, Dict, Optional
 
 
+def is_bound_service(service_id: str) -> bool:
+    """The single external Ops endpoint has no service selector on write requests."""
+    return bool(service_id) and os.environ.get("GAME_OPS_SERVICE_ID", "").strip() == service_id
+
+
 def _ops_base() -> str:
     host = os.environ.get("GAME_OPS_HOST", "127.0.0.1")
     port = int(os.environ.get("GAME_OPS_PORT", "5504"))

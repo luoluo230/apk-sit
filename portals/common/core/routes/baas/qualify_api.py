@@ -5,13 +5,12 @@ from __future__ import annotations
 
 import os
 
-from flask import jsonify, request, session
+from flask import g, jsonify, request, session
 
-from models.data import can_edit_project, can_view_project, projects_db
+from models.data import projects_db
+from routes.baas.access import baas_service_required, project_access_required
 from services.authz import admin_required
 from services.baas.errors import baas_fail_exc
-from services.baas.helpers import is_casual_baas_project
-from services.baas.service_crud import get_service, get_service_auth_row
 
 
 def _actor() -> str:
@@ -35,18 +34,12 @@ def register_baas_qualify_routes(bp) -> None:
         return jsonify({"ok": True, "data": {"tiers": list_tiers()}})
 
     @bp.route("/api/projects/<project_id>/capacity-tier", methods=["GET", "PATCH"])
-    @admin_required("projects")
+    @project_access_required
     def project_capacity_tier_api(project_id: str):
         from services.baas import capacity_tier_service
 
-        if project_id not in projects_db:
-            return baas_fail_exc(Exception("项目不存在"))
-        if not can_view_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             return jsonify({"ok": True, "data": capacity_tier_service.get_project_tier(project_id)})
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
         body = request.get_json(silent=True) or {}
         try:
             data = capacity_tier_service.upgrade_tier(
@@ -57,16 +50,12 @@ def register_baas_qualify_routes(bp) -> None:
             return baas_fail_exc(exc)
 
     @bp.route(f"{prefix}/contract", methods=["POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_qualify_contract(project_id: str, service_id: str):
         from services.baas.qualify import report_store
         from services.baas.qualify.contract_runner import FlaskClientAdapter, run_contract
 
-        if project_id not in projects_db or not is_casual_baas_project(project_id):
-            return baas_fail_exc(Exception("项目不存在或非 BaaS"))
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
+        svc = g.baas_service
         body = request.get_json(silent=True) or {}
         base_url = str(body.get("base_url") or _default_base_url()).rstrip("/")
         api_key = str(body.get("api_key") or "").strip()
@@ -95,20 +84,14 @@ def register_baas_qualify_routes(bp) -> None:
         return jsonify({"ok": True, "data": report})
 
     @bp.route(f"{prefix}/load", methods=["POST"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_qualify_load(project_id: str, service_id: str):
         from services.baas.capacity_tier_service import get_project_tier
         from services.baas.qualify import report_store
         from services.baas.qualify.load_runner import run_load
         from services.baas.scale_profiles import normalize_tier
 
-        if project_id not in projects_db or not is_casual_baas_project(project_id):
-            return baas_fail_exc(Exception("项目不存在或非 BaaS"))
-        if not can_edit_project(project_id, _actor()):
-            return baas_fail_exc(Exception("无权限"))
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
+        svc = g.baas_service
         body = request.get_json(silent=True) or {}
         api_key = str(body.get("api_key") or "").strip()
         if not api_key:
@@ -144,19 +127,14 @@ def register_baas_qualify_routes(bp) -> None:
         return jsonify({"ok": True, "data": report})
 
     @bp.route(f"{prefix}/status", methods=["GET"])
-    @admin_required("projects")
+    @baas_service_required
     def baas_qualify_status(project_id: str, service_id: str):
         from services.baas.qualify.summary_service import build_summary
         from services.baas.runtime_monitor import project_runtime_status
 
-        if project_id not in projects_db or not is_casual_baas_project(project_id):
-            return baas_fail_exc(Exception("项目不存在或非 BaaS"))
-        svc = get_service(service_id)
-        if not svc or svc.get("project_id") != project_id:
-            return baas_fail_exc(Exception("休闲服务不存在"))
         runtime = {}
         try:
-            runtime = project_runtime_status(project_id) or {}
+            runtime = project_runtime_status(project_id, service=g.baas_service) or {}
         except Exception:
             runtime = {}
         infra_extra = {
@@ -170,5 +148,4 @@ def register_baas_qualify_routes(bp) -> None:
             "service_id": runtime.get("service_id"),
             "listen": runtime.get("listen"),
         }
-        _ = get_service_auth_row  # keep import used for future secret hints
         return jsonify({"ok": True, "data": data})

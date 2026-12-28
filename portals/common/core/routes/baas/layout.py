@@ -69,6 +69,7 @@ def render_baas_shell_page(
     active_page: str = "",
     project_id: str = "",
     service_id: str = "",
+    env_key: str = "",
     extra_css: str = "",
     extra_js: str = "",
 ):
@@ -84,6 +85,7 @@ def render_baas_shell_page(
             title,
             active_page=active_page or "baas",
             project_id=project_id,
+            env_key=env_key,
             breadcrumb_module="BaaS",
             extra_css=extra_css,
             extra_js=extra_js,
@@ -133,6 +135,7 @@ def render_baas_page(
         active_page=active_page,
         project_id=project_id,
         service_id=service_id,
+        env_key=env_key,
         extra_css=extra_css,
         extra_js=_baas_console_js(template_name),
     )

@@ -38,16 +38,18 @@ def heartbeat(
                 node_id, service_id, host, port, status, last_heartbeat, meta_json, created_at, updated_at
             ) VALUES (?,?,?,?,?,?,?,?,?)
             ON CONFLICT(node_id) DO UPDATE SET
-                service_id=excluded.service_id,
                 host=excluded.host,
                 port=excluded.port,
                 status='online',
                 last_heartbeat=excluded.last_heartbeat,
                 meta_json=excluded.meta_json,
                 updated_at=excluded.updated_at
+            WHERE baas_nodes.service_id=excluded.service_id
             """,
             (nid, str(service_id or ""), h, p, "online", now, payload, now, now),
         )
+        if cur.rowcount == 0:
+            raise ValueError("节点已绑定其他服务")
     return {"node_id": nid, "host": h, "port": p, "status": "online", "last_heartbeat": now}
 
 
