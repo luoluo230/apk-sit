@@ -10,10 +10,11 @@ from routes.admin.views.common import clean_display_text
 from routes.admin.views.list_pager import list_page
 from services.admin.report_scope import ReportScope
 from services.authz import can_access_module
+from services.ui_assets import platform_icon_src
 from services.admin.report_service import template_scope
 
 
-def render_reports_page(username, selected_project_id):
+def render_reports_page(username, selected_project_id, *, history_only=False):
     scope = ReportScope(username, selected_project_id)
 
     def project_label(pid):
@@ -34,7 +35,7 @@ def render_reports_page(username, selected_project_id):
         if not selected_project_id or pid == selected_project_id:
             templates.append(row)
     templates.sort(key=lambda x: x.get("created_at") or "", reverse=True)
-    templates, template_nav = list_page(templates, "templates_page", label="报表模板")
+    templates, template_nav = list_page(templates, "templates_page", label="报表模板", omit_single_page=True)
 
     recs = []
     for record in reversed(reports_repo.list_exports()):
@@ -87,10 +88,24 @@ def render_reports_page(username, selected_project_id):
         '<h2>暂无导出记录</h2><p>生成模板后会出现在这里。</p></div></td></tr>'
     )
 
+    history = f'''
+      <section class="record-card" id="exports_page">
+        <div class="report-history"><h2>导出记录</h2>{export_link}</div>
+        <div class="record-scroll"><table aria-label="导出记录">
+          <thead><tr><th>导出时间</th><th>模板</th><th>项目</th><th>格式</th></tr></thead>
+          <tbody>{rrows}</tbody>
+        </table></div>
+        {export_nav}
+      </section>
+    '''
+    if not recs and templates:
+        history = '<section id="exports_page" hidden></section>'
+    if history_only:
+        return history
     return f'''
     <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-    <link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
-    <section class="record-page report-page">
+    <link rel="stylesheet" href="/static/admin/insights.css?v=20261230-report4">
+    <section class="record-page report-page" style="--report-arrow:url('{platform_icon_src("global_chevron_down", "field")}')">
       <div class="record-heading"><h1>报表中心</h1>{analytics}</div>
       <form class="record-filter" method="get">
         <select aria-label="筛选项目" name="project_id">{project_filter_opts}</select>
@@ -107,6 +122,10 @@ def render_reports_page(username, selected_project_id):
           <div id="reportFeedback" role="alert"></div>
         </form>
         <div class="record-card">
+          <div class="report-result" hidden>
+            <span id="reportResult" role="status"></span>
+            <button type="button" class="record-btn" id="retryHistory" hidden>刷新导出记录</button>
+          </div>
           <div class="record-scroll"><table aria-label="报表模板">
             <thead><tr><th>名称</th><th>项目</th><th>创建时间</th><th>操作</th></tr></thead>
             <tbody>{trows}</tbody>
@@ -114,14 +133,7 @@ def render_reports_page(username, selected_project_id):
           {template_nav}
         </div>
       </section>
-      <section class="record-card" id="exports_page">
-        <div class="report-history"><h2>导出记录</h2>{export_link}</div>
-        <div class="record-scroll"><table aria-label="导出记录">
-          <thead><tr><th>导出时间</th><th>模板</th><th>项目</th><th>格式</th></tr></thead>
-          <tbody>{rrows}</tbody>
-        </table></div>
-        {export_nav}
-      </section>
+      {history}
     </section>
-    <script src="/static/admin/report_templates.js?v=20261229-1"></script>
+    <script src="/static/admin/report_templates.js?v=20261230-2"></script>
     '''

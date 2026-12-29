@@ -53,6 +53,8 @@ def check_reports(page, peer, base, out, username):
         peer.locator(f'a[href="{run}"]').click()
     csv = report.value.path().read_text(encoding="utf-8-sig")
     assert names[0] in csv and all(name not in csv for name in names[1:]), csv[:230]
+    peer.locator("#exports_page").get_by_text("报表编号00", exact=True).wait_for()
+    assert "templates_page=4" in peer.url
     for _ in range(20):
         assert peer.request.get(base + run).ok
     peer.reload()
@@ -62,6 +64,16 @@ def check_reports(page, peer, base, out, username):
     assert nav.locator('[aria-current="page"]').inner_text() == "4"
     assert peer.locator("#exports_page tbody tr").count() == 3, peer.locator("#exports_page").inner_text()[:260]
     peer.screenshot(path=out / "reports-page4.png")
+    with peer.expect_download():
+        peer.locator(f'a[href="{run}"]').click()
+    peer.wait_for_url(lambda url: "exports_page=" not in url and "templates_page=4" in url)
+    assert nav.locator('[aria-current="page"]').inner_text() == "1"
+    assert peer.locator("#exports_page tbody tr").count() == 6
+    with peer.expect_navigation(wait_until="domcontentloaded"):
+        nav.get_by_label("第 4 页").click()
+    assert nav.locator('[aria-current="page"]').inner_text() == "4"
+    assert "exports_page=4" in peer.url and "section=" not in peer.url and "templates_page=4" in peer.url
+    assert peer.locator("#exports_page tbody tr").count() == 4
     check_widths(peer)
     peer.fill("#tplName", "项目视图回读")
     peer.route("**/admin/reports/templates", lambda route: route.abort(), times=1)
@@ -144,7 +156,7 @@ def check_reports(page, peer, base, out, username):
     assert names[1] in page.inner_text(".ranking") and names[0] not in page.inner_text(".ranking")
     print("Analytics three slices, keyboard, exact dates, empty interval, trend failure PASS", flush=True)
     upsert_project(pid, owner)
-    for url in (project_url, base + run, base + "/dashboard/export?project=" + pid, api + "trends?project=" + pid):
+    for url in (project_url, project_url + "&section=exports", base + run, base + "/dashboard/export?project=" + pid, api + "trends?project=" + pid):
         assert peer.request.get(url).status == 403, url
     peer.goto(base + path)
     assert "报表编号" not in peer.locator("body").inner_text()

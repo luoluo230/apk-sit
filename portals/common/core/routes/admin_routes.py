@@ -265,6 +265,9 @@ def admin_approval_page():
 @admin_required('reports')
 def admin_reports_page():
     selected_project_id = request.args.get('project_id', '').strip()
+    if request.args.get("section") == "exports":
+        fragment = render_reports_page(_current_username(), selected_project_id, history_only=True)
+        return fragment, 200, {"Cache-Control": "private, no-store"}
     return _admin_layout(render_reports_page(_current_username(), selected_project_id), '报表中心')
 
 
