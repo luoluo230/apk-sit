@@ -228,18 +228,8 @@ def _sync_topology_to_game_server(project_id: str, env_key: str, topology_id: st
 
 
 def _binding_fallback_topology_ids(project_id: str = "", env_key: str = "", topology_id: str = "") -> List[str]:
-    tid = str(topology_id or "").strip()
-    out: List[str] = []
-    for candidate in (
-        tid,
-        _runtime_default_topology_id(project_id, env_key),
-        "topology-gomeku-production-default",
-        "topology-design-gomeku-production",
-    ):
-        c = str(candidate or "").strip()
-        if c and c not in out:
-            out.append(c)
-    return out
+    target = str(topology_id or "").strip() or _runtime_default_topology_id(project_id, env_key)
+    return [target] if target else []
 
 
 def _repair_runtime_topology_edges(

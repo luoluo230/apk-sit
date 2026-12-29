@@ -257,6 +257,15 @@ def ops_platform_runtime_flow_status():
         return jsonify({"ok": False, "error": "run_not_found"}), 404
     if not can_view_project(run_obj.get("project_id"), session.get("user")):
         return jsonify(ok=False, error="forbidden", message="没有该项目的查看权限"), 403
+    if any(key in request.args for key in ("project_id", "env_key", "topology_id")):
+        from routes.ops.topology_helpers import require_scoped_topology
+        pid = request.args.get("project_id", "").strip()
+        env = request.args.get("env_key", "").strip()
+        tid = request.args.get("topology_id", "").strip()
+        require_scoped_topology(pid, env, tid)
+        if (pid != run_obj.get("project_id") or not tid or tid != run_obj.get("topology_id")
+                or ops_helpers._normalize_env_key(env) != ops_helpers._normalize_env_key(run_obj.get("env_key"))):
+            return jsonify(ok=False, error="run_scope_mismatch", message="运行记录不属于当前拓扑"), 409
 
     previous = str(run_obj.get("status") or "").lower()
     writable = not run_obj.get("managed") and previous in ("running", "queued", "pending")
@@ -265,6 +274,7 @@ def ops_platform_runtime_flow_status():
     changed_logs: List[Dict[str, Any]] = []
     done = 0
     fail = 0
+    histogram = dict.fromkeys(("PENDING", "LEASED", "RUNNING", "SUCCESS", "FAILED", "TIMEOUT", "CANCELED", "SKIPPED"), 0)
     items = run_obj.get("items") if isinstance(run_obj.get("items"), list) else []
     created_at = str(run_obj.get("created_at") or "")
     timed_out = False
@@ -284,6 +294,8 @@ def ops_platform_runtime_flow_status():
         if writable and job_id and timed_out and cur in ("PENDING", "LEASED", "RUNNING"):
             cur = "TIMEOUT"
         item["status"] = cur
+        if cur in histogram:
+            histogram[cur] += 1
         if cur in ("SUCCESS", "FAILED", "TIMEOUT", "CANCELED", "SKIPPED"):
             done += 1
         if cur in ("FAILED", "TIMEOUT", "CANCELED", "SKIPPED"):
@@ -308,19 +320,24 @@ def ops_platform_runtime_flow_status():
         "server_time": ops_helpers._now_iso(),
         "run_updated_at": run_obj.get("updated_at"),
         "timed_out": bool(timed_out),
-        "status_histogram": {
-            "PENDING": len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() == "PENDING"]),
-            "LEASED": len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() == "LEASED"]),
-            "RUNNING": len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() == "RUNNING"]),
-            "SUCCESS": len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() == "SUCCESS"]),
-            "FAILED": len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() == "FAILED"]),
-            "TIMEOUT": len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() == "TIMEOUT"]),
-            "CANCELED": len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() == "CANCELED"]),
-        },
+        "status_histogram": histogram,
     }
+    elapsed = None
+    try:
+        start = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+        end = datetime.now(start.tzinfo) if run_obj.get("status") in ("pending", "queued", "running") else (
+            datetime.fromisoformat(str(run_obj.get("finished_at") or run_obj.get("updated_at")).replace("Z", "+00:00")))
+        elapsed = str(end - start).split(".")[0] if end >= start else None
+    except (ValueError, TypeError, OverflowError):
+        pass
     return jsonify({
         "ok": True,
         "run_id": run_obj.get("run_id"),
+        "created_at": created_at,
+        "duration_human": elapsed,
+        "success": histogram["SUCCESS"],
+        "running": histogram["RUNNING"],
+        "warn": histogram["SKIPPED"],
         "project_id": str(run_obj.get("project_id") or ""),
         "env_key": str(run_obj.get("env_key") or ""),
         "topology_id": str(run_obj.get("topology_id") or ""),
@@ -329,7 +346,7 @@ def ops_platform_runtime_flow_status():
         "status": run_obj.get("status"),
         "done": done,
         "total": total,
-        "failed": fail,
+        "failed": fail - histogram["SKIPPED"],
         "items": items,
         "logs": run_logs[-120:],
         "debug": debug_obj,
@@ -345,6 +362,8 @@ def ops_platform_runtime_active():
     project_id = str(request.args.get("project_id") or "").strip()
     env_key = ops_helpers._normalize_env_key(request.args.get("env_key") or "")
     topology_id = str(request.args.get("topology_id") or "").strip()
+    from routes.ops.topology_helpers import require_scoped_topology
+    require_scoped_topology(project_id, env_key, topology_id)
     if not topology_id:
         topology_id = next((row.get("topology_id") for row in ops_helpers._load_topology_registry()
                             if row.get("project_id") == project_id

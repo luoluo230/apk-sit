@@ -269,7 +269,8 @@
   api.setChangeFreeze = (payload) => api.postJSON('/api/ops-platform/change-governance/freeze', payload || {});
   api.moduleMap = () => api.getJSON('/api/ops-platform/module-map');
   api.runtimeFlowControl = (payload) => api.postJSON('/api/ops-platform/runtime/flow-control', payload || {});
-  api.runtimeFlowStatus = (runId) => api.getJSON('/api/ops-platform/runtime/flow-status?run_id=' + encodeURIComponent(runId || ''));
+  api.runtimeFlowStatus = (runId, scope) => api.getJSON('/api/ops-platform/runtime/flow-status?' +
+    new URLSearchParams({...scope, run_id: runId || ""}));
   api.runtimeFlowActive = (scope) => api.getJSON(withScope('/api/ops-platform/runtime/active', scope));
   api.saveWorkbenchMode = (payload) => api.postJSON('/api/ops-platform/topology/workbench-mode', payload || {});
 

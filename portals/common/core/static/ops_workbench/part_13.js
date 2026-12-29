@@ -227,6 +227,7 @@
       const startupNodes = (state.topology.nodes || []).map((n) => n.id);
       const pre = await precheckAndStartRemoteForNodes(startupNodes);
       if (!pre.ok) {
+        state.runtimeStarting = false;
         toast("前置校验失败：存在未通过联通或远端启动失败节点", "error");
         appendJsonDetail("运行前置校验失败节点清单", pre.failures);
         return;

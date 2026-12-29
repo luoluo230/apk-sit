@@ -140,3 +140,64 @@
   .ops-topology-app ~ #topologyManagerModal .topology-form-grid { grid-template-columns: minmax(0,1fr); padding: 10px; }
   .ops-topology-app ~ #topologyManagerModal .topology-modal-card { padding: 12px; }
 }
+.ops-topology-app [data-left-panel="mode"] { container-type: inline-size; }
+.ops-topology-app .mode-section-title { width: 100%; font-weight: 600; font-size: 13px; margin: 6px 0; }
+.ops-topology-app .topology-mode-switcher { background: white; padding: 0; gap: 0; }
+.ops-topology-app .topology-mode-switcher .mode-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: 3px;
+  padding: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ops-topology-app .mode-btn svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+.ops-topology-app .topology-mode-switcher .mode-btn.active { background: #1677ff; color: #fff; font-weight: 500; }
+.ops-topology-app .mode-btn:disabled { opacity: .55; cursor: not-allowed; }
+.ops-topology-app #modeCurrentBanner {
+  display: block;
+  background: #f7f9fc;
+  border: 1px solid #ebeff5;
+  font-size: 13px;
+  padding: 10px;
+}
+.ops-topology-app #modeCurrentValue { color: #1677ff; }
+.ops-topology-app #modeHint { margin-top: 7px; line-height: 1.65; font-size: 12px; }
+.ops-topology-app #runBar { flex-wrap: wrap; gap: 6px; }
+.ops-topology-app #runBar .btn { flex: 1 1 88px; padding: 0 3px; font-size: 12px; }
+.ops-topology-app #btnRunStartAll { color: #1677ff; border-color: #91caff; }
+.ops-topology-app #btnRunStopAll { color: #e5484d; border-color: #ffaaa7; }
+.ops-topology-app #testScopeGroup { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ops-topology-app #testScopeGroup .topology-radio { font-size: 12px; gap: 3px; }
+.ops-topology-app #testScopeGroup input { margin: 0; accent-color: #1677ff; }
+.ops-topology-app #testSegmentFields:not(.is-hidden) { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; }
+.ops-topology-app #testSegmentFields .sel { width: 100%; min-width: 0; font-size: 12px; }
+.ops-topology-app #testBar .topology-field-label { margin: 0; font-size: 12px; }
+.ops-topology-app #testPathHint:not(:empty) { display: block; grid-column: 1 / -1; font-size: 12px; color: #a15c08; line-height: 1.5; overflow-wrap: anywhere; }
+.ops-topology-app #testPathHint:empty { display: none; }
+.ops-topology-app .test-order-note { padding: 8px; border-radius: 5px; background: #f5f9ff; color: #456b9f; line-height: 1.6; }
+.ops-topology-app .topology-runtime-meta { grid-template-columns: minmax(0,1fr); gap: 14px; }
+.ops-topology-app .topology-runtime-meta > div { display: flex; justify-content: space-between; gap: 10px; }
+.ops-topology-app .topology-runtime-meta span { flex-shrink: 0; }
+.ops-topology-app .topology-runtime-meta b { overflow-wrap: anywhere; text-align: right; font-size: 12px; }
+.ops-topology-app .topology-runtime-stats { grid-template-columns: repeat(4, minmax(0,1fr)); font-size: 12px; }
+.ops-topology-app .topology-runtime-stats > div { flex-wrap: wrap; gap: 3px; justify-content: center; }
+.ops-topology-app .topology-runtime-stats b { width: 100%; text-align: center; font-size: 15px; }
+.ops-topology-app .topology-progress-bar i { background: #1677ff; }
+.ops-topology-app .topology-runtime-link { display: block; border-top: 1px solid #edf0f5; padding: 12px 0; }
+@container (max-width: 211px) {
+  .ops-topology-app .mode-btn svg { width: 12px; height: 12px; }
+  .ops-topology-app #testScopeGroup .topology-field-label { flex-basis: 100%; }
+}
+@container (max-width: 195px) {
+  .ops-topology-app .mode-btn svg { display: none; }
+}
+.ops-topology-app ~ #topologyManagerModal .topology-field small { color: #667085; font-size: 12px; line-height: 16px; }
+.ops-topology-app ~ #topologyManagerModal #topologyCreateNameCount { top: 33px; bottom: auto; }
+@media (min-width: 769px) {
+  .ops-topology-app ~ #topologyManagerModal .topology-form-grid {
+    background: linear-gradient(#edf0f5, #edf0f5) center / 1px calc(100% - 32px) no-repeat;
+  }
+}

@@ -57,7 +57,7 @@ def check_runtime_publish(page, base, sid, visit, operate):
         topology._save_topology_contents({**contents, target["topology_id"]: dict(nodes=[node], edges=[])})
         run = dict(target, op="start", managed=True, status="running", items=[], logs=[],
                    run_id="orderqa-start", created_at=_now_iso(), updated_at=_now_iso())
-        params = dict(run_id=run["run_id"])
+        params = dict(target, run_id=run["run_id"])
         _upsert_runtime_run(run)
         assert read("flow-status", params)["status"] == "running"
         assert not read("active", target)["active"]
@@ -72,10 +72,14 @@ def check_runtime_publish(page, base, sid, visit, operate):
             for _ in range(2):
                 result = read("flow-status", params)
                 assert result["items"] == run["items"] and result["logs"] == run["logs"]
+                assert result["success"] == 1 and result["running"] == 0 and result["failed"] == 0
+                assert result["created_at"] == run["created_at"] and result["duration_human"]
                 assert result["debug"]["run_updated_at"] == run["updated_at"]
             active = read("active", target)
             assert active["live_verified"] and active["active"], active
-            assert not read("active", dict(target, topology_id="missing"))["active"]
+            for action in ("active", "flow-status"):
+                missing = page.request.get(endpoint + action, params=dict(params, topology_id="missing"))
+                assert missing.status == 409 and missing.json()["error"] == "topology_mismatch"
             published = operate("publish")
             assert published["status"] == "published"
             bid = published["bundle_id"]

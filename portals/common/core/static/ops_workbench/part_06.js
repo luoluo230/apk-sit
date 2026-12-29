@@ -14,7 +14,6 @@
       state.flowViz.nodes = new Set(f.nodes || []);
       state.flowViz.edges = new Set(f.edges || []);
       state.flowViz.statusByNode = Object.assign({}, f.statusByNode || {});
-      state.flowViz.metricsByEdge = Object.assign({}, f.metricsByEdge || {});
       redrawGraph();
       i += 1;
       if (i >= frames.length) {
@@ -58,11 +57,28 @@
     if ($("runtimeFailedCount")) $("runtimeFailedCount").textContent = String(failed);
   }
 
+  let runtimePoll = null;
   async function pollRuntimeRun(runId) {
-    if (!runId) return;
+    if (!runId || runtimePoll?.id === runId) return;
+    const token = {id: runId};
+    runtimePoll = token;
+    try {
+      await readRuntimeRun(runId, token);
+    } finally {
+      if (runtimePoll === token) runtimePoll = null;
+    }
+  }
+
+  async function readRuntimeRun(runId, token) {
     await refreshAgentsIfNeeded(!!state.runtimeStopping || !!state.runtimeStarting);
-    const d = await OpsApi.runtimeFlowStatus(runId);
+    if (runtimePoll !== token || runId !== state.runtimeRunId) return;
+    const d = await OpsApi.runtimeFlowStatus(runId, currentScope());
+    if (runtimePoll !== token || runId !== state.runtimeRunId) return;
     if (!d || d.ok === false) {
+      if (d?.error === "run_scope_mismatch" || d?.error === "run_not_found") {
+        state.runtimeRunId = "";
+        saveRuntimeState();
+      }
       logMode("运行状态拉取失败: " + ((d && (d.message || d.error)) || "未知错误"), "error");
       stopRuntimePolling();
       return;
@@ -76,20 +92,11 @@
     const seqViz = buildSequentialFlowVizFromItems(d.items || [], effectiveOp, { requireProbe: effectiveOp === "start" });
     const statusByNode = seqViz.statusByNode;
     const activeNodes = seqViz.vizNodes;
-    const metricsByEdge = {};
-    if (seqViz.edgesEnabled) {
-      (state.topology.edges || []).forEach((e) => {
-        if (!activeNodes.includes(e.from) || !activeNodes.includes(e.to)) return;
-        const toSt = statusByNode[String(e.to)] || "";
-        metricsByEdge[e.id] = edgeMetrics(e.id, toSt);
-      });
-    }
-    syncFlowViz(effectiveOp === "stop" ? "run" : "run", activeNodes, statusByNode, { edgesEnabled: seqViz.edgesEnabled });
+    syncFlowViz("run", activeNodes, statusByNode, { edgesEnabled: seqViz.edgesEnabled });
     if (seqViz.edgesEnabled && !state.runtimeEdgesLogged) {
       state.runtimeEdgesLogged = true;
       logMode("全部节点已就绪，开始连线流量动画", "");
     }
-    state.flowViz.metricsByEdge = metricsByEdge;
     if (effectiveOp === "start") reconcileFlowVizWithAgentTruth();
     pushFlowSnapshot();
     updateRuntimeSummary(d);
@@ -123,7 +130,6 @@
         if (runningNodes.length) {
           state.runtimePartialRecovery = true;
           syncFlowViz("run", partial.vizNodes, partial.statusByNode, { edgesEnabled: false });
-          state.flowViz.metricsByEdge = {};
           redrawGraph();
           toast("部分节点启动失败，已保留成功节点；可在 Agent 修复后自动同步", "warn");
           logMode("运行结束: FAILED（" + runningNodes.length + " 个节点仍运行，等待 Agent 修复同步）", "warn");
@@ -249,4 +255,3 @@
     });
     return out;
   }
-

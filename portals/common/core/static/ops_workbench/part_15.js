@@ -2,9 +2,9 @@
     enforceLockedMode();
     const effectiveMode = displayWorkbenchMode();
     const map = {
-      edit: { hint: "当前为编辑模式，可调整拓扑结构、节点属性与绑定关系。", run: "none", test: "none" },
-      run: { hint: "当前为运行模式，聚焦全流程启动、停止与运行回放。", run: "flex", test: "none" },
-      test: { hint: "测试模式支持完整架构与指定链路段验证；模式锁定后不可切换。", run: "none", test: "flex" },
+      edit: { hint: "可调整拓扑结构、节点属性与绑定关系。", run: "none", test: "none" },
+      run: { hint: "可启动或停止全流程，查看运行记录。", run: "flex", test: "none" },
+      test: { hint: "可验证完整架构或指定链路段。锁定后不可切换模式。", run: "flex", test: "flex" },
     };
     const cfg = map[effectiveMode] || map.edit;
     const modeHint = $("modeHint");
@@ -72,7 +72,7 @@
     const lock = effectiveMode !== "edit" || state.readOnly;
     if (state.readOnly) {
       ["btnCreateTopologyHeader", "btnCreateTopologyFromModal", "btnSubmitCreateTopology", "btnRunStartAll",
-        "btnRunStopAll", "btnTestSmoke", "btnTestBusiness", "btnTestStress", "modeLockSwitch",
+        "btnRunStopAll", "btnTestSmoke", "btnTestStress", "modeLockSwitch",
         "btnStartRemoteNode", "btnRestartNode", "btnProbeNode", "btnCopyNode", "btnDisableNode",
         "btnDeleteNodeNodes", "toolAuto", "layoutRankGapRange", "layoutRowGapRange"].forEach((id) => {
         const el = $(id);
@@ -291,7 +291,10 @@
       appendJsonDetail("运行详情", { ok: false, message: "no_active_run", mode: state.mode, topology_id: state.topologyId });
       return;
     }
-    const d = await OpsApi.runtimeFlowStatus(state.runtimeRunId);
+    const runId = state.runtimeRunId;
+    const d = await OpsApi.runtimeFlowStatus(runId, currentScope());
+    if (runId !== state.runtimeRunId) return;
+    if (!d?.ok) return toast(d?.message || "无法获取运行详情", "error");
     const box = $("nodeLogModalBody");
     const modal = $("nodeLogModal");
     if (box) box.textContent = JSON.stringify(d || { ok: false, error: "empty_response" }, null, 2);
@@ -355,4 +358,3 @@
         break;
     }
   }
-

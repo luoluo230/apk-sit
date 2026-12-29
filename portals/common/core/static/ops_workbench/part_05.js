@@ -23,6 +23,7 @@
   }
 
   function stopRuntimePolling() {
+    runtimePoll = null;
     if (state.runtimePollTimer) {
       clearInterval(state.runtimePollTimer);
       state.runtimePollTimer = null;
@@ -62,13 +63,6 @@
     const steadyStatus = {};
     steadyNodes.forEach((nid) => { steadyStatus[String(nid)] = "RUNNING"; });
     syncFlowViz("run", steadyNodes, steadyStatus, { edgesEnabled: state.runtimeSteady });
-    const steadyMetrics = {};
-    if (state.runtimeSteady) {
-      (state.topology.edges || []).forEach((e) => {
-        if (steadyNodes.includes(e.from) && steadyNodes.includes(e.to)) steadyMetrics[e.id] = edgeMetrics(e.id, "RUNNING");
-      });
-    }
-    state.flowViz.metricsByEdge = steadyMetrics;
     if ($("runtimeStatusPill")) {
       $("runtimeStatusPill").textContent = state.runtimeSteady ? "运行中" : ("部分运行 " + steadyNodes.length + "/" + nodes.length);
       $("runtimeStatusPill").className = "state-pill " + (state.runtimeSteady ? "state-ok" : "state-warn");
@@ -150,99 +144,6 @@
     logMode("全流程已停止，运行态已清除");
   }
 
-  function nodeSeed(id) {
-    const s = String(id || "");
-    let h = 0;
-    for (let i = 0; i < s.length; i += 1) h = ((h << 5) - h) + s.charCodeAt(i);
-    return Math.abs(h || 1);
-  }
-
-  function metricTriplet(nodeId, status) {
-    const now = Date.now();
-    const sd = nodeSeed(nodeId) + Math.floor(now / 1500) + (state.flowViz.seed || 0);
-    const b = (n, m) => Math.max(6, Math.min(96, (n % m)));
-    const risk = ["FAILED", "TIMEOUT", "CANCELED"].includes(String(status || "").toUpperCase()) ? 18 : 0;
-    const cpu = b(sd * 7 + 31, 76) + risk;
-    const mem = b(sd * 11 + 17, 70) + Math.floor(risk * 0.6);
-    const qps = b(sd * 13 + 43, 66) + Math.floor(risk * 0.45);
-    return { cpu, mem, qps };
-  }
-
-  function realMetricTriplet(nodeId) {
-    const aid = String((state.nodeBindings || {})[String(nodeId || "")] || "");
-    const ag = (state.agents || []).find((x) => String((x || {}).agent_id || "") === aid) || null;
-    if (!ag) return null;
-    const services = Array.isArray(ag.services) ? ag.services : [];
-    const svc = services.find((s) => String((s || {}).node_id || (s || {}).service_id || "") === String(nodeId || ""));
-    const mRaw = (svc && svc.metrics && typeof svc.metrics === "object") ? svc.metrics : ((ag.metrics && typeof ag.metrics === "object") ? ag.metrics : null);
-    const m = (mRaw && mRaw.control && typeof mRaw.control === "object") ? mRaw.control : mRaw;
-    if (!m) return null;
-    const cpu = Number(m.cpu_percent);
-    const mem = Number(m.mem_percent);
-    const qps = Number(m.qps);
-    const rtt = Number(m.rtt_ms);
-    const hasAny = Number.isFinite(cpu) || Number.isFinite(mem) || Number.isFinite(qps) || Number.isFinite(rtt);
-    if (!hasAny) return null;
-    const live = String(m.source || "") === "runtime.sample" || !!ag.metrics_live;
-    return {
-      cpu: Number.isFinite(cpu) ? Math.max(0, Math.min(100, cpu)) : 0,
-      mem: Number.isFinite(mem) ? Math.max(0, Math.min(100, mem)) : 0,
-      qps: Number.isFinite(qps) ? Math.max(0, qps) : 0,
-      rtt: Number.isFinite(rtt) ? Math.max(0, rtt) : 0,
-      source: live ? "runtime.sample" : String(m.source || "real"),
-      updatedAt: String(m.updated_at || ag.last_seen || ""),
-    };
-  }
-
-  function deviceMetricTriplet(deviceId) {
-    const did = String(deviceId || "");
-    if (!did) return null;
-    const rows = (state.agents || []).filter((x) => String((x || {}).device_id || "") === did);
-    if (!rows.length) return null;
-    let latest = null;
-    rows.forEach((ag) => {
-      const m = (ag && ag.metrics && typeof ag.metrics === "object") ? ag.metrics : null;
-      if (!m) return;
-      const tRaw = String(m.updated_at || ag.last_seen || "");
-      const t = new Date(tRaw).getTime();
-      if (!Number.isFinite(t)) return;
-      if (!latest || t > latest.t) latest = { t, m };
-    });
-    if (!latest || !latest.m) return null;
-    const cpu = Number(latest.m.cpu_percent);
-    const mem = Number(latest.m.mem_percent);
-    const qps = Number(latest.m.qps);
-    const rtt = Number(latest.m.rtt_ms);
-    const hasAny = Number.isFinite(cpu) || Number.isFinite(mem) || Number.isFinite(qps) || Number.isFinite(rtt);
-    if (!hasAny) return null;
-    return {
-      cpu: Number.isFinite(cpu) ? Math.max(0, Math.min(100, cpu)) : 0,
-      mem: Number.isFinite(mem) ? Math.max(0, Math.min(100, mem)) : 0,
-      qps: Number.isFinite(qps) ? Math.max(0, qps) : 0,
-      rtt: Number.isFinite(rtt) ? Math.max(0, rtt) : 0,
-    };
-  }
-
-  function nodeMetrics(nodeId, status) {
-    const real = realMetricTriplet(nodeId);
-    if (real) {
-      const ag = boundAgentForNode(nodeId);
-      const dev = deviceMetricTriplet((ag || {}).device_id);
-      if (dev) {
-        return {
-          cpu: dev.cpu,
-          mem: dev.mem,
-          qps: dev.qps,
-          rtt: dev.rtt,
-          source: "real",
-          updatedAt: real.updatedAt,
-        };
-      }
-      return real;
-    }
-    return { cpu: 0, mem: 0, qps: 0, rtt: 0, source: "missing", updatedAt: "" };
-  }
-
   function mergeAgentPayload(d) {
     if (!d || d.ok === false) return false;
     if (Array.isArray(d.agents)) {
@@ -301,6 +202,7 @@
       renderRuntimeNodeList();
       const selected = getNode($("insNodeId")?.value);
       if (selected) updateInspectorHeader(selected);
+      renderMonitorPanel(selected?.id);
       if (state.runtimeStopping || state.runtimeStarting) {
         redrawGraph();
         return;
@@ -328,7 +230,7 @@
     state.flowViz.edges = eset;
     state.flowViz.statusByNode = statusByNode || {};
     state.flowViz.edgesEnabled = edgesEnabled;
-    state.flowViz.seed = Date.now();
+
   }
 
   function clearFlowViz(force, reason) {
@@ -345,25 +247,9 @@
     state.flowViz.nodes = new Set();
     state.flowViz.edges = new Set();
     state.flowViz.statusByNode = {};
-    state.flowViz.metricsByEdge = {};
+
     state.flowViz.history = [];
     state.flowViz.edgesEnabled = false;
-  }
-
-  function edgeMetrics(edgeId, status) {
-    const edge = (state.topology.edges || []).find((e) => String(e.id) === String(edgeId));
-    if (edge) {
-      const fm = nodeMetrics(edge.from, status);
-      const tm = nodeMetrics(edge.to, status);
-      const hasReal = fm.source === "real" || tm.source === "real";
-      if (hasReal) {
-        const qps = Math.max(0, Math.round((Number(fm.qps || 0) + Number(tm.qps || 0)) / (tm.qps ? 2 : 1)));
-        const latency = Math.max(1, Math.round((Number(fm.rtt || 0) + Number(tm.rtt || 0)) / ((fm.rtt || tm.rtt) ? 2 : 1)));
-        const fail = ["FAILED", "TIMEOUT", "CANCELED"].includes(String(status || "").toUpperCase());
-        return { tps: qps || 0, latency: latency || 0, err: fail ? 12 : 0, source: "real" };
-      }
-    }
-    return null;
   }
 
   function pushFlowSnapshot() {
@@ -373,11 +259,10 @@
       nodes: Array.from(state.flowViz.nodes || []),
       edges: Array.from(state.flowViz.edges || []),
       statusByNode: Object.assign({}, state.flowViz.statusByNode || {}),
-      metricsByEdge: Object.assign({}, state.flowViz.metricsByEdge || {}),
+
     };
     const h = state.flowViz.history || [];
     h.push(snap);
     const minTs = Date.now() - 10000;
     state.flowViz.history = h.filter((x) => x && x.ts >= minTs).slice(-80);
   }
-

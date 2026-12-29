@@ -9,6 +9,7 @@ from models.data import log_audit
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from services.ops.heartbeat_samples import record_heartbeat
 from services.ops.agent_scope import enrolled, same_scope, scoped_jobs, job_transaction
 
 @bp.route("/api/ops-platform/agent/register", methods=["POST"])
@@ -86,7 +87,9 @@ def ops_platform_agent_register():
     reg_v2[agent_id].pop("stale_reason", None)
     reg_v2[agent_id].pop("superseded_by", None)
     ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
-    ops_helpers._append_realtime_agent_sample(reg_v2[agent_id])
+    record_heartbeat(reg_v2[agent_id], payload)
+    if isinstance(payload.get("metrics"), dict):
+        ops_helpers._append_realtime_agent_sample({**reg_v2[agent_id], "metrics": payload["metrics"]})
     ops_helpers._save_agent_registry_v2(reg_v2)
     if agent_id == CANONICAL_LOCAL_AGENT_ID:
         ops_helpers._consolidate_runtime_agents_to_canonical(str(payload.get("project_id") or node.get("project_id") or ""))
@@ -173,7 +176,9 @@ def ops_platform_agent_heartbeat():
     reg_v2[agent_id].pop("stale_reason", None)
     reg_v2[agent_id].pop("superseded_by", None)
     ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
-    ops_helpers._append_realtime_agent_sample(reg_v2[agent_id])
+    record_heartbeat(reg_v2[agent_id], payload)
+    if isinstance(payload.get("metrics"), dict):
+        ops_helpers._append_realtime_agent_sample({**reg_v2[agent_id], "metrics": payload["metrics"]})
     ops_helpers._save_agent_registry_v2(reg_v2)
     with job_transaction():
         all_jobs = ops_helpers._load_agent_jobs()
@@ -442,4 +447,3 @@ def ops_platform_agent_report():
     if server_release_error:
         body["server_release_error"] = server_release_error
     return jsonify(body)
-

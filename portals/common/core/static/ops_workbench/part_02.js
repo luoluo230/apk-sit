@@ -60,8 +60,6 @@
       nodes: new Set(),
       edges: new Set(),
       statusByNode: {},
-      seed: 0,
-      metricsByEdge: {},
       history: [],
       replayTimer: null,
       edgesEnabled: false,
@@ -234,13 +232,10 @@
 
   function compactEdgeLabel(edge) {
     const note = String((edge && edge.note) || "").trim();
-    if (note) return note;
-    const fromNode = getNode(edge.from);
-    const role = String((fromNode && fromNode.role) || "").toLowerCase();
-    if (role === "tcp" || role === "transport") return "tcp:5501";
-    const port = String(edge.from_port || "");
-    const m = port.match(/(\d+)/);
-    return "http:" + (m ? m[1] : "80");
+    if (note && note !== "structured-auto") return note;
+    const ports = getNode(edge.from)?.ui?.ports?.out || [];
+    const port = ports.find(p => p.id === edge.from_port);
+    return port && port.label !== port.id ? String(port.label || "") : "";
   }
 
   function getTestScope() {
@@ -270,11 +265,14 @@
   function syncTestScopeUI() {
     const showSegment = isTestSegmentScope();
     const segFields = $("testSegmentFields");
-    if (segFields) segFields.classList.toggle("is-hidden", !showSegment);
+    if (segFields) segFields.classList.toggle("is-hidden", !isTestMode());
+    if (isTestMode()) fillTestNodeOptions();
+    for (const id of ["testStartNode", "testEndNode"]) {
+      if ($(id)) $(id).disabled = !showSegment;
+    }
     const shell = document.querySelector(".ops-topology-app");
     if (shell) shell.classList.toggle("test-scope-segment", showSegment);
     if (showSegment) {
-      fillTestNodeOptions();
       computePathHighlight();
     } else if (isTestMode()) {
       setTestPathHint("");
@@ -371,4 +369,3 @@
     const sel = Array.from(state.selection.nodes || []);
     return sel.length ? String(sel[0] || "").trim() : "";
   }
-

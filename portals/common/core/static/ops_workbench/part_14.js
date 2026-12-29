@@ -4,6 +4,7 @@
     const startNode = resolved.start || "";
     const endNode = resolved.end || "";
     if (!resolved.ok) {
+      setTestPathHint(resolved.reason);
       toast(resolved.reason || "链路段测试需选择起点和终点", "warn");
       logMode("链路段测试参数不完整: start=" + (startNode || "-") + " end=" + (endNode || "-") + " reason=" + (resolved.reason || "未知原因"), "warn");
       return;
@@ -18,8 +19,6 @@
     computePathHighlight();
     const vizNodes = scope === "segment" ? pathNodes : Array.from(state.highlight.nodes || pathNodes);
     syncFlowViz("test", vizNodes.length ? vizNodes : pathNodes, {});
-    state.flowViz.metricsByEdge = {};
-    Array.from(state.flowViz.edges || []).forEach((eid) => { state.flowViz.metricsByEdge[eid] = edgeMetrics(eid, "RUNNING"); });
     redrawGraph();
     if (isStress) {
       const target = scope === "segment" ? endNode : (startNode || ((state.topology.nodes || [])[0] || {}).id || "");
@@ -95,12 +94,6 @@
       logMode("单元测试完成: flow_id=" + flowId + " steps=" + stepResults.length + " ok=true");
       logMode("全部测试节点探活通过，开始连线流量动画", "");
       syncFlowViz("test", pathNodesForTest, stepStatus, { edgesEnabled: true });
-      state.flowViz.metricsByEdge = {};
-      (state.topology.edges || []).forEach((e) => {
-        if (pathNodesForTest.includes(e.from) && pathNodesForTest.includes(e.to)) {
-          state.flowViz.metricsByEdge[e.id] = edgeMetrics(e.id, "RUNNING");
-        }
-      });
       appendJsonDetail("单元测试原始响应", { flow_id: flowId, steps: stepResults, ok: true });
       toast("单元测试完成", "ok");
       redrawGraph();
@@ -184,6 +177,7 @@
     const endSel = $("testEndNode");
     if (!startSel || !endSel) return;
 
+    const initialized = startSel.options.length > 0;
     const prevStart = startSel.value || "";
     const prevEnd = endSel.value || "";
     const ids = nodes.map((n) => String(n.id || "")).filter(Boolean);
@@ -194,19 +188,14 @@
     startSel.innerHTML = '<option value="">请选择起点节点</option>' + options;
     endSel.innerHTML = '<option value="">请选择终点节点</option>' + options;
 
-    const hasPrevStart = prevStart && ids.indexOf(prevStart) >= 0;
-    const hasPrevEnd = prevEnd && ids.indexOf(prevEnd) >= 0;
-    let nextStart = hasPrevStart ? prevStart : "";
-    let nextEnd = hasPrevEnd ? prevEnd : "";
-
-    if (!nextStart) nextStart = ids.includes("gateway-01") ? "gateway-01" : (ids[0] || "");
-    if (!nextEnd) nextEnd = ids.includes("tcp-01") ? "tcp-01" : (ids.find((id) => id !== nextStart) || ids[0] || "");
-    if (ids.length > 1 && nextStart === nextEnd) {
-      nextEnd = ids.find((id) => id !== nextStart) || nextEnd;
+    if (initialized) {
+      startSel.value = ids.includes(prevStart) ? prevStart : "";
+      endSel.value = ids.includes(prevEnd) ? prevEnd : "";
+      return;
     }
-
-    startSel.value = nextStart;
-    endSel.value = nextEnd;
+    const ordered = topoSortNodeIds(nodes, state.topology.edges || []);
+    startSel.value = ordered[0] || "";
+    endSel.value = ordered.length > 1 ? ordered[ordered.length - 1] : "";
   }
 
   function topoSortNodeIds(nodes, edges) {
@@ -289,25 +278,7 @@
 
     if (scope === "full") return { ok: true, start, end };
 
-    const picked = Array.from((state.selection && state.selection.nodes) || []);
-    if (!start && picked[0]) start = picked[0];
-    if (!end && picked[1]) end = picked[1];
-
-    if (!start && ids.length) start = ids[0];
-    if (!end && ids.length) end = ids.find((id) => id !== start) || ids[0];
-
-    if (startSel) startSel.value = start || "";
-    if (endSel) endSel.value = end || "";
-
-    if (!start || !end) return { ok: false, start, end, reason: "链路段测试需选择起点和终点" };
-    if (start === end && ids.length > 1) {
-      const alt = ids.find((id) => id !== start);
-      if (alt) {
-        end = alt;
-        if (endSel) endSel.value = end;
-      }
-    }
+    if (!ids.includes(start) || !ids.includes(end)) return { ok: false, start, end, reason: "链路段测试需选择起点和终点" };
     if (start === end) return { ok: false, start, end, reason: "起点和终点不能相同" };
     return { ok: true, start, end };
   }
-

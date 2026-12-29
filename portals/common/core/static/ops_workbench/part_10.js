@@ -5,13 +5,11 @@
     (state.topology.edges || []).forEach((edge) => {
       const d = edgePath(edge);
       if (!d) return;
-      const flow = state.flowViz.edges.has(edge.id);
-      const fail = (state.flowViz.statusByNode[String(edge.to)] && ["FAILED", "TIMEOUT", "CANCELED"].includes(String(state.flowViz.statusByNode[String(edge.to)]).toUpperCase()));
       const slots = edgeDecorSlots(edge);
-      if (slots) {
+      const txtValue = compactEdgeLabel(edge);
+      if (slots && txtValue) {
         const label = document.createElementNS("http://www.w3.org/2000/svg", "g");
         label.setAttribute("class", "edge-route-label");
-        const txtValue = compactEdgeLabel(edge);
         const labelWidth = Math.max(44, Math.min(120, txtValue.length * 7 + 14));
         const labelX = Math.round(slots.label.x);
         const labelTop = Math.round(slots.label.y);
@@ -30,28 +28,6 @@
         label.appendChild(rect);
         label.appendChild(txt);
         svg.appendChild(label);
-      }
-      if (flow) {
-        const m = edgeMid(edge);
-        const mm = (state.flowViz.metricsByEdge || {})[edge.id];
-        if (m && mm) {
-          const grp = document.createElementNS("http://www.w3.org/2000/svg", "g");
-          grp.setAttribute("class", "edge-metric" + (fail ? " fail" : ""));
-          const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-          rect.setAttribute("x", String(Math.round(m.x - 56)));
-          rect.setAttribute("y", String(Math.round(m.y - 14)));
-          rect.setAttribute("width", "112");
-          rect.setAttribute("height", "24");
-          rect.setAttribute("rx", "11");
-          const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
-          txt.setAttribute("x", String(Math.round(m.x)));
-          txt.setAttribute("y", String(Math.round(m.y + 2)));
-          txt.setAttribute("text-anchor", "middle");
-          txt.textContent = "TPS " + mm.tps + " · " + mm.latency + "ms";
-          grp.appendChild(rect);
-          grp.appendChild(txt);
-          svg.appendChild(grp);
-        }
       }
     });
   }
@@ -375,4 +351,3 @@
       + "</span>"
       + '<span class="structured-add-tile-action" aria-hidden="true">+</span>';
   }
-

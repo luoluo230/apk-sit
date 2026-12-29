@@ -198,15 +198,6 @@
       $("runtimeStatusPill").textContent = allHealthy ? "运行中" : ("部分运行 " + healthy.size + "/" + nodes.length);
       $("runtimeStatusPill").className = "state-pill " + (allHealthy ? "state-ok" : "state-warn");
     }
-    if (allHealthy) {
-      const steadyMetrics = {};
-      (state.topology.edges || []).forEach((e) => {
-        if (healthy.has(e.from) && healthy.has(e.to)) steadyMetrics[e.id] = edgeMetrics(e.id, "RUNNING");
-      });
-      state.flowViz.metricsByEdge = steadyMetrics;
-    } else {
-      state.flowViz.metricsByEdge = {};
-    }
   }
 
   function syncLiveFlowVisualsForMode() {
@@ -309,7 +300,7 @@
 
   function saveRuntimeState() {
     try {
-      localStorage.setItem(RUNTIME_STORAGE_KEY, JSON.stringify({
+      localStorage.setItem(RUNTIME_STORAGE_KEY + ":" + queryStringForScope(), JSON.stringify({
         runId: state.runtimeRunId || "",
         runtimeSteady: !!state.runtimeSteady,
         requestedOp: state.runtimeRequestedOp || "",
@@ -320,7 +311,7 @@
 
   function loadRuntimeState() {
     try {
-      const raw = localStorage.getItem(RUNTIME_STORAGE_KEY);
+      const raw = localStorage.getItem(RUNTIME_STORAGE_KEY + ":" + queryStringForScope());
       if (!raw) return;
       const obj = JSON.parse(raw);
       const runId = String((obj || {}).runId || "");
@@ -376,4 +367,3 @@
     }
     logMode("  - " + key + ": " + String(v == null ? "" : v));
   }
-

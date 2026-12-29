@@ -8,6 +8,29 @@ from unittest.mock import patch
 
 
 class TopologyRegistryTests(unittest.TestCase):
+    def test_heartbeat_cannot_replay_persisted_or_expired_values(self):
+        from services.ops import heartbeat_samples as samples
+
+        agent = dict(project_id="p", env_key="dev", agent_id="device", status="ONLINE",
+                     last_seen="now", metrics={"cpu_percent": 80})
+        with patch.object(samples, "monotonic", return_value=10) as clock:
+            samples.record_heartbeat(agent, {"metrics": {"qps": 0, "rtt_ms": None}})
+            live = samples.current_heartbeat("p", "development", "device")
+            self.assertEqual(live["qps"], 0)
+            self.assertNotIn("cpu_percent", live)
+            self.assertNotIn("rtt_ms", live)
+            self.assertIsNone(samples.current_heartbeat("p", "prod", "device"))
+            self.assertIsNone(samples.current_heartbeat("other", "dev", "device"))
+            clock.return_value = 26
+            self.assertIsNone(samples.current_heartbeat("p", "dev", "device"))
+
+    def test_empty_binding_does_not_borrow_a_different_graph(self):
+        from services.ops import topology_registry as registry
+
+        with patch.object(registry, "_runtime_default_topology_id", return_value="default"), \
+             patch.object(registry, "_load_scope_agent_bindings", side_effect=lambda tid: {} if tid == "new" else {"x": "wrong"}):
+            self.assertEqual(registry._resolve_scope_agent_bindings_for_scope("new", "p", "testing"), {})
+
     def test_gateway_must_be_unambiguous_and_scoped(self):
         from services.ops import topology_registry as registry
 

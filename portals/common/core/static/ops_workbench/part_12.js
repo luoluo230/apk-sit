@@ -1,32 +1,28 @@
+  let monitorExpiry;
   function renderMonitorPanel(nodeId) {
+    clearTimeout(monitorExpiry);
     const empty = $("insNodeMonitorEmpty");
     const body = $("insNodeMonitorBody");
     if (!empty || !body) return;
-    const nid = String(nodeId || "");
-    if (!nid) {
-      empty.style.display = "";
-      body.innerHTML = "";
+    const agent = nodeId && boundAgentForNode(nodeId);
+    const sample = agent?.heartbeat_sample;
+    const remaining = Number(sample?.expires_in_ms) - (Date.now() - state.agentsRefreshAt);
+    const show = !!sample && remaining > 0 && !state.agentsUnavailable;
+    empty.style.display = show ? "none" : "";
+    if (!show) {
+      empty.textContent = state.agentsUnavailable ? "探活中断，暂无实时采样" : "暂无实时采样";
+      body.replaceChildren();
       return;
     }
-    const flowSt = String((state.flowViz.statusByNode || {})[nid] || "").toUpperCase();
-    const metrics = [];
-    Object.keys(state.flowViz.metricsByEdge || {}).forEach((edgeId) => {
-      const edge = (state.topology.edges || []).find((e) => String(e.id) === String(edgeId));
-      if (!edge) return;
-      if (String(edge.from) !== nid && String(edge.to) !== nid) return;
-      const mm = state.flowViz.metricsByEdge[edgeId];
-      if (mm) metrics.push({ edgeId, tps: mm.tps, latency: mm.latency });
-    });
-    if (!flowSt && !metrics.length) {
-      empty.style.display = "";
-      body.innerHTML = "";
-      return;
-    }
-    empty.style.display = "none";
-    body.innerHTML = '<div class="topology-monitor-grid">'
-      + '<div><span>运行态</span><b>' + esc(flowSt || "IDLE") + '</b></div>'
-      + metrics.map((m) => '<div><span>' + esc(m.edgeId) + '</span><b>TPS ' + esc(m.tps) + ' · ' + esc(m.latency) + 'ms</b></div>').join("")
-      + '</div>';
+    const fields = [
+      ["cpu_percent", "CPU", "%"], ["mem_percent", "内存", "%"], ["disk_percent", "磁盘", "%"],
+      ["qps", "QPS", ""], ["rtt_ms", "往返延迟", " ms"],
+    ];
+    const rows = fields.filter(([key]) => Number.isFinite(sample[key])).map(([key, label, unit]) =>
+      "<div><span>" + label + "</span><b>" + esc(sample[key]) + unit + "</b></div>");
+    body.innerHTML = '<div class="topology-monitor-grid">' + rows.join("") + '</div>'
+      + '<small>Agent 心跳 · ' + esc(sample.received_at) + '</small>';
+    monitorExpiry = setTimeout(() => renderMonitorPanel(nodeId), remaining);
   }
 
   function syncColorSwatch(value) {
@@ -349,4 +345,3 @@
     updateInspectorHeader(null);
     drawNodes();
   }
-

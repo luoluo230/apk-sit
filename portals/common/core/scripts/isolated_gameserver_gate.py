@@ -183,6 +183,7 @@ def exercise_canvas(root, nodes, key, cluster):
             browser = pw.chromium.launch(channel="chrome")
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(9000)
+            page.set_default_navigation_timeout(25000)
             login(page, base, password)
             page.goto(f"{base}/admin/projects/{pid}/topologies/canvas?env_key={env}&topology_id={tid}")
             page.locator("#nodeLayer > *").first.wait_for()

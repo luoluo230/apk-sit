@@ -4,6 +4,7 @@ from datetime import datetime
 from flask import jsonify, request
 from services.authz import admin_required
 from routes.ops import bp, deps as ops_helpers
+from services.ops.heartbeat_samples import current_heartbeat
 
 
 @bp.route("/api/ops-platform/agents")
@@ -76,6 +77,7 @@ def ops_platform_agents_list():
         did = str(obj.get("device_id") or "unknown-device")
         # Agent heartbeat metrics are canonical. Probe metrics only fill missing values.
         aid = str(obj.get("agent_id") or "")
+        obj["heartbeat_sample"] = current_heartbeat(project_id, env_key, aid)
         cached_pr = cached_probe.get(aid)
         base_m = obj.get("metrics") if isinstance(obj.get("metrics"), dict) else {}
         base_c = base_m.get("control") if isinstance(base_m.get("control"), dict) else base_m

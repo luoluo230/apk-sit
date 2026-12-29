@@ -69,14 +69,11 @@
 
           <!-- 模式 -->
           <div class="topology-left-pane is-hidden" data-left-panel="mode">
-            <div id="modeCurrentBanner" class="topology-mode-current">
-              <span class="mode-current-label">当前模式</span>
-              <span id="modeCurrentValue" class="mode-current-value">编辑模式</span>
-            </div>
+            <div class="mode-section-title">运行模式</div>
             <div class="topology-mode-switcher">
-              <button class="mode-btn" data-mode-value="edit" type="button">编辑模式</button>
-              <button class="mode-btn" data-mode-value="run" type="button">运行模式</button>
-              <button class="mode-btn" data-mode-value="test" type="button">测试模式</button>
+              <button class="mode-btn" data-mode-value="edit" type="button"><svg viewBox="0 0 20 20"><path d="m3 13 10-10 4 4L7 17H3zm8-8 4 4"/></svg>编辑模式</button>
+              <button class="mode-btn" data-mode-value="run" type="button"><svg viewBox="0 0 20 20"><path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4m5-7 6 4-6 4z"/></svg>运行模式</button>
+              <button class="mode-btn" data-mode-value="test" type="button"><svg viewBox="0 0 20 20"><path d="M6 2h8M8 2v6l-5 9h14l-5-9V2M6 12h8"/></svg>测试模式</button>
             </div>
             <div class="topology-mode-lock">
               <span class="mode-lock-label">模式锁定</span>
@@ -85,34 +82,40 @@
               <button id="modeLockBtn" class="btn tw-hidden" type="button">锁定</button>
               <button id="modeUnlockBtn" class="btn tw-hidden" type="button">解锁</button>
             </div>
+            <div id="modeCurrentBanner" class="topology-mode-current">
+              <div>当前为 <strong id="modeCurrentValue">编辑模式</strong></div>
+              <div id="modeHint"></div>
+            </div>
             <select id="modeSelect" class="sel tw-hidden">
               <option value="edit">编辑模式</option>
               <option value="run">运行模式</option>
               <option value="test">测试模式</option>
             </select>
 
-            <div class="topology-inline-actions vertical" id="runBar" style="display:none">
+            <div class="topology-inline-actions" id="runBar" style="display:none">
+              <div class="mode-section-title">运行模式</div>
               <button id="btnRunStartAll" class="btn btn-outline-primary" type="button">一键启动全流程</button>
               <button id="btnRunStopAll" class="btn btn-outline-danger" type="button">一键停止全流程</button>
             </div>
             <div id="testBar" style="display:none">
-              <div class="topology-field-label">测试范围</div>
+              <div class="mode-section-title">测试模式</div>
               <div class="topology-radio-group" id="testScopeGroup">
+                <span class="topology-field-label">测试范围</span>
                 <label class="topology-radio"><input type="radio" name="testScope" value="full" checked> 完整架构</label>
                 <label class="topology-radio"><input type="radio" name="testScope" value="segment"> 中间链路段</label>
               </div>
               <div id="testSegmentFields" class="topology-test-segment-fields is-hidden">
-                <label class="topology-field-label">起点节点</label>
+                <label for="testStartNode" class="topology-field-label">起点节点</label>
                 <select id="testStartNode" class="sel"></select>
-                <label class="topology-field-label">终点节点</label>
+                <label for="testEndNode" class="topology-field-label">终点节点</label>
                 <select id="testEndNode" class="sel"></select>
-                <div id="testPathHint" class="topology-test-path-hint"></div>
+                <div id="testPathHint" role="status"></div>
               </div>
               <div class="topology-inline-actions">
                 <button id="btnTestSmoke" class="btn primary" type="button"><svg class="btn-ico" viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5z"/></svg>单元测试</button>
                 <button id="btnTestStress" class="btn" type="button"><svg class="btn-ico" viewBox="0 0 24 24"><path d="M4 18h16M6 14l3-4 3 3 4-6 2 3"/></svg>压力测试</button>
-                <button id="btnTestBusiness" class="btn" type="button"><svg class="btn-ico" viewBox="0 0 24 24"><path d="M4 6h16v2H4V6zm0 5h10v2H4v-2zm0 5h16v2H4v-2z"/></svg>业务测试</button>
               </div>
+              <small class="test-order-note">提示：单元测试按所选路径依次探活。</small>
             </div>
           </div>
 
@@ -410,11 +413,11 @@
       <div class="topology-modal-section-title">创建拓扑图</div>
       <div class="topology-form-grid">
         <label class="topology-field"><span>项目名称</span><input id="topologyCreateProjectName" class="inp" value="{{ project_id }}" readonly></label>
-        <label class="topology-field required"><span>拓扑名称</span><input id="topologyCreateName" class="inp" aria-required="true" maxlength="50" placeholder="请输入拓扑名称"><span id="topologyCreateNameCount" class="topology-char-count">0/50</span></label>
-        <label class="topology-field required"><span>环境类型</span><select id="topologyCreateEnv" class="sel"></select></label>
-        <label class="topology-field"><span>从蓝图创建</span><div class="topology-field-inline"><select id="topologyCreateBlueprint" class="sel"><option value="">请选择蓝图（可选）</option></select><button id="btnManageBlueprints" class="btn btn-link" type="button">管理蓝图</button></div></label>
+        <label class="topology-field required"><span>拓扑名称</span><input id="topologyCreateName" class="inp" aria-required="true" maxlength="50" placeholder="请输入拓扑名称"><span id="topologyCreateNameCount" class="topology-char-count">0/50</span><small>建议使用清晰的名称，便于识别和管理</small></label>
+        <label class="topology-field required"><span>环境类型</span><select id="topologyCreateEnv" class="sel"></select><small>选择该拓扑所属的环境</small></label>
+        <label class="topology-field"><span>从蓝图创建</span><div class="topology-field-inline"><select id="topologyCreateBlueprint" class="sel"><option value="">请选择蓝图（可选）</option></select><button id="btnManageBlueprints" class="btn btn-link" type="button">管理蓝图</button></div><small>基于蓝图快速创建拓扑结构</small></label>
         <label class="topology-field"><span>说明</span><textarea id="topologyCreateDesc" class="txt" rows="3" maxlength="200" placeholder="请输入说明（选填）"></textarea><span id="topologyCreateDescCount" class="topology-char-count">0/200</span></label>
-        <label class="topology-field"><span>复制现有拓扑</span><select id="topologyCopySource" class="sel"><option value="">请选择要复制的拓扑（可选）</option></select></label>
+        <label class="topology-field"><span>复制现有拓扑</span><select id="topologyCopySource" class="sel"><option value="">请选择要复制的拓扑（可选）</option></select><small>复制后将创建一个新的拓扑副本</small></label>
         <label class="topology-field"><span>负责人</span><input id="topologyCreateOwner" class="inp" placeholder="运维管理员"></label>
       </div>
       <div class="topology-modal-footer"><button id="btnCancelCreateTopology" class="btn" type="button">取消</button><button id="btnSubmitCreateTopology" class="btn primary" type="button">创建</button></div>

@@ -50,7 +50,7 @@
       await pollRuntimeRun(state.runtimeRunId);
       stopRuntimePolling();
       const terminal = String(state.runtimeLastStatus || "").toLowerCase();
-      if (terminal !== "success" && terminal !== "failed") {
+      if (state.runtimeRunId && terminal !== "success" && terminal !== "failed") {
         state.runtimePollTimer = setInterval(() => { pollRuntimeRun(state.runtimeRunId); }, 1200);
       }
     } else if (state.mode === "run") {

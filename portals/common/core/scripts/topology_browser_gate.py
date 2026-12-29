@@ -63,6 +63,14 @@ def check_links(page, base, out):
     assert response.status == 409 and response.json()["error"] == "topology_mismatch"
     default = page.request.get(api + "topology", params=SCOPE).json()
     assert default["topology_id"] == "default-qa"
+    from services.ops.storage import _upsert_runtime_run, _now_iso
+    run = dict(SCOPE, topology_id="default-qa", run_id="qa-read", managed=True, op="stop",
+               status="failed", items=[dict(node_id="a", status="FAILED")], logs=[],
+               created_at=_now_iso(), updated_at=_now_iso())
+    _upsert_runtime_run(run)
+    wrong = dict(project_id=PROJECT, env_key="testing", topology_id="test-qa", run_id=run["run_id"])
+    mismatch = page.request.get(api + "runtime/flow-status", params=wrong)
+    assert mismatch.status == 409 and mismatch.json()["error"] == "run_scope_mismatch"
     for nodes, edges in [
         ([{"id": "a"}, {"id": "a"}], []),
         ([{"id": "a"}, {"id": "b", "server_id": "A"}], []),
@@ -222,6 +230,19 @@ def check_canvas(page, out):
     assert mode.value.ok
     page.wait_for_timeout(250)
     page.screenshot(path=out / "test.png")
+    assert page.locator("#modeHint").is_visible()
+    assert page.locator("#testStartNode").is_visible() and page.is_disabled("#testStartNode")
+    page.locator('[name="testScope"][value="segment"]').check()
+    assert page.is_enabled("#testStartNode") and page.is_enabled("#testEndNode")
+    page.select_option("#testEndNode", page.input_value("#testStartNode"))
+    page.locator("#btnTestSmoke").click()
+    print("invalid path feedback", page.locator("#testPathHint").evaluate(
+        "el => [el.outerHTML, el.getBoundingClientRect().width, getComputedStyle(el).display]"),
+        page.locator("#opsToast").inner_text(), flush=True)
+    page.locator("#testPathHint").filter(has_text="起点和终点不能相同").wait_for()
+    assert page.locator("#opsToast").inner_text() == "起点和终点不能相同"
+    page.locator('[name="testScope"][value="full"]').check()
+    assert page.is_disabled("#testEndNode")
     page.locator('#btnManageTopologyHeader').click()
     page.locator('#topologyRegistryRows [data-topology-open]').first.wait_for()
     assert "测试环境拓扑" not in page.locator("#topologyRegistryRows").inner_text()
@@ -240,6 +261,53 @@ def check_canvas(page, out):
     page.locator("#nodeLayer > *").first.wait_for()
     assert selector.input_value() == "default-qa"
     assert not overflow, overflow
+
+
+def check_sample(page, base, out):
+    import requests
+    from services.ops import topology_registry as registry
+    from time import perf_counter
+
+    if page.is_disabled("#toolSave"):
+        page.locator('[data-topology-left-tab="mode"]').click()
+        with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")):
+            page.locator('[data-mode-value="edit"]').click()
+    card = page.locator("[data-graph-node]").first
+    nid = card.get_attribute("data-graph-node")
+    password = secrets.token_urlsafe()
+    agent = "canvas-monitor"
+    previous = registry._load_nodes()
+    registry._save_nodes([dict(id=nid, project_id=PROJECT, env=ENV, enabled=True, ops_write_key=password)])
+    registry._save_scope_agent_binding("default-qa", nid, agent)
+
+    def send(action, **data):
+        res = requests.post(base + API + "agent/" + action, headers={"X-Agent-Token": password},
+                            json=dict(node_id=nid, agent_id=agent, device_id="canvas-device", **data), timeout=5)
+        assert res.status_code == 200, (action, res.status_code)
+
+    try:
+        send("register", **SCOPE)
+        card.click()
+        page.locator('[data-inspector-tab="monitorPanel"]').click()
+        for _ in range(2):
+            start = perf_counter()
+            assert requests.get(base + "/health", timeout=5).ok
+            rtt = round(1000 * (perf_counter() - start), 3)
+            send("heartbeat", metrics={"rtt_ms": rtt})
+            with page.expect_response(lambda r: "/api/ops-platform/agents?" in r.url) as res:
+                page.wait_for_timeout(200)
+            data = res.value.json()
+            print("sample", rtt, data.get("bindings", {}).get(nid),
+                  [(a["agent_id"], a.get("heartbeat_sample")) for a in data["agents"]], flush=True)
+            page.locator("#insNodeMonitorBody").get_by_text(f"{rtt:.3f}".rstrip("0").rstrip(".") + " ms", exact=True).wait_for()
+        page.screenshot(path=out / "sample.png")
+        send("heartbeat")
+        page.locator("#insNodeMonitorEmpty").get_by_text("暂无实时采样", exact=True).wait_for()
+        assert not page.locator("#insNodeMonitorBody").inner_text()
+        print("Live heartbeat and missing sample PASS", flush=True)
+    finally:
+        registry._save_nodes(previous)
+        registry._save_scope_agent_binding("default-qa", nid, "")
 
 
 def check_access(browser, base, password):
@@ -284,6 +352,7 @@ def main(out):
             login(page, base, password)
             check_links(page, base, out)
             check_access(browser, base, password)
+            check_sample(page, base, out)
             browser.close()
         finally:
             server.shutdown()
