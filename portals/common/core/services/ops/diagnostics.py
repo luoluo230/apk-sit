@@ -172,6 +172,7 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
             "role": str(svc.get("service_type") or ""),
             "status": str(svc.get("status") or svc.get("run_state") or "UNKNOWN").upper(),
             "probe_status": str(svc.get("probe_status") or ""),
+            "probe_at": svc.get("probe_at") or "",
         })
 
     ctx = _resolve_topology_context(pid, env, "")
@@ -207,6 +208,7 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
             "role": str(node.get("role") or ""),
             "status": str(agent.get("effective_status") or agent.get("status") or "UNKNOWN").upper(),
             "probe_status": str(agent.get("probe_status") or ""),
+            "probe_at": agent.get("probe_at") or "",
         })
 
     for ag in _logical_agents_for_project(pid, env):
@@ -230,6 +232,7 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
             "role": str(ag.get("role") or ag.get("category") or ""),
             "status": str(ag.get("effective_status") or ag.get("status") or "UNKNOWN").upper(),
             "probe_status": str(ag.get("probe_status") or ""),
+            "probe_at": ag.get("probe_at") or "",
         })
 
     for item in _load_nodes():
@@ -288,7 +291,13 @@ def _build_diagnostics_summary(project_id: str = "", env_key: str = "production"
     onboarding = _build_node_onboarding(project_id=pid, env_key=env, overview=overview)
     checks = onboarding.get("checks") if isinstance(onboarding.get("checks"), list) else []
     available = _list_action_targets(pid, env)
-    targets = {str(t.get("node_id") or ""): t for t in available}
+    targets = {}
+    priority = {"topology": 3, "service": 2, "node": 1}
+    for target in available:
+        nid = target.get("node_id")
+        if nid and (nid not in targets or priority.get(target.get("target_type"), 0)
+                    > priority.get(targets[nid].get("target_type"), 0)):
+            targets[nid] = target
     rows: List[Dict[str, Any]] = []
     for chk in checks:
         if not isinstance(chk, dict):
@@ -298,30 +307,40 @@ def _build_diagnostics_summary(project_id: str = "", env_key: str = "production"
         row = dict(chk)
         row["project_id"] = pid
         row["env_key"] = env
+        row["sampled_at"] = (overview or {}).get("updated_at")
         row["agent_id"] = str(tgt.get("agent_id") or "")
         row["probe_status"] = str(tgt.get("probe_status") or "")
         row["target_key"] = str(tgt.get("target_key") or (f"topology:{nid}" if nid else ""))
         row["target_type"] = str(tgt.get("target_type") or "topology")
-        if row.get("agent_id") and not row.get("probe_status"):
+        row["topology_id"] = row.get("topology_id") or tgt.get("topology_id") or ""
+        if row.get("agent_id") and str(row.get("probe_status") or "").upper() != "PASS":
+            if row.get("severity") == "ok":
+                row["severity"] = "warning"
             row.setdefault("issues", [])
             if isinstance(row["issues"], list):
-                row["issues"] = list(row["issues"]) + ["Agent 未探活或 probe 未 PASS"]
+                row["issues"] = list(row["issues"]) + ["Agent 探活尚未通过"]
         row["fix_actions"] = _diagnostics_fix_actions(row)
         rows.append(row)
 
-    for tgt in available:
-        nid = str(tgt.get("node_id") or "")
-        if not nid or any(str(r.get("node_id") or r.get("id") or "") == nid for r in rows):
+    seen = {r.get("node_id") or r.get("id") for r in rows}
+    for nid, tgt in targets.items():
+        if nid in seen:
             continue
+        status = str(tgt.get("status") or "UNKNOWN").upper()
+        passed = str(tgt.get("probe_status") or "").upper() == "PASS"
+        issues = [] if passed else ["Agent 探活尚未通过"]
+        severity = "ok" if passed and status in ("ONLINE", "READY", "RUNNING") else "warning"
         rows.append({
             "id": nid,
+            "topology_id": tgt.get("topology_id") or "",
+            "sampled_at": tgt.get("probe_at") or "",
             "node_id": nid,
             "node_name": tgt.get("label"),
             "name": tgt.get("label"),
             "role": tgt.get("role"),
             "status": tgt.get("status") or "UNKNOWN",
-            "severity": "warning" if str(tgt.get("probe_status") or "").upper() != "PASS" else "ok",
-            "issues": [] if str(tgt.get("probe_status") or "").upper() == "PASS" else ["Agent probe 未 PASS"],
+            "severity": "critical" if status == "OFFLINE" else severity,
+            "issues": issues,
             "message": "",
             "agent_id": tgt.get("agent_id"),
             "probe_status": tgt.get("probe_status"),
@@ -329,7 +348,7 @@ def _build_diagnostics_summary(project_id: str = "", env_key: str = "production"
             "target_type": tgt.get("target_type"),
             "project_id": pid,
             "env_key": env,
-            "fix_actions": _diagnostics_fix_actions({**tgt, "project_id": pid, "env_key": env}),
+            "fix_actions": _diagnostics_fix_actions({**tgt, "project_id": pid, "env_key": env, "issues": issues}),
         })
 
     critical = sum(1 for r in rows if str(r.get("severity") or "") == "critical")
@@ -473,6 +492,8 @@ def _build_overview(project_id: str = "", env_key: str = "production") -> Dict[s
             _el.getLogger(__name__).warning("build_node_overview failed for %s: %s", item.get("id"), exc)
             overview = {"id": item.get("id"), "name": item.get("name"), "server_id": str(item.get("server_id") or "").strip(), "project_id": item.get("project_id"), "env": item.get("env"), "channel": item.get("channel"), "owner": item.get("owner") or "", "base_url": item.get("base_url"), "ops_base_url": item.get("ops_base_url"), "status": "OFFLINE", "health_ok": False, "ready_ok": False, "qps": None, "p99_ms": None, "cpu": None, "memory_mb": None, "disk_percent": None}
         meta = topo_map.get(str(item.get("id") or "")) or {}
+        overview["topology_id"] = item.get("topology_id") or (
+            (ctx.get("row") or {}).get("topology_id") if meta else "")
         overview["role"] = str(meta.get("role") or item.get("role") or "business")
         overview["description"] = str(meta.get("desc") or item.get("description") or "")
         overview["biz_status"] = str(meta.get("bizStatus") or item.get("biz_status") or "normal")
@@ -489,12 +510,17 @@ def _build_overview(project_id: str = "", env_key: str = "production") -> Dict[s
     alerts = [dict(alert, project_id=project, env_key=env) for alert in _build_alerts_from_nodes(out_nodes)]
 
     snapshot = {"updated_at": _now_iso(), "alerts": alerts}
-    _save_json_config(OPS_ALERT_SNAPSHOT_KEY, snapshot, description="Ops 平台告警快照")
+    from services.ops.overview_scope import alert_key
+
+    _save_json_config(alert_key(project, env), snapshot, description="Ops 项目环境告警快照")
+    current = ctx.get("row") or {}
 
     return {
         "ok": True,
         "project_id": project,
         "env_key": env,
+        "topology_id": current.get("topology_id") or "",
+        "topology_name": current.get("name") or "",
         "summary": {
             "total_nodes": total,
             "healthy_nodes": healthy,
@@ -768,12 +794,12 @@ def _build_node_onboarding(project_id: str = "", env_key: str = "production", *,
         if not str(n.get("description") or ""):
             issues.append("缺少节点说明")
         if edges_by_node.get(nid, 0) == 0:
-            issues.append("No topology edges connected")
+            issues.append("未连接拓扑边")
         status = str(n.get("status") or "").upper()
         severity = "ok"
         if status == "OFFLINE":
             severity = "critical"
-        elif status in ("DEGRADED", "UNKNOWN"):
+        elif status != "ONLINE":
             severity = "warning"
         if issues and severity == "ok":
             severity = "warning"
@@ -786,6 +812,7 @@ def _build_node_onboarding(project_id: str = "", env_key: str = "production", *,
                 "id": nid,
                 "node_id": nid,
                 "node_name": n.get("name"),
+                "topology_id": n.get("topology_id") or "",
                 "name": n.get("name"),
                 "role": n.get("role"),
                 "status": status or "UNKNOWN",

@@ -17,7 +17,9 @@ def ops_platform_overview():
     project_id = ops_helpers._resolve_ops_project_id(request.args.get("project_id") or "")
     env_key = ops_helpers._resolve_ops_env_key(request.args.get("env_key") or "")
     from services.ops.cluster_health_bridge import enrich_overview
+    from services.ops.overview_scope import running_jobs
     payload = ops_helpers._build_overview(project_id=project_id, env_key=env_key)
+    payload["summary"]["running_jobs"] = running_jobs(project_id, env_key)
     operator = str(session.get("user") or "intranet-ops")
     return jsonify(enrich_overview(payload, operator=operator))
 
@@ -38,8 +40,8 @@ def ops_platform_events():
     if not isinstance(rows, list):
         rows = []
 
-    snapshot = ops_helpers._load_json_config(OPS_ALERT_SNAPSHOT_KEY, {})
-    alerts = snapshot.get("alerts") if isinstance(snapshot, dict) and isinstance(snapshot.get("alerts"), list) else []
+    from services.ops.overview_scope import read_alerts
+    alerts = read_alerts(request.args["project_id"], request.args["env_key"])
 
     merged: List[Dict[str, Any]] = []
     merged.extend([x for x in alerts if isinstance(x, dict)])

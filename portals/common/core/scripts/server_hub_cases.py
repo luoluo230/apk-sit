@@ -73,10 +73,11 @@ def check_hub(admin, tabs, base, out):
 
 
 def check_events(admin, tabs, base, out):
-    from services.ops.constants import OPS_ALERT_SNAPSHOT_KEY
+    from services.ops.overview_scope import alert_key
+    key = alert_key("canvasqa", "development")
     from services.ops import storage
 
-    prev = storage._load_json_config(OPS_ALERT_SNAPSHOT_KEY, {})
+    prev = storage._load_json_config(key, {})
     scope = dict(project_id="canvasqa", env_key="development", agent_id="scope-0")
     rows = [dict(scope, id="match", title="当前设备告警", severity="critical", status="open"),
             dict(scope, id="resolved", title="已恢复事件", severity="warn", status="resolved"),
@@ -85,7 +86,7 @@ def check_events(admin, tabs, base, out):
             dict(scope, id="wrong-agent", agent_id="scope-01", service_id="same-service"),
             dict(id="similar", details="agent=scope-01"),
             dict(id="history", details="agent=scope-0", severity="info")]
-    storage._save_json_config(OPS_ALERT_SNAPSHOT_KEY, {"alerts": rows})
+    storage._save_json_config(key, {"alerts": rows})
     try:
         for user, page in {"admin": admin, **tabs}.items():
             res = page.request.get(base + "/api/ops-platform/agent/detail", params=dict(scope, include="events"))
@@ -105,4 +106,4 @@ def check_events(admin, tabs, base, out):
             page.screenshot(path=out / ("alerts-" + user + ".png"))
             print(user, "agent alerts, exact ID, scope and severity PASS", flush=True)
     finally:
-        storage._save_json_config(OPS_ALERT_SNAPSHOT_KEY, prev)
+        storage._save_json_config(key, prev)

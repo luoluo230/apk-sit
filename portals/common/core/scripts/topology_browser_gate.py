@@ -476,6 +476,12 @@ def main(out):
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(6500)
             login(page, base, password)
+            if "--diagnostics" in sys.argv:
+                from ops_diagnostic_cases import check_diagnostics
+                seed_scopes()
+                check_diagnostics(page, base, out)
+                browser.close()
+                return
             if "--manager" in sys.argv:
                 from topology_manager_cases import check_manager
                 seed_scopes()

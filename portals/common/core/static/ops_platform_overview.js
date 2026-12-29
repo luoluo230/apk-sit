@@ -1,56 +1,68 @@
-(function(){
-  const $ = (id)=>document.getElementById(id);
-
-  function safeText(id, value){
-    const el = $(id);
-    if(el) el.textContent = value;
-  }
-
-  function getScope(){
-    const shell = document.querySelector(".project-ops-page[data-project-id], .ops-shell");
-    const app = document.querySelector('.ops-shell-app');
-    const projectId = (shell && shell.dataset && shell.dataset.projectId) ? String(shell.dataset.projectId) : ((app && app.dataset && app.dataset.projectId) ? String(app.dataset.projectId) : '');
-    const envKey = (shell && shell.dataset && shell.dataset.envKey) ? String(shell.dataset.envKey) : ((app && app.dataset && app.dataset.envKey) ? String(app.dataset.envKey) : 'production');
-    return { projectId, envKey };
-  }
-
-  async function boot(){
-    const { projectId, envKey } = getScope();
-
-    const [overview, events] = await Promise.all([
-      OpsApi.loadOverview(projectId, envKey),
-      OpsApi.loadEvents(20, {projectId, envKey}),
-    ]);
-
-    if (!overview.ok || !events.ok) throw new Error(overview.message || events.message || "刷新失败");
-    const s = overview.summary || {};
-    safeText('kpiSla', s.sla_percent == null ? '-' : Number(s.sla_percent).toFixed(1));
-    safeText('kpiNodes', s.total_nodes == null ? '-' : String(s.total_nodes));
-    safeText('kpiHealthy', s.healthy_nodes == null ? '-' : String(s.healthy_nodes));
-    safeText('kpiDegraded', s.degraded_nodes == null ? '-' : String(s.degraded_nodes));
-    safeText('kpiOffline', s.offline_nodes == null ? '-' : String(s.offline_nodes));
-    safeText('kpiAlerts', s.alert_count == null ? '-' : String(s.alert_count));
-
-    const rows = (events && Array.isArray(events.events)) ? events.events : [];
-    if(rows.length){
-      const latest = rows[0] || {};
-      safeText('eventSummary', '最近事件 ' + rows.length + ' 条，最近动作：' + String(latest.action || '-'));
-    }else{
-      safeText('eventSummary', '暂无事件');
-    }
-  }
-
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const {projectId, envKey} = document.querySelector(".op-home").dataset;
   let timer, generation = 0;
-  async function refresh(id) {
-    try {
-      await boot();
-    } catch (err) {
-      for (const key of ["kpiSla", "kpiNodes", "kpiHealthy", "kpiDegraded", "kpiOffline", "kpiAlerts"]) safeText(key, "-");
-      safeText("eventSummary", err.message || "刷新失败");
-    }
-    if (id === generation) timer = setTimeout(() => refresh(id), 30000);
+
+  function display(data) {
+    const stats = data?.summary || {};
+    const unhealthy = Number.isInteger(stats.degraded_nodes) && Number.isInteger(stats.offline_nodes)
+      ? stats.degraded_nodes + stats.offline_nodes : null;
+    const metrics = {
+      kpiNodes:stats.total_nodes, kpiHealthy:stats.healthy_nodes,
+      kpiRunning:stats.running_jobs, kpiAbnormal:unhealthy,
+      kpiSla:stats.sla_percent == null ? null : Number(stats.sla_percent).toFixed(1) + "%",
+      kpiDegraded:stats.degraded_nodes, kpiOffline:stats.offline_nodes, kpiAlerts:stats.alert_count
+    };
+    for (const [id, value] of Object.entries(metrics)) $(id).textContent = value ?? "—";
+    if (!$("opTopology")) return;
+    const base = "/admin/projects/" + encodeURIComponent(projectId) + "/topologies";
+    const query = new URLSearchParams({env_key:envKey});
+    const topology = data?.topology_id;
+    if (topology) query.set("topology_id", topology);
+    $("opTopology").href = base + "?" + query;
+    $("opTopology").textContent = topology ? data.topology_name || topology : "选择拓扑";
+    $("opCanvas").href = base + (topology ? "/canvas" : "") + "?" + query;
+    $("opCanvas").textContent = topology ? "进入拓扑编排" : "选择拓扑";
   }
-  window.addEventListener("pagehide", () => { generation++; clearTimeout(timer); });
+
+  async function refresh(id) {
+    const failures = [];
+    try {
+      const overview = await OpsApi.loadOverview(projectId, envKey);
+      if (id !== generation) return;
+      if (!overview.ok || !overview.summary) throw new Error();
+      display(overview);
+    } catch {
+      if (id !== generation) return;
+      display(null);
+      failures.push("运行数据加载失败");
+    }
+    try {
+      // The overview request records this probe's alerts before events are read.
+      const data = await OpsApi.loadEvents(20, {projectId, envKey});
+      if (id !== generation) return;
+      if (!data.ok || !Array.isArray(data.events)) throw new Error();
+      const latest = data.events[0];
+      $("eventSummary").textContent = latest
+        ? "最近事件 " + data.events.length + " 条，最新记录为 " + (latest.action || latest.title || "未命名事件")
+        : "暂无事件";
+    } catch {
+      if (id !== generation) return;
+      $("eventSummary").textContent = "事件加载失败";
+      failures.push("事件加载失败");
+    }
+    $("opFeedback").textContent = failures.length ? failures.join("，") + "，30 秒后自动重试。" : "";
+    timer = setTimeout(() => refresh(id), 30000);
+  }
+
+  document.querySelector('.op-tiles a[href="#opDetails"]').onclick = () => { $("opDetails").open = true; };
+  window.addEventListener("pagehide", () => {
+    generation++;
+    clearTimeout(timer);
+    display(null);
+    $("eventSummary").textContent = "正在读取事件…";
+  });
   window.addEventListener("pageshow", event => { if (event.persisted) refresh(++generation); });
   refresh(++generation);
 })();

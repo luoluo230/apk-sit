@@ -152,8 +152,8 @@ def _build_agent_detail(
 
     events_merged: List[Dict[str, Any]] = []
     if want_events or _agent_detail_include_wants(include_set, "all"):
-        snapshot = _load_json_config(OPS_ALERT_SNAPSHOT_KEY, {})
-        alerts = snapshot.get("alerts") if isinstance(snapshot, dict) and isinstance(snapshot.get("alerts"), list) else []
+        from services.ops.overview_scope import read_alerts
+        alerts = read_alerts(project_id, env_key)
         event_rows = _load_json_config(OPS_EVENT_LOG_KEY, [])
         events_merged.extend([x for x in alerts if isinstance(x, dict)])
         events_merged.extend([x for x in event_rows if isinstance(x, dict)])

@@ -1,64 +1,54 @@
-<link rel="stylesheet" href="/static/ops_platform.css?v=20260609-unified-v1">
-<section class="ops-shell" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
-  <div class="top">
-    <div>
-      <div class="title title-row"><span class="ops-ico ico-title ico-overview">O</span>项目运维总览</div>
-      <div class="sub">项目内统一查看拓扑资产、Agent、动作执行、节点诊断与变更治理，版本发布和运行资源在同一上下文里闭环处理。</div>
-    </div>
-    <div class="ops-header-actions">
-      <a class="btn primary" href="/admin/projects/{{ project_id }}/topologies?env_key={{ env_key }}">进入拓扑管理</a>
-      <a class="btn" href="/admin/projects/{{ project_id }}/topology-bindings">查看拓扑绑定</a>
-      <span class="ops-project-badge">当前项目：{{ project_id }} · 环境：{{ env_key }}</span>
-    </div>
+<link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-2">
+{% set base = "/admin/projects/" ~ project_id ~ "/" %}
+{% set query = "?env_key=" ~ (env_key|urlencode) %}
+{% macro tile(icon, color, title, detail, text, href) %}
+  <article class="record-card">
+    <h2><i class="record-tag {{ color }}" style="--symbol:url(/static/project_ui/svg/nav_{{ icon }}.svg)"></i>{{ title }}</h2>
+    <p>{{ detail }}</p>
+    <a href="{{ href }}">{{ text }}　›</a>
+  </article>
+{% endmacro %}
+<section class="record-page op-view op-home" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
+  <div class="record-heading">
+    <h1>项目运维总览</h1>
+    {% if topology_enabled %}<a id="opCanvas" class="record-btn primary" href="{{ base }}topologies{{ query }}">进入拓扑编排</a>{% endif %}
   </div>
-  <div class="kpi">
-    <div class="k"><div class="n">SLA%</div><div id="kpiSla" class="v">-</div></div>
-    <div class="k"><div class="n">节点总数</div><div id="kpiNodes" class="v">-</div></div>
-    <div class="k"><div class="n">健康节点</div><div id="kpiHealthy" class="v">-</div></div>
-    <div class="k"><div class="n">退化节点</div><div id="kpiDegraded" class="v">-</div></div>
-    <div class="k"><div class="n">离线节点</div><div id="kpiOffline" class="v">-</div></div>
-    <div class="k"><div class="n">告警数量</div><div id="kpiAlerts" class="v">-</div></div>
+  <div class="record-filter">
+    <b>{{ project_name }}</b><span class="record-tag blue">{{ env_label }}</span>
+    {% if topology_enabled %}<span class="op-topology">当前拓扑</span><a id="opTopology" href="{{ base }}topologies{{ query }}">选择拓扑</a>{% endif %}
   </div>
-  <div class="modules" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px">
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-overview">O</span>项目运行总览</div>
-      <div class="d">统一查看当前项目的节点健康、事件摘要、最近执行与风险状态。</div>
-    </div>
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-topology">T</span>拓扑资产与绑定</div>
-      <div class="d">维护项目下多套 topology 资产，并通过版本与管线页里的绑定矩阵决定环境 / 渠道 / 大版本命中的拓扑。</div>
-      <div style="margin-top:10px"><a class="btn primary" href="/admin/projects/{{ project_id }}/topologies?env_key={{ env_key }}">进入拓扑管理</a></div>
-    </div>
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-action">A</span>动作执行中心</div>
-      <div class="d">处理启停、维护、回执、重试与自动化执行，所有动作归属当前项目。</div>
-      <div style="margin-top:10px"><a class="btn primary" href="/admin/projects/{{ project_id }}/actions?env_key={{ env_key }}">进入动作执行</a></div>
-    </div>
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-diagnostic">D</span>节点诊断</div>
-      <div class="d">按项目环境执行健康检查、风险分级、连通性验证和问题定位。</div>
-      <div style="margin-top:10px"><a class="btn primary" href="/admin/projects/{{ project_id }}/diagnostics?env_key={{ env_key }}">进入节点诊断</a></div>
-    </div>
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-event">E</span>事件与追踪</div>
-      <div class="d" id="eventSummary">加载中...</div>
-    </div>
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-agent">G</span>Agent 与服务器</div>
-      <div class="d">查看当前项目的 Agent 注册、服务器绑定、租约与运行状态。</div>
-      <div style="margin-top:10px"><a class="btn primary" href="/admin/projects/{{ project_id }}/agents?env_key={{ env_key }}">进入 Agent 与服务器</a></div>
-    </div>
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-change">C</span>变更治理</div>
-      <div class="d">统一处理发布相关变更、冻结窗口、回滚和审批追踪。</div>
-      <div style="margin-top:10px"><a class="btn primary" href="/admin/projects/{{ project_id }}/change-governance?env_key={{ env_key }}">进入变更治理</a></div>
-    </div>
-    <div class="card">
-      <div class="h h-row"><span class="ops-ico ico-govern">R</span>审批与审计</div>
-      <div class="d">高危操作审批、日志追溯与跨模块审计统一在项目工作区内完成。</div>
-      <div style="margin-top:10px"><a class="btn" href="/admin/approval">审批中心</a></div>
-    </div>
+  <div class="insight-metrics">
+    {% for key, label in [('kpiNodes','节点总数'),('kpiHealthy','健康节点'),('kpiAbnormal','异常节点'),('kpiRunning','执行中')] %}
+    <div class="record-card"><i aria-hidden="true"></i><div>{{ label }}<strong id="{{ key }}">—</strong></div></div>
+    {% endfor %}
   </div>
+  <div class="op-tiles">
+    {{ tile('performance','blue','项目运行态势','查看当前环境的服务、节点和运行状态。','运行详情','#opDetails') }}
+    {% if topology_enabled %}
+    {{ tile('topology','green','拓扑资产与编排','管理拓扑、服务端口及部署关系。','进入拓扑管理',base ~ 'topologies' ~ query) }}
+    {{ tile('execute','blue','动作执行中心','预检并执行节点维护操作，查看结果。','进入动作执行',base ~ 'actions' ~ query) }}
+    {{ tile('agent_server','amber','节点诊断','按节点和健康状态筛选，查看诊断详情。','进入节点诊断',base ~ 'diagnostics' ~ query) }}
+    {% endif %}
+    {{ tile('change_governance','blue','变更治理','核对变更窗口和环境冻结状态。','进入变更治理',base ~ 'change-governance' ~ query) }}
+    {% if projects_allowed and audit_allowed %}
+    {{ tile('audit_log','green','操作日志','追溯操作人、目标、时间和结果。','查看日志',base ~ 'audit-log' ~ query) }}
+    {% endif %}
+  </div>
+  <details class="record-card" id="opDetails">
+    <summary>运行详情</summary>
+    <div>当前健康率 <b id="kpiSla">—</b>　退化节点 <b id="kpiDegraded">—</b>　离线节点 <b id="kpiOffline">—</b>　告警数量 <b id="kpiAlerts">—</b></div>
+    <p id="eventSummary">正在读取事件…</p>
+    <div class="op-repairs">
+      {% if topology_enabled %}
+      <a class="record-btn" href="{{ base }}agents{{ query }}">进入 Agent 与服务器</a>
+      {% if projects_allowed %}<a class="record-btn" href="{{ base }}topology-bindings{{ query }}">查看拓扑绑定</a>{% endif %}
+      {% endif %}
+      {% if approval_allowed %}<a class="record-btn" href="/admin/approval{{ query }}&amp;project_id={{ project_id|urlencode }}">审批中心</a>{% endif %}
+    </div>
+  </details>
+  <div id="opFeedback" role="status"></div>
 </section>
-<script src="/static/ops_platform_api.js?v=20261229-events1"></script>
-<script src="/static/ops_platform_overview.js?v=20261229-events1"></script>
+<script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
+<script src="/static/ops_platform_overview.js?v=20261230-1"></script>

@@ -49,7 +49,19 @@ def ops_platform_page(project_id: str = ""):
     if redirect_resp is not None:
         return redirect_resp
     try:
-        content = ops_helpers._render_local_template("ops_overview_page.html", project_id=project_id, env_key=env_key)
+        from services.authz import can_access_module
+        from services.baas.project_nav_policy import visible_nav_item_ids
+        from services.release.env_registry import project_env_label
+
+        content = ops_helpers._render_local_template(
+            "ops_overview_page.html", project_id=project_id, env_key=env_key,
+            project_name=projects_db[project_id].get("name") or project_id,
+            env_label=project_env_label(project_id, env_key),
+            topology_enabled="agent-control" in visible_nav_item_ids(project_id),
+            projects_allowed=can_access_module("projects"),
+            audit_allowed=can_access_module("audit_log"),
+            approval_allowed=can_access_module("approval"),
+        )
         return ops_helpers._render_ops_page(content, "项目运维总览", active_page="overview", project_id=project_id, env_key=env_key)
     except Exception:
         return ops_helpers._render_ops_page(

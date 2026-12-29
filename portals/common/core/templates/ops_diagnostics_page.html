@@ -1,7 +1,41 @@
-<link rel="stylesheet" href="/static/project_ops_workspace.css?v=20261029-diag-w4">
-<section class="project-ops-page project-ops-mount diag-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
-  <header class="project-ops-head"><div class="project-ops-head-copy"><span class="project-ops-head-icon"><img src="/static/project_ui/svg/nav_performance.svg" alt=""></span><div><h1>节点诊断</h1><p>按当前项目环境汇总节点健康状态、异常证据和处置入口。</p></div></div><div class="project-ops-actions"><a class="project-ops-btn" href="/admin/projects/{{ project_id }}/actions?env_key={{ env_key }}"><img src="/static/project_ui/svg/nav_execute.svg" alt="">运行执行</a><button id="btnRefreshDiag" class="project-ops-btn primary" type="button"><img src="/static/project_ui/svg/action_refresh.svg" alt="">刷新诊断</button></div></header>
-  <section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>诊断概览</h2><p>数据来自当前运行态与节点探针。</p></div></div><div class="project-ops-panel-body"><div id="diagMetrics" class="metric"></div></div></section>
-  <section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>诊断明细</h2><p>筛选异常节点并导出真实诊断数据。</p></div><button id="btnExportDiag" class="project-ops-btn" type="button"><img src="/static/project_ui/svg/action_export.svg" alt="">导出 CSV</button></div><div class="project-ops-panel-body"><div class="project-ops-toolbar filters"><input id="fNode" class="project-ops-input" placeholder="搜索节点 ID"><select id="fRole" class="project-ops-select"><option value="">全部角色</option></select><select id="fStatus" class="project-ops-select"><option value="">全部状态</option><option value="ONLINE">在线</option><option value="DEGRADED">异常</option><option value="OFFLINE">离线</option><option value="UNKNOWN">未知</option></select><button id="btnApplyFilter" class="project-ops-btn primary" type="button">应用筛选</button></div><div id="diagTableWrap" style="margin-top:12px"></div></div></section>
+<link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-2">
+<section class="record-page op-view diag-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
+  <div class="record-heading">
+    <h1>节点诊断</h1>
+    <a class="record-btn back" href="/admin/projects/{{ project_id }}/actions?env_key={{ env_key|urlencode }}">动作执行</a>
+    <button id="btnRefreshDiag" class="record-btn primary op-refresh" type="button">刷新数据</button>
+  </div>
+  <div id="diagMetrics" class="insight-metrics">
+    {% for name in ('总节点','健康','警告','严重') %}
+    <div class="record-card"><i aria-hidden="true"></i><div>{{ name }}<strong>—</strong></div></div>
+    {% endfor %}
+  </div>
+  <form class="record-filter" id="diagFilter">
+    <input id="fNode" type="search" aria-label="搜索节点 ID 或 Agent" placeholder="搜索节点 ID">
+    <select id="fRole" aria-label="角色"><option value="">全部角色</option></select>
+    <select id="fStatus" aria-label="状态">
+      <option value="">全部状态</option>
+      <option value="ONLINE">在线</option><option value="DEGRADED">异常</option>
+      <option value="OFFLINE">离线</option><option value="UNKNOWN">未知</option>
+    </select>
+    <button id="btnClearDiag" class="record-btn" type="reset">清除筛选</button>
+    <button id="btnExportDiag" class="record-btn export" type="button" disabled>导出 CSV</button>
+  </form>
+  <section class="record-card">
+    <div id="diagTableWrap" class="record-scroll">
+      <table aria-label="节点诊断结果">
+        <thead><tr><th>节点</th><th>拓扑</th><th>角色</th><th>健康状态</th><th>采样时间</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div id="diagResult" role="status">正在读取诊断数据…</div>
+  </section>
+  <dialog id="diagDetail" aria-labelledby="diagTitle">
+    <form method="dialog"><h2 id="diagTitle">节点诊断详情</h2><button class="record-btn" autofocus>关闭</button></form>
+    <dl></dl><div class="op-repairs"></div>
+  </dialog>
 </section>
-<script src="/static/ops_platform_api.js?v=20261029-diag-w4"></script><script src="/static/ops_platform_diagnostics.js?v=20261029-diag-w4"></script>
+<script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
+<script src="/static/ops_platform_diagnostics.js?v=20261230-2"></script>

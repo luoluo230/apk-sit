@@ -14,6 +14,9 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
     overview = ops_helpers._build_overview(project_id=pid, env_key=env)
     summary = ops_helpers._build_diagnostics_summary(project_id=pid, env_key=env, overview=overview)
     nodes = overview.get("nodes") if isinstance(overview.get("nodes"), list) else []
+    summary["sampled_at"] = overview.get("updated_at")
+    summary["topology_id"] = overview.get("topology_id")
+    summary["topology_name"] = overview.get("topology_name")
     summary["nodes"] = nodes
     summary["node_overview"] = overview.get("summary") if isinstance(overview.get("summary"), dict) else {}
     try:
