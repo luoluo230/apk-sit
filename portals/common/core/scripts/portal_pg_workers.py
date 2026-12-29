@@ -104,7 +104,11 @@ def check_approvals(sessions, workers, project):
         assert pipe.poll(10)
         assert pipe.recv() == ([winner], ["审批已提交", "审批已" + label])
         page = client.get(url + "/admin/approval", timeout=15)
-        assert page.text.count(target) == 1 and ("已" + label) in page.text
+        expected_status = "已通过" if winner == "approve" else "已拒绝"
+        matching = [row for row in re.findall(r"<tr>.*?</tr>", page.text, re.S) if target in row]
+        assert page.text.count(target) == 1 and len(matching) == 1 and expected_status in matching[0], (winner, matching)
+        detail = client.get(url + "/admin/approval", params={"approval_id": aid}, timeout=15)
+        assert detail.ok and expected_status in detail.text.split('id="approvalDetail"', 1)[1].split("</section>", 1)[0]
         export = client.get(url + "/admin/audit-log/export", params={"keyword": aid}, timeout=15)
         assert export.content.count(aid.encode()) == 1 and ("approval_" + winner).encode() in export.content
     print("Approval race PASS", results, "one record, one decision notice and one audit visible to both workers")

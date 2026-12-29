@@ -411,6 +411,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--records" in sys.argv:
+                from platform_record_cases import check_records
+                check_records(page, base, out)
+                return
             if "--accounts" in sys.argv:
                 from platform_admin_cases import check_directory
                 check_directory(page, base, out)

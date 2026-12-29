@@ -58,21 +58,23 @@ def check_expiry_and_audit(page, peer, base, out, pid):
     page.screenshot(path=out / "expired.png")
     aid = create("approved-qa")
     link = "/admin/approval?approval_id=" + aid
+    assert peer.request.get(base + "/admin/approval?project_id=" + pid).status == 403
+    post(peer, "/admin/approval/create", {"project_id": pid, "type": "version_publish", "target_id": "越界申请"}, 403)
     assert peer.request.get(base + link).status == 403
     assert page.request.get(base + link + "-stale").status == 404
     page.reload()
     row = page.locator("#apPendingTable tr").filter(has_text="approved-qa")
-    row.get_by_role("link").click()
+    row.get_by_role("link", name="查看详情").click()
     assert "approved-qa" in page.locator("#approvalDetail").inner_text()
-    row.get_by_text("驳回", exact=True).click()
+    page.locator("#approvalDetail").get_by_text("驳回", exact=True).click()
     page.locator("#approveModal").get_by_text("取消", exact=True).click()
     assert not approval_records_db.get(aid)
-    row.get_by_text("通过", exact=True).click()
+    page.locator("#approvalDetail").get_by_text("通过", exact=True).click()
     page.fill("#approveComment", "同意隔离验证")
     endpoint = f"**/admin/approval/{aid}/approve"
     page.route(endpoint, lambda route: route.abort(), times=1)
     page.click("#decisionSubmit")
-    page.locator("#decisionError").get_by_text("请重试", exact=False).wait_for()
+    page.locator("#decisionError").get_by_text("已保留意见", exact=False).wait_for()
     assert page.input_value("#approveComment") == "同意隔离验证"
     with page.expect_response(endpoint) as decided:
         page.click("#decisionSubmit")

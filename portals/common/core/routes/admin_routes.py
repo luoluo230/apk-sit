@@ -235,8 +235,14 @@ def admin_notifications_page():
 @admin_required('approval')
 def admin_approval_page():
     from repositories.admin.approvals_repo import find_approval
+    from repositories.admin.projects_repo import get_project
 
-    selected_project_id = resolve_project_id((request.args.get('project_id') or '').strip()) or ''
+    selected_project_id = request.args.get("project_id", "").strip()
+    if selected_project_id:
+        if not get_project(selected_project_id):
+            abort(404)
+        if not can_view_project(selected_project_id, _current_username()):
+            abort(403)
     aid = request.args.get("approval_id", "").strip()
     detail = find_approval(aid) if aid else None
     if aid and not detail:
@@ -247,7 +253,7 @@ def admin_approval_page():
             abort(403)
         if selected_project_id and detail.get("project_id") != selected_project_id:
             abort(404)
-    content = render_approval_page(_current_username(), selected_project_id, _get_csrf_token, detail)
+    content = render_approval_page(_current_username(), selected_project_id, _get_csrf_token, detail, request.args)
     return _admin_layout(content, '审批管理')
 
 

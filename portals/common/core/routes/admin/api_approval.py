@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from flask import jsonify, request
 
-from models.data import resolve_project_id
+from models.data import can_view_project
+from repositories.admin.projects_repo import get_project
 from services.authz import admin_required, has_scope
 from services.admin import approval_service
 
@@ -24,8 +25,13 @@ def register_routes(bp, current_username_getter):
     @admin_required("approval")
     def _approval_create():
         data = request.get_json(silent=True) or {}
-        project_id = resolve_project_id((data.get("project_id") or "").strip()) or ""
-        return approval_create_response(current_username_getter(), project_id)
+        project_id = str(data.get("project_id") or "").strip()
+        username = current_username_getter()
+        if project_id and not get_project(project_id):
+            return jsonify(error="项目已失效，请重新选择"), 404
+        if project_id and not can_view_project(project_id, username):
+            return jsonify(error="无权限查看该项目"), 403
+        return approval_create_response(username, project_id)
 
     @admin_required("approval")
     def _approval_do(aid: str, action: str):

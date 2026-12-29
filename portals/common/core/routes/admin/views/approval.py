@@ -2,7 +2,8 @@
 """Admin approval page."""
 
 import html
-from urllib.parse import urlencode
+from datetime import datetime
+from .record_pages import href, page_for, pager
 from data.approvals import approval_expired, list_approvals
 from repositories.admin.approvals_repo import decision_history
 from services.authz import has_scope
@@ -10,8 +11,6 @@ from services.authz import has_scope
 from models.data import (
     APPROVAL_TYPES,
     get_pending_approvals_for_user,
-    projects_db,
-    resolve_project_id,
 )
 from routes.admin.views.common import (
     approval_project_id as resolve_approval_project_id,
@@ -21,14 +20,14 @@ from routes.admin.views.common import (
 
 
 def _approval_project_id_for_row(approval):
-    explicit_project_id = resolve_project_id((approval or {}).get('project_id')) or ''
+    explicit_project_id = str((approval or {}).get('project_id') or '').strip()
     if explicit_project_id:
         return explicit_project_id
     inferred_project_id = resolve_approval_project_id(approval)
-    return resolve_project_id(inferred_project_id) or str(inferred_project_id or '').strip()
+    return str(inferred_project_id or '').strip()
 
 
-def _detail_card(row, selected_project_id):
+def _detail_card(row, return_url, decision):
     if not row:
         return ""
     def field(value):
@@ -37,9 +36,8 @@ def _detail_card(row, selected_project_id):
     status = row.get("status")
     if status == "pending" and approval_expired(row):
         status = "expired"
-    label, tone = {"approved": ("已通过", "success"), "rejected": ("已驳回", "danger"),
+    label, tone = {"approved": ("已通过", "success"), "rejected": ("已拒绝", "danger"),
                    "expired": ("已过期", "warning")}.get(status, ("待审批", "warning"))
-    query = "?" + urlencode({"project_id": selected_project_id}) if selected_project_id else ""
     history = "".join(
         f'<p>{field(item.get("at"))} · {field(item.get("approver"))} · '
         f'{"通过" if item.get("action") == "approve" else "驳回"}</p>'
@@ -49,174 +47,138 @@ def _detail_card(row, selected_project_id):
     <section class="studio-config-panel" id="approvalDetail" style="overflow-wrap:anywhere">
       <div class="studio-section-head"><h2>审批详情</h2>
         <span class="pm-tag pm-tag--{tone}">{label}</span>
-        <a class="pm-btn pm-btn--compact" href="/admin/approval{html.escape(query)}">返回列表</a>
+        <a class="pm-btn pm-btn--compact" href="{return_url}">返回列表</a>
       </div>
       <p>{field(dict(APPROVAL_TYPES).get(row.get("type")))} · {field(row.get("target_id"))}</p>
       <p>{field(row.get("applicant"))} · {field(row.get("created_at"))}</p>
-      <p style="white-space:pre-wrap">{field(row.get("reason"))}</p>{history}
+      <p style="white-space:pre-wrap">{field(row.get("reason"))}</p>{history}{decision}
     </section>"""
 
 
-def render_approval_page(username, selected_project_id, get_csrf_token, detail=None):
-    pending = get_pending_approvals_for_user(username)
-    if not has_scope("approval.manage"):
-        pending = []
-    my_list = [a for a in list_approvals() if a.get('applicant') == username]
+def _urgent(row):
+    if row.get("status") != "pending" or not row.get("expires_at"):
+        return False
+    try:
+        deadline = datetime.fromisoformat(str(row["expires_at"]).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return 0 < (deadline - datetime.now(deadline.tzinfo)).total_seconds() <= 86400
 
-    def detail_link(row, text):
-        params = {"approval_id": row["id"]}
-        if selected_project_id:
-            params["project_id"] = selected_project_id
-        return f'<a href="/admin/approval?{html.escape(urlencode(params))}">{html.escape(text)}</a>'
-    if selected_project_id:
-        pending = [a for a in pending if _approval_project_id_for_row(a) == selected_project_id]
-        my_list = [a for a in my_list if _approval_project_id_for_row(a) == selected_project_id]
-    my_list.sort(key=lambda x: x.get('updated_at') or x.get('created_at') or '', reverse=True)
-    type_labels = dict(APPROVAL_TYPES)
-    project_choices = visible_project_choices(username)
-    project_opts = ''.join(
-        f'<option value="{html.escape(item["id"])}">{html.escape(item["name"])}</option>'
-        for item in project_choices
-    )
-    project_filter_opts = ''.join(
-        f'<option value="{html.escape(item["id"])}"'
-        + (' selected' if selected_project_id == item['id'] else '')
-        + f'>{html.escape(item["name"])}</option>'
-        for item in ([{'id': '', 'name': '全部项目'}] + project_choices)
+
+def _select_options(items, selected=""):
+    return "".join(
+        f'<option value="{html.escape(value)}"{" selected" if value == selected else ""}>{html.escape(label)}</option>'
+        for value, label in items
     )
 
-    def project_label(project_id):
-        resolved_id = resolve_project_id(project_id)
-        payload = (projects_db.get(resolved_id) if resolved_id else None) or {}
-        return clean_display_text(
-            payload.get('name') if isinstance(payload, dict) else '',
-            resolved_id or project_id or '未绑定项目',
-        )
 
-    def row_pending(a, collapsed=False):
-        aid = a.get('id', '')
-        type_key = str(a.get('type') or '')
-        type_name = clean_display_text(type_labels.get(type_key, type_key), '审批事项')
-        target_type = clean_display_text(a.get('target_type'), '对象')
-        target_id = clean_display_text(a.get('target_id'), '未命名对象')
-        reason = clean_display_text(a.get('reason'), '未填写申请说明')
-        project_name = project_label(_approval_project_id_for_row(a))
-        cls = ' class="ap-row is-collapsed"' if collapsed else ' class="ap-row"'
-        return (
-            f'<tr{cls} data-ap-type="{html.escape(type_key)}">'
-            f'<td>{(a.get("created_at") or "")[:19].replace("T", " ")}</td>'
-            f'<td><span class="pm-tag pm-tag--muted">{html.escape(type_name)}</span></td>'
-            f'<td>{html.escape(clean_display_text(a.get("applicant"), "-"))}</td>'
-            f'<td>{html.escape(project_name)}</td>'
-            f'<td>{detail_link(a, target_type + " / " + target_id)}</td>'
-            f'<td>{html.escape(reason)[:80]}</td>'
-            '<td><div class="pm-table-actions">'
-            f'<button type="button" class="pm-btn pm-btn--compact pm-btn--primary" onclick="approve(\'{aid}\', true)">通过</button>'
-            f'<button type="button" class="pm-btn pm-btn--compact" onclick="approve(\'{aid}\', false)">驳回</button>'
-            '</div></td></tr>'
-        )
+def render_approval_page(username, selected_project_id, get_csrf_token, detail=None, args=None):
+    args = args or {}
+    kind = args.get("type", "").strip()
+    urgent = args.get("urgent") == "1"
+    labels = dict(APPROVAL_TYPES)
+    pending = get_pending_approvals_for_user(username) if has_scope("approval.manage") else []
+    actionable = detail and any(item["id"] == detail["id"] for item in pending)
+    mine = [item for item in list_approvals() if item.get("applicant") == username]
+    mine.sort(key=lambda item: item.get("updated_at") or item.get("created_at") or "", reverse=True)
 
-    _PREVIEW_PENDING = 8
-    type_counts = {}
-    for item in pending:
-        key = str(item.get('type') or '')
-        type_counts[key] = type_counts.get(key, 0) + 1
-    type_filter_chips = (
-        '<button type="button" class="ap-type-chip is-active" data-ap-filter="">全部 · '
-        + str(len(pending))
-        + '</button>'
-        + ''.join(
-            '<button type="button" class="ap-type-chip" data-ap-filter="'
-            + html.escape(key)
-            + '">'
-            + html.escape(clean_display_text(type_labels.get(key, key), key or '其他'))
-            + ' · '
-            + str(count)
-            + '</button>'
-            for key, count in sorted(type_counts.items(), key=lambda x: (-x[1], x[0]))
-        )
-    ) if pending else ''
+    def matches(item):
+        return ((not kind or item.get("type") == kind)
+                and (not urgent or _urgent(item))
+                and (not selected_project_id or _approval_project_id_for_row(item) == selected_project_id))
 
-    if pending:
-        head_rows = ''.join(row_pending(a, False) for a in pending[:_PREVIEW_PENDING])
-        rest = pending[_PREVIEW_PENDING:]
-        rest_rows = ''.join(row_pending(a, True) for a in rest)
-        more_btn = (
-            f'<tr class="ap-more-row"><td colspan="7">'
-            f'<button type="button" class="pm-btn" id="apShowMore">展开其余 {len(rest)} 条</button>'
-            f'</td></tr>'
-            if rest else ''
-        )
-        pending_html = head_rows + rest_rows + more_btn
-    else:
-        pending_html = (
-            '<tr><td colspan="7"><div class="pm-placeholder-page">'
-            '<h2>暂无待审批</h2><p>当前筛选下没有需要你处理的审批。</p>'
-            '<a class="pm-btn" href="/admin">返回工作台</a></div></td></tr>'
-        )
+    pending = list(filter(matches, pending))
+    mine = list(filter(matches, mine))
+    path = "/admin/approval"
+    params = dict(project_id=selected_project_id, type=kind, urgent="1" if urgent else "")
+    for key, items in (("pending_page", pending), ("mine_page", mine)):
+        index = page_for(args.get(key), len(items))
+        if index:
+            params[key] = index
+    project_items = [(item["id"], item["name"]) for item in visible_project_choices(username)]
+    project_opts = _select_options(project_items, selected_project_id)
+    projects = dict(project_items)
+    type_opts = _select_options(APPROVAL_TYPES)
+    type_filters = _select_options(APPROVAL_TYPES, kind)
+    if kind and kind not in labels:
+        type_filters += _select_options([(kind, "未知类型")], kind)
+    decision = ""
+    if actionable:
+        aid = html.escape(detail["id"])
+        decision = f"""
+        <div class="ap-decision" data-id="{aid}">
+          <button type="button" class="record-btn primary" disabled data-decision="approve">通过</button>
+          <button type="button" class="record-btn danger" disabled data-decision="reject">驳回</button>
+        </div>"""
 
-    def row_my(a):
-        status = a.get('status', '')
-        if status == 'pending' and approval_expired(a):
-            status = 'expired'
-        status_labels = {'pending': '待审批', 'approved': '已通过', 'rejected': '已驳回', 'expired': '已过期'}
-        status_text = status_labels.get(status, status)
-        tag = (
-            'pm-tag--success' if status == 'approved'
-            else ('pm-tag--danger' if status == 'rejected' else 'pm-tag--warning')
-        )
-        return (
-            '<tr>'
-            f'<td>{(a.get("created_at") or "")[:19].replace("T", " ")}</td>'
-            f'<td>{html.escape(clean_display_text(type_labels.get(a.get("type",""), a.get("type","")), "审批事项"))}</td>'
-            f'<td>{detail_link(a, clean_display_text(a.get("target_id"), "未命名对象"))}</td>'
-            f'<td><span class="pm-tag {tag}">{html.escape(status_text)}</span></td></tr>'
-        )
+    def record(item, own):
+        url = href(path, {**params, "approval_id": item["id"]})
+        stamp = html.escape((item.get("created_at") or "").replace("T", " ")[:19])
+        kind_name = html.escape(labels.get(item.get("type"), item.get("type") or "审批事项"))
+        subject = html.escape(clean_display_text(item.get("target_id"), "未命名对象"))
+        target = f'<td><a href="{url}">{subject}</a></td>'
+        start = f'<tr><td title="{stamp}">{stamp[5:16] if own else stamp[:16]}</td><td>{kind_name}</td>'
+        if own:
+            status = item.get("status")
+            if status == "pending" and approval_expired(item):
+                status = "expired"
+            label, tone = {"approved": ("已通过", "green"), "rejected": ("已拒绝", "red"),
+                           "expired": ("已过期", "amber")}.get(status, ("待审批", "amber"))
+            return start + target + f'<td><span class="record-tag {tone}">{label}</span></td></tr>'
+        pid = _approval_project_id_for_row(item)
+        project = projects.get(pid) or pid or "未绑定项目"
+        reason = html.escape(clean_display_text(item.get("reason"), "未填写申请说明"))
+        name = html.escape(clean_display_text(item.get("applicant"), "—"))
+        return (start + f'<td>{name}</td><td>{html.escape(project)}</td>' + target +
+                f'<td>{reason}</td><td><a href="{url}">查看详情</a></td></tr>')
 
-    my_html = (
-        ''.join(row_my(a) for a in my_list[:50])
-        if my_list
-        else (
-            '<tr><td colspan="4"><div class="pm-placeholder-page">'
-            '<h2>暂无申请记录</h2><p>点击「发起申请」提交第一条审批。</p></div></td></tr>'
-        )
-    )
-    type_opts = ''.join(f'<option value="{t}">{html.escape(l)}</option>' for t, l in APPROVAL_TYPES)
-    content = f'''
-    <header class="pm-page-head">
-      <div class="pm-page-head-copy"><div>
+    def table(items, key, title, table_id, columns, empty):
+        index = params.get(key, 0)
+        own = key == "mine_page"
+        rows = "".join(record(item, own) for item in items[index * 8:index * 8 + 8])
+        if not rows:
+            rows = f'<tr><td colspan="{len(columns)}" class="record-empty">{empty}</td></tr>'
+        pagination = pager(path, title, params, key, index, len(items)) if len(items) > 8 else ""
+        count = "" if own else f"<span>{len(items)}</span>"
+        headings = "".join(f"<th>{c}</th>" for c in columns)
+        return f"""
+        <section class="record-card">
+          <h2>{title}{count}</h2>
+          <div class="record-scroll">
+            <table id="{table_id}" aria-label="{title}">
+              <thead><tr>{headings}</tr></thead><tbody>{rows}</tbody>
+            </table>
+          </div>
+          {pagination}
+        </section>"""
+
+    pending_table = table(pending, "pending_page", "待我审批", "apPendingTable",
+                          "申请时间 类型 申请人 项目 对象 说明 操作".split(), "暂无待审批")
+    mine_table = table(mine, "mine_page", "我的申请", "apMineTable",
+                       "申请时间 类型 对象 状态".split(), "暂无申请记录")
+    return f'''
+    <link rel="stylesheet" href="/static/admin/records.css?v=20261230-2">
+    <section class="record-page approval-page">
+      <div class="record-heading">
         <h1>审批中心</h1>
-        <p>处理版本发布、社区内容与敏感操作的审批申请。</p>
-      </div></div>
-      <div class="pm-page-head-actions">
-        <button type="button" class="pm-btn pm-btn--primary" onclick="document.getElementById('createApprovalForm').classList.toggle('is-hidden')">发起申请</button>
+        <button type="button" class="record-btn primary add" aria-controls="createApprovalForm" aria-expanded="false" disabled id="newApproval">发起申请</button>
       </div>
-    </header>
-    {_detail_card(detail, selected_project_id)}
-    <form class="pm-filter-bar" method="get">
-      <select name="project_id">{project_filter_opts}</select>
-      <button type="submit" class="pm-btn">按项目筛选</button>
-      <a class="pm-btn" href="/admin/approval">重置</a>
-    </form>
-    <div id="approvalFeedback" class="studio-feedback is-hidden">
-      <p id="approvalFeedbackText"></p>
-    </div>
-    <section class="studio-section">
-      <div class="studio-section-head"><h2>待我审批</h2><span class="text-sm text-gray-500">{len(pending)} 条</span></div>
-      <div class="ap-type-chips" role="tablist" aria-label="按类型筛选">{type_filter_chips}</div>
-      <div class="pm-table-panel overflow-x-auto">
-        <table class="pm-table" id="apPendingTable">
-          <thead><tr>
-            <th>申请时间</th><th>类型</th><th>申请人</th><th>项目</th><th>对象</th><th>说明</th><th>操作</th>
-          </tr></thead>
-          <tbody>{pending_html}</tbody>
-        </table>
+      {_detail_card(detail, href(path, params), decision)}
+      <form class="record-filter" method="get" action="/admin/approval">
+        <select name="type" aria-label="类型"><option value="">全部类型</option>{type_filters}</select>
+        <select name="urgent" aria-label="紧急程度" title="紧急指 24 小时内到期的待处理单">
+          <option value="">全部时限</option><option value="1"{" selected" if urgent else ""}>仅显示紧急</option>
+        </select>
+        <select name="project_id" aria-label="项目"><option value="">全部项目</option>{project_opts}</select>
+        <button type="submit" class="record-btn primary">筛选</button>
+        <a class="record-btn" href="/admin/approval">重置</a>
+      </form>
+      {'<p class="ap-note">仅显示 24 小时内到期的待处理单。</p>' if urgent else ''}
+      <div id="approvalFeedback" role="status" class="studio-feedback is-hidden">
+        <p id="approvalFeedbackText"></p>
       </div>
-    </section>
-    <section class="studio-section">
-      <div class="studio-section-head"><h2>我的申请</h2></div>
       <div id="createApprovalForm" class="studio-config-panel is-hidden">
-        <form onsubmit="return submitApproval(event)" class="studio-form-grid">
+        <form id="approvalCreate" class="studio-form-grid">
           <div class="studio-form-field"><label>审批类型</label><select id="approvalType" required>{type_opts}</select></div>
           <div class="studio-form-field"><label>所属项目</label><select id="approvalProjectId"><option value="">未绑定项目</option>{project_opts}</select></div>
           <div class="studio-form-field"><label>关联对象 ID</label><input type="text" id="approvalTargetId" placeholder="如项目 ID 或版本号"></div>
@@ -224,14 +186,10 @@ def render_approval_page(username, selected_project_id, get_csrf_token, detail=N
           <div class="studio-form-field studio-form-field--full"><button type="submit" class="pm-btn pm-btn--primary">提交申请</button></div>
         </form>
       </div>
-      <div class="pm-table-panel overflow-x-auto">
-        <table class="pm-table">
-          <thead><tr><th>申请时间</th><th>类型</th><th>对象</th><th>状态</th></tr></thead>
-          <tbody>{my_html}</tbody>
-        </table>
-      </div>
+      {pending_table}
+      {mine_table}
     </section>
-    <div id="approveModal" class="pm-modal-root is-hidden" onclick="if(event.target===this) this.classList.add('is-hidden')">
+    <div id="approveModal" class="pm-modal-root is-hidden" role="dialog" aria-modal="true" aria-label="审批意见">
       <div class="pm-modal-mask"></div>
       <div class="pm-modal pm-modal--480" onclick="event.stopPropagation()">
         <div class="pm-modal-head"><div><h2>审批意见</h2><p>可选填写说明后确认。</p></div></div>
@@ -241,112 +199,12 @@ def render_approval_page(username, selected_project_id, get_csrf_token, detail=N
           <div class="studio-form-field"><label>意见</label><textarea id="approveComment" rows="3" placeholder="选填"></textarea></div>
         </div>
         <div class="pm-modal-foot">
-          <button type="button" class="pm-btn" onclick="document.getElementById('approveModal').classList.add('is-hidden')">取消</button>
+          <button type="button" class="pm-btn" id="decisionCancel">取消</button>
           <span id="decisionError" role="alert" style="color:var(--color-danger)"></span>
-          <button id="decisionSubmit" type="button" class="pm-btn pm-btn--primary" onclick="submitApprove()">确定</button>
+          <button id="decisionSubmit" type="button" class="pm-btn pm-btn--primary">确定</button>
         </div>
       </div>
     </div>
     <meta name="csrf-token" content="{html.escape(get_csrf_token())}">
-    <script>
-    var approvalTokenEl = document.querySelector('meta[name="csrf-token"]');
-    var approvalCsrfHeaders = {{}};
-    if (approvalTokenEl && approvalTokenEl.content) approvalCsrfHeaders['X-CSRFToken'] = approvalTokenEl.content;
-    function showApprovalFeedback(kind, message) {{
-      var box = document.getElementById('approvalFeedback');
-      var text = document.getElementById('approvalFeedbackText');
-      if (!box || !text) return;
-      box.classList.remove('is-hidden', 'is-success', 'is-error');
-      box.classList.add(kind === 'success' ? 'is-success' : (kind === 'error' ? 'is-error' : ''));
-      text.textContent = message || '';
-    }}
-    function approve(id, isApprove) {{
-      document.getElementById('approveId').value = id;
-      document.getElementById('approveAction').value = isApprove ? 'approve' : 'reject';
-      document.getElementById('approveComment').value = '';
-      document.getElementById('decisionError').textContent = '';
-      var button = document.getElementById('decisionSubmit');
-      button.textContent = isApprove ? '确认通过' : '确认驳回';
-      button.className = 'pm-btn ' + (isApprove ? 'pm-btn--primary' : 'pm-btn--danger');
-      document.getElementById('approveModal').classList.remove('is-hidden');
-      document.getElementById('approveComment').focus();
-    }}
-    function submitApprove() {{
-      var id = document.getElementById('approveId').value;
-      var action = document.getElementById('approveAction').value;
-      var comment = document.getElementById('approveComment').value;
-      var submit = document.getElementById('decisionSubmit');
-      if (submit.disabled) return;
-      submit.disabled = true;
-      var error = document.getElementById('decisionError');
-      error.textContent = '';
-      fetch('/admin/approval/' + id + '/' + action, {{
-        method: 'POST',
-        headers: Object.assign({{ 'Content-Type': 'application/json' }}, approvalCsrfHeaders),
-        credentials: 'same-origin',
-        body: JSON.stringify({{ comment: comment }})
-      }}).then(function(r) {{ return r.json(); }}).then(function(d) {{
-        if (!d.success) {{ error.textContent = d.error || '操作失败，请重试'; return; }}
-        document.getElementById('approveModal').classList.add('is-hidden');
-        showApprovalFeedback('success', action === 'approve' ? '审批已通过，列表即将刷新。' : '审批已驳回，列表即将刷新。');
-        setTimeout(function() {{ location.reload(); }}, 700);
-      }}).catch(function() {{
-        error.textContent = '网络异常，已保留意见，请重试';
-      }}).finally(function() {{ submit.disabled = false; }});
-    }}
-    function submitApproval(e) {{
-      e.preventDefault();
-      var type = document.getElementById('approvalType').value;
-      var projectId = document.getElementById('approvalProjectId').value;
-      var targetId = document.getElementById('approvalTargetId').value;
-      var reason = document.getElementById('approvalReason').value;
-      if (!targetId.trim()) {{ showApprovalFeedback('error', '请填写关联对象 ID'); return false; }}
-      fetch('/admin/approval/create', {{
-        method: 'POST',
-        headers: Object.assign({{ 'Content-Type': 'application/json' }}, approvalCsrfHeaders),
-        credentials: 'same-origin',
-        body: JSON.stringify({{ type: type, target_type: type, target_id: targetId, reason: reason, project_id: projectId }})
-      }}).then(function(r) {{ return r.json(); }}).then(function(d) {{
-        if (d.error) {{ showApprovalFeedback('error', d.error); }}
-        else {{ showApprovalFeedback('success', '审批申请已提交，列表即将刷新。'); setTimeout(function() {{ location.reload(); }}, 700); }}
-      }}).catch(function() {{ showApprovalFeedback('error', '提交失败，请检查网络后重试'); }});
-      return false;
-    }}
-    (function() {{
-      var more = document.getElementById('apShowMore');
-      if (more) {{
-        more.addEventListener('click', function() {{
-          document.querySelectorAll('#apPendingTable .ap-row.is-collapsed').forEach(function(row) {{
-            row.classList.remove('is-collapsed');
-          }});
-          var wrap = more.closest('tr');
-          if (wrap) wrap.remove();
-        }});
-      }}
-      document.querySelectorAll('.ap-type-chip').forEach(function(btn) {{
-        btn.addEventListener('click', function() {{
-          var key = btn.getAttribute('data-ap-filter') || '';
-          document.querySelectorAll('.ap-type-chip').forEach(function(b) {{
-            b.classList.toggle('is-active', b === btn);
-          }});
-          document.querySelectorAll('#apPendingTable .ap-row').forEach(function(row) {{
-            var match = !key || row.getAttribute('data-ap-type') === key;
-            row.classList.toggle('is-type-hidden', !match);
-            if (match) row.classList.remove('is-collapsed');
-          }});
-          var moreRow = document.querySelector('.ap-more-row');
-          if (moreRow) moreRow.classList.toggle('is-type-hidden', !!key);
-        }});
-      }});
-    }})();
-    </script>
-    <style>
-    .ap-type-chips{{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}}
-    .ap-type-chip{{border:1px solid #e5eaf3;border-radius:999px;padding:6px 12px;background:#fff;font-size:12px;font-weight:600;color:#475467;cursor:pointer}}
-    .ap-type-chip.is-active{{border-color:#1677ff;background:#e6f4ff;color:#0958d9}}
-    #apPendingTable .ap-row.is-collapsed,
-    #apPendingTable .ap-row.is-type-hidden,
-    #apPendingTable .ap-more-row.is-type-hidden{{display:none}}
-    </style>
+    <script src="/static/admin/approval.js?v=20261230-2"></script>
     '''
-    return content

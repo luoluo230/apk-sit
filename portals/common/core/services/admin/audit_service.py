@@ -10,6 +10,44 @@ from typing import Any, Dict, List, Tuple
 from repositories.admin import audit_repo
 
 
+AUDIT_ACTION_ZH = {
+    "jenkins_update": "更新构建节点",
+    "task_handoff": "任务交接",
+    "task_comment": "任务评论",
+    "task_update_status": "任务状态变更",
+    "project_member": "成员权限变更",
+    "users_import": "导入用户",
+    "reset_password": "重置密码",
+    "create_task": "创建任务",
+    "task_delete": "删除任务",
+    "task_batch_delete": "批量删除任务",
+    "create_project": "创建项目",
+    "delete_project": "删除项目",
+    "create_project_version": "创建版本",
+    "change_password": "修改密码",
+    "approval_create": "发起审批",
+    "approval_approve": "通过审批",
+    "approval_reject": "驳回审批",
+    "channel_create": "创建渠道",
+    "channel_update": "更新渠道",
+    "channel_delete": "删除渠道",
+    "commercial_release": "商业发布",
+    "ops_platform_change_freeze": "变更冻结",
+    "delete_user": "删除用户",
+    "create_user": "创建用户",
+    "update_user": "更新用户",
+    "login": "登录",
+    "logout": "退出登录",
+}
+
+
+def action_label(action: str) -> str:
+    key = str(action or "").strip()
+    if not key or key == "-":
+        return "暂无"
+    return AUDIT_ACTION_ZH.get(key, key.replace("_", " "))
+
+
 def filter_entries(entries: List[Dict[str, Any]], user_filter: str, action_filter: str, date_from: str, date_to: str, keyword: str = "") -> List[Dict[str, Any]]:
     out = entries
     if user_filter:
@@ -22,7 +60,9 @@ def filter_entries(entries: List[Dict[str, Any]], user_filter: str, action_filte
         out = [e for e in out if (e.get("timestamp") or "")[:10] <= date_to]
     if keyword and keyword.strip():
         kw = keyword.strip().lower()
-        out = [e for e in out if kw in ((e.get("user") or "") + (e.get("action") or "") + str(e.get("details") or "") + (e.get("ip") or "")).lower()]
+        out = [e for e in out if any(kw in str(field or "").lower() for field in (
+            e.get("user"), e.get("action"), action_label(e.get("action")), e.get("details"), e.get("ip")
+        ))]
     return out
 
 
