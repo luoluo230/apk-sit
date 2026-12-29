@@ -15,7 +15,10 @@ def save_notifications():
 
 
 def add_notification(user, ntype, title, body='', link='', related_id='', related_type=''):
-    """添加一条通知，返回 id。"""
+    """添加一条站内通知，停用时保留历史，不新增记录。"""
+    from data.settings import get_system_config
+    if str(get_system_config("NOTIFICATION_SITE_ENABLED", "true")).lower() in ("false", "no", "0"):
+        return None
     nid = uuid.uuid4().hex[:16]
     notifications_db[:] = shared_documents.append(NOTIFICATIONS_FILE, {
         'id': nid, 'user': user, 'type': ntype, 'title': title, 'body': body or title,

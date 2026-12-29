@@ -184,7 +184,9 @@ def check_admin_flows(page, base):
     secret = "https://example.invalid/" + secrets.token_hex(10)
     field = page.locator("#settingsForm [name=webhook_url]")
     field.fill(secret)
-    for expected in (secret, secret, ""):
+    for i, expected in enumerate((secret, secret, "")):
+        if i == 1:
+            page.fill("#settingsForm [name=LOGIN_ATTEMPTS_LIMIT]", "7")
         if not expected:
             page.check("#clearWebhook")
         with page.expect_response("**/admin/settings/save") as saved:
@@ -411,6 +413,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--settings" in sys.argv:
+                from platform_setting_cases import check_settings
+                check_settings(page, base, out)
+                return
             if "--records" in sys.argv:
                 from platform_record_cases import check_records
                 check_records(page, base, out)

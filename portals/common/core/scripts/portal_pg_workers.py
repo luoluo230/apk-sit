@@ -145,6 +145,24 @@ def check_handoff(sessions, project):
     print("Task handoff race PASS", results, "one transfer, one audit and identical assignee in both workers")
 
 
+def check_settings(sessions):
+    sites = [(client, url.split("/api/projects/")[0]) for client, url in sessions]
+    barrier = Barrier(2)
+    changes = [("LOGIN_ATTEMPTS_LIMIT", "7"), ("LOGIN_LOCKOUT_MINUTES", "13")]
+
+    def update(index):
+        client, url = sites[index]
+        barrier.wait(timeout=10)
+        return client.post(url + "/admin/settings/save", json=dict([changes[index]]), timeout=15).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(update, (0, 1))) == [200, 200]
+    for client, url in sites:
+        result = client.get(url + "/admin/settings", timeout=15)
+        assert result.ok and all(f'name="{key}" required value="{value}"' in result.text for key, value in changes)
+    print("Two workers saved separate settings, both see both values PASS")
+
+
 def check(workers, project, password, order):
     sessions = []
     for process, pipe in workers:
@@ -172,6 +190,7 @@ def check(workers, project, password, order):
     assert sum(e["event_type"] == "cancelled" for e in row["events"]) == 1
     assert reader.post(url + "/cancel", json={}, timeout=20).status_code == 400
     assert writer.get(source, timeout=20).json()["data"]["status"] == "cancelled"
+    check_settings(sessions)
     check_approvals(sessions, workers, project)
     check_handoff(sessions, project)
     for session, _ in sessions:

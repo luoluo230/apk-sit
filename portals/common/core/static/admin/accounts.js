@@ -104,7 +104,7 @@
     const limited = user.role === "user";
     const modules = user.allowed_modules || [];
     const labels = {...MODULE_NAMES, projects: "项目", docs: "文档", reports: "报表", approval: "审批", notifications: "消息"};
-    const permissions = limited && modules.includes("*") ? "全部（除用户管理）" : names(modules, labels);
+    const permissions = limited && modules.includes("*") ? "全部（不含用户管理和系统设置）" : names(modules, labels);
     const scopes = names(user.allowed_scopes || [], SCOPE_NAMES);
     for (const value of [permissions, scopes]) {
       const cell = row.insertCell();

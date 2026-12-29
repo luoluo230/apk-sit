@@ -11,6 +11,7 @@ from repositories.admin import audit_repo
 
 
 AUDIT_ACTION_ZH = {
+    "system_settings_update": "保存配置",
     "jenkins_update": "更新构建节点",
     "task_handoff": "任务交接",
     "task_comment": "任务评论",

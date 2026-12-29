@@ -30,7 +30,7 @@ USERS_PAGE = '''
         <div class="studio-form-field"><label>&nbsp;</label><button type="submit" class="pm-btn pm-btn--primary">添加</button></div>
         <div id="newUserModulesWrap" class="studio-form-field studio-form-field--full is-hidden">
             <label>模块权限</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="newUserAllModules" checked><span>除用户管理外全部</span></label>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="newUserAllModules" checked><span>除用户管理和系统设置外全部</span></label>
             <div id="newUserModulesList" class="flex flex-wrap gap-3 text-sm mt-2"></div>
         </div>
         <div id="newUserScopesWrap" class="studio-form-field studio-form-field--full is-hidden">
@@ -64,13 +64,13 @@ USERS_PAGE = '''
                 <label>角色</label>
                 <select id="editRole">
                     <option value="user">普通用户（按模块授权）</option>
-                    <option value="admin">管理员（全模块，不含用户管理敏感操作策略）</option>
+                    <option value="admin">管理员（含系统设置）</option>
                     <option value="super_admin">超级管理员（全部权限）</option>
                 </select>
                 <p class="studio-hint">超级管理员/管理员默认拥有全部模块；普通用户按下方模块与操作勾选。</p>
             </div>
             <div id="editPermPanels" class="studio-form-field mt-3">
-                <label class="flex items-center gap-2"><input type="checkbox" id="editAllModules"><span>除用户管理外全部模块</span></label>
+                <label class="flex items-center gap-2"><input type="checkbox" id="editAllModules"><span>除用户管理和系统设置外全部模块</span></label>
                 <p class="studio-hint">按业务域勾选；取消任意模块时会自动取消「全部」。</p>
                 <div id="editModulesList" class="perm-module-grid mt-2"></div>
                 <label class="mt-3">高风险操作（按能力）</label>
@@ -113,9 +113,8 @@ var MODULE_GROUPS = [
   { title: "交付与构建", ids: ["projects","build","versions","jenkins"] },
   { title: "协作与治理", ids: ["notifications","approval","docs","audit_log","reports"] },
   { title: "运营与运维", ids: ["community","gm_ops","dashboard"] },
-  { title: "系统", ids: ["system_settings"] }
 ];
-var SCOPE_IDS = ["build.trigger","build.view","jenkins.manage","approval.manage","settings.manage"];
+var SCOPE_IDS = ["build.trigger","build.view","jenkins.manage","approval.manage"];
 var SCOPE_NAMES = {
   "build.trigger": "触发/停止构建",
   "build.view": "查看构建历史与日志",
@@ -336,9 +335,9 @@ def render_users_page(password_min: int) -> str:
 
     from services.authz import ADMIN_MODULES
 
-    module_ids = json.dumps([m[0] for m in ADMIN_MODULES if m[0] != "user_management"])
+    module_ids = json.dumps([m[0] for m in ADMIN_MODULES if m[0] not in ("user_management", "system_settings")])
     module_names = json.dumps(
-        dict((m[0], m[1]) for m in ADMIN_MODULES if m[0] != "user_management")
+        dict((m[0], m[1]) for m in ADMIN_MODULES if m[0] not in ("user_management", "system_settings"))
     )
     current_user = json.dumps(str(session.get("user") or "")).replace("<", r"\u003c")
     return (

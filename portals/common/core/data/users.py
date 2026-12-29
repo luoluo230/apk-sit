@@ -70,5 +70,5 @@ def record_login_attempt(ip, success):
         lockout = int(lockout_val) if lockout_val is not None and str(lockout_val).strip().isdigit() else Config.LOGIN_LOCKOUT_MINUTES
         if login_attempts[ip]['attempts'] >= limit:
             login_attempts[ip]['locked_until'] = now + (lockout * 60)
-            get_logger().warning("IP %s 登录失败次数过多，已锁定 %s 分钟", ip, Config.LOGIN_LOCKOUT_MINUTES)
+            get_logger().warning("IP %s 登录失败次数过多，已锁定 %s 分钟", ip, lockout)
     save_login_attempts()

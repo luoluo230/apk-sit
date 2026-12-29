@@ -11,11 +11,17 @@ from utils import _document_store_module, _json_document_key, load_json, write_j
 _file_lock = RLock()
 
 
-def read(path, factory=list):
+def read(path, factory=list, *, empty_if_absent=False):
     db = _document_store_module()
     if db is None:
         return load_json(path, factory())
-    result = db.get_json_document(_json_document_key(path), None)
+    key = _json_document_key(path)
+    result = db.get_json_document(key, None)
+    if result is None and empty_if_absent:
+        if not db.has_json_document(key):
+            return factory()
+        # A writer may have initialized this document after our first read.
+        result = db.get_json_document(key, None)
     if not isinstance(result, factory):
         raise ValueError("Missing or invalid administration document")
     return result

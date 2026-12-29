@@ -481,7 +481,9 @@ def test_batch_boundaries_and_persistence(login, monkeypatch):
     bid = batch["batch_id"]
     target = batches + "/" + bid
     assert len(batch["orders"]) == 1
-    assert reader.get(console + "development").json["data"]["active_batch"]["batch_id"] == bid
+    current = reader.get(console + "development")
+    assert current.status_code == 200, current.json
+    assert current.json["data"]["active_batch"]["batch_id"] == bid
     prod = reader.get(console + "production").json["data"]
     assert not prod["active_batch"] and not prod["recent_batches"]
     assert editor.get(console + "production&batch_id=" + bid).status_code == 400
@@ -628,3 +630,18 @@ def test_gateway_actions_require_scope_and_confirmed_business_result(login, monk
     assert client.post(url, json=body).status_code == 502
     result["data"]["Data"]["Target"] = "gateway-qa"
     assert client.post(url, json=body).status_code == 200
+
+
+def test_uninitialized_settings_use_defaults_but_invalid_settings_are_rejected(portal, monkeypatch):
+    from repositories.admin import shared_documents
+    from models import db
+
+    key = "isolated-missing-settings"
+    monkeypatch.setattr(shared_documents, "_json_document_key", lambda path: key)
+    assert shared_documents.read("test", dict, empty_if_absent=True) == {}
+    assert not db.has_json_document(key)
+    with pytest.raises(ValueError):
+        shared_documents.read("test", dict)
+    db.set_json_document(key, [])
+    with pytest.raises(ValueError):
+        shared_documents.read("test", dict, empty_if_absent=True)

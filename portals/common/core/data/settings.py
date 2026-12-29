@@ -27,7 +27,7 @@ def save_user_task_plans():
 
 def get_system_config(key, default=None):
     """读取系统配置项。"""
-    item = system_config_db.get(key)
+    item = shared_documents.read(SYSTEM_CONFIG_FILE, dict, empty_if_absent=True).get(key)
     if not item or not isinstance(item, dict):
         return default
     return item.get('value', default)
@@ -35,14 +35,20 @@ def get_system_config(key, default=None):
 
 def set_system_config(key, value, value_type='string', description='', username=''):
     """写入系统配置项。"""
-    system_config_db[key] = {
-        'value': value,
-        'type': value_type,
-        'description': description,
-        'updated_at': datetime.now().isoformat(),
-        'updated_by': username or session.get('user', ''),
-    }
-    save_system_config()
+    update_system_config({key: (value, value_type, description)}, username)
+
+
+def update_system_config(changes, username):
+    """Merge only submitted keys under the same document lock on all portal workers."""
+    when = datetime.now().isoformat()
+    actor = username or session.get("user", "")
+    with shared_documents.edit((SYSTEM_CONFIG_FILE, dict)) as (record,):
+        for key, (value, value_type, description) in changes.items():
+            record[key] = {
+                "value": value, "type": value_type, "description": description,
+                "updated_at": when, "updated_by": actor,
+            }
+    system_config_db.update(record)
 
 
 def get_task_plan_key(project_id, task_id):

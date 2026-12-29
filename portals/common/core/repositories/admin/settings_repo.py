@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from models.data import get_system_config, set_system_config, log_audit
+from data.settings import update_system_config
+
+
+def apply(changes, username):
+    update_system_config(changes, username)
 
 
 def get(key: str):
