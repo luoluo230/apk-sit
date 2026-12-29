@@ -34,6 +34,7 @@ def approval_expired(approval):
 
 APPROVAL_TYPES = [
     ('version_publish', '版本发布'),
+    ('version_rollback', '版本回退'),
     ('delete_project', '删除项目'),
     ('delete_version', '删除版本'),
     ('delete_jenkins', '删除 Jenkins 实例'),
@@ -83,13 +84,17 @@ def create_approval(atype, applicant, target_type, target_id, reason='', project
     return aid
 
 
+def _own_rollback(row, username):
+    return row.get("type") == "version_rollback" and row.get("applicant") == username
+
+
 def get_pending_approvals_for_user(username):
     """待当前用户审批的列表（管理员或配置的审批人）。"""
     role = _user_role(username)
     is_admin_user = role in ('super_admin', 'admin')
     out = []
     for a in list_approvals():
-        if a.get('status') != 'pending' or approval_expired(a):
+        if a.get('status') != 'pending' or approval_expired(a) or _own_rollback(a, username):
             continue
         if is_admin_user:
             out.append(a)
@@ -110,7 +115,7 @@ def approve_or_reject(approval_id, username, action, comment=''):
         row = next((item for item in rows if item.get("id") == approval_id), None)
         if not row:
             return False, '审批单不存在'
-        if not admin and username not in (row.get("approvers") or []):
+        if _own_rollback(row, username) or (not admin and username not in (row.get("approvers") or [])):
             return False, '无权处理该申请'
         if row.get('status') != 'pending':
             return False, '该申请已处理'

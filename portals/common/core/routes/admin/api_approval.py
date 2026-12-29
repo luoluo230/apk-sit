@@ -10,13 +10,17 @@ from services.authz import admin_required, has_scope
 from services.admin import approval_service
 
 
-def approval_create_response(username: str, project_id: str):
-    payload, status = approval_service.create_approval_request(request.get_json(silent=True) or {}, username, project_id=project_id)
+def approval_create_response(username: str, project_id: str, data):
+    payload, status = approval_service.create_approval_request(data, username, project_id=project_id)
     return jsonify(payload), status
 
 
 def approval_do_response(aid: str, action: str, username: str):
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if data is None and not request.get_data():
+        data = {}
+    if not isinstance(data, dict) or not isinstance(data.get("comment", ""), str):
+        return jsonify(error="请检查审批意见"), 400
     payload, status = approval_service.decide_approval(aid, action, username, str(data.get("comment") or "").strip())
     return jsonify(payload), status
 
@@ -24,14 +28,16 @@ def approval_do_response(aid: str, action: str, username: str):
 def register_routes(bp, current_username_getter):
     @admin_required("approval")
     def _approval_create():
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("project_id", ""), str):
+            return jsonify(error="请检查申请内容和所属项目"), 400
         project_id = str(data.get("project_id") or "").strip()
         username = current_username_getter()
         if project_id and not get_project(project_id):
             return jsonify(error="项目已失效，请重新选择"), 404
         if project_id and not can_view_project(project_id, username):
             return jsonify(error="无权限查看该项目"), 403
-        return approval_create_response(username, project_id)
+        return approval_create_response(username, project_id, data)
 
     @admin_required("approval")
     def _approval_do(aid: str, action: str):

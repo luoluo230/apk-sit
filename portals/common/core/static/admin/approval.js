@@ -32,34 +32,55 @@
     if (!hidden) byId("approvalType").focus();
   });
 
+  const projectField = byId("approvalProjectId");
+  function updateType() {
+    const rollback = byId("approvalType").value === "version_rollback";
+    byId("rollbackNotice").hidden = !rollback;
+    projectField.setAttribute("aria-required", String(rollback));
+  }
+  byId("approvalType").addEventListener("change", updateType);
+  updateType();
+
+  function lockApplication(locked) {
+    for (const control of form.elements) control.disabled = locked;
+    byId("newApproval").disabled = locked;
+    form.setAttribute("aria-busy", String(locked));
+    document.querySelectorAll(".ap-decision button").forEach(button => { button.disabled = locked; });
+  }
+
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const submit = form.querySelector("[type=submit]");
     if (submit.disabled || committed) return;
     const type = byId("approvalType").value;
+    const project = projectField.value;
     const target = byId("approvalTargetId").value.trim();
+    if (type === "version_rollback" && !project) {
+      feedback("版本回退申请需要选择所属项目");
+      projectField.focus();
+      return;
+    }
     if (!target) {
       feedback("请填写关联对象 ID");
       byId("approvalTargetId").focus();
       return;
     }
-    submit.disabled = true;
+    const reason = byId("approvalReason").value;
+    lockApplication(true);
     try {
       const result = await post("/admin/approval/create", {
-        type, target_type: type, target_id: target, reason: byId("approvalReason").value,
-        project_id: byId("approvalProjectId").value
+        type, target_type: type, target_id: target, reason, project_id: project
       });
       committed = true;
       const url = new URL(location.href);
       url.searchParams.set("approval_id", result.id);
-      const project = byId("approvalProjectId").value;
       if (project) url.searchParams.set("project_id", project);
       else url.searchParams.delete("project_id");
       feedback("申请已提交，正在打开详情。", true);
       location.assign(url.href);
     } catch (err) {
       feedback(err.message);
-      submit.disabled = false;
+      lockApplication(false);
     }
   });
 

@@ -9,12 +9,19 @@ from services.admin.envelope import ok, fail, attach_legacy_error
 
 
 def create_approval_request(data: Dict[str, Any], username: str, project_id: str = "") -> Tuple[Dict[str, Any], int]:
-    atype = str(data.get("type") or data.get("target_type") or "").strip()
+    fields = ("type", "target_type", "target_id", "reason")
+    if not isinstance(data, dict) or any(not isinstance(data.get(key, ""), str) for key in fields):
+        return {"error": "请检查申请内容"}, 400
+    atype = (data.get("type") or data.get("target_type") or "").strip()
     valid_types = {t[0] for t in approvals_repo.list_approval_types()}
     if atype not in valid_types:
         return attach_legacy_error(fail("无效的审批类型", code="validation_error", legacy={"error": "无效的审批类型"})), 400
-    target_id = str(data.get("target_id") or "").strip()
-    reason = str(data.get("reason") or "").strip()
+    target_id = data.get("target_id", "").strip()
+    if not target_id:
+        return {"error": "请填写关联对象 ID"}, 400
+    if atype == "version_rollback" and not project_id:
+        return {"error": "版本回退申请需要选择所属项目"}, 400
+    reason = data.get("reason", "").strip()
     aid = approvals_repo.create(atype, username, atype, target_id, reason, project_id=project_id)
     approvals_repo.audit("approval_create", f"{atype} {target_id}")
     approvals_repo.notify(username, "approval_result", "审批已提交", f"类型：{atype}，对象：{target_id}", f"/admin/approval?approval_id={aid}", aid, "approval")

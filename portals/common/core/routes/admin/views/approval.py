@@ -50,6 +50,7 @@ def _detail_card(row, return_url, decision):
         <a class="pm-btn pm-btn--compact" href="{return_url}">返回列表</a>
       </div>
       <p>{field(dict(APPROVAL_TYPES).get(row.get("type")))} · {field(row.get("target_id"))}</p>
+      {"<p>本单需由其他审批人复核，审批通过不会自动回退。</p>" if row.get("type") == "version_rollback" else ""}
       <p>{field(row.get("applicant"))} · {field(row.get("created_at"))}</p>
       <p style="white-space:pre-wrap">{field(row.get("reason"))}</p>{history}{decision}
     </section>"""
@@ -179,10 +180,11 @@ def render_approval_page(username, selected_project_id, get_csrf_token, detail=N
       </div>
       <div id="createApprovalForm" class="studio-config-panel is-hidden">
         <form id="approvalCreate" class="studio-form-grid">
-          <div class="studio-form-field"><label>审批类型</label><select id="approvalType" required>{type_opts}</select></div>
-          <div class="studio-form-field"><label>所属项目</label><select id="approvalProjectId"><option value="">未绑定项目</option>{project_opts}</select></div>
-          <div class="studio-form-field"><label>关联对象 ID</label><input type="text" id="approvalTargetId" placeholder="如项目 ID 或版本号"></div>
-          <div class="studio-form-field studio-form-field--full"><label>申请说明</label><input type="text" id="approvalReason" placeholder="简要说明"></div>
+          <div class="studio-form-field"><label for="approvalType">审批类型</label><select id="approvalType" required>{type_opts}</select></div>
+          <div class="studio-form-field"><label for="approvalProjectId">所属项目</label><select id="approvalProjectId"><option value="">未绑定项目</option>{project_opts}</select></div>
+          <div class="studio-form-field"><label for="approvalTargetId">关联对象 ID</label><input type="text" id="approvalTargetId" placeholder="如项目 ID 或版本号"></div>
+          <div class="studio-form-field studio-form-field--full"><label for="approvalReason">申请说明</label><input type="text" id="approvalReason" placeholder="简要说明"></div>
+          <p id="rollbackNotice" class="studio-form-field--full" hidden>填写拟回退的版本。其他审批人复核后仅记录决定，不会自动回退。</p>
           <div class="studio-form-field studio-form-field--full"><button type="submit" class="pm-btn pm-btn--primary">提交申请</button></div>
         </form>
       </div>
@@ -206,5 +208,5 @@ def render_approval_page(username, selected_project_id, get_csrf_token, detail=N
       </div>
     </div>
     <meta name="csrf-token" content="{html.escape(get_csrf_token())}">
-    <script src="/static/admin/approval.js?v=20261230-2"></script>
+    <script src="/static/admin/approval.js?v=20261230-3"></script>
     '''
