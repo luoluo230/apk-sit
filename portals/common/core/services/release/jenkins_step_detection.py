@@ -17,6 +17,7 @@ STATUS_FAILED = "failed"
 STATUS_RUNNING = "running"
 STATUS_STOPPED = "stopped"
 STATUS_PENDING = "pending"
+STATUS_UNKNOWN = "unknown"
 STATUS_SKIPPED = "skipped"
 
 _STATUS_LABELS = {
@@ -25,6 +26,7 @@ _STATUS_LABELS = {
     STATUS_RUNNING: "进行中",
     STATUS_STOPPED: "停止",
     STATUS_PENDING: "待开始",
+    STATUS_UNKNOWN: "未上报",
     STATUS_SKIPPED: "未启用",
 }
 
@@ -88,7 +90,7 @@ _ANDROID_ONLY: List[Dict[str, Any]] = [
         "always": False,
         "platforms": ("android",),
         "start_patterns": (r"\[阶段\s*4\]", r"=== Step 4:", r"APK 打包"),
-        "done_patterns": (r"Step 4 完成", r"\[阶段\s*END\]", r"流水线执行完毕"),
+        "done_patterns": (r"Step 4 完成", r"APK 文件[:：]\s*[^\r\n]+\.apk", r"\[阶段\s*END\]", r"流水线执行完毕"),
         "fail_patterns": (r"FAIL:.*APK", r"FAIL:.*Step\s*4", r"ApkReleaseUploadCli"),
         "skip_patterns": (r"Step 4 \(APK打包\) 已跳过",),
     },
@@ -258,37 +260,12 @@ def parse_detection_steps(
             elif st == STATUS_SKIPPED:
                 skipped[sid] = True
 
-    # If a later stage started, earlier selected stages are considered done (unless failed).
+    # Do not infer work from the overall result or the mere existence of a later stage.
     ids = [str(r["id"]) for r in catalog]
-    for idx, sid in enumerate(ids):
-        if any(started.get(later) or finished.get(later) for later in ids[idx + 1 :]):
-            if not failed.get(sid):
-                finished[sid] = True
-
-    if success_overall:
-        for sid in ids:
-            if not failed.get(sid) and not skipped.get(sid):
-                finished[sid] = True
-
-    # Active running step = first unfinished selected step that has started (or first pending while building)
-    running_id = ""
-    if building and not aborted:
-        for sid in ids:
-            if failed.get(sid):
-                running_id = sid
-                break
-            if finished.get(sid) or skipped.get(sid):
-                continue
-            if started.get(sid) or not running_id:
-                running_id = sid
-                if started.get(sid):
-                    break
-
-    # On overall failure without explicit step fail, mark the running/last-started step failed
     if failed_overall and not building:
-        hit = next((sid for sid in reversed(ids) if failed.get(sid) or started.get(sid)), "")
-        if hit:
-            failed[hit] = True
+        unfinished = [sid for sid in ids if started[sid] and not finished[sid] and not skipped[sid]]
+        if unfinished and not any(failed.values()):
+            failed[unfinished[-1]] = True
 
     steps: List[Dict[str, Any]] = []
     for index, row in enumerate(catalog, start=1):
@@ -298,16 +275,20 @@ def parse_detection_steps(
             push_st = str(pushed[sid].get("status") or "").strip().lower()
         if push_st in {STATUS_SUCCESS, STATUS_FAILED, STATUS_RUNNING, STATUS_STOPPED, STATUS_SKIPPED}:
             status = push_st
+            if push_st == STATUS_RUNNING and not building:
+                status = STATUS_STOPPED if aborted else STATUS_UNKNOWN
         elif skipped.get(sid) and not started.get(sid) and not finished.get(sid):
             status = STATUS_SKIPPED
         elif failed.get(sid):
             status = STATUS_FAILED
         elif finished.get(sid):
             status = STATUS_SUCCESS
-        elif aborted and (started.get(sid) or sid == running_id):
+        elif aborted and started.get(sid):
             status = STATUS_STOPPED
-        elif building and (sid == running_id or (started.get(sid) and not finished.get(sid))):
+        elif building and started.get(sid):
             status = STATUS_RUNNING
+        elif success_overall or (not building and started.get(sid)):
+            status = STATUS_UNKNOWN
         else:
             status = STATUS_PENDING
 
@@ -315,7 +296,8 @@ def parse_detection_steps(
             STATUS_SUCCESS: 100,
             STATUS_FAILED: 100,
             STATUS_STOPPED: 100,
-            STATUS_RUNNING: 62,
+            STATUS_RUNNING: None,
+            STATUS_UNKNOWN: None,
             STATUS_PENDING: 0,
             STATUS_SKIPPED: 0,
         }.get(status, 0)
@@ -393,11 +375,14 @@ def attach_detection_to_build(
     )
     if steps:
         done = sum(1 for s in steps if s.get("status") in {STATUS_SUCCESS, STATUS_FAILED, STATUS_STOPPED, STATUS_SKIPPED})
-        out["detection_progress_pct"] = int(round(100.0 * done / max(1, len(steps))))
+        measured = any(s["status"] not in {STATUS_PENDING, STATUS_UNKNOWN} for s in steps)
+        complete_data = measured and not any(s["status"] == STATUS_UNKNOWN for s in steps)
+        out["detection_progress_pct"] = int(round(100.0 * done / len(steps))) if complete_data else None
         running = next((s for s in steps if s.get("status") == STATUS_RUNNING), None)
         failed = next((s for s in steps if s.get("status") == STATUS_FAILED), None)
-        out["detection_current_step"] = (failed or running or steps[-1]).get("id")
-        out["detection_current_label"] = (failed or running or steps[-1]).get("label")
+        current = failed or running or {}
+        out["detection_current_step"] = current.get("id", "")
+        out["detection_current_label"] = current.get("label", "")
     else:
         out["detection_progress_pct"] = int(out.get("progress_pct") or 0)
         out["detection_current_step"] = ""

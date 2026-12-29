@@ -68,9 +68,10 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             if template_name == "project_channel_build_journey.html"
             else "project_channel_release_journey.js"
         )
+        journey_version = DELIVERY_ASSET_VER + ("-steps2" if js_name == "project_channel_build_journey.js" else "")
         js = (
             f'<script src="/static/journey_common.js?v={DELIVERY_ASSET_VER}"></script>'
-            f'<script src="/static/{js_name}?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/{js_name}?v={journey_version}"></script>'
         )
     elif template_name == "project_release_console.html":
         css = (

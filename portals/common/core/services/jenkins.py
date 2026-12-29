@@ -194,42 +194,22 @@ def _read_text_file_best_encoding(path, max_bytes=None):
             raw = f.read(max_bytes) if max_bytes else f.read()
     except OSError:
         return ''
-    if not raw:
-        return ''
-    candidates = []
-    for enc in ('utf-8-sig', 'utf-8', 'gbk', 'cp936'):
-        try:
-            text = raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-        replacement = text.count('\ufffd')
-        cjk = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
-        score = cjk * 4 - replacement * 200 - (len(text) - len(text.encode(enc, errors='ignore'))) * 0.01
-        candidates.append((score, enc, text))
-    if not candidates:
-        return raw.decode('utf-8', errors='replace')
-    candidates.sort(key=lambda x: x[0], reverse=True)
-    return candidates[0][2]
+    return _decode_text_best_encoding(raw)
 
 
 def _decode_text_best_encoding(raw):
-    """按 UTF-8 / GBK 择优解码原始字节。"""
+    """Prefer valid UTF-8. Counting Chinese characters rewards corrupted GBK text."""
     if not raw:
-        return ''
-    candidates = []
-    for enc in ('utf-8-sig', 'utf-8', 'gbk', 'cp936'):
-        try:
-            text = raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-        replacement = text.count('\ufffd')
-        cjk = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
-        score = cjk * 4 - replacement * 200 - (len(text) - len(text.encode(enc, errors='ignore'))) * 0.01
-        candidates.append((score, enc, text))
-    if not candidates:
-        return raw.decode('utf-8', errors='replace')
-    candidates.sort(key=lambda x: x[0], reverse=True)
-    return candidates[0][2]
+        return ""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        if exc.reason == "unexpected end of data" and exc.start and not raw[:exc.start].isascii():
+            return raw[:exc.start].decode("utf-8-sig")
+    try:
+        return raw.decode("gbk")
+    except UnicodeDecodeError:
+        return raw.decode("utf-8", errors="replace")
 
 
 def get_build_log_content(build_number, max_chars=500000, base_url=None, builds_dir=None, instance_id=None, job_name=None):

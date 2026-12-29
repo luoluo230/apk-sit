@@ -143,7 +143,7 @@
     const vcOptions = vcList.map((row) => {
       const label = `${row.version_name} / ${row.version_code}`;
       const status = row.apk_status || row.release_order_status || "";
-      return `<option value="${esc(row.version_id)}"${row.version_id === selectedVc?.version_id ? " selected" : ""}>${esc(label)}${status ? ` · ${esc(status)}` : ""}</option>`;
+      return `<option value="${esc(row.version_id)}"${row.version_id === selectedVc?.version_id ? " selected" : ""}>${esc(label)}${status ? ` · ${esc(buildLabel(status))}` : ""}</option>`;
     }).join("");
     host.innerHTML = `<div class="cj-version-picker">
       <label class="cj-select-field"><span>版本组</span><select id="cjVersionGroupSelect">${groupOptions}</select></label>
@@ -226,6 +226,7 @@
   };
 
   const detectionOverallPct = (build, steps) => {
+    if (steps.some(step => step.status === "unknown") || steps.every(step => step.status === "pending")) return null;
     if (!steps.length) return 0;
     const done = steps.filter((step) => {
       const status = String(step.status || "pending");
@@ -285,7 +286,7 @@
       return src === "skeleton" || st === "pending";
     }));
     const current = build?.building ? String(build.detection_current_label || "").trim() : "";
-    const overall = isSkeleton ? 0 : detectionOverallPct(build, steps);
+    const overall = isSkeleton ? null : detectionOverallPct(build, steps);
     const plat = String(build?.detection_platform || platform || "").toLowerCase() === "ios" ? "iOS" : "Android";
     const srcKey = String(build?.detection_source || (isSkeleton ? "skeleton" : ""));
     const src = srcKey === "jenkins_push" ? "步骤推送" : (srcKey === "skeleton" ? "待触发" : "日志解析");
@@ -298,7 +299,7 @@
       const logHtml = href
         ? `<a class="cj-pipe-log" href="${esc(href)}">日志</a>`
         : `<span class="cj-pipe-log is-disabled">日志</span>`;
-      return `<li class="cj-pipe-node is-${esc(status)}" data-step="${esc(step.id || "")}">
+      return `<li class="cj-pipe-node is-${esc(status === "unknown" ? "pending" : status)}" data-step="${esc(step.id || "")}">
         <div class="cj-pipe-rail" aria-hidden="true">
           <span class="cj-pipe-dot"></span>
           ${isLast ? "" : `<span class="cj-pipe-line"></span>`}
@@ -327,12 +328,12 @@
             ${current ? `<span class="cj-pipe-chip is-current">当前 · ${esc(current)}</span>` : ""}
           </div>
         </div>
-        <div class="cj-pipe-overall" title="整体进度">
+        ${overall === null ? "" : `<div class="cj-pipe-overall" title="整体进度">
           <div class="cj-pipe-overall-track" role="progressbar" aria-valuenow="${overall}" aria-valuemin="0" aria-valuemax="100" aria-label="流水线整体进度">
             <span style="width:${overall}%"></span>
           </div>
           <strong>${overall}%</strong>
-        </div>
+        </div>`}
       </header>
       <ol class="cj-pipe-track">${rows}</ol>
     </section>`;
@@ -572,6 +573,13 @@
     };
   };
 
+  const buildLabel = value => ({
+    draft: "草稿", building: "构建中", build_failed: "构建失败", artifacts_ready: "产物就绪",
+    prechecking: "预检中", precheck_failed: "预检失败", ready: "待发布", awaiting_approval: "待审批",
+    approved: "已审批", publishing: "发布中", published: "已发布", publish_failed: "发布失败",
+    verified: "已验证", verify_failed: "验证失败", cancelled: "已取消", rolled_back: "已回滚",
+  })[value] || value;
+
   const renderWorkspace = (data, state) => {
     const links = data.links || {};
     const vc = state.version_name && state.version_code ? `${state.version_name} / ${state.version_code}` : "未选择";
@@ -583,7 +591,7 @@
       ["版本组", esc(state.version_name || "—"), state.version_name ? "ready" : "pending"],
       ["VersionCode", esc(vc), versionId ? "ready" : "pending"],
       ["管线", state.pipeline_ready ? '<span class="cj-badge ready">已就绪</span>' : '<span class="cj-badge pending">未配置</span>', state.pipeline_ready ? "ready" : "pending"],
-      ["构建状态", esc(isBuilding ? "building" : (isBuildFailed ? "build_failed" : (status || "待触发"))), isBuilding ? "pending" : isBuildFailed ? "pending" : state.artifact_ready ? "ready" : "pending"],
+      ["构建状态", esc(isBuilding ? "构建中" : (isBuildFailed ? "构建失败" : (buildLabel(status) || "待触发"))), isBuilding ? "pending" : isBuildFailed ? "pending" : state.artifact_ready ? "ready" : "pending"],
       ["发布单", esc(state.release_order_id || "—")],
     ];
 

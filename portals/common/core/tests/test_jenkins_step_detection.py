@@ -28,7 +28,30 @@ class JenkinsStepDetectionTests(unittest.TestCase):
         )
         ids = [s["id"] for s in steps]
         self.assertEqual(ids, ["env_prep", "resource_build", "apk_build"])
-        self.assertEqual(steps[0]["status"], "running")
+        self.assertTrue(all(s["status"] == "pending" for s in steps))
+
+    def test_custom_job_has_no_implied_steps_or_percent(self):
+        from services.release.jenkins_step_detection import attach_detection_to_build
+
+        running = attach_detection_to_build({"building": True})
+        self.assertIsNone(running["detection_progress_pct"])
+        self.assertFalse(running["detection_current_step"])
+        success = attach_detection_to_build(
+            {"result": "SUCCESS"}, log_text="APK 文件: builds/Job-9.apk"+chr(10)+"Finished: SUCCESS")
+        self.assertIsNone(success["detection_progress_pct"])
+        steps = {s["id"]: s for s in success["detection_steps"]}
+        self.assertEqual(steps["apk_build"]["status"], "success")
+        self.assertEqual(steps["config_export"]["status_label"], "未上报")
+        self.assertEqual(steps["resource_build"]["status"], "unknown")
+        self.assertIsNone(steps["resource_build"]["progress_pct"])
+
+    def test_apk_line_read_from_windows_and_utf8_logs(self):
+        from services.jenkins import _decode_text_best_encoding
+
+        line = "APK 文件: builds/job-8.apk"
+        for encoding in ("gbk", "utf-8", "utf-8-sig"):
+            self.assertEqual(_decode_text_best_encoding(line.encode(encoding)), line)
+        self.assertEqual(_decode_text_best_encoding((line + "末").encode()[:-1]), line)
 
     def test_progress_marks_completed_and_running(self):
         log = """
