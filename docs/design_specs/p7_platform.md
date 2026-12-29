@@ -2,6 +2,40 @@
 
 沿用 p7_design_system.md、admin_console_shell.md 和既有模块规范。增量修正真实入口。04E 保留。归档位为 docs/design_assets/p7-platform-{users,members,settings,approval,tasks,editor}-reference.png。缺正式原图时仅留实测截图，不能据此签署视觉验收。
 
+## 04D 与 06A 正式参考图 · 2026-12-29
+
+增量扩展，生产界面接入前按本节逐项核对。设计源为 tools/p7_reference 下的独立版式与示例内容，不能读取应用模板、线上数据或浏览器实测截图。文件名为 docs/design_assets/p7-platform-{页面键}-reference.png。整体沿用 p7_design_system.md 的 P7 工作室外壳。站点编辑器保留沉浸式三栏深色界面。参考图中的用户、项目、数值仅用于定义排版，严禁进入运行时。
+
+| 页面键 | 主态与操作 | 核验入口 |
+|---|---|---|
+| users / members | 搜索、添加、导出、角色、移除与受保护的负责人 | /admin/users、项目 settings 的成员页 |
+| settings / approval / audit | 配置表单、审批筛选与待审列表、日志检索和导出 | /admin/settings、/admin/approval、/admin/audit-log |
+| tasks / messages | 任务状态、指派、评论，消息标记已读和跳转 | 项目 tasks、/admin/notifications |
+| reports / analytics / docs | 报表模板、历史下载分析与导出、文档检索和权限 | /admin/reports、/dashboard、/docs |
+| editor | 左侧模块顺序、中栏首页设置、右栏属性，保存与返回 | /admin/site-config/editor/dev |
+| ops / actions / diagnostics / governance | 运维总览、动作预检与回执、节点诊断、变更冻结 | 06A 复用 04C 项目 ops、actions、diagnostics、change-governance，仍以 p7_topology.md 四张图核对拓扑 |
+
+- 1440×900 以左 232、顶 64、正文边距 32、组间 24、控件间 8 或 12 为准。标题 24/32、区标题 18/26、表格 14/22，微软雅黑，常规 400、重点 700，默认字距。数字等宽，长列内部折行或完整查看，行操作对齐。
+- 主色 #2059D3，底色 #F4F6FA，边框 #DCE4F0，8 像素控件、12 像素面板。成功绿、注意橙、风险红搭配文字。图标取项目 project_ui/svg，品牌复用 P7 立方体。图表展示所选时间的实际历史汇总。在线状态只读当前 Agent 采样，断流改为离线，禁止补值。
+- 1920、1280、768、375、390 另验侧栏收起、筛选堆叠、表格局部滚动及移动热区。选中浅蓝底，悬停加深，按下深蓝，键盘焦点描边，禁用说明原因。加载锁提交、空态提示清除筛选、失败保留输入并允许重试、成功回读。所有可见文字按原图核对，动态字段以真实记录为准。交互和接口沿用下文及各模块规范。
+- 每张图分别保留实测、并排对照与差异记录。未逐项核过的视觉、响应式及操作均为 PARTIAL。历史像素容差不得覆盖本轮严格对照要求。
+
+### 第一轮并排对照 · PARTIAL
+
+[15 屏 PDF](../design_assets/p7-platform-designs.pdf) · [PNG 画廊](../design_assets/p7-platform-gallery.html)。在仓库根目录使用带 Playwright 的 Python 和 Chrome 运行 `py -3 tools/p7_reference/render.py`。原图独立生成，编辑器栏位、表格、控件、导航均核对过 1440×900 边界。
+
+运行时为 68970fe 工作树下的独立 Flask 开发环境，平台管理员与报表被授权账号。执行 `scripts/platform_browser_gate.py` 的 --matrix 及 --knowledge，输出在 docs/evidence/2026-12-29/04D 下的 matrix14 和 knowledge6。50 个入口六档均通过脚本的响应、页面异常与整体宽度检查，另验报表和文档的登录会话、撤权与回跳。使用 `py -3 tools/p7_reference/compare.py <matrix14> <knowledge6/analytics.png> <输出目录>`，本机结果为 06A/reference1，含逐页并排图与 counts.json。全图含动态数据，未扣除任何像素。严格比对返回 1，所有页面仍有差异。
+
+| 页面 | 核对结果与差异 |
+|---|---|
+| 成员、项目成员、系统设置 | 保留搜索、角色或配置项，成员状态出现单字折行。侧栏、权限列、成员卡片和开关需要调整 |
+| 审批、日志、消息、任务 | 有筛选、表格或任务操作，面板留白、按钮组、徽标与标题层次不同 |
+| 报表、数据分析、文档 | 已核对筛选、导出、分页或图表联动。指标区、图例、模板操作及列表间距不同 |
+| 编辑器 | 深色三栏结构一致。标题栏、输入区高度、模块属性和局部颜色不同 |
+| 总览、动作、诊断、治理 | 实测使用 P7 项目外壳。卡片密度、图标、标题背景、执行反馈和筛选布局不同。真实数据与操作权限须保留 |
+
+上述差异阻止 1:1 验收。六档宽度结果仅覆盖页面整体横向溢出，键盘、缩放、弱网、实际角色、状态反馈及同机性能前后对照仍待逐项验证。旧记录中的缺图以本节为准。
+
 ## 实施前检查
 
 - 布局与间距沿用 Dev Portal 导航、高亮、面包屑、项目环境、标题、现有筛选区、表格及弹层。成员行分头像、姓名、角色与操作四列，负责人无移除操作。窄屏允许控件换行，表格内部滚动。

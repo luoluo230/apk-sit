@@ -98,6 +98,7 @@ def check_reports(page, peer, base, out, username):
     for script in peer.locator('script:not([src]):not([type="application/json"])').all_text_contents():
         subprocess.run(["node", "--check", "-"], input=script, encoding="utf-8", check=True)
     peer.evaluate("window.scrollTo(0,0)")
+    peer.set_viewport_size(dict(width=1440, height=900))
     peer.screenshot(path=out / "analytics.png")
     check_widths(peer)
     chart = peer.locator("#projectChart")

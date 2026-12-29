@@ -44,15 +44,15 @@
 | 计划 | 状态 | 已实测 | 还差什么 |
 |---|---|---|---|
 | 00、01A、01B、02、03、04A | DONE | 入口台账、建项、权限、样板与组件、最小工程真实 Android 首包及失败重试 | 证据在下方原编号表 |
-| 01C | PARTIAL | [7393188 推送](https://github.com/luoluo230/apk-sit/actions/runs/52539885889) 四项通过，newVersion 已要求这四项检查，管理员保留直推权限。[PR #1](https://github.com/luoluo230/apk-sit/actions/runs/52540671775/job/162557351464) 五个无效证据用例失败时 mergeable_state 为 blocked，修复后本机 181 项及 5 子测试通过 | [同一 PR 修复后](https://github.com/luoluo230/apk-sit/actions/runs/52541178473) 四项通过且 mergeable_state 为 clean。01C.1 DONE。01C.2 BLOCKED。[手动集成](https://github.com/luoluo230/apk-sit/actions/runs/52540559684) 配置检查失败，仓库级执行机、变量和密钥均为零，缺受控 Windows release-integration、四项变量和 RELEASE_GATE_GAME_KEY |
+| 01C | PARTIAL | [7393188 推送](https://github.com/luoluo230/apk-sit/actions/runs/52539885889) 四项通过，newVersion 已要求这四项检查，管理员保留直推权限。[PR #1](https://github.com/luoluo230/apk-sit/actions/runs/52540671775/job/162557351464) 五个无效证据用例失败时 mergeable_state 为 blocked，修复后本机 181 项及 5 子测试通过 | [同一 PR 修复后](https://github.com/luoluo230/apk-sit/actions/runs/52541178473) 四项通过且 mergeable_state 为 clean。01C.1 DONE。01C.2 BLOCKED。[手动集成](https://github.com/luoluo230/apk-sit/actions/runs/52540559684) 配置检查失败，仓库级执行机、变量和密钥均为零，[68970fe 常规四项通过](https://github.com/luoluo230/apk-sit/actions/runs/52542078748)，[手动任务](https://github.com/luoluo230/apk-sit/actions/runs/52542094099) 的十线程发布、三类签名通知与回滚指针均通过，缺受控 Windows release-integration、四项变量和 RELEASE_GATE_GAME_KEY |
 | 04B 版本与管线 | DONE | 版本组、版本、计划、验收写回、详情及编辑和下载直达链接 | 双渠道 8 个入口、构建时间和步骤状态均已复验 |
 | 04B 构建与下载 | DONE | [同一项目开发环境 Android 双渠道实测](../../design_specs/p7_pipeline.md#双渠道打包与下载) 任务 #8 和 #9 各自验签、下载和字节核对通过 | 限隔离测试包 |
 | 04B 发布与回退 | DONE | 隔离环境审批、取消、发布、灰度、验证失败、回滚及历史包验证。在线发布和离线拒绝见 `01cb2f1` | 生产发布归 06B |
 | 04C 运营与运维 | PARTIAL | [拓扑 Chrome 复验](../../design_specs/p7_topology.md#2026-12-29-chrome-复验)：旧链接、手动重选、拖动保存、模式锁、断网恢复、四角色。双部署 GM 暂停、恢复、拒写和审计，隔离 Agent 派单，开发环境单网关 Chrome 启停及独立探活、跨项目导入拒绝、七节点实服画布下发、Unity 编辑器握手、模板添加与端口容量、日志导出与审计保留、Agent 实测往返时间、项目及环境级查看与维护隔离、过期记录条件删除。总览、执行、诊断、治理四角色，冻结撤销与回读、审批重试、领取时过期拒绝及直连断网失败，见 canvas37、workstationN、live12 和 227 项回归 | agentReal7 已验本机在线 Agent 启停。四态严格对图及其余运营、运维角色矩阵待验 |
-| 04D 平台管理 | PARTIAL | [真实管理入口](../../design_specs/p7_platform.md) 双会话改权与移除，真实 Jenkins 临时节点断连和恢复、渠道、设备、系统设置、审批、双库并发任务移交与消息分页回跳、编辑器回读，50 个入口六档，93 条候选分类 | 04D.1 其余角色矩阵、04D.2 真机构建归 06B、04D.3 正式视觉对照、04D.4 报表与文档分页、撤权、回跳已复验，正式视觉缺归档图、04D.5 操作已复验，严格视觉缺归档图、04D.6 多角色落点与正式对图 |
+| 04D 平台管理 | PARTIAL | [真实管理入口](../../design_specs/p7_platform.md) 双会话改权与移除，真实 Jenkins 临时节点断连和恢复、渠道、设备、系统设置、审批、双库并发任务移交与消息分页回跳、编辑器回读，50 个入口六档，93 条候选分类 | 04D.1 其余角色矩阵、04D.2 真机构建归 06B、04D.3 正式视觉对照、04D.4 报表与文档分页、撤权、回跳已复验，已归档正式图，首轮对照有差异、04D.5 操作已复验，三栏对照有差异、04D.6 多角色落点与正式对图 |
 | 05A 数据与生命周期 | BLOCKED | 三入口、发布与回滚事务、双库恢复、双进程 | 双库直发与撤下已复验，待生产恢复签字及差异证明（签字册第 3 页） |
 | 05B 维护 | PARTIAL | 发布模块 9 处拆分、启动及恢复手册 | 05B.2 `495e1cb` 与 workstationM 已验版本组隔离、三条历史归档、轮询、304、SSE 和 Chrome 详情。尚需实机构建回执归 06B，05B.3 已复测审批隔离、取消、冻结、过期派单及断连，开发者站编辑器见 editor6，待其余运维操作回归。05B.5 按用户范围 DONE，盘点及临时实例还原逐文件比对，保留实例与跟踪 |
-| 06A 验收 | PARTIAL | 样板 21 组对照，工作台和发布流程六档浏览器检查 | 开发者平台其余页面、真实用户任务记录 |
+| 06A 验收 | PARTIAL | 样板 21 组对照，工作台和发布流程六档浏览器检查 | [新增 15 屏正式图](../../design_assets/p7-platform-designs.pdf)，50 入口六档已复测。15 组严格对照均有差异，见 p7_platform.md。待其余页面、同机性能对照及三组各五名实际用户任务记录 |
 | 06B 上线决策 | BLOCKED | 本地演练证据已按项目存档，[六页生产签字册](../../runbooks/p7_production_signoff.pdf)及[可填写版](../../runbooks/p7_production_signoff.html)已核对分页，未签署 | 生产签字、真机及集群实测 |
 
 以上为原阶段的分项，不重复计数。04E 按用户要求暂缓。
