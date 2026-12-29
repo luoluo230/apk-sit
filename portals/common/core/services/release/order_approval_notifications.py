@@ -1,9 +1,9 @@
 from __future__ import annotations
 import os
 from datetime import datetime
-from typing import Any, Dict, List
-from models.db import get_cursor, init_db
-from services.release.order_helpers import _event, _now_iso
+from typing import Any, Dict
+from repositories import release_approvals
+from services.release.order_helpers import _now_iso
 import logging
 
 logger = logging.getLogger(__name__)
@@ -54,59 +54,22 @@ def scan_approval_sla_timeouts(*, project_id: str = "") -> int:
         sla_hours = 24
     cutoff = datetime.now().timestamp() - sla_hours * 3600
     fired = 0
-    init_db()
-    with get_cursor() as cur:
-        sql = (
-            "SELECT a.approval_id, a.release_order_id, a.created_at, o.project_id, o.env_key, "
-            "o.version_name, o.version_code FROM release_approvals a "
-            "JOIN release_orders o ON o.release_order_id = a.release_order_id "
-            "WHERE a.status='pending'"
-        )
-        params: List[Any] = []
-        if project_id:
-            sql += " AND o.project_id=?"
-            params.append(project_id)
-        rows = cur.execute(sql, params).fetchall()
-        for row in rows:
-            created = str(row["created_at"] or "")
-            try:
-                ts = datetime.fromisoformat(created.replace("Z", "+00:00")).timestamp()
-            except (TypeError, ValueError):
-                continue
-            if ts > cutoff:
-                continue
-            note = str(row["note"] or "")
-            if "sla_timeout_notified" in note:
-                continue
-            cur.execute(
-                "UPDATE release_approvals SET note=?, updated_at=? WHERE approval_id=?",
-                ((note + ";sla_timeout_notified").strip(";"), _now_iso(), row["approval_id"]),
-            )
-            _event(
-                cur,
-                str(row["release_order_id"]),
-                "approval_sla_timeout",
-                "system",
-                "awaiting_approval",
-                "awaiting_approval",
-                {"approval_id": row["approval_id"], "sla_hours": sla_hours},
-            )
-            try:
-                from services.notify.outbound_webhook import notify_release_event
+    for row in release_approvals.pending(project_id):
+        try:
+            created = datetime.fromisoformat(str(row["created_at"] or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if created.timestamp() > cutoff or not release_approvals.claim_timeout(row, sla_hours, _now_iso()):
+            continue
+        # Commit the marker and audit entry before starting asynchronous dispatch.
+        try:
+            from services.notify.outbound_webhook import notify_release_event
 
-                notify_release_event(
-                    "approval_sla_timeout",
-                    {
-                        "approval_id": row["approval_id"],
-                        "release_order_id": row["release_order_id"],
-                        "project_id": row["project_id"],
-                        "env_key": row["env_key"],
-                        "version_name": row["version_name"],
-                        "version_code": row["version_code"],
-                        "sla_hours": sla_hours,
-                    },
-                )
-            except Exception:
-                pass
-            fired += 1
+            fields = {key: row[key] for key in (
+                "approval_id", "release_order_id", "project_id", "env_key", "version_name", "version_code",
+            )}
+            notify_release_event("approval_sla_timeout", {**fields, "sla_hours": sla_hours})
+        except Exception:
+            logger.exception("Approval timeout dispatch failed for %s", row["approval_id"])
+        fired += 1
     return fired

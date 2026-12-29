@@ -33,6 +33,12 @@ class ApprovalWebhookTests(unittest.TestCase):
         app.config["WTF_CSRF_ENABLED"] = False
         self.client = app.test_client()
 
+    def test_invalid_signature_does_not_run_approval_scan(self):
+        with mock.patch.object(aw, "scan_approval_sla_timeouts") as scan:
+            response = self.client.post("/api/webhooks/approval/feishu", json={"approval_id": "wrong"})
+            self.assertEqual(response.status_code, 401)
+            scan.assert_not_called()
+
     def test_signature_verification(self):
         body = b'{"approval_id":"ra-1","action":"approve"}'
         sig = hmac.new(b"test-secret", body, hashlib.sha256).hexdigest()
@@ -71,6 +77,7 @@ class ApprovalWebhookTests(unittest.TestCase):
         payload = resp.get_json()
         self.assertTrue(payload.get("ok"))
         approve_mock.assert_called_once()
+        self.assertEqual(approve_mock.call_args.kwargs["approval_id"], "ra-2")
 
 
 if __name__ == "__main__":

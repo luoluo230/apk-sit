@@ -5,36 +5,18 @@ from __future__ import annotations
 
 from services.release.order_projection import _order_from_row
 
-import json
-import os
-import uuid
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-from models.data import get_channel_by_id, get_channels_for_project, project_versions_db, projects_db
-from data.delivery_scope import get_channels_for_env, get_platform_defs_for_env, is_channel_allowed_for_env
-from data.platforms import get_platform_defs_for_project, is_platform_enabled_for_project, is_valid_platform_id
-from models.db import _db_lock, _get_conn, get_cursor, init_db
-from services.release.bundle_service import find_active_bundle, list_publishable_bundles, run_scope_precheck
+from models.data import get_channels_for_project, project_versions_db, projects_db
+from data.delivery_scope import get_channels_for_env, get_platform_defs_for_env
+from data.platforms import get_platform_defs_for_project, is_platform_enabled_for_project
+from repositories import release_orders as orders
 from services.release.env_registry import list_project_env_keys, normalize_release_env_key, project_env_label
-from services.release.scope_ids import build_scope_id, project_slug, resolve_channel_id
-from services.release.scope_resolver import resolve_network_profile, resolve_scope, resolve_topology_binding_for_scope
-from services.release.topology_binding_service import resolve_topology_binding, upsert_topology_binding
-from services.release.storage import find_manifest
-from services.release.order_constants import EDITABLE_PLAN_FIELDS, PUBLISHABLE_STATUSES, TERMINAL_STATUSES
-from services.release.order_diagnostics import _build_pipeline_snapshot, _pipeline_build_ready, summarize_order_diagnostic_issues
-from services.release.order_helpers import (
-    _artifact_rows,
-    _bundle_id,
-    _channel_name,
-    _decode,
-    _event,
-    _find_version,
-    _json,
-    _now_iso,
-    _order_id,
-)
-from services.release.version_id_utils import canonicalize_version_id, version_id_matches
+from services.release.scope_ids import resolve_channel_id
+from services.release.scope_resolver import resolve_scope, resolve_topology_binding_for_scope
+from services.release.order_constants import EDITABLE_PLAN_FIELDS, TERMINAL_STATUSES
+from services.release.order_helpers import _artifact_rows, _find_version, _now_iso, _order_id
+from services.release.version_id_utils import version_id_matches
 
 
 def _order_build_sync():
@@ -49,66 +31,21 @@ def list_release_orders(
     sync_builds: bool = True,
     limit: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
-    init_db()
-    filters = filters or {}
-    sql = "SELECT * FROM release_orders WHERE project_id=?"
-    params: List[str] = [project_id]
-    for key in ("env_key", "channel_id", "platform", "version_name", "version_code", "status"):
-        value = str(filters.get(key) or "").strip()
-        if value and value != "all":
-            sql += f" AND {key}=?"
-            params.append(value)
-    sql += " ORDER BY updated_at DESC"
-    if limit is not None:
-        sql += " LIMIT ?"
-        params.append(str(max(1, int(limit))))
-    with _db_lock:
-        rows = _get_conn().execute(sql, params).fetchall()
     if sync_builds:
         _order_build_sync().sync_building_release_orders(project_id)
-        with _db_lock:
-            rows = _get_conn().execute(sql, params).fetchall()
+    rows = orders.list_rows(project_id, filters, limit)
     return [_order_from_row(row) for row in rows]
 
 
 def list_release_order_heads() -> List[Dict[str, str]]:
-    """Newest-first order fields for every project. Does not poll Jenkins."""
-    init_db()
-    sql = (
-        "SELECT project_id, release_order_id, version_name, status, updated_at, created_at "
-        "FROM release_orders ORDER BY updated_at DESC"
-    )
-    with _db_lock:
-        rows = _get_conn().execute(sql).fetchall()
-    return [
-        {
-            "project_id": str(row["project_id"] or ""),
-            "release_order_id": str(row["release_order_id"] or ""),
-            "version_name": str(row["version_name"] or ""),
-            "status": str(row["status"] or ""),
-            "updated_at": str(row["updated_at"] or ""),
-            "created_at": str(row["created_at"] or ""),
-        }
-        for row in rows
-    ]
+    return orders.list_release_order_heads()
 
 
 def get_release_order(project_id: str, order_id: str, *, include_details: bool = True) -> Dict[str, Any]:
-    init_db()
-    with _db_lock:
-        row = _get_conn().execute(
-            "SELECT * FROM release_orders WHERE project_id=? AND release_order_id=?",
-            (project_id, order_id),
-        ).fetchone()
-    if not row:
-        return {}
-    if str(row["status"] or "") == "building":
+    row = orders.get_row(project_id, order_id)
+    if row and row["status"] == "building":
         _order_build_sync().sync_release_order_build_status(project_id, order_id)
-        with _db_lock:
-            row = _get_conn().execute(
-                "SELECT * FROM release_orders WHERE project_id=? AND release_order_id=?",
-                (project_id, order_id),
-            ).fetchone()
+        row = orders.get_row(project_id, order_id)
     return _order_from_row(row, include_details=include_details) if row else {}
 
 
@@ -224,35 +161,12 @@ def create_release_order(project_id: str, payload: Dict[str, Any], actor: str) -
     from services.release.completed_task_catalog import stamp_selected_build
 
     stamp_selected_build(record_payload)
-    init_db()
-    with get_cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO release_orders (
-                release_order_id, project_id, env_key, channel_id, platform, version_id,
-                version_name, version_code, scope_id, topology_id, topology_binding_source,
-                runtime_run_id, bundle_id, status, reason, payload, created_by, approved_by,
-                created_at, updated_at, published_at, batch_id
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            (
-                order_id, project_id, env_key, channel_id, platform, str(version.get("id") or ""),
-                str(version.get("version_name") or ""), str(version.get("version_code") or ""),
-                str(scope.get("scope_id") or ""), str(binding.get("topology_id") or ""),
-                str(binding.get("binding_source") or ""), "", "", status, str(payload.get("reason") or ""),
-                _json(record_payload), actor, "", now, now, "", batch_id,
-            ),
-        )
-        for artifact_type, url, path in artifacts:
-            cur.execute(
-                """
-                INSERT INTO release_order_artifacts (
-                    release_order_id, artifact_type, artifact_url, artifact_path, status, payload, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?)
-                """,
-                (order_id, artifact_type, url, path, "registered" if url or path else "missing", "{}", now, now),
-            )
-        _event(cur, order_id, "created", actor, "", status, {"scope_id": scope.get("scope_id"), "topology_id": binding.get("topology_id")})
+    orders.insert(
+        order_id=order_id, project_id=project_id, env_key=env_key, channel_id=channel_id,
+        platform=platform, version=version, scope=scope, binding=binding, status=status,
+        reason=str(payload.get("reason") or ""), record_payload=record_payload, actor=actor,
+        now=now, batch_id=batch_id, artifacts=artifacts,
+    )
     return get_release_order(project_id, order_id)
 
 
@@ -263,17 +177,7 @@ def _transition(project_id: str, order_id: str, actor: str, to_status: str, even
     if not current:
         raise ValueError("发布单不存在")
     assert_transition(str(current.get("status") or "draft"), to_status)
-    sets = ["status=?", "updated_at=?"]
-    params: List[Any] = [to_status, _now_iso()]
-    for key, value in fields.items():
-        if key not in {"scope_id", "topology_id", "topology_binding_source", "runtime_run_id", "bundle_id", "approved_by", "published_at"}:
-            continue
-        sets.append(f"{key}=?")
-        params.append(value)
-    params.extend([project_id, order_id])
-    with get_cursor() as cur:
-        cur.execute(f"UPDATE release_orders SET {', '.join(sets)} WHERE project_id=? AND release_order_id=?", params)
-        _event(cur, order_id, event_type, actor, current["status"], to_status, payload)
+    orders.transition(project_id, order_id, current, to_status, event_type, actor, payload, fields)
     return get_release_order(project_id, order_id)
 
 
@@ -296,17 +200,7 @@ def update_release_order(project_id: str, order_id: str, payload: Dict[str, Any]
 
     stamp_selected_build(record_payload)
     now = _now_iso()
-    with get_cursor() as cur:
-        cur.execute(
-            "UPDATE release_orders SET reason=?, payload=?, updated_at=? WHERE project_id=? AND release_order_id=?",
-            (reason, _json(record_payload), now, project_id, order_id),
-        )
-        cur.execute("DELETE FROM release_order_prechecks WHERE release_order_id=?", (order_id,))
-        cur.execute(
-            "UPDATE release_approvals SET status='invalidated', updated_at=? WHERE release_order_id=? AND status='pending'",
-            (now, order_id),
-        )
-        _event(cur, order_id, "draft_updated", actor, order["status"], order["status"], {"changed_fields": sorted(payload.keys())})
+    orders.edit_plan(project_id, order_id, order, reason, record_payload, now, actor, sorted(payload))
     return get_release_order(project_id, order_id)
 
 def find_release_order_for_version(project_id: str, version_id: str) -> Optional[Dict[str, Any]]:

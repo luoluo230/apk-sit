@@ -14,6 +14,7 @@ if _CORE not in sys.path:
 
 os.environ.setdefault("APK_DEBUG", "false")
 
+from repositories import release_approvals
 from services.release import order_crud as oc
 from services.release import order_publish_flow as opf
 
@@ -39,25 +40,26 @@ def _order(**overrides):
 
 class CoordinatedPublishApprovalTests(unittest.TestCase):
     def test_staging_two_tier_approval_flow(self):
-        pending = _order(env_key="staging", status="awaiting_approval")
+        pending = _order(env_key="staging", status="awaiting_approval", updated_at="2026-12-28")
         approved = {**pending, "status": "approved"}
         with mock.patch.object(oc, "get_release_order", side_effect=[pending, pending, pending, approved]), \
              mock.patch.object(oc, "_transition", return_value=pending), \
-             mock.patch.object(opf, "get_cursor") as cursor_cm, \
-             mock.patch.object(opf, "_event"):
+             mock.patch.object(release_approvals, "get_cursor") as cursor_cm, \
+             mock.patch.object(release_approvals, "append_event") as audit:
             cursor = mock.MagicMock()
             cursor.execute.return_value.fetchall.side_effect = [
                 [{"approval_id": "ra-1", "note": "tier:qa"}],
                 [{"approval_id": "ra-2", "note": "tier:release_manager"}],
             ]
             cursor.execute.return_value.fetchone.side_effect = [
-                {"cnt": 1},
-                {"cnt": 0},
+                {"release_order_id": "ro-coord-1"}, {"approval_id": "ra-1"}, {"cnt": 1},
+                {"release_order_id": "ro-coord-1"}, {"approval_id": "ra-2"}, {"cnt": 0},
             ]
             cursor_cm.return_value.__enter__.return_value = cursor
             cursor_cm.return_value.__exit__.return_value = False
             opf.approve_release_order("p1", "ro-coord-1", "qa", note="tier:qa")
             out = opf.approve_release_order("p1", "ro-coord-1", "release_manager", note="tier:release_manager")
+        self.assertEqual([call.args[2] for call in audit.call_args_list], ["approval_tier_passed", "approved"])
         self.assertEqual(out["status"], "approved")
 
     def test_coordinated_deploy_resolves_linked_server_artifact(self):

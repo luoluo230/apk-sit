@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Any, Dict
-from models.db import _get_conn
+from repositories import release_orders
 from services.release.order_diagnostics import _build_pipeline_snapshot, summarize_order_diagnostic_issues
 from services.release.order_helpers import _channel_name, _decode
 from services.release.version_id_utils import canonicalize_version_id
@@ -8,10 +8,7 @@ from services.release.version_id_utils import canonicalize_version_id
 
 def _order_from_row(row, *, include_details: bool = False) -> Dict[str, Any]:
     payload = _decode(row["payload"], {}) or {}
-    scope_row = _get_conn().execute(
-        "SELECT active_bundle_id FROM release_scopes WHERE scope_id=?",
-        (row["scope_id"],),
-    ).fetchone()
+    bundle = row["scope_bundle"] if "scope_bundle" in row.keys() else release_orders.active_bundle(row["scope_id"])
     result = {
         "release_order_id": row["release_order_id"],
         "project_id": row["project_id"],
@@ -27,7 +24,7 @@ def _order_from_row(row, *, include_details: bool = False) -> Dict[str, Any]:
         "topology_binding_source": row["topology_binding_source"],
         "runtime_run_id": row["runtime_run_id"],
         "bundle_id": row["bundle_id"],
-        "active_bundle_id": str(scope_row["active_bundle_id"] or "") if scope_row else "",
+        "active_bundle_id": str(bundle or ""),
         "status": row["status"],
         "reason": row["reason"],
         "created_by": row["created_by"],
@@ -40,33 +37,15 @@ def _order_from_row(row, *, include_details: bool = False) -> Dict[str, Any]:
     }
     if include_details:
         order_id = row["release_order_id"]
-        conn = _get_conn()
-        result["events"] = [
-            {
-                **dict(event),
-                "payload": _decode(event["payload"], {}) or {},
-            }
-            for event in conn.execute(
-                "SELECT * FROM release_order_events WHERE release_order_id=? ORDER BY id DESC", (order_id,)
-            ).fetchall()
-        ]
-        result["artifacts"] = [
-            {**dict(item), "payload": _decode(item["payload"], {}) or {}}
-            for item in conn.execute(
-                "SELECT * FROM release_order_artifacts WHERE release_order_id=? ORDER BY id", (order_id,)
-            ).fetchall()
-        ]
-        precheck = conn.execute(
-            "SELECT * FROM release_order_prechecks WHERE release_order_id=? ORDER BY id DESC LIMIT 1", (order_id,)
-        ).fetchone()
+        events, artifacts, precheck, approvals = release_orders.details(order_id)
+        result["events"] = [{**dict(item), "payload": _decode(item["payload"], {}) or {}} for item in events]
+        result["artifacts"] = [{**dict(item), "payload": _decode(item["payload"], {}) or {}} for item in artifacts]
         result["latest_precheck"] = (
             {"ok": bool(precheck["ok"]), "payload": _decode(precheck["payload"], {}) or {}, "created_at": precheck["created_at"]}
             if precheck
             else {}
         )
-        result["approvals"] = [dict(item) for item in conn.execute(
-            "SELECT * FROM release_approvals WHERE release_order_id=? ORDER BY created_at DESC", (order_id,)
-        ).fetchall()]
+        result["approvals"] = [dict(item) for item in approvals]
         precheck_payload = (result.get("latest_precheck") or {}).get("payload") or {}
         pipeline_snapshot = _build_pipeline_snapshot(
             str(row["project_id"]),

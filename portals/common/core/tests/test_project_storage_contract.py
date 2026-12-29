@@ -89,3 +89,98 @@ def test_channel_single_creator_and_delete(registry):
         assert repo.get(cid) is None
     finally:
         repo.delete(cid)
+
+
+def test_release_order_snapshot_and_transaction(registry):
+    from models.db import get_cursor
+    from repositories import release_orders as orders
+
+    _, pid = registry
+    oid = "ro-" + pid
+    try:
+        orders.insert(
+            order_id=oid, project_id=pid, env_key="testing", channel_id="qa", platform="android",
+            version={"id": "v", "version_name": "1.0", "version_code": "1"}, scope={}, binding={},
+            status="draft", reason="initial", record_payload={}, actor="editor", now="2026-12-28T01:02:03",
+            artifacts=[("apk", "", "")],
+        )
+        assert not orders.get_row(pid + "_other", oid)
+        assert not orders.list_rows(pid, {"env_key": "production"})
+        initial = orders.list_rows(pid, {"channel_id": "qa"}, 1)[0]
+        orders.edit_plan(pid, oid, initial, "new", {}, "2026-12-28T01:02:04", "editor", ["reason"])
+        with pytest.raises(ValueError, match="已变更"):
+            orders.transition(pid, oid, initial, "building", "requested", "editor", {}, {})
+        latest = orders.get_row(pid, oid)
+        assert latest["reason"] == "new"
+        events, artifacts, precheck, approvals = orders.details(oid)
+        assert len(events) == 2 and len(artifacts) == 1 and not approvals and not precheck
+        # Serialization fails after the order UPDATE but before the audit INSERT.
+        with pytest.raises(TypeError):
+            orders.transition(pid, oid, latest, "building", "requested", "editor", {"x": object()}, {})
+        assert orders.get_row(pid, oid)["status"] == "draft"
+        orders.transition(pid, oid, latest, "building", "requested", "editor", {}, {})
+        with pytest.raises(ValueError, match="已变更"):
+            orders.edit_plan(pid, oid, latest, "old", {}, "2026-12-28T01:02:05", "editor", [])
+        assert orders.get_row(pid, oid)["status"] == "building"
+        with get_cursor() as cur:
+            count = cur.execute("SELECT count(*) FROM release_order_events WHERE release_order_id=?", (oid,))
+            assert count.fetchone()[0] == 3
+    finally:
+        with get_cursor() as cur:
+            for table in ("release_order_events", "release_order_artifacts", "release_orders"):
+                cur.execute(f"DELETE FROM {table} WHERE release_order_id=?", (oid,))
+
+
+def test_overdue_approval_claim_and_exact_tier(registry, monkeypatch):
+    from models.db import get_cursor
+    from repositories import release_orders as orders
+    from services.notify import outbound_webhook
+    from services.release.order_approval_notifications import scan_approval_sla_timeouts
+    from services.release.order_publish_flow import approve_release_order
+
+    _, pid = registry
+    oid = "ro-" + pid
+    now = "2000-01-01T00:00:00"
+    sent = []
+    monkeypatch.setenv("RELEASE_APPROVAL_SLA_HOURS", "24")
+    monkeypatch.setattr(outbound_webhook, "notify_release_event", lambda event, fields: sent.append((event, fields)))
+    try:
+        orders.insert(
+            order_id=oid, project_id=pid, env_key="testing", channel_id="qa", platform="android",
+            version={"id": "v", "version_name": "1.0", "version_code": "1"}, scope={}, binding={},
+            status="awaiting_approval", reason="initial", record_payload={}, actor="editor", now=now,
+        )
+        with get_cursor() as cur:
+            for tier in ("qa", "ops"):
+                cur.execute(
+                    "INSERT INTO release_approvals (approval_id, release_order_id, status, note, created_at, updated_at) "
+                    "VALUES (?, ?, 'pending', ?, ?, ?)", (oid + tier, oid, "tier:" + tier, now, now),
+                )
+        assert scan_approval_sla_timeouts(project_id=pid + "-other") == 0
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            calls = list(pool.map(lambda _: scan_approval_sla_timeouts(project_id=pid), range(2)))
+        assert sum(calls) == 2
+        assert scan_approval_sla_timeouts(project_id=pid) == 0
+        assert len(sent) == 2 and {fields["approval_id"] for _, fields in sent} == {oid + "qa", oid + "ops"}
+        with pytest.raises(ValueError, match="层级"):
+            approve_release_order(pid, oid, "ops", "tier:other")
+        from routes.approval_webhooks import handle_external_approval
+
+        callback = {"approval_id": oid + "ops", "release_order_id": oid, "project_id": pid, "note": "tier:qa"}
+        for bad in ({"approval_id": "missing"}, {"project_id": "other"}, {"release_order_id": "wrong"},
+                    {"approval_id": ""}):
+            with pytest.raises(ValueError):
+                handle_external_approval("generic", {**callback, **bad})
+        first = handle_external_approval("generic", callback, actor="ops")["order"]
+        assert handle_external_approval("generic", callback)["status"] == "already_processed"
+        assert first["status"] == "awaiting_approval"
+        assert [a["approval_id"] for a in first["approvals"] if a["status"] == "approved"] == [oid + "ops"]
+        with pytest.raises(ValueError, match="层级"):
+            approve_release_order(pid, oid, "ops", "tier:ops")
+        final = approve_release_order(pid, oid, "qa", "tier:qa")
+        assert final["status"] == "approved"
+        assert [event["event_type"] for event in final["events"]].count("approval_sla_timeout") == 2
+    finally:
+        with get_cursor() as cur:
+            for table in ("release_order_events", "release_approvals", "release_orders"):
+                cur.execute(f"DELETE FROM {table} WHERE release_order_id=?", (oid,))

@@ -8,7 +8,10 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Tuple
 
+from repositories.release_orders import append_event
 from models.data import get_channel_by_id, project_versions_db
+
+_event = append_event
 
 
 def _now_iso() -> str:
@@ -33,17 +36,6 @@ def _order_id() -> str:
 def _bundle_id(scope_id: str) -> str:
     slug = str(scope_id or "scope").replace(":", "-")[:40]
     return f"rb-{datetime.now().strftime('%Y%m%d')}-{slug}-{uuid.uuid4().hex[:6]}"
-
-
-def _event(cur, order_id: str, event_type: str, actor: str, from_status: str = "", to_status: str = "", payload=None):
-    cur.execute(
-        """
-        INSERT INTO release_order_events (
-            release_order_id, event_type, from_status, to_status, actor, payload, created_at
-        ) VALUES (?,?,?,?,?,?,?)
-        """,
-        (order_id, event_type, from_status, to_status, actor, _json(payload or {}), _now_iso()),
-    )
 
 
 def _find_version(project_id: str, version_id: str = "", version_code: str = "") -> Dict[str, Any]:

@@ -9,34 +9,17 @@ import json
 import logging
 import os
 import uuid
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict
 
 logger = logging.getLogger(__name__)
 
-from models.data import get_channel_by_id, get_channels_for_project, project_versions_db, projects_db
-from data.delivery_scope import get_channels_for_env, get_platform_defs_for_env, is_channel_allowed_for_env
-from data.platforms import get_platform_defs_for_project, is_platform_enabled_for_project, is_valid_platform_id
-from models.db import _db_lock, _get_conn, get_cursor, init_db
-from services.release.bundle_service import find_active_bundle, list_publishable_bundles, run_scope_precheck
-from services.release.env_registry import list_project_env_keys, normalize_release_env_key, project_env_label
-from services.release.scope_ids import build_scope_id, project_slug, resolve_channel_id
+from models.data import project_versions_db
+from models.db import get_cursor, init_db
+from services.release.bundle_service import run_scope_precheck
 from services.release.scope_resolver import resolve_network_profile, resolve_scope, resolve_topology_binding_for_scope
-from services.release.topology_binding_service import resolve_topology_binding, upsert_topology_binding
-from services.release.storage import find_manifest
-from services.release.order_constants import EDITABLE_PLAN_FIELDS, PUBLISHABLE_STATUSES, TERMINAL_STATUSES
-from services.release.order_diagnostics import _build_pipeline_snapshot, _pipeline_build_ready, summarize_order_diagnostic_issues
-from services.release.order_helpers import (
-    _artifact_rows,
-    _bundle_id,
-    _channel_name,
-    _decode,
-    _event,
-    _find_version,
-    _json,
-    _now_iso,
-    _order_id,
-)
+from services.release.topology_binding_service import upsert_topology_binding
+from services.release.order_constants import PUBLISHABLE_STATUSES
+from services.release.order_helpers import _bundle_id, _decode, _event, _find_version, _json, _now_iso
 
 
 def _order_crud():
@@ -322,60 +305,37 @@ def precheck_release_order(
     return updated
 
 
-def approve_release_order(project_id: str, order_id: str, actor: str, note: str = "") -> Dict[str, Any]:
+def _select_tier(rows, note, approval_id=""):
+    if not rows:
+        raise ValueError("没有待审批记录")
+    if approval_id:
+        for row in rows:
+            if row["approval_id"] == approval_id:
+                return row
+        raise ValueError("审批记录已变更，请刷新后核对")
+    tier = str(note or "").strip()
+    if tier:
+        for row in rows:
+            label = str(row["note"] or "").partition(";")[0]
+            if label in (tier, "tier:" + tier):
+                return row
+        if tier.startswith("tier:"):
+            raise ValueError("该审批层级不存在或已审批，请刷新后核对")
+    return rows[0]
+
+
+def approve_release_order(project_id: str, order_id: str, actor: str, note: str = "", *, approval_id: str = "") -> Dict[str, Any]:
     order = _order_crud().get_release_order(project_id, order_id, include_details=False)
     if order.get("status") != "awaiting_approval":
         raise ValueError("当前发布单不在待审批状态")
-    now = _now_iso()
-    tier = str(note or "").strip()
-    with get_cursor() as cur:
-        pending_rows = cur.execute(
-            "SELECT approval_id, note FROM release_approvals WHERE release_order_id=? AND status='pending' ORDER BY created_at ASC",
-            (order_id,),
-        ).fetchall()
-        if not pending_rows:
-            raise ValueError("没有待审批记录")
-        target_row = None
-        if tier.startswith("tier:"):
-            for row in pending_rows:
-                if str(row["note"] or "") == tier:
-                    target_row = row
-                    break
-        elif tier:
-            for row in pending_rows:
-                if tier in str(row["note"] or ""):
-                    target_row = row
-                    break
-        if not target_row:
-            target_row = pending_rows[0]
-        cur.execute(
-            "UPDATE release_approvals SET status='approved', approved_by=?, note=?, updated_at=? WHERE approval_id=?",
-            (actor, str(target_row["note"] or note), now, target_row["approval_id"]),
-        )
-        remaining = cur.execute(
-            "SELECT COUNT(*) AS cnt FROM release_approvals WHERE release_order_id=? AND status='pending'",
-            (order_id,),
-        ).fetchone()
-        pending_count = int(remaining["cnt"] or 0) if remaining else 0
-        if pending_count == 0:
-            from services.release.promotion_approval_service import is_promoted_release_order
+    from repositories import release_approvals
+    from services.release.promotion_approval_service import is_promoted_release_order
 
-            final_status = "artifacts_ready" if is_promoted_release_order(order) else "approved"
-            cur.execute(
-                "UPDATE release_orders SET status=?, approved_by=?, updated_at=? WHERE project_id=? AND release_order_id=?",
-                (final_status, actor, now, project_id, order_id),
-            )
-            _event(cur, order_id, "approved", actor, order["status"], final_status, {"note": note, "all_tiers": True})
-        else:
-            _event(
-                cur,
-                order_id,
-                "approval_tier_passed",
-                actor,
-                order["status"],
-                "awaiting_approval",
-                {"note": note, "remaining_tiers": pending_count},
-            )
+    final_status = "artifacts_ready" if is_promoted_release_order(order) else "approved"
+    release_approvals.approve(
+        project_id, order_id, actor, note, order, _now_iso(), final_status,
+        lambda rows, comment: _select_tier(rows, comment, approval_id),
+    )
     return _order_crud().get_release_order(project_id, order_id)
 
 
@@ -750,12 +710,13 @@ def _resolve_rollout_from_plan(plan: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-from services.release.order_publish_lifecycle import (  # noqa: F401
-    activate_bundle_on_scope,
-    expand_gray_rollout,
-    rollback_release_order,
-    rollback_scope_to_bundle,
-    run_bootstrap_smoke_for_order,
-    unpublish_scope,
-    verify_release_order,
-)
+# Preserve the public entrypoints imported by release_order_service and scheduled jobs.
+from services.release import order_publish_lifecycle as _lifecycle
+
+activate_bundle_on_scope = _lifecycle.activate_bundle_on_scope
+expand_gray_rollout = _lifecycle.expand_gray_rollout
+rollback_release_order = _lifecycle.rollback_release_order
+rollback_scope_to_bundle = _lifecycle.rollback_scope_to_bundle
+run_bootstrap_smoke_for_order = _lifecycle.run_bootstrap_smoke_for_order
+unpublish_scope = _lifecycle.unpublish_scope
+verify_release_order = _lifecycle.verify_release_order
