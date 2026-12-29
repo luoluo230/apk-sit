@@ -527,3 +527,27 @@ def test_one_publication_per_confirmed_bundle(registry, monkeypatch):
             cur.execute("DELETE FROM release_order_events WHERE release_order_id IN (?,?,?)", tuple(ids))
             for table in ("release_bundles", "release_orders", "release_scopes"):
                 cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))
+
+
+def test_runtime_run_roundtrip_and_final_state(registry):
+    from models.db import get_cursor
+    from repositories import runtime_runs
+
+    _, pid = registry
+    run = dict(run_id=pid, project_id=pid, env_key="testing", topology_id="qa", op="start",
+               status="running", managed=True, topology_name="测试", nodes=["a"],
+               items=[dict(node_id="a", status="PENDING")], logs=[dict(message="正在启动")],
+               result={"attempt": 1})
+    try:
+        runtime_runs.save([run])
+        runtime_runs.save([dict(run, project_id="wrong", status="failed")])
+        assert not runtime_runs.recent(pid, "production", "qa")
+        saved, = runtime_runs.recent(pid, "testing", "qa")
+        assert all(saved[k] == v for k, v in run.items())
+        final = dict(run, status="success", items=[dict(node_id="a", status="SUCCESS")])
+        runtime_runs.save([final, run, dict(run, status="failed")])
+        saved = runtime_runs.find(pid)
+        assert all(saved[k] == v for k, v in final.items())
+    finally:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM ops_runtime_runs WHERE project_id=?", (pid,))

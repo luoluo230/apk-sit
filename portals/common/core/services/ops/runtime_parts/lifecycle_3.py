@@ -142,8 +142,8 @@ def _spawn_runtime_stop_orchestration(
     ]
     _runtime_run_patch(run_id, items=items, logs_append=logs, status="running")
     threading.Thread(
-        target=_runtime_orchestrate_stop_worker,
-        args=(run_id, pid, env, tid, topo_nodes, topo_edges, service_bindings, agent_bindings, actor),
+        target=_run_worker_safely,
+        args=(_runtime_orchestrate_stop_worker, run_id, pid, env, tid, topo_nodes, topo_edges, service_bindings, agent_bindings, actor),
         daemon=True,
     ).start()
     return {"items": items, "logs": logs, "failed": 0, "status": "running", "async": True}

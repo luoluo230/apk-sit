@@ -40,6 +40,18 @@ def _service_starting_grace_active(service: Dict[str, Any], grace_sec: float = 1
     return (_time_mod.time() - ts) <= max(10.0, float(grace_sec))
 
 
+def _run_worker_safely(worker, run_id, *args):
+    try:
+        worker(run_id, *args)
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).exception("Runtime worker failed for %s", run_id)
+        _runtime_run_patch(run_id, status="failed", logs_append=[{
+            "ts": _now_iso(), "node_id": "cluster", "level": "error",
+            "message": f"编排异常终止（{type(exc).__name__}），请查看服务日志",
+        }])
+
+
 def _cancel_runtime_start_runs_for_scope(
     project_id: str,
     env_key: str,
@@ -50,7 +62,7 @@ def _cancel_runtime_start_runs_for_scope(
     env = _normalize_env_key(env_key)
     tid = str(topology_id or "").strip()
     skip = str(except_run_id or "").strip()
-    rows = _load_runtime_runs()
+    rows = _load_runtime_runs(pid, env, tid)
     changed = 0
     now = _now_iso()
     for row in rows:
@@ -64,15 +76,14 @@ def _cancel_runtime_start_runs_for_scope(
             continue
         if str(row.get("op") or "").lower() != "start":
             continue
-        if str(row.get("status") or "").lower() not in ("running", "queued"):
+        if str(row.get("status") or "").lower() not in ("running", "queued", "pending"):
             continue
         if skip and str(row.get("run_id") or "") == skip:
             continue
         row["status"] = "canceled"
         row["updated_at"] = now
+        _upsert_runtime_run(row)
         changed += 1
-    if changed:
-        _save_runtime_runs(rows)
     return changed
 
 

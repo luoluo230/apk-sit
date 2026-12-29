@@ -328,7 +328,7 @@ def ops_platform_topologies_delete():
     if bool(target.get("is_default")):
         return jsonify({"ok": False, "error": "default_topology_requires_transfer", "message": "默认拓扑需先转移默认"}), 409
     active = ops_helpers._runtime_active_for_scope(str(target.get("project_id") or ""), str(target.get("env_key") or ""), topology_id)
-    if active.get("active"):
+    if active.get("active") or active.get("reason") in {"start_in_progress", "stop_in_progress", "probe_failed", "not_ready", "stop_failed"}:
         return jsonify({"ok": False, "error": "topology_run_active", "message": "当前拓扑仍有活动中的运行/测试任务"}), 409
     rows = [x for x in rows if not (isinstance(x, dict) and str(x.get("topology_id") or "") == topology_id)]
     ops_helpers._save_topology_registry(rows)

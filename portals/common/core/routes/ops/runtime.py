@@ -48,9 +48,9 @@ def ops_platform_runtime_flow_control():
         return jsonify({"ok": False, "error": "empty_topology", "message": "当前项目没有可执行节点"}), 400
 
     run_id = "run-" + uuid.uuid4().hex[:12]
-    if op == "start" and ops_helpers._project_uses_runtime_topology(scoped_project_id):
-        ops_helpers._cancel_runtime_start_runs_for_scope(scoped_project_id, scoped_env_key, scoped_topology_id, except_run_id=run_id)
-    elif op == "start" and current_active.get("active"):
+    if current_active.get("reason") == "stop_in_progress" or (
+        op == "start" and (current_active.get("active") or current_active.get("reason") == "start_in_progress")
+    ):
         return jsonify({"ok": False, "error": "topology_run_active", "message": "当前拓扑已有运行中的流程", "run_id": str(current_active.get("run_id") or "")}), 409
 
     action_type = "start" if op == "start" else "stop"
@@ -60,7 +60,11 @@ def ops_platform_runtime_flow_control():
     bindings = ops_helpers._load_scope_agent_bindings(scoped_topology_id)
     service_bindings = ops_helpers._load_scope_service_bindings(scoped_topology_id)
 
-    if op == "start" and ops_helpers._project_uses_runtime_topology(scoped_project_id):
+    if ops_helpers._project_uses_runtime_topology(scoped_project_id):
+        if op == "stop":
+            ops_helpers._cancel_runtime_start_runs_for_scope(
+                scoped_project_id, scoped_env_key, scoped_topology_id, except_run_id=run_id
+            )
         run_obj = {
             "run_id": run_id,
             "project_id": scoped_project_id,
@@ -69,71 +73,26 @@ def ops_platform_runtime_flow_control():
             "topology_name": str(registry.get("name") or ""),
             "op": op,
             "status": "running",
+            "managed": True,
             "created_at": now,
             "updated_at": now,
             "items": [],
             "logs": [],
         }
         ops_helpers._upsert_runtime_run(run_obj)
-        cluster = ops_helpers._spawn_runtime_start_orchestration(
-            run_id,
-            scoped_project_id,
-            scoped_env_key,
-            scoped_topology_id,
-            topo_nodes,
-            topo_edges,
-            service_bindings,
-            bindings,
-            actor,
-        )
+        spawn = (ops_helpers._spawn_runtime_start_orchestration if op == "start"
+                 else ops_helpers._spawn_runtime_stop_orchestration)
+        try:
+            cluster = spawn(run_id, scoped_project_id, scoped_env_key, scoped_topology_id,
+                            topo_nodes, topo_edges, service_bindings, bindings, actor)
+        except Exception:
+            ops_helpers._runtime_run_patch(run_id, status="failed", logs_append=[{
+                "ts": ops_helpers._now_iso(), "level": "error", "message": "编排任务未能启动",
+            }])
+            return jsonify(ok=False, error="runtime_spawn_failed", run_id=run_id,
+                           message="编排任务未能启动，请核对配置后重试"), 500
         items = cluster.get("items") if isinstance(cluster.get("items"), list) else []
         logs = cluster.get("logs") if isinstance(cluster.get("logs"), list) else []
-        run_obj["items"] = items
-        run_obj["logs"] = logs
-        ops_helpers._upsert_runtime_run(run_obj)
-        return jsonify({
-            "ok": True,
-            "run_id": run_id,
-            "status": "running",
-            "project_id": scoped_project_id,
-            "env_key": scoped_env_key,
-            "topology_id": scoped_topology_id,
-            "items": items,
-            "logs": logs,
-        })
-
-    if op == "stop" and ops_helpers._project_uses_runtime_topology(scoped_project_id):
-        ops_helpers._cancel_runtime_start_runs_for_scope(scoped_project_id, scoped_env_key, scoped_topology_id, except_run_id=run_id)
-        run_obj = {
-            "run_id": run_id,
-            "project_id": scoped_project_id,
-            "env_key": scoped_env_key,
-            "topology_id": scoped_topology_id,
-            "topology_name": str(registry.get("name") or ""),
-            "op": op,
-            "status": "running",
-            "created_at": now,
-            "updated_at": now,
-            "items": [],
-            "logs": [],
-        }
-        ops_helpers._upsert_runtime_run(run_obj)
-        cluster = ops_helpers._spawn_runtime_stop_orchestration(
-            run_id,
-            scoped_project_id,
-            scoped_env_key,
-            scoped_topology_id,
-            topo_nodes,
-            topo_edges,
-            service_bindings,
-            bindings,
-            actor,
-        )
-        items = cluster.get("items") if isinstance(cluster.get("items"), list) else []
-        logs = cluster.get("logs") if isinstance(cluster.get("logs"), list) else []
-        run_obj["items"] = items
-        run_obj["logs"] = logs
-        ops_helpers._upsert_runtime_run(run_obj)
         return jsonify({
             "ok": True,
             "run_id": run_id,
@@ -156,6 +115,7 @@ def ops_platform_runtime_flow_control():
         topo_node = next((x for x in topo_nodes if isinstance(x, dict) and str(x.get("id") or "") == nid), None)
         node = ops_helpers._build_runtime_node_from_topology_node(scoped_project_id, scoped_env_key, topo_node or {}, scoped_topology_id) if topo_node else None
         if not node:
+            items.append({"node_id": nid, "status": "FAILED"})
             logs.append({"ts": ops_helpers._now_iso(), "level": "error", "node_id": nid, "message": "节点不存在，已跳过"})
             continue
         bound_agent = str(bindings.get(nid) or "")
@@ -177,7 +137,7 @@ def ops_platform_runtime_flow_control():
         desired_role = str(node.get("role") or "")
         current_runtime = bound_desc.get("runtime") if isinstance(bound_desc, dict) and isinstance(bound_desc.get("runtime"), dict) else {}
         current_role = str(current_runtime.get("current_role") or current_runtime.get("role") or "")
-        current_state = str(current_runtime.get("state") or bound_desc.get("run_state") or "").upper()
+        current_state = str(current_runtime.get("state") or (bound_desc or {}).get("run_state") or "").upper()
         cluster_live = bool(op == "start" and probe_ok and ops_helpers._cluster_state_is_online(cluster_status.get(nid)))
         if op == "start" and use_agent_mode and (
             cluster_live
@@ -216,6 +176,7 @@ def ops_platform_runtime_flow_control():
         }
         validation = ops_helpers._validate_ops_request(req, node)
         if not validation.get("ok"):
+            items.append({"node_id": nid, "status": "FAILED"})
             logs.append({"ts": ops_helpers._now_iso(), "level": "error", "node_id": nid, "message": "参数校验失败: " + ",".join(validation.get("missing") or [])})
             continue
         if validation.get("require_approval") and not validation.get("approved"):
@@ -227,12 +188,10 @@ def ops_platform_runtime_flow_control():
                 reason=str(validation.get("reason") or "runtime run"),
                 project_id=str(node.get("project_id") or project_id),
             )
-            ok, err = approve_or_reject(aid, actor, "approve", "runtime one-click auto approve")
-            if not ok:
-                logs.append({"ts": ops_helpers._now_iso(), "level": "error", "node_id": nid, "message": "自动审批失败: " + str(err or "unknown")})
-                continue
-            req["approval_id"] = aid
-            validation = ops_helpers._validate_ops_request(req, node)
+            items.append({"node_id": nid, "status": "FAILED", "approval_id": aid})
+            logs.append({"ts": ops_helpers._now_iso(), "level": "warn", "node_id": nid,
+                         "message": f"需审批，未执行。审批单 {aid}"})
+            continue
         if bool((req.get("payload") or {}).get("switch_required")):
             logs.append(
                 {
@@ -244,6 +203,7 @@ def ops_platform_runtime_flow_control():
             )
         result = ops_helpers._execute_validated(req, node, validation)
         if not result.get("ok"):
+            items.append({"node_id": nid, "status": "FAILED"})
             logs.append({"ts": ops_helpers._now_iso(), "level": "error", "node_id": nid, "message": str(result.get("message") or result.get("error") or "execute failed")})
             continue
         job_id = str(((result.get("data") or {}).get("job_id")) or "")
@@ -272,7 +232,8 @@ def ops_platform_runtime_flow_control():
         "topology_id": scoped_topology_id,
         "topology_name": str(registry.get("name") or ""),
         "op": op,
-        "status": "queued",
+        "status": ("queued" if any(i["status"] == "PENDING" for i in items) else
+                   "success" if items and all(i["status"] == "SUCCESS" for i in items) else "failed"),
         "created_at": now,
         "updated_at": ops_helpers._now_iso(),
         "items": items,
@@ -293,7 +254,9 @@ def ops_platform_runtime_flow_status():
     if not run_obj:
         return jsonify({"ok": False, "error": "run_not_found"}), 404
 
-    jobs = ops_helpers._load_agent_jobs()
+    previous = str(run_obj.get("status") or "").lower()
+    writable = not run_obj.get("managed") and previous in ("running", "queued", "pending")
+    jobs = ops_helpers._load_agent_jobs() if writable else []
     job_map = {str(j.get("job_id") or ""): j for j in jobs if isinstance(j, dict) and j.get("job_id")}
     changed_logs: List[Dict[str, Any]] = []
     done = 0
@@ -303,7 +266,7 @@ def ops_platform_runtime_flow_status():
     timed_out = False
     try:
         base_dt = datetime.fromisoformat(created_at.replace("Z", ""))
-        timed_out = (datetime.utcnow() - base_dt).total_seconds() > 90
+        timed_out = writable and (datetime.utcnow() - base_dt).total_seconds() > 90
     except Exception:
         timed_out = False
 
@@ -314,12 +277,12 @@ def ops_platform_runtime_flow_status():
         prev = str(item.get("status") or "PENDING")
         row = job_map.get(job_id) or {}
         cur = str(row.get("status") or prev or "PENDING").upper()
-        if timed_out and cur in ("PENDING", "LEASED", "RUNNING"):
+        if writable and job_id and timed_out and cur in ("PENDING", "LEASED", "RUNNING"):
             cur = "TIMEOUT"
         item["status"] = cur
         if cur in ("SUCCESS", "FAILED", "TIMEOUT", "CANCELED", "SKIPPED"):
             done += 1
-        if cur in ("FAILED", "TIMEOUT", "CANCELED"):
+        if cur in ("FAILED", "TIMEOUT", "CANCELED", "SKIPPED"):
             fail += 1
         if cur != prev:
             msg = f"{item.get('node_id')}: {prev} -> {cur}"
@@ -331,14 +294,12 @@ def ops_platform_runtime_flow_status():
         run_logs = run_logs[-400:]
     run_obj["logs"] = run_logs
     total = len([x for x in items if isinstance(x, dict)])
-    if total == 0:
-        run_obj["status"] = "failed"
-    elif done >= total:
-        run_obj["status"] = "failed" if fail > 0 else "success"
-    else:
-        run_obj["status"] = "running"
-    run_obj["updated_at"] = ops_helpers._now_iso()
-    ops_helpers._upsert_runtime_run(run_obj)
+    if writable:
+        status = "running" if done < total else ("failed" if not total or fail else "success")
+        if changed_logs or status != previous:
+            run_obj["status"] = status
+            run_obj["updated_at"] = ops_helpers._now_iso()
+            ops_helpers._upsert_runtime_run(run_obj)
     debug_obj = {
         "server_time": ops_helpers._now_iso(),
         "run_updated_at": run_obj.get("updated_at"),
@@ -380,38 +341,9 @@ def ops_platform_runtime_active():
     project_id = str(request.args.get("project_id") or "").strip()
     env_key = ops_helpers._normalize_env_key(request.args.get("env_key") or "")
     topology_id = str(request.args.get("topology_id") or "").strip()
-    ctx = ops_helpers._resolve_topology_context(project_id, env_key, topology_id)
-    row = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
-    info = ops_helpers._runtime_active_for_scope(str(row.get("project_id") or project_id or ""), str(row.get("env_key") or env_key or ""), str(row.get("topology_id") or topology_id or ""))
-    scoped_pid = str(row.get("project_id") or project_id or "")
-    scoped_env = str(row.get("env_key") or env_key or "")
-    scoped_tid = str(row.get("topology_id") or topology_id or "")
-    live_verified = False
-    live_count = 0
-    live_total = 0
-    if scoped_pid and scoped_tid and ops_helpers._project_uses_runtime_topology(scoped_pid):
-        try:
-            topo = ops_helpers._load_topology_scoped(scoped_pid, scoped_env, scoped_tid)
-            topo_nodes = topo.get("nodes") if isinstance(topo.get("nodes"), list) else []
-            bindings = ops_helpers._load_scope_service_bindings(scoped_tid)
-            probe_stat = ops_helpers._refresh_runtime_service_probes_from_topology(scoped_pid, scoped_env, scoped_tid, topo_nodes, bindings)
-            live_count = int(probe_stat.get("live_count") or 0)
-            live_total = int(probe_stat.get("total") or 0)
-            live_verified = bool(live_total > 0 and live_count >= live_total and probe_stat.get("gateway_live"))
-        except Exception:
-            live_verified = False
-    return jsonify({
-        "ok": True,
-        "project_id": scoped_pid,
-        "env_key": scoped_env,
-        "topology_id": scoped_tid,
-        "active": bool(info.get("active")),
-        "run_id": str(info.get("run_id") or ""),
-        "status": str(info.get("status") or ""),
-        "reason": str(info.get("reason") or ""),
-        "live_verified": live_verified,
-        "live_count": live_count,
-        "live_total": live_total,
-    })
-
-
+    if not topology_id:
+        topology_id = next((row.get("topology_id") for row in ops_helpers._load_topology_registry()
+                            if row.get("project_id") == project_id
+                            and ops_helpers._normalize_env_key(row.get("env_key")) == env_key), "")
+    info = ops_helpers._runtime_active_for_scope(project_id, env_key, topology_id)
+    return jsonify(ok=True, project_id=project_id, env_key=env_key, **info)

@@ -17,8 +17,7 @@ from models.data import project_versions_db
 from repositories import release_orders, release_publication
 from models.db import get_cursor, init_db
 from services.release.bundle_service import run_scope_precheck
-from services.release.scope_resolver import resolve_network_profile, resolve_scope, resolve_topology_binding_for_scope
-from services.release.topology_binding_service import upsert_topology_binding
+from services.release.scope_resolver import resolve_scope, resolve_topology_binding_for_scope
 from services.release.order_constants import PUBLISHABLE_STATUSES
 from services.release.order_helpers import _bundle_id, _event, _find_version, _json, _now_iso
 
@@ -81,6 +80,36 @@ def _sync_version_row_from_publish(project_id: str, order: Dict[str, Any], bundl
         save_project_versions()
 
 
+def _order_version(project_id, order):
+    from services.release.version_id_utils import bare_version_id
+
+    vid = str(order.get("version_id") or "")
+    if "::" in vid and not vid.startswith(project_id + "::"):
+        return {}
+    version = _find_version(project_id, vid, "" if vid else order["version_code"])
+    if not version or (vid and bare_version_id(version.get("id")) != bare_version_id(vid)):
+        return {}
+    for key in ("version_code", "version_name", "scope_id", "platform", "channel_id", "env_key"):
+        expected, actual = str(order.get(key) or "").strip(), str(version.get(key) or "").strip()
+        if expected and actual and expected != actual:
+            return {}
+    return version
+
+
+def _order_scope(project_id, order):
+    scope = resolve_scope(project_id, order["env_key"], order["channel_id"],
+                          platform=order["platform"], auto_create=False)
+    if not scope or (order.get("scope_id") and order["scope_id"] != scope.get("scope_id")):
+        return {}
+    for key in ("project_id", "env_key", "channel_id", "platform"):
+        if scope.get(key) and str(scope[key]) != str(order.get(key)):
+            return {}
+    target = str((order.get("payload") or {}).get("target_topology_id") or "").strip()
+    if target:
+        scope = dict(scope, override={"topology_id": target})
+    return scope
+
+
 def precheck_release_order(
     project_id: str,
     order_id: str,
@@ -99,14 +128,14 @@ def precheck_release_order(
         runtime_mode = "block"
     try_auto_ensure = bool(auto_ensure_runtime) or should_auto_ensure_runtime(project_id, order["env_key"], policy)
     _order_crud()._transition(project_id, order_id, actor, "prechecking", "precheck_started", {})
-    version = _find_version(project_id, order["version_id"], order["version_code"])
+    version = _order_version(project_id, order)
     from services.admin.version_service import enrich_version_client_urls
 
     if not version:
         return _order_crud()._transition(project_id, order_id, actor, "precheck_failed", "precheck_failed",
                                          {"error": "发布单对应的版本不存在"})
     version = enrich_version_client_urls(project_id, version)
-    scope = resolve_scope(project_id, order["env_key"], order["channel_id"], platform=order["platform"], auto_create=False)
+    scope = _order_scope(project_id, order)
     if not scope:
         _order_crud()._transition(
             project_id,
@@ -203,9 +232,9 @@ def precheck_release_order(
             from services.ops.runtime_service import _runtime_active_for_scope
             runtime = _runtime_active_for_scope(project_id, order["env_key"], topology_id)
             if runtime.get("active"):
-                runtime_run_id = str(runtime.get("run_id") or runtime_ensure.get("run_id") or "")
+                runtime_run_id = str(runtime.get("run_id") or "")
         except Exception:
-            runtime_run_id = str(runtime_ensure.get("run_id") or "") if runtime_ensure else ""
+            runtime_run_id = ""
         result["runtime_run_id"] = runtime_run_id
         result["runtime_active"] = bool(runtime_run_id)
         if not runtime_run_id:
@@ -376,10 +405,10 @@ def publish_release_order(project_id: str, order_id: str, actor: str, *, reason=
 
 
 def _publish_release_order_body(project_id: str, order_id: str, actor: str, order: Dict[str, Any]) -> Dict[str, Any]:
-    version = _find_version(project_id, order["version_id"], order["version_code"])
+    version = _order_version(project_id, order)
     if not version:
         raise ValueError("发布单对应的版本不存在")
-    scope = resolve_scope(project_id, order["env_key"], order["channel_id"], platform=order["platform"], auto_create=False)
+    scope = _order_scope(project_id, order)
     if not scope:
         raise ValueError("发布作用域不存在")
     plan = dict(order.get("payload") or {})
@@ -392,23 +421,11 @@ def _publish_release_order_body(project_id: str, order_id: str, actor: str, orde
             "binding_source_label": "发布单指定拓扑",
             "binding": {},
         }
-        upsert_topology_binding(
-            {
-                "project_id": project_id,
-                "env_key": order["env_key"],
-                "channel_id": order["channel_id"],
-                "platform": str(order.get("platform") or "").strip().lower(),
-                "version_name": order["version_name"],
-                "topology_id": topology_id,
-            },
-            actor=actor,
-        )
     else:
         binding = resolve_topology_binding_for_scope(scope, order["version_name"])
         topology_id = str(binding.get("topology_id") or "")
     if not topology_id:
         raise ValueError("未命中拓扑绑定")
-    profile, profile_source = resolve_network_profile(scope, order["version_name"])
     runtime_run_id = ""
     try:
         from services.ops.runtime_service import _runtime_active_for_scope
@@ -417,7 +434,17 @@ def _publish_release_order_body(project_id: str, order_id: str, actor: str, orde
     except Exception:
         runtime_run_id = ""
     if not runtime_run_id:
-        raise ValueError("目标拓扑没有运行中的 runtime")
+        raise ValueError("目标拓扑尚未通过在线检查，请检查运行日志后重试")
+    from services.release.profile_builder import build_network_profile_from_topology
+    from services.ops.runtime_readiness import topology_nodes
+    from services.release.scope_resolver import find_manifest
+
+    nodes = topology_nodes(project_id, order["env_key"], topology_id)
+    if not nodes:
+        raise ValueError("目标拓扑已变更，请重新预检")
+    notice = (find_manifest(project_id) or {}).get("notice_url") or ""
+    profile = build_network_profile_from_topology({"nodes": nodes}, notice_url=notice)
+    profile_source = "topology"
     now = _now_iso()
     bundle_id = _bundle_id(order["scope_id"])
     from services.release.bundle_service import build_client_bootstrap_snapshot

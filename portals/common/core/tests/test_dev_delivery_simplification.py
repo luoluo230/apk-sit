@@ -47,11 +47,12 @@ class RuntimeEnsureServiceTests(unittest.TestCase):
         load_topo_mock,
         spawn_mock,
     ):
-        active_mock.side_effect = [
-            {"active": False, "run_id": ""},
-            {"active": True, "run_id": "run-new"},
-        ]
-        load_topo_mock.return_value = {"nodes": [{"id": "gs-1"}], "edges": []}
+        active_mock.side_effect = lambda *_: (
+            {"active": True, "run_id": upsert_mock.call_args.args[0]["run_id"]}
+            if upsert_mock.called else {"active": False, "run_id": ""}
+        )
+        load_topo_mock.return_value = {"registry": {"project_id": "p1", "env_key": "development",
+                                                   "topology_id": "topo-1"}, "nodes": [{"id": "gs-1"}], "edges": []}
         out = res.ensure_runtime_for_scope("p1", "development", "topo-1", "tester", poll_sec=5)
         self.assertTrue(out["active"])
         self.assertTrue(out["started"])
@@ -171,3 +172,21 @@ class PrecheckAutoEnsureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_order_version_never_replaces_missing_id_with_same_code():
+    order = _order(version_id="p1::missing", version_code="12")
+    with mock.patch.dict(opf.project_versions_db, {"p1": [dict(id="p1::other", version_code="12")]}):
+        assert not opf._order_version("p1", order)
+        assert not opf._order_version("p1", dict(order, version_id="p2::other"))
+        assert not opf._order_version("p1", dict(order, version_id="other", version_code="13"))
+        assert opf._order_version("p1", dict(order, version_id="other"))["id"] == "p1::other"
+
+
+def test_order_override_does_not_mutate_shared_scope():
+    scope = dict(scope_id="test", override={"topology_id": "old"})
+    order = _order(scope_id="test", payload={"target_topology_id": "new"})
+    with mock.patch.object(opf, "resolve_scope", return_value=scope):
+        assert not opf._order_scope("p1", dict(order, scope_id="wrong"))
+        assert opf._order_scope("p1", order)["override"]["topology_id"] == "new"
+        assert scope["override"]["topology_id"] == "old"

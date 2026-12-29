@@ -60,3 +60,11 @@
 使用 scripts/workstation_browser_gate.py 内的 order_browser_cases，记录在本地 docs/evidence/2026-12-29/P7-04B。Chrome 六档页面宽度均无横向溢出。1440 宽仍为主区与右栏，375 宽折为一列，保留阶段、四个页签与菜单。红色发布与回滚确认、蓝色审批、灰色只读、失败提示及 Esc 后焦点恢复 PASS。页面沿用 P19 排版与 P7 外框，未做像素一致声明。
 
 实际接口为 /api/projects/<project_id>/release-orders/<order_id> 及其 next-action、approve、publish、precheck、cancel、expand-gray、verify、rollback。隔离库预置历史单和当前单。审批与原因、只读用户访问详情及编辑与取消 403、缺失版本发布和再预检失败、取消、10% 扩至全量、验证失败、回滚、审计、恢复后验证 PASS。/api/public/runtime-bootstrap 返回恢复后的历史包与本地目录 URL。清单与文件由临时 HTTP 服务提供。此用例未部署真实拓扑、未执行生产发布。
+
+### 04B 本地发布复核 · 2026-12-29
+
+沿用 P19 和原确认弹窗。本次只调整开发者平台发布判断和编排记录。启动中、执行失败、缺节点、作用域不符、网关握手失败均不能通过发布检查。临时拓扑只用于当前发布单。任务刷新应保留后台写入的节点和日志，重复读取不推进状态。
+
+Chrome 运行 scripts/workstation_browser_gate.py，调用 order_runtime_cases.py。隔离测试库预置已审批的发布单和编排记录，临时回环网关实际响应 WebSocket 握手。运行中刷新、成功后重复读、错误拓扑拒绝、在线发布、校验新包网关地址、关闭监听后拒绝下一张发布单、原包和项目绑定保持不变均 PASS。覆盖 /api/ops-platform/runtime/flow-status、/api/ops-platform/runtime/active 和发布单 publish。六档宽度未溢出。本次未运行线上 Agent、完整游戏集群或生产发布。
+
+本机 docs/evidence/2026-12-29/P7-04B/runtime 下保存浏览器、双库、全量回归及临时服务日志。

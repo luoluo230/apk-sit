@@ -151,6 +151,8 @@ def _runtime_orchestrate_start_worker(
         _runtime_run_patch(run_id, items=items)
     total = len(ordered_ids)
     fail = 0
+    if (_find_runtime_run(run_id) or {}).get("status") != "running":
+        return
 
     _runtime_orchestrator_log(run_id, "cluster", "info", "Step 0/{}: 检查并启动 Mongo/Redis 基础设施".format(total))
     infra_ok, infra_msg = _ensure_runtime_infra_ports(
@@ -169,6 +171,8 @@ def _runtime_orchestrate_start_worker(
         return
 
     for seq, nid in enumerate(ordered_ids, start=1):
+        if (_find_runtime_run(run_id) or {}).get("status") != "running":
+            return
         topo_node = id_to_node.get(nid)
         if not isinstance(topo_node, dict):
             _runtime_orchestrator_set_item(items, nid, "FAILED")
@@ -255,18 +259,10 @@ def _runtime_orchestrate_start_worker(
 
     probe_stat = _refresh_runtime_service_probes_from_topology(pid, env, tid, topo_nodes, service_bindings, bindings)
     gateway_live = bool(probe_stat.get("gateway_live"))
-    game_ok = bool(fail == 0 and gateway_live)
     _consolidate_runtime_agents_to_canonical(pid)
-    if fail > 0 and gateway_live and int(probe_stat.get("live_count") or 0) >= max(1, int(probe_stat.get("total") or 0) - 1):
-        final_status = "success"
-        _runtime_orchestrator_log(
-            run_id,
-            "cluster",
-            "info",
-            f"启动编排降级成功: gateway_live={gateway_live}, live={probe_stat.get('live_count')}/{probe_stat.get('total')}, step_fail={fail}",
-        )
-    else:
-        final_status = "success" if fail == 0 else "failed"
+    final_status = "success" if fail == 0 and items and all(
+        item.get("status") == "SUCCESS" for item in items
+    ) else "failed"
     _runtime_orchestrator_log(
         run_id,
         "cluster",
@@ -308,8 +304,8 @@ def _spawn_runtime_start_orchestration(
     ]
     _runtime_run_patch(run_id, items=items, logs_append=logs, status="running")
     threading.Thread(
-        target=_runtime_orchestrate_start_worker,
-        args=(run_id, pid, env, tid, topo_nodes, topo_edges, service_bindings, agent_bindings, actor),
+        target=_run_worker_safely,
+        args=(_runtime_orchestrate_start_worker, run_id, pid, env, tid, topo_nodes, topo_edges, service_bindings, agent_bindings, actor),
         daemon=True,
     ).start()
     return {"items": items, "logs": logs, "failed": 0, "status": "running", "async": True}

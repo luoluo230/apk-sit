@@ -1,61 +1,53 @@
-# -*- coding: utf-8 -*-
-"""Runtime scope activity helpers (extracted from ops.helpers)."""
+"""Separate orchestration progress from service availability."""
+import logging
+from datetime import datetime, timezone
 
-from __future__ import annotations
-
-from typing import Any, Dict
-
+from services.ops.runtime_readiness import sample
 from services.ops.storage import _load_runtime_runs
 from services.ops.topology_service import _normalize_env_key
 
 
-def _runtime_active_for_scope(project_id: str, env_key: str, topology_id: str) -> Dict[str, Any]:
+def _created(row):
+    # Reading a flow's status may update updated_at. It must never reorder start and stop.
+    try:
+        dt = datetime.fromisoformat(str(row.get("created_at") or row.get("updated_at") or "").replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _runtime_active_for_scope(project_id, env_key, topology_id):
     pid = str(project_id or "").strip()
     env = _normalize_env_key(env_key)
     tid = str(topology_id or "").strip()
-    rows = _load_runtime_runs()
-    latest_start = None
-    latest_stop = None
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        if pid and str(row.get("project_id") or "") != pid:
-            continue
-        if env and _normalize_env_key(row.get("env_key") or "") != env:
-            continue
-        if tid and str(row.get("topology_id") or "") != tid:
-            continue
-        op = str(row.get("op") or "").lower()
-        ts = str(row.get("updated_at") or row.get("created_at") or "")
-        if op == "start":
-            prev_ts = str((latest_start or {}).get("updated_at") or (latest_start or {}).get("created_at") or "")
-            if latest_start is None or ts >= prev_ts:
-                latest_start = row
-        if op == "stop":
-            prev_ts = str((latest_stop or {}).get("updated_at") or (latest_stop or {}).get("created_at") or "")
-            if latest_stop is None or ts >= prev_ts:
-                latest_stop = row
-    if not latest_start:
-        return {"active": False, "run_id": "", "status": "", "reason": "no_start_run"}
-    start_ts = str(latest_start.get("updated_at") or latest_start.get("created_at") or "")
-    stop_ts = str((latest_stop or {}).get("updated_at") or (latest_stop or {}).get("created_at") or "")
-    stop_st = str((latest_stop or {}).get("status") or "").lower()
-    if latest_stop and stop_ts and start_ts and stop_ts >= start_ts:
-        if stop_st in ("success", "running", "queued"):
-            return {
-                "active": False,
-                "run_id": str(latest_stop.get("run_id") or latest_start.get("run_id") or ""),
-                "status": stop_st,
-                "reason": "stopped_after_start" if stop_st == "success" else "stop_in_progress",
-            }
-        if stop_st in ("failed", "timeout", "canceled"):
-            return {
-                "active": True,
-                "run_id": str(latest_start.get("run_id") or ""),
-                "status": str(latest_start.get("status") or ""),
-                "reason": "stop_failed",
-            }
-    start_st = str(latest_start.get("status") or "").lower()
-    if start_st in ("failed", "success", "timeout", "canceled"):
-        return {"active": False, "run_id": str(latest_start.get("run_id") or ""), "status": start_st, "reason": "start_finished"}
-    return {"active": True, "run_id": str(latest_start.get("run_id") or ""), "status": start_st, "reason": "start_alive"}
+    rows = [r for r in _load_runtime_runs(pid, env, tid)
+            if isinstance(r, dict) and r.get("project_id") == pid and _normalize_env_key(r.get("env_key")) == env
+            and (not tid or r.get("topology_id") == tid)]
+    result = dict(active=False, live_verified=False, live_count=0, live_total=0,
+                  run_id="", status="", reason="no_start_run", topology_id=tid)
+    start = max((r for r in rows if r.get("op") == "start"), key=_created, default=None)
+    if start:
+        tid = start.get("topology_id") or ""
+    stop = max((r for r in rows if r.get("op") == "stop" and r.get("topology_id") == tid),
+               key=_created, default=None)
+    if stop and (not start or _created(stop) >= _created(start)):
+        status = str(stop.get("status") or "").lower()
+        reason = "stop_in_progress" if status in ("queued", "pending", "running") else (
+            "stopped_after_start" if status == "success" else "stop_failed")
+        return dict(result, topology_id=tid, run_id=stop.get("run_id"), status=status, reason=reason)
+    if not start:
+        return result
+    status = str(start.get("status") or "").lower()
+    result.update(topology_id=tid, run_id=start.get("run_id"), status=status)
+    if status in ("queued", "pending", "running"):
+        return dict(result, reason="start_in_progress")
+    if status != "success" or not result["run_id"]:
+        return dict(result, reason="start_failed")
+    try:
+        result.update(sample(pid, env, tid, start))
+    except Exception:
+        logging.getLogger(__name__).exception("Runtime probe failed for %s/%s/%s", pid, env, tid)
+        return dict(result, reason="probe_failed")
+    if result["live_total"] and result["live_count"] == result["live_total"]:
+        return dict(result, active=True, live_verified=True, reason="start_alive")
+    return dict(result, reason="not_ready")

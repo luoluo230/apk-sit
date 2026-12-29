@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from flask import session
+from repositories import runtime_runs
 from models.data import get_system_config, set_system_config
 from services.ops.constants import (
     OPS_AGENT_JOBS_KEY,
@@ -126,9 +127,9 @@ def _save_agent_jobs(rows: List[Dict[str, Any]]) -> None:
 
 # ── Runtime Runs ─────────────────────────────────────────────────────
 
-def _load_runtime_runs() -> List[Dict[str, Any]]:
+def _load_runtime_runs(project_id="", env_key="", topology_id="") -> List[Dict[str, Any]]:
     if _use_sqlite():
-        return _sqlite_load_runtime_runs()
+        return runtime_runs.recent(project_id, env_key, topology_id)
     raw = _load_json_config(OPS_RUNTIME_RUNS_KEY, [])
     return raw if isinstance(raw, list) else []
 
@@ -139,7 +140,7 @@ def _save_runtime_runs(rows: List[Dict[str, Any]]) -> None:
         return
     items = rows if isinstance(rows, list) else []
     if len(items) > 80:
-        items = items[-80:]
+        items = items[:80]
     _save_json_config(OPS_RUNTIME_RUNS_KEY, items, description="Ops runtime start/stop run logs")
 
 
@@ -151,15 +152,14 @@ def _upsert_runtime_run(run_obj: Dict[str, Any]) -> None:
         _sqlite_upsert_runtime_run(run_obj)
         return
     rows = _load_runtime_runs()
-    replaced = False
-    for idx, row in enumerate(rows):
-        if str((row or {}).get("run_id") or "") == rid:
-            rows[idx] = run_obj
-            replaced = True
+    for row in rows:
+        if row.get("run_id") == rid:
+            if str(row.get("status") or "").lower() not in {"pending", "running", "queued"}:
+                return
+            if any(row.get(k) != run_obj.get(k) for k in ("op", "project_id", "env_key", "topology_id")):
+                return
             break
-    if not replaced:
-        rows.insert(0, run_obj)
-    _save_runtime_runs(rows)
+    _save_runtime_runs([run_obj] + [r for r in rows if r.get("run_id") != rid])
 
 
 def _find_runtime_run(run_id: str) -> Optional[Dict[str, Any]]:
@@ -397,7 +397,9 @@ def _sqlite_load_agent_jobs() -> List[Dict[str, Any]]:
     init_db()
     with _db_lock:
         rows = _get_conn().execute(
-            "SELECT * FROM ops_agent_jobs ORDER BY created_at ASC LIMIT 1200"
+            "SELECT * FROM ops_agent_jobs WHERE upper(status) IN ('PENDING','LEASED','RUNNING') "
+            "OR job_id IN (SELECT job_id FROM ops_agent_jobs ORDER BY created_at DESC, job_id DESC LIMIT 1200) "
+            "ORDER BY created_at, job_id"
         ).fetchall()
     return [_normalize_agent_job_from_sqlite(dict(r)) for r in rows]
 
@@ -450,89 +452,20 @@ def _sqlite_save_agent_jobs(rows: List[Dict[str, Any]]) -> None:
             )
 
 
-def _sqlite_load_runtime_runs() -> List[Dict[str, Any]]:
-    from models.db import init_db, _db_lock, _get_conn
-    init_db()
-    with _db_lock:
-        rows = _get_conn().execute(
-            "SELECT * FROM ops_runtime_runs ORDER BY updated_at DESC LIMIT 80"
-        ).fetchall()
-    result = []
-    for r in rows:
-        d = dict(r)
-        for k in ("nodes",):
-            try:
-                d[k] = json.loads(d.get(k) or "[]")
-            except (json.JSONDecodeError, TypeError):
-                d[k] = []
-        for k in ("result",):
-            try:
-                d[k] = json.loads(d.get(k) or "{}")
-            except (json.JSONDecodeError, TypeError):
-                d[k] = {}
-        result.append(d)
-    return result
+def _sqlite_load_runtime_runs():
+    return runtime_runs.recent()
 
 
-def _sqlite_save_runtime_runs(rows: List[Dict[str, Any]]) -> None:
-    from models.db import init_db, get_cursor
-    init_db()
-    now = _now_iso()
-    with get_cursor() as cur:
-        for r in (rows if isinstance(rows, list) else []):
-            if not isinstance(r, dict):
-                continue
-            rid = str(r.get("run_id", "")).strip()
-            if not rid:
-                continue
-            cur.execute(
-                """INSERT INTO ops_runtime_runs (run_id, project_id, env_key, topology_id,
-                   op, status, nodes, result, error, created_at, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                   ON CONFLICT(run_id) DO UPDATE SET
-                     status=excluded.status, result=excluded.result,
-                     error=excluded.error, updated_at=excluded.updated_at""",
-                (
-                    rid,
-                    str(r.get("project_id", "")),
-                    str(r.get("env_key", "")),
-                    str(r.get("topology_id", "")),
-                    str(r.get("op", "")),
-                    str(r.get("status", "")),
-                    json.dumps(r.get("nodes", []), ensure_ascii=False),
-                    json.dumps(r.get("result", {}), ensure_ascii=False),
-                    str(r.get("error", "")),
-                    str(r.get("created_at", now)),
-                    now,
-                ),
-            )
+def _sqlite_save_runtime_runs(rows):
+    runtime_runs.save(rows)
 
 
-def _sqlite_upsert_runtime_run(run_obj: Dict[str, Any]) -> None:
-    _sqlite_save_runtime_runs([run_obj])
+def _sqlite_upsert_runtime_run(run_obj):
+    runtime_runs.save([run_obj])
 
 
-def _sqlite_find_runtime_run(run_id: str) -> Optional[Dict[str, Any]]:
-    from models.db import init_db, _db_lock, _get_conn
-    init_db()
-    with _db_lock:
-        row = _get_conn().execute(
-            "SELECT * FROM ops_runtime_runs WHERE run_id=?", (run_id,)
-        ).fetchone()
-    if not row:
-        return None
-    d = dict(row)
-    for k in ("nodes",):
-        try:
-            d[k] = json.loads(d.get(k) or "[]")
-        except (json.JSONDecodeError, TypeError):
-            d[k] = []
-    for k in ("result",):
-        try:
-            d[k] = json.loads(d.get(k) or "{}")
-        except (json.JSONDecodeError, TypeError):
-            d[k] = {}
-    return d
+def _sqlite_find_runtime_run(run_id):
+    return runtime_runs.find(run_id)
 
 
 def _sqlite_load_events(limit: int = 200, project_id: str = "") -> List[Dict[str, Any]]:

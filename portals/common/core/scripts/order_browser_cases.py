@@ -149,6 +149,8 @@ def check_orders(page, base, out):
     assert response.ok, response.status
     assert response.json()["active_bundle_id"] == "pkg-previous"
     assert response.json()["bootstrap"]["catalog_url"] == base + "/order-assets/catalog.bin"
+    from order_runtime_cases import check_runtime_publish
+    check_runtime_publish(page, base, sid, visit, operate)
     print("Approval, failed publish, precheck, cancel, rollout, verification, rollback and bootstrap passed", flush=True)
 
 
