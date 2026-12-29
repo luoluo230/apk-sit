@@ -119,6 +119,7 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<script src="/static/delivery_scope.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/journey_common.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/delivery_client_health.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/delivery_order_actions.js?v={{DELIVERY_ASSET_VER}}"></script>'
             f'<script src="/static/delivery_order_detail.js?v={DELIVERY_ASSET_VER}"></script>'
         )
     elif template_name == "casual_services_console.html":

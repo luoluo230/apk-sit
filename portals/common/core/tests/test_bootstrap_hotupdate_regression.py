@@ -55,6 +55,7 @@ class BootstrapHotupdateRegressionTests(unittest.TestCase):
         errors = compare_bootstrap_views(drift, base)
         self.assertTrue(any("catalog_url" in e for e in errors))
 
+    @mock.patch("services.release.bundle_service.find_bootstrap_bundle")
     @mock.patch("services.release.order_publish_lifecycle.run_bootstrap_smoke_for_order")
     @mock.patch("services.release.scope_resolver.resolve_network_profile")
     @mock.patch("services.release.scope_resolver.resolve_scope")
@@ -67,6 +68,7 @@ class BootstrapHotupdateRegressionTests(unittest.TestCase):
         resolve_scope,
         resolve_np,
         smoke_fn,
+        select_bundle,
     ):
         order = {
             "release_order_id": "ro-reg-1",
@@ -100,6 +102,8 @@ class BootstrapHotupdateRegressionTests(unittest.TestCase):
                 }
             },
         }
+        bundle["client"].update(platform="android", is_revoked=False)
+        select_bundle.return_value = bundle
         get_order.return_value = order
         find_bundle.return_value = bundle
         resolve_scope.return_value = {"scope_id": "scope-reg", "project_id": "GomeKu"}
@@ -107,7 +111,11 @@ class BootstrapHotupdateRegressionTests(unittest.TestCase):
         smoke_fn.return_value = {"ok": True, "checks": []}
 
         out = run_hotupdate_regression_for_order("GomeKu", "ro-reg-1")
-        self.assertTrue(out.get("ok"))
+        self.assertTrue(out.get("ok"), out)
+        select_bundle.return_value = {**bundle, "bundle_id": "wrong"}
+        wrong = run_hotupdate_regression_for_order("GomeKu", "ro-reg-1")
+        self.assertFalse(wrong["ok"])
+        self.assertIn("active_bundle_id drift", str(wrong["checks"]))
 
 
 if __name__ == "__main__":

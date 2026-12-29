@@ -485,7 +485,8 @@
     document.getElementById("cjVerifyPass")?.addEventListener("click", async () => {
       if (!oid) return toast("缺少发布单", "error");
       try {
-        await api(`/api/projects/${encodeURIComponent(projectId)}/release-orders/${encodeURIComponent(oid)}/verify`, { method: "POST", body: JSON.stringify({ ok: true }) });
+        const result = await api(`/api/projects/${encodeURIComponent(projectId)}/release-orders/${encodeURIComponent(oid)}/verify`, { method: "POST", body: JSON.stringify({ ok: true }) });
+        if (result?.status !== "verified") throw new Error("验证未通过，请核对发布记录");
         toast("验证通过");
         load();
       } catch (e) { toast(e.message, "error"); }
@@ -504,7 +505,7 @@
         const reason = promptReason("回滚");
         await api(`/api/projects/${encodeURIComponent(projectId)}/scopes/${encodeURIComponent(scopeId)}/rollback`, {
           method: "POST",
-          body: JSON.stringify({ target_bundle_id: bundleId, reason }),
+          body: JSON.stringify({ bundle_id: bundleId, reason }),
         });
         toast("已回滚");
         load();

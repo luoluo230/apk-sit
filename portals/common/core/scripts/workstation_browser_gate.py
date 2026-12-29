@@ -15,6 +15,7 @@ from threading import Thread
 from werkzeug.serving import make_server
 
 from pipeline_browser_cases import check_pipeline_layout
+from order_browser_cases import check_orders, check_order_viewer, install_order_assets
 from release_console_browser_cases import check_release_console
 
 CORE = Path(__file__).resolve().parents[1]
@@ -24,6 +25,7 @@ OUT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 def isolated_site(root, password):
     sys.path.insert(0, str(CORE))
     os.environ.update(
+        RELEASE_FEISHU_NOTIFY="0",
         UNITY_PROJECT_PATH=str(root / "unity"),
         DATABASE_URL="sqlite://", USE_SQLITE="true", APP_PORTAL_MODE="admin",
         BAAS_STANDALONE="0", PORTAL_SERVER_FRAMEWORKS="all", APK_DEBUG="false",
@@ -174,6 +176,8 @@ def exercise(page, base, password):
     check_pipeline(page, base)
     check_split_assets(page, base)
     check_release_console(page, base, OUT)
+    check_orders(page, base, OUT)
+    check_order_viewer(page, base, password)
     assert not failures, sorted(set(failures))
     return results
 
@@ -690,6 +694,7 @@ def main():
         from services.commercial_release_plan import DEFAULT_RESOURCE_SERVER
 
         assert DEFAULT_RESOURCE_SERVER == base + "/test-assets"
+        install_order_assets(app)
         app.add_url_rule("/test-assets/<path:filename>", "missing_test_artifact", lambda filename: ("", 404))
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

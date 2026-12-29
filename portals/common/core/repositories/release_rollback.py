@@ -37,7 +37,7 @@ def _save_bundle(cur, row, data, previous, now):
            previous, row["release_order_id"], row["payload"]))
 
 
-def restore(project, target, actor, now, *, expected_order_id="", check_transition):
+def restore(project, target, actor, now, *, expected_order_id="", check_transition, reason=""):
     init_db()
     scope, oid, bid = target["scope_id"], target["release_order_id"], target["bundle_id"]
     live = target["active_bundle_id"]
@@ -82,7 +82,7 @@ def restore(project, target, actor, now, *, expected_order_id="", check_transiti
                        WHERE project_id=? AND release_order_id=? AND scope_id=? AND bundle_id=?
                          AND status=? AND updated_at=?""",
               (now, now, project, oid, scope, bid, target["status"], target["updated_at"]))
-        detail = {"bundle_id": bid, "previous_bundle_id": live, "scope_id": scope}
+        detail = {"reason": reason, "bundle_id": bid, "previous_bundle_id": live, "scope_id": scope}
         if previous:
             append_event(cur, previous_id, "rolled_back", actor, previous["status"], "rolled_back", detail)
         append_event(cur, oid, "rollback_restored", actor, target["status"], "published", detail)

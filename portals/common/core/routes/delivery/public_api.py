@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from routes.delivery.public_config import baas_bootstrap, release_config, _bootstrap_response
+from routes.delivery.public_config import baas_bootstrap, release_config
+from services.release.bootstrap_response import bootstrap_response
 
 from flask import jsonify, make_response, request
 
@@ -92,7 +93,7 @@ def runtime_bootstrap():
         or channel_name
     ).strip()
     return jsonify(
-        _bootstrap_response(
+        bootstrap_response(
             project_id,
             channel_name,
             effective,

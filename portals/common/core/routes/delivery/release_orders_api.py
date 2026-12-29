@@ -66,6 +66,7 @@ def register_release_order_routes(bp) -> None:
         payload = request.get_json(silent=True) or {}
         if not isinstance(payload, dict):
             return jsonify(ok=False, error="请求体应为对象"), 400
+        reason = str(payload.get("reason") or "").strip()
         if action == "expand-gray":
             fields = [key for key in ("target_ratio", "rollout_percentage") if key in payload]
             if len(fields) != 1:
@@ -79,20 +80,19 @@ def register_release_order_routes(bp) -> None:
         handlers = {
             "build": lambda: request_build(project_id, order_id, _actor()),
             "precheck": lambda: precheck_release_order(
-                project_id,
-                order_id,
-                _actor(),
-                auto_ensure_runtime=auto_ensure,
+                project_id, order_id, _actor(), auto_ensure_runtime=auto_ensure,
             ),
             "approve": lambda: approve_release_order(
-                project_id, order_id, _actor(), str(payload.get("note") or "")
+                project_id, order_id, _actor(), str(payload.get("note") or reason)
             ),
-            "publish": lambda: publish_release_order(project_id, order_id, _actor()),
+            "publish": lambda: publish_release_order(project_id, order_id, _actor(), reason=reason),
             "verify": lambda: verify_release_order(
                 project_id, order_id, _actor(), bool(payload.get("ok", True))
             ),
-            "rollback": lambda: rollback_release_order(project_id, order_id, _actor()),
-            "cancel": lambda: cancel_release_order(project_id, order_id, _actor()),
+            "rollback": lambda: rollback_release_order(
+                project_id, order_id, _actor(), reason=reason, expected_live=str(payload.get("expected_live") or ""),
+            ),
+            "cancel": lambda: cancel_release_order(project_id, order_id, _actor(), reason=reason),
             "expand-gray": lambda: expand_gray_rollout(
                 project_id, order_id, _actor(), target_ratio=ratio,
             ),

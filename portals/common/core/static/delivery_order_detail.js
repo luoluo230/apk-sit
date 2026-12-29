@@ -24,7 +24,7 @@
     if (!response.ok || result.ok === false) throw new Error(result.error || "请求失败");
     return result.data;
   });
-  const toast = DC.toast || ((message, type="success") => alert(message));
+  const toast = PortalUI.notify;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const pollRuntimeActive = async (scope, tries = 24) => {
     const qs = new URLSearchParams({
@@ -356,7 +356,7 @@
       item.status === "precheck_failed" && (item.artifacts || []).some((x) => String(x.status || "").toLowerCase() === "missing") && (pipelineInfo?.readiness?.ready)
         ? { action: "build", label: "触发 Jenkins 构建", primary: true }
         : null,
-      { href: links.edit, label: "编辑发布计划", primary: item.status === "precheck_failed" && !(item.artifacts || []).some((x) => String(x.status || "").toLowerCase() === "missing") },
+      links.edit && { href: links.edit, label: "编辑发布计划", primary: item.status === "precheck_failed" && !(item.artifacts || []).some((x) => String(x.status || "").toLowerCase() === "missing") },
       { href: links.buildHistory, label: "查看构建历史" },
       { href: links.buildConfig, label: "配置版本组管线" },
       item.status === "precheck_failed" ? { action: "precheck", label: "重新预检", primary: !(item.artifacts || []).some((x) => String(x.status || "").toLowerCase() === "missing") } : null,
@@ -467,6 +467,9 @@
       return;
     }
     const links=orderScopeLinks(item);
+    const canOperate = page.dataset.operate === "yes";
+    const canEdit = canOperate && ["draft", "precheck_failed", "artifacts_ready"].includes(item.status);
+    if (!canEdit) links.edit = "";
     let pipelineInfo=item.pipeline_snapshot||null;
     if(!pipelineInfo&&item.version_id){
       try{
@@ -475,8 +478,8 @@
     }
     document.getElementById("orderTitle").innerHTML=`发布单详情 ${status(item.status)}`;
     document.getElementById("orderSubtitle").textContent=`发布单编号：${item.release_order_id} · 更新于 ${item.updated_at || item.created_at || "-"}`;
-    const primary=nextAction.primary||{};
-    const more=nextAction.more||[];
+    const primary = canOperate ? nextAction.primary || {} : {label:"仅可查看", disabled:true};
+    const more = canOperate ? (nextAction.more || []).filter(x => x.action !== "edit" || canEdit) : [];
     const failed=String(item.status||"").includes("failed");
     renderJourneyProgress(document.getElementById("orderJourneyProgress"), nextAction.phases||["准备","构建","发版"], nextAction.phase_index??0, failed);
     const actionsHost=document.getElementById("orderActions");
@@ -568,26 +571,18 @@
       detailRow("Bundle", item.bundle_id || "-", item.bundle_id?"已生成":"未生成", { tone: item.bundle_id?"success":"muted" }),
       detailRow("Active Bundle", item.active_bundle_id || "-", item.bundle_id===item.active_bundle_id&&item.bundle_id?"当前生效":"", { tone: item.bundle_id===item.active_bundle_id&&item.bundle_id?"success":"muted" }),
     ].join("");
-    const eventLabels={created:"创建",draft_updated:"草稿更新",build_completed:"构建完成",prechecked:"预检",approved:"审批",published:"发布",verified:"验证",cancelled:"取消",rolled_back:"回滚"};
-    document.getElementById("orderEvents").innerHTML=(item.events||[]).map(x=>`<div class="timeline-row"><strong>${esc(eventLabels[x.event_type]||x.event_type)} · ${esc(statusLabels[x.to_status]||x.to_status||"")}</strong><span>${esc(x.actor)} · ${esc(x.created_at)}</span></div>`).join("")||'<div class="ui-empty">暂无事件</div>';
-    const dialog=document.getElementById("orderActionDialog"),reason=document.getElementById("orderActionReason");let pendingAction="";
-    const closeDialog=()=>{pendingAction="";reason.value="";dialog.classList.add("is-hidden");dialog.setAttribute("aria-hidden","true");};
-    const executeAction=async(action,operationReason="")=>{try{await api(`/api/projects/${projectId}/release-orders/${orderId}/${action}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:operationReason})});toast("操作已提交");loadOrderDetail();}catch(error){toast(friendlyError(error,"操作失败"),"error");}};
-    document.getElementById("orderActionDialogClose").onclick=closeDialog;document.getElementById("orderActionDialogCancel").onclick=closeDialog;
-    document.getElementById("orderActionDialogConfirm").onclick=async()=>{const action=pendingAction,operationReason=reason.value.trim();if(["publish","rollback","cancel"].includes(action)&&!operationReason){toast("请填写操作原因","error");return;}closeDialog();await executeAction(action,operationReason);};
-    const handleNextAction=async(button)=>{
-      const action=button.dataset.nextAction;
-      if(!action||button.disabled)return;
-      if(action==="view_build"||action==="edit"||action==="view")return;
-      if(["build","precheck","verify"].includes(action)){await executeAction(action);return;}
-      pendingAction=action;
-      document.getElementById("orderActionDialogTitle").textContent=`确认${button.textContent.trim()}`;
-      document.getElementById("orderActionDialogHint").textContent=["publish","rollback","cancel"].includes(action)?"该操作会改变发布状态，请填写原因后确认。":"请确认本次操作影响范围。";
-      dialog.classList.remove("is-hidden");dialog.setAttribute("aria-hidden","false");
-    };
-    actionsHost.querySelectorAll("[data-next-action]").forEach(button=>button.addEventListener("click",()=>handleNextAction(button)));
-    page.querySelectorAll("#orderIssues [data-next-action], #orderFixRail [data-next-action], #orderArtifacts [data-next-action], #orderPrecheck [data-next-action]").forEach(button=>button.addEventListener("click",()=>handleNextAction(button)));
+    const eventLabels={publish_failed:"发布失败",precheck_failed:"预检失败",precheck_started:"开始预检",verify_started:"开始验证",approval_tier_passed:"分级审批",verify_failed:"验证失败",gray_expanded:"灰度扩量",publish_started:"开始发布",rollback_restored:"回滚恢复",created:"创建",draft_updated:"草稿更新",build_completed:"构建完成",prechecked:"预检",approved:"审批",published:"发布",verified:"验证",cancelled:"取消",rolled_back:"回滚"};
+    document.getElementById("orderEvents").innerHTML=(item.events||[]).map(x=>`<div class="timeline-row"><strong>${esc(eventLabels[x.event_type]||x.event_type)} · ${esc(statusLabels[x.to_status]||x.to_status||"")}</strong><span>${esc(x.actor)} · ${esc(x.created_at)}${(x.payload?.reason || x.payload?.note || x.payload?.error) ? " · " + esc(x.payload.reason || x.payload.note || x.payload.error) : ""}</span></div>`).join("")||'<div class="ui-empty">暂无事件</div>';
+    if (!["artifacts_ready", "precheck_failed", "publish_failed", "ready", "approved"].includes(item.status)) {
+      page.querySelectorAll("button[data-next-action=precheck],button[data-runtime-node]").forEach(b => b.remove());
+    }
+    window.bindOrderActions(page, item, nextAction, loadOrderDetail);
     page.querySelectorAll("[data-runtime-node]").forEach((button) => {
+      if (!canOperate) {
+        button.disabled = true;
+        button.title = "当前账号仅可查看";
+        return;
+      }
       button.addEventListener("click", async () => {
         const action = {
           project_id: button.dataset.runtimeProject || projectId,
@@ -595,18 +590,19 @@
           topology_id: button.dataset.runtimeTopology || "",
           node_id: button.dataset.runtimeNode || "",
         };
-        button.disabled = true;
-        try { await handleRuntimeStart(action); } catch (error) { toast(friendlyError(error, "启动运行态失败"), "error"); } finally { button.disabled = false; }
+        const answer = await PortalUI.confirmAction({
+          title: "启动运行态", message: "将在目标节点启动服务并重新预检。请核对节点和环境。",
+          details: {项目:action.project_id, 环境:action.env_key, 拓扑:action.topology_id, 节点:action.node_id},
+          acknowledgement: "已核对服务影响范围", action:"确认启动",
+        });
+        if (!answer) return;
+        try {
+          await PortalUI.run("release-order:" + item.release_order_id, button, () => handleRuntimeStart(action));
+        } catch (error) {
+          PortalUI.notify(friendlyError(error, "启动运行态失败"), "error");
+        }
       });
     });
-    const moreToggle=actionsHost.querySelector("[data-toggle-order-more]");
-    const moreMenu=actionsHost.querySelector("[data-order-more]");
-    if(moreToggle&&moreMenu){
-      moreToggle.onclick=(event)=>{event.stopPropagation();moreMenu.classList.toggle("open");};
-      const closeMoreMenu=(event)=>{if(!moreMenu.contains(event.target)&&event.target!==moreToggle)moreMenu.classList.remove("open");};
-      document.addEventListener("click",closeMoreMenu);
-      moreMenu.querySelectorAll("[data-next-action]").forEach(button=>button.addEventListener("click",(event)=>{event.stopPropagation();moreMenu.classList.remove("open");handleNextAction(button);}));
-    }
     bindOrderDetailTabs();
     updateOrderDetailTabBadges(issues);
     const tabIds = new Set(["plan", "build", "env", "release"]);

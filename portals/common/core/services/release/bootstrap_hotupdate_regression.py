@@ -60,7 +60,7 @@ def assemble_bootstrap_view_from_bundle(
             "config_manifest_url": str(client.get("config_manifest_url") or ""),
             "code_manifest_url": str(client.get("code_manifest_url") or ""),
             "min_client_version": str(client.get("min_client_version") or ""),
-            "max_client_version": str(client.get("max_client_version") or ""),
+            "max_client_version": str(client.get("max_client_version") or client.get("min_client_version") or client.get("version_name") or ""),
             "rollout_percentage": client.get("rollout_percentage", 100),
             "force_update": bool(client.get("force_update", False)),
             "is_revoked": bool(client.get("is_revoked", False)),
@@ -102,7 +102,8 @@ def run_hotupdate_regression_for_order(project_id: str, order_id: str) -> Dict[s
     """Verify published bundle bootstrap/catalog/network_profile consistency."""
     from services.release.order_crud import get_release_order
     from services.release.order_publish_lifecycle import run_bootstrap_smoke_for_order
-    from services.release.bundle_service import find_active_bundle
+    from services.release.bundle_service import find_active_bundle, find_bootstrap_bundle
+    from services.release.bootstrap_response import bootstrap_response
     from services.release.scope_resolver import resolve_network_profile, resolve_scope
 
     order = get_release_order(project_id, order_id, include_details=False)
@@ -118,7 +119,7 @@ def run_hotupdate_regression_for_order(project_id: str, order_id: str) -> Dict[s
         return {"ok": False, "error": "active bundle 与发布单不一致", "checks": []}
 
     expected_view = assemble_bootstrap_view_from_bundle(bundle, order)
-    contract_errors = validate_bootstrap_contract(expected_view)
+
 
     scope = resolve_scope(
         project_id,
@@ -140,7 +141,20 @@ def run_hotupdate_regression_for_order(project_id: str, order_id: str) -> Dict[s
                         f"network_profile.{key} topology drift ({source}): stored={stored_val!r} resolved={resolved_val!r}"
                     )
 
-    live_view = dict(expected_view)
+    # Use the public endpoint's version selection and response formatter for the target cohort.
+    platform = str(order.get("platform") or "")
+    selected = find_bootstrap_bundle(scope_id, platform=platform,
+                                     version_name=str(order.get("version_name") or ""),
+                                     version_code=str(order.get("version_code") or "")) or {}
+    channel = expected_view["channel_key"] or expected_view["channel_id"]
+    live_view = bootstrap_response(
+        project_id, channel, selected,
+        {"rollout_percentage": (selected.get("client") or {}).get("rollout_percentage", 100)},
+        env_key=expected_view["env_key"], channel_id=expected_view["channel_id"], platform=platform,
+    )
+    contract_errors = validate_bootstrap_contract(live_view)
+    if str(live_view["bootstrap"].get("platform") or "").lower() != platform.lower():
+        contract_errors.append("bootstrap platform mismatch")
     alignment_errors = compare_bootstrap_views(live_view, expected_view)
     smoke = run_bootstrap_smoke_for_order(project_id, order_id)
 

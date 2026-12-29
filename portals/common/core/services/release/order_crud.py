@@ -224,11 +224,11 @@ def find_release_order_for_version(project_id: str, version_id: str) -> Optional
         return None
     return max(candidates, key=lambda row: str(row.get("updated_at") or row.get("created_at") or ""))
 
-def cancel_release_order(project_id: str, order_id: str, actor: str) -> Dict[str, Any]:
+def cancel_release_order(project_id: str, order_id: str, actor: str, *, reason="") -> Dict[str, Any]:
     order = get_release_order(project_id, order_id, include_details=False)
     if order.get("status") in TERMINAL_STATUSES or order.get("status") == "published":
         raise ValueError("当前发布单不可取消")
-    return _transition(project_id, order_id, actor, "cancelled", "cancelled")
+    return _transition(project_id, order_id, actor, "cancelled", "cancelled", {"reason": reason})
 
 
 def context_options(project_id: str, env_key: str = "") -> Dict[str, Any]:

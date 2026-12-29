@@ -229,7 +229,7 @@ def verify_release_order(project_id: str, order_id: str, actor: str, ok: bool = 
 
 
 def rollback_release_order(
-    project_id: str, order_id: str, actor: str, *, expected_order_id: str = "",
+    project_id: str, order_id: str, actor: str, *, expected_order_id: str = "", reason: str = "", expected_live: str = "",
 ) -> Dict[str, Any]:
     from services.release.order_projection import _order_from_row
     from services.release.order_state_machine import assert_transition
@@ -237,8 +237,10 @@ def rollback_release_order(
     target = _order_crud().get_release_order(project_id, order_id, include_details=False)
     if not target or not target.get("bundle_id"):
         raise ValueError("目标发布单没有可回滚 Bundle")
+    if expected_live and expected_live != target.get("active_bundle_id"):
+        raise ValueError("线上版本已变更，请刷新后核实")
     previous = release_rollback.restore(
-        project_id, target, actor, _now_iso(), expected_order_id=expected_order_id, check_transition=assert_transition,
+        project_id, target, actor, _now_iso(), expected_order_id=expected_order_id, check_transition=assert_transition, reason=reason,
     )
     superseded_order = _order_from_row(previous) if previous else None
     result = _order_crud().get_release_order(project_id, order_id)

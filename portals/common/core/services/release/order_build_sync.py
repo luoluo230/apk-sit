@@ -646,40 +646,37 @@ def resolve_release_order_next_action(project_id: str, order_id: str) -> Dict[st
             {"action": "cancel", "label": "取消发布单", "api_action": "cancel"},
         ])
     elif status == "publish_failed":
-        primary = _primary(
-            "release_journey",
-            "下一步：继续发版",
-            href=_channel_journey_href(project_id, order, phase="release"),
-        )
-        more.extend([
-            {"action": "publish", "label": "重新发布", "api_action": "publish"},
-            {"action": "edit", "label": "编辑计划", "href": edit_href},
-            {"action": "cancel", "label": "取消发布单", "api_action": "cancel"},
-        ])
-    elif status in {"ready", "approved"}:
-        primary = _primary(
-            "release_journey",
-            "下一步：继续发版",
-            href=_channel_journey_href(project_id, order, phase="release"),
-        )
-        more.extend([
-            {"action": "precheck", "label": "重新预检", "api_action": "precheck"},
-            {"action": "cancel", "label": "取消发布单", "api_action": "cancel"},
-        ])
-    elif status == "awaiting_approval":
-        primary = _primary("approve", "下一步：审批通过", api_action="approve")
+        primary = _primary("precheck", "重新预检", api_action="precheck")
         more.append({"action": "cancel", "label": "取消发布单", "api_action": "cancel"})
-    elif status == "published":
-        primary = _primary("verify", "下一步：执行验证", api_action="verify")
-        more.append({"action": "rollback", "label": "回滚", "api_action": "rollback"})
-    elif status == "verify_failed":
-        primary = _primary("verify", "下一步：重新验证", api_action="verify")
-        if order.get("bundle_id") and order.get("active_bundle_id") and order.get("bundle_id") != order.get("active_bundle_id"):
-            more.append({"action": "rollback", "label": "回滚", "api_action": "rollback"})
-    elif status == "verified":
-        primary = _primary("view", "已完成", disabled=True, reason="发布与验证已完成")
-        if order.get("bundle_id") and order.get("active_bundle_id") and order.get("bundle_id") != order.get("active_bundle_id"):
-            more.append({"action": "rollback", "label": "回滚", "api_action": "rollback"})
+    elif status == "ready" and order["env_key"] == "production":
+        primary = _primary("precheck", "重新预检并送审", api_action="precheck")
+        more.append({"action": "cancel", "label": "取消发布单", "api_action": "cancel"})
+    elif status in {"ready", "approved"}:
+        primary = _primary("publish", "执行发布", api_action="publish")
+        more.append({"action": "cancel", "label": "取消发布单", "api_action": "cancel"})
+    elif status == "awaiting_approval":
+        primary = _primary("approve", "审批通过", api_action="approve")
+        more.append({"action": "cancel", "label": "取消发布单", "api_action": "cancel"})
+    elif status in {"published", "verified", "verify_failed", "rolled_back"}:
+        from services.release.channel_journey_bff import _gray_rollout_view
+        from services.release.incident_loop_service import find_rollback_target_order
+
+        live = order.get("active_bundle_id")
+        bid = order.get("bundle_id")
+        primary = _primary("view", "历史版本", disabled=True, reason="当前版本未在线上生效")
+        if bid and bid == live:
+            primary = (_primary("view", "验证通过", disabled=True, reason="发布与验证已完成")
+                       if status == "verified" else _primary("verify", "执行验证", api_action="verify"))
+            bundle = find_active_bundle(order["scope_id"], platform=order["platform"]) or {}
+            if bundle.get("bundle_id") == bid and _gray_rollout_view(order, bundle)["can_expand_gray"]:
+                more.append({"action": "expand-gray", "label": "扩大至 100%", "api_action": "expand-gray"})
+            target = find_rollback_target_order(project_id, order["scope_id"], order_id)
+            if target:
+                more.append({"action": "rollback", "label": "回滚至 " + str(target["version_code"]),
+                             "api_action": "rollback", "target": target})
+        elif bid and live and status in {"published", "verified", "rolled_back"}:
+            more.append({"action": "rollback", "label": "回滚到此版本", "api_action": "rollback",
+                         "target": {"release_order_id": order_id, "bundle_id": bid}})
     elif status == "prechecking":
         primary = _primary("wait", "预检进行中…", disabled=True, reason="请等待预检完成")
     elif status == "publishing":
@@ -688,12 +685,10 @@ def resolve_release_order_next_action(project_id: str, order_id: str) -> Dict[st
         primary = _primary("wait", "验证进行中…", disabled=True, reason="请等待验证完成")
     elif status == "cancelled":
         primary = _primary("view", "已取消", disabled=True, reason="发布单已取消")
-    elif status == "rolled_back":
-        primary = _primary("view", "已回滚", disabled=True, reason="已回滚到上一 Bundle")
     else:
         primary = _primary("view", "查看详情", disabled=True)
 
-    if status in {"draft", "artifacts_ready", "precheck_failed", "ready"} and not terminal:
+    if status in {"draft", "artifacts_ready", "precheck_failed", "ready"} and not terminal and not any(x["action"] == "precheck" for x in more):
         more.insert(0, {"action": "precheck", "label": "执行预检", "api_action": "precheck"})
 
     return {

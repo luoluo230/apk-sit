@@ -42,7 +42,9 @@ def find_rollback_target_order(project_id: str, scope_id: str, failed_order_id: 
             SELECT release_order_id, bundle_id, version_name, version_code, published_at
             FROM release_orders
             WHERE project_id=? AND scope_id=? AND release_order_id!=?
-              AND bundle_id IS NOT NULL AND bundle_id != ''
+              AND EXISTS (SELECT 1 FROM release_bundles b WHERE b.bundle_id=release_orders.bundle_id
+                AND b.project_id=release_orders.project_id AND b.scope_id=release_orders.scope_id
+                AND b.release_order_id=release_orders.release_order_id AND b.publish_status='superseded')
               AND status IN ('verified', 'published', 'rolled_back')
             ORDER BY published_at DESC
             LIMIT 1

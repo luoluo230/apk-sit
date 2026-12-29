@@ -101,6 +101,9 @@ def precheck_release_order(
     version = _find_version(project_id, order["version_id"], order["version_code"])
     from services.admin.version_service import enrich_version_client_urls
 
+    if not version:
+        return _order_crud()._transition(project_id, order_id, actor, "precheck_failed", "precheck_failed",
+                                         {"error": "发布单对应的版本不存在"})
     version = enrich_version_client_urls(project_id, version)
     scope = resolve_scope(project_id, order["env_key"], order["channel_id"], platform=order["platform"], auto_create=False)
     if not scope:
@@ -339,13 +342,13 @@ def approve_release_order(project_id: str, order_id: str, actor: str, note: str 
     return _order_crud().get_release_order(project_id, order_id)
 
 
-def publish_release_order(project_id: str, order_id: str, actor: str) -> Dict[str, Any]:
+def publish_release_order(project_id: str, order_id: str, actor: str, *, reason="") -> Dict[str, Any]:
     order = _order_crud().get_release_order(project_id, order_id, include_details=True)
     if order.get("status") not in PUBLISHABLE_STATUSES:
         raise ValueError("发布单必须先通过预检和审批")
     if order["env_key"] == "production" and order.get("status") != "approved":
         raise ValueError("生产环境发布必须审批")
-    _order_crud()._transition(project_id, order_id, actor, "publishing", "publish_started", {})
+    _order_crud()._transition(project_id, order_id, actor, "publishing", "publish_started", {"reason": reason})
     try:
         return _publish_release_order_body(project_id, order_id, actor, order)
     except Exception as exc:
@@ -368,6 +371,8 @@ def publish_release_order(project_id: str, order_id: str, actor: str) -> Dict[st
 
 def _publish_release_order_body(project_id: str, order_id: str, actor: str, order: Dict[str, Any]) -> Dict[str, Any]:
     version = _find_version(project_id, order["version_id"], order["version_code"])
+    if not version:
+        raise ValueError("发布单对应的版本不存在")
     scope = resolve_scope(project_id, order["env_key"], order["channel_id"], platform=order["platform"], auto_create=False)
     if not scope:
         raise ValueError("发布作用域不存在")

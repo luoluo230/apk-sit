@@ -318,6 +318,10 @@ def register_page_routes(bp) -> None:
     @bp.route("/admin/projects/<project_id>/release-orders/<order_id>/edit")
     @admin_required("projects")
     def release_order_edit_page(project_id: str, order_id: str):
+        from models.data import can_edit_project
+
+        if not can_edit_project(project_id, session.get("user")):
+            return "无项目编辑权限", 403
         order = get_release_order(project_id, order_id, include_details=False)
         if not order:
             return "发布单不存在", 404
@@ -333,6 +337,10 @@ def register_page_routes(bp) -> None:
     @bp.route("/admin/projects/<project_id>/release-orders/<order_id>")
     @admin_required("projects")
     def release_order_detail_page(project_id: str, order_id: str):
+        from models.data import can_edit_project, can_view_project
+
+        if not can_view_project(project_id, session.get("user")):
+            return "无项目访问权限", 403
         order = get_release_order(project_id, order_id, include_details=False)
         if not order:
             return "发布单不存在", 404
@@ -342,6 +350,7 @@ def register_page_routes(bp) -> None:
             project_id,
             "release-orders",
             order_id=order_id,
+            can_operate=can_edit_project(project_id, session.get("user")),
             page_env_key=order["env_key"],
         )
 

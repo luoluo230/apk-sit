@@ -15,7 +15,7 @@ MODULES = {"message-center": "notifications", "users": "user_management", "proje
 
 
 def workstation_context(project, env, page, path):
-    if page not in PILOTS:
+    if page not in PILOTS and not (page == "release-orders" and "/release-orders/" in path and not path.endswith(("/start", "/edit"))):
         return {}
     groups = _studio(page, path)
     if project:
