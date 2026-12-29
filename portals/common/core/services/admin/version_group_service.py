@@ -4,67 +4,34 @@ from __future__ import annotations
 
 from services.admin.version_propagation import _propagate_pipeline_to_group_scope
 
-import copy
-import re
-import uuid
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, Optional, Tuple
 
-from repositories.admin import projects_repo, versions_repo
-from data.delivery_scope import get_channels_for_env, is_channel_allowed_for_env, is_platform_allowed_for_env
-from data.platforms import is_valid_platform_id
-from services.admin.version_domain import normalize_version_status, normalize_edit_scope, build_status_audit_tags
-from services.commercial_release_plan import (
-    DEFAULT_RESOURCE_SERVER,
-    build_runtime_resolve_paths,
-    normalize_release_channel,
-    normalize_release_environment,
-    normalize_release_platform,
-)
-from services.release.env_registry import env_key_to_jenkins_env
-from services.release.release_context import apply_scope_fields_to_version_row
-from services.release.env_registry import normalize_release_env_key, env_key_to_gm_env, env_key_to_stage, stage_to_env_key
-from services.release.scope_ids import resolve_channel_id
+from repositories.admin import versions_repo
+from services.release.env_registry import normalize_release_env_key
 from services.admin.version_group_repo import (
+    require_group_scope,
     VERSION_GROUP_MODES,
     VERSION_GROUP_STATUSES,
     _ensure_version_group_meta,
     _filter_versions_by_env,
     _filter_versions_by_platform,
     _find_group_meta_index,
-    _get_group_meta,
     _group_env_key,
     _group_platform,
     _load_version_groups_meta,
     _migrate_version_groups_env_keys,
     _migrate_version_groups_platforms,
     _normalize_group_platform,
-    _remove_version_group_meta,
     _save_version_groups_meta,
-    _version_matches_group_scope,
     _version_row_env_key,
     _version_row_platform,
-    get_version_group_meta,
 )
 from services.admin.version_pipeline_resolver import (
-    GROUP_TEMPLATE_BOOTSTRAP_KEYS,
-    GROUP_TEMPLATE_JENKINS_KEYS,
     GROUP_TEMPLATE_SCALAR_KEYS,
-    _apply_group_template_fields_to_row,
-    _apply_project_build_defaults_to_pipeline,
-    _deep_merge_dict,
-    _derive_runtime_paths,
     _extract_group_template_fields,
     _lazy_init_pipeline_template_from_siblings,
-    _merge_version_pipeline,
-    _pipeline_has_any_content,
-    _save_pipeline_template_to_meta,
     _sync_pipeline_release_fields,
-    enrich_version_client_urls,
-    resolve_effective_bootstrap_fields,
-    resolve_effective_ios_signing,
-    resolve_effective_jenkins,
-    resolve_effective_pipeline,
 )
 
 def _version_group_row(
@@ -155,8 +122,7 @@ def update_version_group_platform_config(
     vn = str(version_name or "").strip()
     if not vn:
         raise ValueError("缺少版本号")
-    ek = normalize_release_env_key(env_key or "", project_id=project_id) if env_key else ""
-    pk = _normalize_group_platform(platform) if platform else ""
+    ek, pk = require_group_scope(project_id, env_key, platform)
     groups = _load_version_groups_meta(project_id)
     idx = _find_group_meta_index(groups, vn, ek, project_id, platform=pk or None)
     if idx < 0:
@@ -183,9 +149,14 @@ def list_version_groups(
 ) -> Tuple[Dict[str, Any], int]:
     if not versions_repo.has_project(project_id) or not versions_repo.can_view(project_id, username):
         return {"error": "无权限"}, 403
+    from services.release.env_registry import require_environment
+
+    try:
+        ek = require_environment(env_key, project_id=project_id) if env_key else ""
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
     _migrate_version_groups_env_keys(project_id)
     _migrate_version_groups_platforms(project_id)
-    ek = normalize_release_env_key(env_key, project_id=project_id) if env_key else ""
     pk = _normalize_group_platform(platform) if platform else ""
     meta_list = _load_version_groups_meta(project_id)
     versions = versions_repo.list_versions(project_id)
@@ -195,28 +166,21 @@ def list_version_groups(
     if pk:
         meta_list = [row for row in meta_list if _group_platform(row) == pk]
         versions = _filter_versions_by_platform(versions, pk)
-    keys_from_vc = {
-        (str(row.get("version_name") or "").strip(), _version_row_platform(row))
-        for row in versions
-        if str(row.get("version_name") or "").strip()
-    }
-    keys_from_meta = {
-        (str(row.get("version_name") or "").strip(), _group_platform(row))
+    meta_map = {
+        (row["version_name"].strip(), _group_env_key(row, project_id), _group_platform(row)): row
         for row in meta_list
-        if str(row.get("version_name") or "").strip()
     }
-    all_keys = sorted(keys_from_vc | keys_from_meta, key=lambda item: (item[0], item[1]), reverse=True)
-    meta_map = {(str(row.get("version_name") or "").strip(), _group_platform(row)): row for row in meta_list}
+    keys = set(meta_map)
+    for version in versions:
+        name = str(version.get("version_name") or "").strip()
+        if name:
+            keys.add((name, _version_row_env_key(version, project_id), _version_row_platform(version)))
     rows = [
         _version_group_row(
-            project_id,
-            vn,
-            meta_map.get((vn, pk_meta)) or meta_map.get((vn, "")) or {},
-            versions,
-            env_key=ek or None,
-            platform=pk_meta or pk or None,
+            project_id, name, meta_map.get((name, env, platform_id), {}), versions,
+            env_key=env, platform=platform_id,
         )
-        for vn, pk_meta in all_keys
+        for name, env, platform_id in sorted(keys, reverse=True)
     ]
     return {"version_groups": rows}, 200
 
@@ -227,8 +191,10 @@ def create_version_group(project_id: str, username: str, data: Dict[str, Any]) -
     vn = str(data.get("version_name") or "").strip()
     if not vn:
         return {"error": "缺少版本号"}, 400
-    ek = normalize_release_env_key(data.get("env_key") or "", project_id=project_id) if data.get("env_key") else ""
-    pk = _normalize_group_platform(data.get("platform")) if data.get("platform") else ""
+    try:
+        ek, pk = require_group_scope(project_id, data.get("env_key"), data.get("platform"))
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
     if pk:
         try:
             from services.build.platform_capability import assert_buildable_delivery_platform
@@ -287,8 +253,10 @@ def update_version_group(project_id: str, username: str, data: Dict[str, Any]) -
     vn = str(data.get("version_name") or "").strip()
     if not vn:
         return {"error": "缺少版本号"}, 400
-    ek = normalize_release_env_key(data.get("env_key") or "", project_id=project_id) if data.get("env_key") else ""
-    pk = _normalize_group_platform(data.get("platform")) if data.get("platform") else ""
+    try:
+        ek, pk = require_group_scope(project_id, data.get("env_key"), data.get("platform"))
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
     groups = _load_version_groups_meta(project_id)
     idx = _find_group_meta_index(groups, vn, ek, project_id, platform=pk or None)
     versions = versions_repo.list_versions(project_id)
@@ -304,6 +272,8 @@ def update_version_group(project_id: str, username: str, data: Dict[str, Any]) -
         _ensure_version_group_meta(project_id, vn, username, env_key=ek or None, platform=pk or None)
         groups = _load_version_groups_meta(project_id)
         idx = _find_group_meta_index(groups, vn, ek, project_id, platform=pk or None)
+    if idx < 0:
+        return {"error": "版本组不存在"}, 404
     row = dict(groups[idx])
     if "version_mode" in data:
         mode = str(data.get("version_mode") or row.get("version_mode") or "general").strip() or "general"
@@ -330,8 +300,12 @@ def update_version_group(project_id: str, username: str, data: Dict[str, Any]) -
         }
     groups[idx] = row
     _save_version_groups_meta(project_id, groups)
-    if isinstance(pipeline_template, dict):
+    template_changed = isinstance(pipeline_template, dict) or "jenkins_job_overrides" in data
+    if template_changed or any(k in data for k in GROUP_TEMPLATE_SCALAR_KEYS):
         all_versions = versions_repo.list_versions(project_id)
+        template = row.get("pipeline_template")
+        if not isinstance(template, dict):
+            template = _lazy_init_pipeline_template_from_siblings(project_id, row, all_versions)
         updated_at = datetime.now().isoformat()
         _propagate_pipeline_to_group_scope(
             all_versions,
@@ -339,7 +313,7 @@ def update_version_group(project_id: str, username: str, data: Dict[str, Any]) -
             vn,
             ek or None,
             pk or None,
-            row.get("pipeline_template") or {},
+            template or {},
             _extract_group_template_fields(row),
             updated_at,
         )

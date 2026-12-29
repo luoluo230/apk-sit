@@ -206,7 +206,7 @@ def _validate_version_payload(platform, version):
 
 def _enrich_version_scope_fields(project_id: str, row: dict) -> dict:
     enriched = apply_scope_fields_to_version_row(row, project_id)
-    env_key = normalize_release_env_key(enriched.get("env_key") or enriched.get("stage"))
+    env_key = normalize_release_env_key(enriched.get("env_key") or enriched.get("stage"), project_id=project_id)
     enriched["env_key"] = env_key
     enriched["env"] = env_key_to_gm_env(env_key)
     if not str(enriched.get("scope_id") or "").strip():

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from services.admin.version_constants import VERSION_STAGES, VERSION_STATUSES, VERSION_STATUS_MAP, VC_PIPELINE_PROTECTED_KEYS
+from services.admin.version_constants import (
+    VERSION_STAGES,
+    VERSION_STATUS_MAP,
+    VC_PIPELINE_PROTECTED_KEYS,
+)
 from services.admin.version_row_helpers import (
     _normalize_channel_storage_value,
     _normalize_version_status,
-    _normalize_edit_scope,
     _build_status_audit_tags,
     _clean_version_platform_fields,
     _validate_version_payload,
@@ -18,68 +21,62 @@ from services.admin.version_row_helpers import (
 )
 from services.admin.version_propagation import _propagate_pipeline_to_group_scope
 
-import copy
-import re
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, Optional, Tuple
 
-from repositories.admin import projects_repo, versions_repo
-from data.delivery_scope import get_channels_for_env, is_channel_allowed_for_env, is_platform_allowed_for_env
+from repositories.admin import versions_repo
+from data.delivery_scope import is_channel_allowed_for_env, is_platform_allowed_for_env
 from data.platforms import is_valid_platform_id
-from services.admin.version_domain import normalize_version_status, normalize_edit_scope, build_status_audit_tags
-from services.commercial_release_plan import (
-    DEFAULT_RESOURCE_SERVER,
-    build_runtime_resolve_paths,
-    normalize_release_channel,
-    normalize_release_environment,
-    normalize_release_platform,
-)
-from services.release.env_registry import env_key_to_jenkins_env
-from services.release.release_context import apply_scope_fields_to_version_row
-from services.release.env_registry import normalize_release_env_key, env_key_to_gm_env, env_key_to_stage, stage_to_env_key
-from services.release.scope_ids import resolve_channel_id
+from services.release.env_registry import CANONICAL_ENV_KEYS, require_environment
+from services.release.env_registry import normalize_release_env_key, env_key_to_stage, stage_to_env_key
 from services.admin.version_group_repo import (
-    VERSION_GROUP_MODES,
-    VERSION_GROUP_STATUSES,
     _ensure_version_group_meta,
-    _filter_versions_by_env,
-    _filter_versions_by_platform,
-    _find_group_meta_index,
     _get_group_meta,
-    _group_env_key,
-    _group_platform,
-    _load_version_groups_meta,
-    _migrate_version_groups_env_keys,
-    _migrate_version_groups_platforms,
     _normalize_group_platform,
-    _remove_version_group_meta,
-    _save_version_groups_meta,
-    _version_matches_group_scope,
     _version_row_env_key,
     _version_row_platform,
-    get_version_group_meta,
 )
 from services.admin.version_pipeline_resolver import (
-    GROUP_TEMPLATE_BOOTSTRAP_KEYS,
-    GROUP_TEMPLATE_JENKINS_KEYS,
     GROUP_TEMPLATE_SCALAR_KEYS,
-    _apply_group_template_fields_to_row,
     _apply_project_build_defaults_to_pipeline,
-    _deep_merge_dict,
     _derive_runtime_paths,
     _extract_group_template_fields,
     _lazy_init_pipeline_template_from_siblings,
     _merge_version_pipeline,
-    _pipeline_has_any_content,
     _save_pipeline_template_to_meta,
-    _sync_pipeline_release_fields,
-    enrich_version_client_urls,
-    resolve_effective_bootstrap_fields,
-    resolve_effective_ios_signing,
-    resolve_effective_jenkins,
-    resolve_effective_pipeline,
 )
+
+def _protected_field_error(data: dict) -> dict:
+    fields = sorted(VC_PIPELINE_PROTECTED_KEYS.intersection(data))
+    if not fields:
+        return {}
+    return {
+        "error": "管线和 Bootstrap 只能在版本组中编辑，请前往「版本组 - 配置管线」。",
+        "blocked_fields": fields,
+    }
+
+
+def _validate_version_target(project_id: str, row: dict, data: dict) -> None:
+    """The stored VersionCode selects the template. Reject a stale editor before any write."""
+    env_key = require_environment(row.get("env_key") or row.get("stage"), project_id=project_id)
+    for key in ("stage", "env_key"):
+        if key in data:
+            if key == "stage" and env_key not in CANONICAL_ENV_KEYS and data[key] == row.get("stage") and "env_key" in data:
+                continue
+            if require_environment(data[key], project_id=project_id) != env_key:
+                raise ValueError("版本环境已变化，请重新选择版本组")
+    platform = _version_row_platform(row)
+    if not is_valid_platform_id(platform) or _normalize_group_platform(data.get("platform", platform)) != platform:
+        raise ValueError("版本平台已变化，请重新选择版本组")
+    for key in ("version_name", "version_code"):
+        if key in data and str(data[key]).strip() != str(row.get(key) or "").strip():
+            raise ValueError("版本标识已变化，请重新选择版本组")
+    channel = _normalize_channel_storage_value(project_id, row.get("channel"))
+    for key in ("channel", "channel_id"):
+        if key in data and _normalize_channel_storage_value(project_id, data[key]) != channel:
+            raise ValueError("版本渠道已变化，请重新选择版本组")
+
 
 def _build_new_version_row(
     project_id: str,
@@ -112,6 +109,7 @@ def _build_new_version_row(
         "id": vid,
         "channel": channel_id,
         "stage": stage,
+        "env_key": env_key,
         "platform": platform,
         "version_status": _normalize_version_status(data.get("version_status") or "active"),
         "version_name": (data.get("version_name") or "").strip(),
@@ -119,41 +117,34 @@ def _build_new_version_row(
         "apk_path": (data.get("apk_path") or "").strip(),
         "resource_path": (data.get("resource_path") or "").strip(),
         "config_path": (data.get("config_path") or "").strip(),
-        "jenkins_job_id": (data.get("jenkins_job_id") or "").strip(),
         "notes": (data.get("notes") or "").strip(),
         "version_mode": (data.get("version_mode") or "general").strip(),
         "created_at": datetime.now().isoformat(),
         "updated_at": datetime.now().isoformat(),
     }
-    pipeline = data.get("pipeline")
-    if isinstance(pipeline, dict):
-        v["pipeline"] = _merge_version_pipeline(None, pipeline)
+    meta = _get_group_meta(project_id, v.get("version_name") or "", env_key, platform)
+    if not meta:
+        meta = {
+            "version_name": v.get("version_name") or "",
+            "env_key": env_key,
+            "platform": platform,
+        }
+    template = _lazy_init_pipeline_template_from_siblings(project_id, meta, versions)
+    if template:
+        v["pipeline"] = _merge_version_pipeline(None, _apply_project_build_defaults_to_pipeline(project_id, template))
     else:
-        meta = _get_group_meta(project_id, v.get("version_name") or "", env_key, platform)
-        if not meta:
-            meta = {
-                "version_name": v.get("version_name") or "",
-                "env_key": env_key,
-                "platform": platform,
-            }
-        template = _lazy_init_pipeline_template_from_siblings(project_id, meta, versions)
-        if template:
-            v["pipeline"] = _merge_version_pipeline(None, _apply_project_build_defaults_to_pipeline(project_id, template))
-        else:
-            v["pipeline"] = _apply_project_build_defaults_to_pipeline(project_id, {})
-        for key in GROUP_TEMPLATE_SCALAR_KEYS:
-            if data.get(key):
-                continue
-            meta_val = meta.get(key)
-            if meta_val is not None and str(meta_val).strip() != "":
-                v[key] = meta_val
-        from services.release.release_policy_service import resolve_jenkins_job
+        v["pipeline"] = _apply_project_build_defaults_to_pipeline(project_id, {})
+    for key in GROUP_TEMPLATE_SCALAR_KEYS:
+        meta_val = meta.get(key)
+        if meta_val is not None and str(meta_val).strip() != "":
+            v[key] = meta_val
+    from services.release.release_policy_service import resolve_jenkins_job
 
-        job = resolve_jenkins_job(v, meta, channel_id, project_id=project_id)
-        if job:
-            v["jenkins_job_id"] = job
+    job = resolve_jenkins_job(v, meta, channel_id, project_id=project_id)
+    if job:
+        v["jenkins_job_id"] = job
     v.update(_clean_version_platform_fields(data, platform))
-    v.update(_resolve_runtime_compat_fields(data))
+    v.update(_resolve_runtime_compat_fields(v))
     v.update(_derive_runtime_paths(v, project_id=project_id))
     v = _enrich_version_scope_fields(project_id, v)
     if not v.get("apk_path") and v.get("version_code"):
@@ -187,6 +178,14 @@ def _build_new_version_row(
 def create_version(project_id: str, username: str, data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     if not versions_repo.has_project(project_id) or not versions_repo.can_edit(project_id, username):
         return {"error": "无权限"}, 403
+
+    error = _protected_field_error(data)
+    if error:
+        return error, 400
+    try:
+        require_environment(data.get("env_key", "development"), project_id=project_id)
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
 
     if data.get("apply_all_channels"):
         from services.admin.version_crud_channels import create_version_all_channels
@@ -229,8 +228,10 @@ def update_version(project_id: str, username: str, data: Dict[str, Any]) -> Tupl
     vid = (data.get("id") or "").strip()
     if not vid:
         return {"error": "缺少版本 ID"}, 400
+    if "::" in vid and vid.split("::", 1)[0] != project_id:
+        return {"error": "版本不存在"}, 404
 
-    from services.release.version_id_utils import version_id_matches
+    from services.release.version_id_utils import bare_version_id, version_id_matches
 
     versions = versions_repo.list_versions(project_id)
     idx = next(
@@ -241,33 +242,27 @@ def update_version(project_id: str, username: str, data: Dict[str, Any]) -> Tupl
         return {"error": "版本不存在"}, 404
 
     current_row = versions[idx]
-    edit_scope = _normalize_edit_scope(data.get("edit_scope"))
+    edit_scope = str(data.get("edit_scope", "version_group")).strip().lower()
+    if edit_scope not in ("version_group", "version_code"):
+        return {"error": "编辑范围无效，请重新选择版本组或 VersionCode"}, 400
+    if edit_scope == "version_code":
+        error = _protected_field_error(data)
+        if error:
+            return error, 400
+    try:
+        _validate_version_target(project_id, current_row, data)
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
 
-    if edit_scope != "version_group":
-        offending = [key for key in VC_PIPELINE_PROTECTED_KEYS if key in data and data.get(key) not in (None, "")]
-        if "pipeline" in data and isinstance(data.get("pipeline"), dict) and not data.get("pipeline"):
-            offending = [k for k in offending if k != "pipeline"]
-        if offending:
-            return {
-                "error": "构建管线与 Bootstrap 字段只能在版本组层级编辑（edit_scope=version_group）。"
-                          "请前往「版本组 - 配置管线」修改后回到这里。",
-                "blocked_fields": sorted(offending),
-            }, 400
-
-    stage = (data.get("stage") or current_row.get("stage") or "dev").strip() or "dev"
-    platform = (data.get("platform") or current_row.get("platform") or "").strip().lower()
-    if platform not in ("android", "ios"):
-        platform = "ios" if str(data.get("apk_path") or current_row.get("apk_path") or "").lower().endswith(".ipa") else "android"
-    if stage not in [s[0] for s in VERSION_STAGES]:
-        stage = current_row.get("stage") or "dev"
-
+    platform = _version_row_platform(current_row)
     update_payload = {
-        "channel": _normalize_channel_storage_value(project_id, data.get("channel") or current_row.get("channel") or "dev") or "dev",
-        "stage": stage,
+        "channel": current_row.get("channel"),
+        "env_key": _version_row_env_key(current_row, project_id),
+        "stage": current_row.get("stage") or env_key_to_stage(current_row.get("env_key")),
         "platform": platform,
         "version_status": _normalize_version_status(data.get("version_status") or current_row.get("version_status") or "active"),
-        "version_name": (data.get("version_name") or current_row.get("version_name") or "").strip(),
-        "version_code": (data.get("version_code") or current_row.get("version_code") or "").strip(),
+        "version_name": current_row.get("version_name"),
+        "version_code": current_row.get("version_code"),
         "version_mode": (data.get("version_mode") or current_row.get("version_mode") or "general").strip(),
         "apk_path": (data.get("apk_path") or current_row.get("apk_path") or "").strip(),
         "resource_path": (data.get("resource_path") or current_row.get("resource_path") or "").strip(),
@@ -278,8 +273,6 @@ def update_version(project_id: str, username: str, data: Dict[str, Any]) -> Tupl
         "updated_at": datetime.now().isoformat(),
     }
     update_payload.update(_resolve_runtime_compat_fields(data, current_row))
-    if edit_scope == "version_group":
-        update_payload["version_code"] = (current_row.get("version_code") or "").strip()
     pipeline = data.get("pipeline")
     if isinstance(pipeline, dict):
         update_payload["pipeline"] = _merge_version_pipeline(current_row.get("pipeline"), pipeline)
@@ -356,10 +349,12 @@ def update_version(project_id: str, username: str, data: Dict[str, Any]) -> Tupl
             )
     versions_repo.save_versions(project_id, versions)
 
-    ch_text = (data.get("changelog") or "").strip()
-    ch_rec = bool(data.get("changelog_recommended"))
-    vkey = "version:" + project_id + ":" + vid
-    versions_repo.save_changelog_item(vkey, {"text": ch_text, "recommended": ch_rec} if (ch_text or ch_rec) else None)
+    vkey = "version:" + project_id + ":" + bare_version_id(current_row["id"])
+    previous = versions_repo.get_changelog_item(vkey)
+    ch_text = (data.get("changelog", previous.get("text")) or "").strip()
+    ch_rec = bool(data.get("changelog_recommended", previous.get("recommended")))
+    if "changelog" in data or "changelog_recommended" in data:
+        versions_repo.save_changelog_item(vkey, {"text": ch_text, "recommended": ch_rec} if (ch_text or ch_rec) else None)
 
     versions_repo.audit("update_project_version", "%s %s scope=%s" % (project_id, vid, edit_scope))
     new_status = _normalize_version_status(versions[idx].get("version_status") or "active")
@@ -388,6 +383,8 @@ def delete_version(project_id: str, version_id: str, username: str) -> Tuple[Dic
     if not versions_repo.has_project(project_id) or not versions_repo.can_edit(project_id, username):
         return {"error": "无权限"}, 403
 
+    if "::" in version_id and version_id.split("::", 1)[0] != project_id:
+        return {"error": "版本不存在"}, 404
     if versions_repo.approval_required_for_delete():
         if not versions_repo.has_approved_delete(project_id, version_id):
             return {"error": "删除版本需先提交审批并通过。请至 审批管理 发起「删除版本」申请，目标 ID 填写：%s:%s" % (project_id, version_id)}, 403

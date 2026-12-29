@@ -38,6 +38,31 @@ class VersionCreateTests(unittest.TestCase):
         self.addCleanup(projects_repo.delete_project_versions, pid)
         return pid
 
+    def test_staging_and_minigame_survive_updates(self):
+        pid = self.make_ios_project()
+        with app.test_request_context():
+            from flask import session
+
+            session["user"] = "admin"
+            data = dict(env_key="staging", channel_id="dev", platform="ios", version_name="1.0", version_code="11")
+            body, status = vs.create_version(pid, "admin", data)
+            self.assertEqual(status, 200, body)
+            row = body["version"]
+            self.assertEqual((row["stage"], row["env_key"]), ("staging", "staging"))
+            self.assertIn("staging", row["resource_path"].lower())
+            from repositories.admin import projects_repo
+            project = projects_repo.get_project(pid)
+            projects_repo.upsert_project(pid, {**project, "platforms": ["ios", "wechat_minigame"]})
+            body, status = vs.create_version(pid, "admin", {**data, "platform": "wechat_minigame"})
+            self.assertEqual(status, 200, body)
+            body, status = vs.update_version(pid, "admin", {
+                "id": body["version"]["id"], "edit_scope": "version_code", "version_status": "testing",
+            })
+            self.assertEqual(status, 200, body)
+            self.assertEqual(body["version"]["platform"], "wechat_minigame")
+            self.assertEqual(body["version"]["env_key"], "staging")
+            self.assertIn("wechat_minigame", body["version"]["resource_path"])
+
     def test_expected_archive_filename_ios_uses_ipa(self):
         name = _expected_archive_filename(
             {"platform": "ios", "version_name": "1.0.0", "version_code": "12"},

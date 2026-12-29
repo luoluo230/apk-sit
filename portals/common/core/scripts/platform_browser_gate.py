@@ -92,7 +92,9 @@ def check_members(page, peer, base, password, out):
     role.wait_for()
     check_role("viewer", 200, 403)
     config_url = f"/api/admin/projects/{PID}/version-groups/platform-config"
-    assert peer.request.get(base + config_url).status == 200
+    assert peer.request.get(base + config_url).status == 400
+    target = "?version_name=1.0.0&env_key=development&platform=android"
+    assert peer.request.get(base + config_url + target).status == 200
     change = {"id": PID, "member_change": {"username": USER, "previous": "viewer", "role": "editor"}}
     def post_change(actor):
         return actor.evaluate("""async data => (await fetch('/admin/projects/update', {
@@ -120,7 +122,7 @@ def check_members(page, peer, base, password, out):
     assert removed.value.ok
     role.wait_for(state="detached")
     check_role("removed", 403, 403)
-    assert peer.request.get(base + config_url).status == 403
+    assert peer.request.get(base + config_url + target).status == 403
     assert get_project(PID)["detail"] == "保留详情" and get_project(PID)["phase"] == "alpha"
 
 

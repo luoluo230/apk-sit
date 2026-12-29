@@ -46,6 +46,10 @@ def save_versions(project_id: str, versions: List[Dict[str, Any]]) -> None:
     registry_save_project_versions(project_id, versions)
 
 
+def get_changelog_item(key: str) -> Dict[str, Any]:
+    return dict(changelog_db.get(key) or {})
+
+
 def save_changelog_item(key: str, payload: Dict[str, Any] | None) -> None:
     if payload:
         changelog_db[key] = payload

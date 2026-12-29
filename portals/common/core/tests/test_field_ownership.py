@@ -34,7 +34,7 @@ def _seed_project():
         {
             "id": PROJECT_ID,
             "name": PROJECT_ID,
-            "channels": ["wechat", "douyin"],
+            "channels": ["wechat", "douyin", "dev"],
             "platforms": ["android"],
             "viewers": [ACTOR],
             "editors": [ACTOR],
@@ -84,6 +84,47 @@ class FieldOwnershipTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         _seed_project()
+
+    def test_reject_even_empty_snapshot_fields_before_single_or_bulk_writes(self):
+        before = versions_repo.list_versions(PROJECT_ID)
+        with app.test_request_context():
+            for key, value in (("pipeline", {}), ("pipeline_template", None), ("resource_server_url", ""),
+                               ("rollout_percentage", 0), ("force_update", False), ("jenkins_job_id", None)):
+                for bulk in (False, True):
+                    body, status = version_service.create_version(
+                        PROJECT_ID, ACTOR, {"apply_all_channels": bulk, key: value})
+                    self.assertEqual((status, body.get("blocked_fields")), (400, [key]))
+                body, status = version_service.update_version(
+                    PROJECT_ID, ACTOR, {"id": "vc-aa", "edit_scope": "version_code", key: value})
+                self.assertEqual((status, body.get("blocked_fields")), (400, [key]))
+        self.assertEqual(before, versions_repo.list_versions(PROJECT_ID))
+
+    def test_stale_group_input_never_moves_version_or_rewrites_template(self):
+        before = versions_repo.list_versions(PROJECT_ID)
+        with app.test_request_context():
+            for key, value in (("edit_scope", "version_cod"), ("edit_scope", None), ("edit_scope", {}),
+                               ("version_name", "9.0.0"), ("version_code", "101"), ("channel_id", "douyin"),
+                               ("stage", "test"), ("env_key", "retired"), ("platform", "ios"), ("id", "other::vc-aa")):
+                payload = {"id": "vc-aa", "edit_scope": "version_group", "pipeline": {}, key: value}
+                body, status = version_service.update_version(PROJECT_ID, ACTOR, payload)
+                self.assertEqual(status, 404 if key == "id" else 400, (key, body))
+        self.assertEqual(before, versions_repo.list_versions(PROJECT_ID))
+
+    def test_create_inherits_group_bootstrap_and_retains_changelog(self):
+        data = dict(version_name="1.0.0", version_code="202", platform="android", env_key="development",
+                    channel_id="dev", changelog="继承模板", changelog_recommended=True)
+        with app.test_request_context():
+            body, status = version_service.create_version(PROJECT_ID, ACTOR, data)
+            self.assertEqual(status, 200, body)
+            new = body["version"]
+            self.assertEqual(new["resource_server_url"], "https://cdn.example.com")
+            self.assertEqual(new["jenkins_instance_id"], "inst-grp")
+            self.assertTrue(new["pipeline"]["apk_build"]["enabled"])
+            result, status = version_service.update_version(
+                PROJECT_ID, ACTOR, {"id": new["id"], "edit_scope": "version_code", "version_status": "testing"})
+            self.assertEqual(status, 200, result)
+            self.assertTrue(result["version"]["changelog_recommended"])
+            self.assertEqual(result["version"]["changelog_text"], "继承模板")
 
     def test_update_vc_with_pipeline_blocked(self):
         payload = {

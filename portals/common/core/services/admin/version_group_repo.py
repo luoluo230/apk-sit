@@ -114,6 +114,18 @@ def _group_env_key(meta: dict, project_id: str) -> str:
     return normalize_release_env_key(raw, project_id=project_id)
 
 
+def require_group_scope(project_id: str, env_key: Optional[str], platform: Optional[str]) -> tuple[str, str]:
+    """Never use wildcards or fallback values for a version group mutation."""
+    from data.platforms import is_valid_platform_id
+    from services.release.env_registry import require_environment
+
+    env = require_environment(env_key, project_id=project_id)
+    target = _normalize_group_platform(platform)
+    if not is_valid_platform_id(target):
+        raise ValueError("请选择有效的版本组平台")
+    return env, target
+
+
 def _normalize_group_platform(value: Optional[str]) -> str:
     return str(value or "").strip().lower()
 

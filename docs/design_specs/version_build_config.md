@@ -27,7 +27,7 @@ project.build_config → apk_build 空字段默认值
 → resolve_jenkins_job 重新解析每个 VC 的 jenkins_job_id（版本组 override > 项目渠道绑定 > 版本组默认）
 ```
 
-VC update 写抦截：
+VC 更新写入校验
 
 ```python
 update_version(payload):
@@ -44,7 +44,13 @@ update_version(payload):
 | `/admin/projects/{id}/version-groups/build-config?from=version-group` | 无 VC 时仅编辑模板（保存走 version-groups/update） |
 | `/admin/projects/{id}/versions/{vc_id}/build-config?from=release-order` | 发布单跳转，返回发布单 |
 
-保存：`edit_scope: "version_group"`（默认）→ `versions/update` 或 `version-groups/update`。
+2026-12-29 · 05B.2 增量回归
+
+有无关联 VersionCode 的编辑器都向 `version-groups/update` 一次提交模板、Bootstrap 和渠道任务覆盖。平台签名继续走独立的配置接口。版本组写入、删除、平台配置与模板入口必须指定有效环境和平台。没有环境筛选的列表按名称、环境、平台分别返回，避免合并同名版本。
+
+旧 `versions/update` 省略 edit_scope 时保留 version_group 默认语义。显式传入未知值、与记录不符的版本标识、平台、环境或渠道会被拒绝。单渠道与全部渠道创建、version_code 更新即使传入空对象、空字符串、null、0 或 false 也会按字段归属校验。新建项目只向组写入 Jenkins 配置。组内 VersionCode 继承模板，发布包与历史构建另行保留。
+
+Chrome 隔离站记录见 04C/workstationJ.log、platform26.log。生产测试组保存 37 后刷新，两个版本均为 37，开发环境同名版本仍为 11。无效写入八例与无效组更新、删除六例被拒绝。微信、iOS 无版本模板读回与撤权拒绝已复验。未改布局与视觉样式。
 
 ## UI 壳层（对齐发布单 workflow）
 

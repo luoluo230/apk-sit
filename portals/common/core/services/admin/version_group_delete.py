@@ -9,12 +9,11 @@ from repositories.admin import versions_repo
 from services.admin.version_group_repo import (
     _find_group_meta_index,
     _load_version_groups_meta,
-    _normalize_group_platform,
+    require_group_scope,
     _remove_version_group_meta,
     _version_row_env_key,
     _version_row_platform,
 )
-from services.release.env_registry import normalize_release_env_key
 
 
 def delete_version_group(
@@ -31,8 +30,10 @@ def delete_version_group(
     if not version_name_text:
         return {"error": "缺少版本组名称"}, 400
 
-    ek = normalize_release_env_key(env_key or "", project_id=project_id) if env_key else ""
-    pk = _normalize_group_platform(platform) if platform else ""
+    try:
+        ek, pk = require_group_scope(project_id, env_key, platform)
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
     versions = versions_repo.list_versions(project_id)
     matched = [
         row

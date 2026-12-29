@@ -472,7 +472,7 @@
     const overrideWrap = document.getElementById("channelJobOverrideWrap");
     const overrideInput = form.channel_jenkins_job_override;
     const channelKey = String(version.channel || version.channel_id || "").trim();
-    if (isGroupMode && overrideWrap && overrideInput && channelKey) {
+    if (versionId && isGroupMode && overrideWrap && overrideInput && channelKey) {
       overrideWrap.hidden = false;
       const overrides = currentGroupMeta?.jenkins_job_overrides || {};
       overrideInput.value = overrides[channelKey] || "";
@@ -560,34 +560,6 @@
       release_signature_override: form.release_signature_override.value,
     };
     return pipeline;
-  };
-
-  const buildPayload = (version) => {
-    let rollout = form.rollout_percentage.value.trim();
-    if (rollout === "") rollout = "100";
-    return {
-      id: versionId,
-      edit_scope: isGroupMode ? "version_group" : "version_code",
-      channel: version.channel_id || version.channel,
-      stage: version.stage || "dev",
-      platform: version.platform || "android",
-      version_name: version.version_name,
-      version_code: version.version_code,
-      version_status: version.version_status || "active",
-      version_mode: version.version_mode || "general",
-      jenkins_job_id: form.jenkins_job_id.value.trim(),
-      jenkins_instance_id: form.jenkins_instance_id.value.trim(),
-      resource_path: form.resource_path.value.trim(),
-      config_path: form.config_path.value.trim(),
-      apk_path: form.apk_path.value.trim(),
-      resource_server_url: form.resource_server_url.value.trim(),
-      catalog_file_name: form.catalog_file_name.value.trim(),
-      min_client_version: form.min_client_version.value.trim(),
-      rollout_percentage: Number(rollout),
-      force_update: form.force_update.checked,
-      is_revoked: form.is_revoked.checked,
-      pipeline: buildPipelineFromForm(version),
-    };
   };
 
   const buildPlanFromForm = (version) => {
@@ -916,8 +888,8 @@
     return currentVersion;
   };
 
-  const saveGroupTemplateOnly = async () => {
-    const pipeline = buildPipelineFromForm(currentVersion || { version_name: groupVersionName, platform: groupPlatform });
+  const saveGroupTemplate = async (version) => {
+    const pipeline = buildPipelineFromForm(version);
     const payload = {
       version_name: groupVersionName,
       env_key: groupEnvKey,
@@ -932,14 +904,14 @@
       force_update: form.force_update.checked,
       is_revoked: form.is_revoked.checked,
     };
-    const channelKey = String(currentVersion?.channel || currentVersion?.channel_id || "").trim();
+    const channelKey = versionId ? String(version.channel || version.channel_id || "").trim() : "";
     const overrideJob = form.channel_jenkins_job_override?.value.trim() || "";
     const overrides = { ...(currentGroupMeta?.jenkins_job_overrides || {}) };
     if (channelKey) {
       if (overrideJob) overrides[channelKey] = overrideJob;
       else delete overrides[channelKey];
     }
-    if (Object.keys(overrides).length) payload.jenkins_job_overrides = overrides;
+    if (channelKey) payload.jenkins_job_overrides = overrides;
     const response = await fetch(`/admin/projects/${projectId}/version-groups/update`, {
       method: "POST",
       credentials: "same-origin",
@@ -948,8 +920,8 @@
     });
     const data = await response.json();
     if (!response.ok || data.error) throw new Error(data.error || "保存失败");
-    await saveIosSigningConfig(currentVersion || { version_name: groupVersionName, platform: groupPlatform, env_key: groupEnvKey });
-    await saveWxConfig(currentVersion || { version_name: groupVersionName, platform: groupPlatform, env_key: groupEnvKey });
+    await saveIosSigningConfig(version);
+    await saveWxConfig(version);
   };
 
   const save = async (version) => {
@@ -959,48 +931,13 @@
     }
     saveBtn.disabled = true;
     try {
-      if (!versionId && isGroupMode) {
-        await saveGroupTemplateOnly();
-        toast("版本组管线模板已保存");
-        await loadVersion();
-        return;
+      if (!isGroupMode || !currentGroupMeta || version.env_key !== groupEnvKey ||
+          version.platform !== groupPlatform || version.version_name !== groupVersionName) {
+        throw new Error("版本组已失效，请重新选择");
       }
-      const response = await fetch(`/admin/projects/${projectId}/versions/update`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildPayload(version)),
-      });
-      const data = await response.json();
-      if (!response.ok || data.error) throw new Error(data.error || "保存失败");
-      await saveIosSigningConfig(version);
-      await saveWxConfig(version);
-      if (isGroupMode) {
-        const channelKey = String(version?.channel || version?.channel_id || "").trim();
-        const overrideJob = form.channel_jenkins_job_override?.value.trim() || "";
-        const overrides = { ...(currentGroupMeta?.jenkins_job_overrides || {}) };
-        if (channelKey) {
-          if (overrideJob) overrides[channelKey] = overrideJob;
-          else delete overrides[channelKey];
-        }
-        const updated = await fetch(`/admin/projects/${projectId}/version-groups/update`, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            version_name: version.version_name,
-            env_key: version.env_key || groupEnvKey,
-            platform: version.platform || groupPlatform,
-            jenkins_job_overrides: overrides,
-          }),
-        });
-        const result = await updated.json();
-        if (!updated.ok || result.error) {
-          throw new Error(result.error || "渠道任务覆盖设置未保存，请重试");
-        }
-      }
-      toast(isGroupMode ? "版本组管线模板已保存并同步到组内 VersionCode" : "构建参数已保存");
+      await saveGroupTemplate(version);
       await loadVersion();
+      toast(versionId ? "版本组管线模板已保存并同步到组内 VersionCode" : "版本组管线模板已保存");
     } catch (error) {
       toast(error.message || "保存失败", "error");
     } finally {
@@ -1180,8 +1117,12 @@
   }
 
   activateSection(sectionFromUrl());
+  saveBtn.disabled = true;
   loadJenkinsInstances()
     .then(() => loadVersion())
-    .then(() => applyReleaseOrderFocus())
+    .then(() => {
+      saveBtn.disabled = !canEdit || !isGroupMode;
+      applyReleaseOrderFocus();
+    })
     .catch((error) => toast(error.message || "加载失败", "error"));
 })();

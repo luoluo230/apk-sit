@@ -549,7 +549,9 @@ def check_pipeline_states(page, base):
     oid = order["release_order_id"]
     rows = versions_repo.list_versions("nightbay")
     row = next(item for item in rows if str(item["version_code"]) == "25001")
-    from pipeline_browser_cases import archive_build, check_history
+    from pipeline_browser_cases import archive_build, check_history, check_version_guards
+
+    check_version_guards(page, row)
 
     previous = {**row, "id": "nightbay::e0240000", "version_code": "25000"}
     rows.append(previous)
@@ -623,9 +625,10 @@ def check_pipeline_states(page, base):
     wait_pipeline(page, '[data-do="release"]')
     updated = versions_repo.list_versions("nightbay")
     assert any(item.get("client_acceptance", {}).get("status") == "passed" for item in updated)
-    from pipeline_browser_cases import check_deep_links
+    from pipeline_browser_cases import check_deep_links, check_group_save
 
     check_deep_links(page, base, row, path)
+    check_group_save(page, base, row)
 
 
 def check_components(page):

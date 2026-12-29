@@ -317,10 +317,6 @@ def onboard_project(payload: Dict[str, Any], actor: str, tenant_id: str = "defau
             "version_code": str(seed.get("version_code") or seed_defaults.get("version_code") or "1").strip(),
             "version_mode": str(seed.get("version_mode") or seed_defaults.get("version_mode") or "general").strip(),
         }
-        if jenkins_instance_id:
-            version_payload["jenkins_instance_id"] = jenkins_instance_id
-        if jenkins_job_id:
-            version_payload["jenkins_job_id"] = jenkins_job_id
         version_result, version_status = version_service.create_version(project_id, actor, version_payload)
         if version_status != 200:
             raise ValueError(str(version_result.get("error") or "版本创建失败"))

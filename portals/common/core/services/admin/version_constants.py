@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-VERSION_STAGES = [("dev", "开发"), ("test", "测试"), ("production", "线上")]
+VERSION_STAGES = [("dev", "开发"), ("test", "测试"), ("staging", "预发"), ("production", "线上")]
 
 
 VERSION_STATUSES = [("draft", "草稿"), ("testing", "测试中"), ("active", "有效"), ("disabled", "失效"), ("archived", "归档")]

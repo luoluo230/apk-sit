@@ -77,6 +77,67 @@ def archive_build(row, number, result, clock, seconds):
     }])
 
 
+def check_version_guards(page, row):
+    from platform_admin_cases import post
+    from repositories.admin import versions_repo
+
+    path = "/admin/projects/nightbay/versions/"
+    before = versions_repo.list_versions("nightbay")
+    for bulk in (False, True):
+        post(page, path + "create", {
+            "env_key": "production", "channel_id": "1001", "platform": "android",
+            "version_name": row["version_name"], "version_code": "25002",
+            "apply_all_channels": bulk, "pipeline": {},
+        }, 400)
+    for values in ({"pipeline": {}}, {"jenkins_job_id": None}, {"resource_server_url": ""},
+                   {"edit_scope": "version_group", "env_key": "development", "pipeline": {}},
+                   {"edit_scope": "version_group", "platform": "ios", "pipeline": {}},
+                   {"edit_scope": "unknown", "pipeline": {}}):
+        post(page, path + "update", {"id": row["id"], "edit_scope": "version_code", **values}, 400)
+    assert versions_repo.list_versions("nightbay") == before
+    print("VersionCode: create, bulk, empty fields and stale group rejected, rows unchanged")
+
+
+def check_group_save(page, base, row):
+    from urllib.parse import urlencode
+    from playwright.sync_api import expect
+    from platform_admin_cases import post
+    from repositories.admin import versions_repo
+
+    root = "/admin/projects/nightbay"
+    scope = {"version_name": row["version_name"], "env_key": "production", "platform": "android"}
+    for bad in ({"env_key": "removed"}, {"platform": ""}, {"env_key": ""}):
+        for path in ("/version-groups/update", "/versions/delete-group"):
+            post(page, root + path, {**scope, **bad, "pipeline_template": {}}, 400)
+    before = versions_repo.list_versions("nightbay")
+    sibling = {**row, "id": "nightbay::devgate", "env_key": "development", "stage": "dev",
+               "scope_id": "", "rollout_percentage": 11}
+    versions_repo.save_versions("nightbay", [*before, sibling])
+    url = base + root + "/version-groups/build-config?" + urlencode({**scope, "from": "version-group"})
+    assert page.goto(url).ok
+    button = page.locator("#btnSaveBuildConfig")
+    expect(button).to_be_enabled(timeout=12000)
+    page.locator('[data-section-tab="client_policy"]').click()
+    rollout = page.locator('[name="rollout_percentage"]')
+    rollout.fill("37")
+    with page.expect_response("**/version-groups/update", timeout=12000) as saved:
+        button.click()
+    assert saved.value.ok, saved.value.text()
+    expect(button).to_be_enabled(timeout=12000)
+    page.reload()
+    expect(button).to_be_enabled(timeout=12000)
+    expect(rollout).to_have_value("37")
+    rows = versions_repo.list_versions("nightbay")
+    untouched = [v for v in before if v["version_name"] != row["version_name"]]
+    assert [v for v in rows if v["version_name"] != row["version_name"]] == untouched
+    actual = sorted((v["env_key"], v["rollout_percentage"]) for v in rows if v["version_name"] == row["version_name"])
+    assert actual == [("development", 11), ("production", 37), ("production", 37)], actual
+    groups = page.request.get(base + root + "/version-groups").json()["version_groups"]
+    assert sorted((g["env_key"], g["version_code_count"]) for g in groups if g["version_name"] == row["version_name"]) == [
+        ("development", 1), ("production", 2)]
+    print("Group save persisted after reload, two snapshots updated, same-name development version unchanged")
+
+
 def check_history(page):
     rows = page.locator("#vwBuilds tr").all_inner_texts()
     assert len(rows) == 2, rows

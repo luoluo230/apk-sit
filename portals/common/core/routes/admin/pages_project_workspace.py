@@ -133,8 +133,11 @@ def register_routes(bp, *, current_username):
         version_name = (request.args.get("version_name") or "").strip()
         if not version_name:
             abort(404)
-        env_key = normalize_release_env_key(request.args.get("env_key") or "development", project_id=project_id)
-        platform = (request.args.get("platform") or "android").strip().lower()
+        from services.admin.version_group_repo import require_group_scope
+        try:
+            env_key, platform = require_group_scope(project_id, request.args.get("env_key"), request.args.get("platform"))
+        except ValueError as exc:
+            abort(400, description=str(exc))
 
         versions = project_versions_db.get(project_id) or []
         if not isinstance(versions, list):

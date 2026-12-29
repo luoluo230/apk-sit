@@ -28,7 +28,7 @@ def apply_scope_fields_to_version_row(row: Dict[str, Any], project_id: str) -> D
         return row
     out = dict(row)
     stage = str(row.get("stage") or "dev").strip()
-    env_key = normalize_release_env_key(row.get("env_key") or stage)
+    env_key = normalize_release_env_key(row.get("env_key") or stage, project_id=project_id)
     channel_raw = str(row.get("channel_id") or row.get("channel") or "").strip()
     channel_id = resolve_channel_id(project_id, channel_raw) or channel_raw
 

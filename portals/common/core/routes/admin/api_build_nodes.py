@@ -26,12 +26,13 @@ def register_routes(bp):
 
         if request.method in ("GET", "HEAD"):
             data = request.args
-            meta = vs.get_version_group_meta(
-                project_id,
-                str(data.get("version_name") or ""),
-                str(data.get("env_key") or ""),
-                str(data.get("platform") or "android"),
-            )
+            from services.admin.version_group_repo import require_group_scope
+
+            try:
+                env_key, platform = require_group_scope(project_id, data.get("env_key"), data.get("platform"))
+            except ValueError as exc:
+                return jsonify(ok=False, error=str(exc)), 400
+            meta = vs.get_version_group_meta(project_id, str(data.get("version_name") or ""), env_key, platform)
             ios_signing = sanitize_ios_signing_for_api(meta.get("ios_signing"))
             release_env = str(data.get("release_environment") or data.get("env_key") or "")
             assessment = assess_ios_signing_setup(
@@ -52,7 +53,7 @@ def register_routes(bp):
                 project_id,
                 str(body.get("version_name") or ""),
                 str(body.get("env_key") or ""),
-                str(body.get("platform") or "android"),
+                str(body.get("platform") or ""),
                 {
                     "ios_signing": body.get("ios_signing"),
                     "wx_minigame": body.get("wx_minigame"),
