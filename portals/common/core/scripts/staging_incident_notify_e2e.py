@@ -8,7 +8,12 @@ policy or rollback. The failed order must end as rolled_back.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import secrets
+import tempfile
+from pathlib import Path
 import os
 import sys
 import threading
@@ -108,10 +113,15 @@ def _insert_pair(project_id: str, env_key: str) -> dict:
                 (
                     bundle_id, order_id, project_id, scope_id, env_key, "1001",
                     bundle_status, "", "", "1.0.0", "100",
-                    "android", json.dumps({"publish_status": bundle_status}), published_at, "e2e",
+                    "android", json.dumps({"publish_status": bundle_status, "project_id": project_id,
+                                           "scope_id": scope_id, "bundle_id": bundle_id,
+                                           "release_order_id": order_id}), published_at, "e2e",
                     published_at, published_at,
                 ),
             )
+    from services.release.storage import upsert_scope
+    upsert_scope({"project_id": project_id, "scope_id": scope_id, "active_bundle_id": fail_bundle,
+                  "env_key": env_key, "platform": "android", "channel_id": "1001"})
     return {
         "scope_id": scope_id,
         "prev_id": prev_id,
@@ -132,13 +142,37 @@ def _order_status(project_id: str, order_id: str) -> str:
     return str(row["status"] if row else "")
 
 
-def main() -> int:
+def _isolated() -> int:
+    from workstation_browser_gate import isolated_site
+    from release_order_stress_gate import PROJECT_ID, _ensure_fixture
+
+    with tempfile.TemporaryDirectory() as root:
+        os.environ.update(NOTIFY_WEBHOOK_URL="", NOTIFY_SIGNING_SECRET=secrets.token_urlsafe(),
+                          INCIDENT_E2E_PROJECT=PROJECT_ID, NOTIFY_TEST_PORT="0")
+        _, db = isolated_site(Path(root), secrets.token_urlsafe())
+        try:
+            _ensure_fixture()
+            return main(isolated=True)
+        finally:
+            db.reset_db_connection(close_all=True)
+
+
+def _signed(item: dict) -> bool:
+    stamp, _, digest = item["signature"].partition(",v1=")
+    if not stamp.startswith("t=") or not stamp[2:].isdigit():
+        return False
+    expected = hmac.new(os.environ["NOTIFY_SIGNING_SECRET"].encode(),
+                        (stamp[2:] + "." + item["body"]).encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(digest, expected)
+
+
+def main(*, isolated=False) -> int:
     port = int(os.environ.get("NOTIFY_TEST_PORT") or "8765")
     external = str(os.environ.get("NOTIFY_WEBHOOK_URL") or "").startswith("http")
     srv = None
     if not external:
         srv = _run_capture_server(port)
-        os.environ["NOTIFY_WEBHOOK_URL"] = f"http://127.0.0.1:{port}/hook"
+        os.environ["NOTIFY_WEBHOOK_URL"] = f"http://127.0.0.1:{srv.server_port}/hook"
     os.environ.setdefault("NOTIFY_SIGNING_SECRET", "test-secret")
 
     from models.db import init_db
@@ -191,9 +225,9 @@ def main() -> int:
         }
         result = handle_verify_failure(project_id, failed, "e2e", smoke_report={"ok": False, "error": "e2e smoke"})
         seen = _wait_events({"verify_failed", "bootstrap_smoke_failed", "auto_rollback_executed"})
-        signed = [item for item in CAPTURED if str(item.get("signature") or "").startswith("t=")]
+        signed = [item for item in CAPTURED if _signed(item)]
         status = _order_status(project_id, pair["fail_id"])
-        if "verify_failed" not in seen or not signed:
+        if not {"verify_failed", "bootstrap_smoke_failed", "auto_rollback_executed"} <= seen or len(signed) != len(CAPTURED):
             print(f"staging_incident_notify_e2e FAILED: webhook seen={sorted(seen)} signed={len(signed)}")
             return 1
         if not (result.get("rollback") or {}).get("ok"):
@@ -202,6 +236,13 @@ def main() -> int:
         if status != "rolled_back":
             print(f"staging_incident_notify_e2e FAILED: status={status}")
             return 1
+        from services.release.storage import find_scope
+        if find_scope(pair["scope_id"]).get("active_bundle_id") != pair["prev_bundle"]:
+            print("staging_incident_notify_e2e FAILED: rollback pointer did not change")
+            return 1
+        if isolated:
+            print("staging_incident_notify_e2e PASS (local signed notifications and restored scope)")
+            return 0
         notes = json.dumps({"pair": pair, "events": sorted(seen), "rollback": result.get("rollback")}, ensure_ascii=False)
         write_evidence("GAP-P2-03-E2E-01", command="staging_incident_notify_e2e.py", exit_code=0, notes=notes)
         write_evidence("GAP-P2-03-E2E-02", command="staging_incident_notify_e2e.py real rollback", exit_code=0, notes=notes)
@@ -218,7 +259,8 @@ def main() -> int:
         projects_repo.upsert_project(project_id, restored)
         if srv is not None:
             srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_isolated() if "--isolated" in sys.argv else main())

@@ -8,6 +8,10 @@
 
 ---
 
+## P7 生产签字册
+
+[可填写的 HTML](../../runbooks/p7_production_signoff.html) · [六页 A4 PDF](../../runbooks/p7_production_signoff.pdf)。下载 HTML 后本地填写并打印，填写内容仅留在当前页。关联同一变更单，签署版及脱敏附件由责任人归档至受控工单。空白表或本机演练不能证明生产验收。
+
 ## Wave 5 — 命令真源（复制自 P5-01 §1 / §6 + runbook）
 
 | ID | 本机预演命令（pre-prod，≠ 生产 DONE） | 生产签字命令 / 动作 | 证据路径 | 签字仍缺 |

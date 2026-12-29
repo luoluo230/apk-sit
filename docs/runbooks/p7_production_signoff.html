@@ -1,0 +1,116 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>开发者平台 · 生产变更与验收签字册</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}body{margin:0;color:#17243d;background:#e6eaf1;font:14px/1.55 "Microsoft YaHei",sans-serif}
+section{width:210mm;height:295mm;margin:auto;background:white;padding:15mm 16mm;position:relative;break-after:page}
+section:last-child{break-after:auto}header,footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#526481}
+header{border-top:4px solid #2059d3;padding-top:11px;font-weight:bold;color:#2059d3}footer{position:absolute;bottom:12mm;left:16mm;right:16mm;border-top:1px solid #b6c6df;padding-top:10px}
+h1{font-size:27px;margin:19px 0 6px}h2{font-size:16px;margin:13px 0 5px}
+p{margin:6px 0 14px;color:#455a7a}aside{padding:11px 13px;background:#f1f5fd;border-left:3px solid #2059d3;margin:10px 0;font-size:13px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}td,th{border:1px solid #bccbe0;padding:5px 8px;text-align:left;overflow-wrap:anywhere}
+th{background:#edf3fc;color:#324d79}td{height:44px}strong{display:block;font-size:12px;color:#2059d3;margin-bottom:2px}
+div[contenteditable]{min-height:30px;white-space:pre-wrap;overflow-wrap:anywhere}div[contenteditable]:focus{outline:2px solid #2059d3}
+@media screen{section{margin:15px auto;box-shadow:0 3px 15px #17243d1a}div[contenteditable]{background:#f7f9fd}}
+@media print{*{print-color-adjust:exact}body{background:white}}
+</style><body>
+<section><header><span>DEV PORTAL　 /　 P7　·　生产验收</span><span>变更单号　______________________</span></header>
+<h1>生产变更与验收签字册</h1><p>先登记同一候选版本与变更单。各页签署前核对编号，证据保存到受控工单。</p>
+<h2>变更基线</h2><table><colgroup><col style="width:31%"><col style="width:69%"></colgroup><tr><th>登记项</th><th>对应工单或制品</th></tr>
+<tr><td>变更单号 / 申请人</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr>
+<tr><td>项目 / 环境 / 交付线</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr>
+<tr><td>渠道 / 影响用户与服务</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr>
+<tr><td>维护时间窗 / 时区</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr>
+<tr><td>平台 / 服务端 / 客户端提交</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr>
+<tr><td>候选制品地址 / SHA-256</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr>
+<tr><td>上一稳定版 / 回退入口</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr>
+<tr><td>值班负责人 / 升级联系人</td><td><div contenteditable="true" aria-label="对应工单或制品"></div></td></tr></table>
+<h2>证据登记规则</h2><aside>每项写明结论、脱敏附件编号、责任人签名及日期。缺测、失败或证据不全时记录阻断原因。机器演练记录须注明环境。生产原始凭据、密钥和用户数据均不入册。</aside>
+<h2>使用说明</h2><aside>可在浅色空格内输入后打印或另存 PDF。输入仅留在当前页面，刷新即丢失。签字由获授权负责人完成。签字册只适用于表内范围，实际放量须另有发布授权。</aside>
+<footer><span>开发者平台　 /　 受控工单附件　·　须经责任人签署后生效</span><span>01　/　06</span></footer></section>
+
+<section><header><span>DEV PORTAL　 /　 P7　·　生产验收</span><span>变更单号　______________________</span></header>
+<h1>运维与配置核验</h1><p>06B.1　生产运维和安全负责人逐行签署。跨实例查询需保留请求及读回结果。</p>
+<h2>核验记录</h2><table><colgroup><col style="width:49%"><col style="width:26%"><col style="width:25%"></colgroup><tr><th>编号与生产核验项</th><th>结论 / 证据编号</th><th>签名 / 日期</th></tr>
+<tr><td><strong>COMM-P0-1</strong>≥2 个 Portal 进程共用 PostgreSQL。写入与读回落在不同实例，记录实例与对象编号。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr>
+<tr><td><strong>GAP-P0-01-SEC-02</strong>对已部署配置和环境执行密钥检查，附脱敏报告。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr>
+<tr><td><strong>W-P0-1</strong>复核 Jenkins API 令牌及 Portal 凭据，清除默认口令。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr>
+<tr><td><strong>W-P0-2</strong>验证回调签名、来源限制、合法回执入库和非法请求拒绝。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr>
+<tr><td><strong>W-P0-3</strong>执行 PostgreSQL 就绪检查，核对脱敏数据库标识和启动记录。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr>
+<tr><td><strong>W-P0-5</strong>集群及游戏服使用一致的随机中继凭据，核对生产启动入口。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr>
+<tr><td><strong>OPEN-2026-11-10-05</strong>核验缺少必要配置时拒绝启动，以及配置齐备后的启动审计。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr></table>
+<h2>异常处理</h2><table><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tr><th>问题 / 责任人</th><th>整改期限 / 复验证据</th></tr>
+<tr><td><div contenteditable="true" aria-label="问题 / 责任人"></div></td><td><div contenteditable="true" aria-label="整改期限 / 复验证据"></div></td></tr>
+<tr><td><div contenteditable="true" aria-label="问题 / 责任人"></div></td><td><div contenteditable="true" aria-label="整改期限 / 复验证据"></div></td></tr></table>
+<h2>记录范围</h2><aside>其余两项迁移及备份核验见第 3 页。配置失败验证使用受控副本，禁止中断现网取证。</aside>
+<footer><span>开发者平台　 /　 受控工单附件　·　须经责任人签署后生效</span><span>02　/　06</span></footer></section>
+
+<section><header><span>DEV PORTAL　 /　 P7　·　生产验收</span><span>变更单号　______________________</span></header>
+<h1>迁移、备份与恢复</h1><p>05A.4　06B.1　由数据库与业务负责人确认恢复点、服务可用时间及数据一致性。</p>
+<h2>切换与备份</h2><table><colgroup><col style="width:48%"><col style="width:27%"><col style="width:25%"></colgroup><tr><th>编号与生产核验项</th><th>结论 / 证据编号</th><th>签名 / 日期</th></tr>
+<tr><td><strong>OPEN-2026-11-10-01</strong>维护窗内核对试迁移与实际切换报告、写入冻结区间和差异清单。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr>
+<tr><td><strong>OPEN-2026-11-10-02</strong>确认 PostgreSQL 为唯一真源，列明备份范围、校验值、恢复目标及恢复证明。</td><td><div contenteditable="true" aria-label="结论 / 证据编号"></div></td><td><div contenteditable="true" aria-label="签名 / 日期"></div></td></tr></table>
+<h2>恢复演练</h2><table><colgroup><col style="width:28%"><col style="width:24%"><col style="width:24%"><col style="width:24%"></colgroup><tr><th>指标</th><th>目标 / 原值</th><th>实测 / 恢复值</th><th>差异与附件</th></tr>
+<tr><td>备份编号 / 时间点</td><td><div contenteditable="true" aria-label="目标 / 原值"></div></td><td><div contenteditable="true" aria-label="实测 / 恢复值"></div></td><td><div contenteditable="true" aria-label="差异与附件"></div></td></tr>
+<tr><td>隔离恢复实例 / 时段</td><td><div contenteditable="true" aria-label="目标 / 原值"></div></td><td><div contenteditable="true" aria-label="实测 / 恢复值"></div></td><td><div contenteditable="true" aria-label="差异与附件"></div></td></tr>
+<tr><td>RPO 数据损失窗口</td><td><div contenteditable="true" aria-label="目标 / 原值"></div></td><td><div contenteditable="true" aria-label="实测 / 恢复值"></div></td><td><div contenteditable="true" aria-label="差异与附件"></div></td></tr>
+<tr><td>RTO 恢复用时</td><td><div contenteditable="true" aria-label="目标 / 原值"></div></td><td><div contenteditable="true" aria-label="实测 / 恢复值"></div></td><td><div contenteditable="true" aria-label="差异与附件"></div></td></tr>
+<tr><td>项目 / 包 / 发布单数量</td><td><div contenteditable="true" aria-label="目标 / 原值"></div></td><td><div contenteditable="true" aria-label="实测 / 恢复值"></div></td><td><div contenteditable="true" aria-label="差异与附件"></div></td></tr>
+<tr><td>生效包指针 / 审计</td><td><div contenteditable="true" aria-label="目标 / 原值"></div></td><td><div contenteditable="true" aria-label="实测 / 恢复值"></div></td><td><div contenteditable="true" aria-label="差异与附件"></div></td></tr>
+<tr><td>业务读写 / 跨进程可见</td><td><div contenteditable="true" aria-label="目标 / 原值"></div></td><td><div contenteditable="true" aria-label="实测 / 恢复值"></div></td><td><div contenteditable="true" aria-label="差异与附件"></div></td></tr></table>
+<h2>恢复结论</h2><table><colgroup><col style="width:42%"><col style="width:29%"><col style="width:29%"></colgroup><tr><th>差异处置 / 是否可回退</th><th>数据库负责人 / 日期</th><th>业务负责人 / 日期</th></tr>
+<tr><td><div contenteditable="true" aria-label="差异处置 / 是否可回退"></div></td><td><div contenteditable="true" aria-label="数据库负责人 / 日期"></div></td><td><div contenteditable="true" aria-label="业务负责人 / 日期"></div></td></tr></table>
+<h2>操作边界</h2><aside>恢复到隔离目标。先确认版本兼容和备份完整性，发现差异立即停止切换并记录受影响范围。</aside>
+<footer><span>开发者平台　 /　 受控工单附件　·　须经责任人签署后生效</span><span>03　/　06</span></footer></section>
+
+<section><header><span>DEV PORTAL　 /　 P7　·　生产验收</span><span>变更单号　______________________</span></header>
+<h1>客户端与发布渠道</h1><p>06B.2　每个制品关联同一候选提交。记录真实设备、安装包摘要与渠道回执编号。</p>
+<h2>构建与渠道</h2><table><colgroup><col style="width:51%"><col style="width:24%"><col style="width:25%"></colgroup><tr><th>编号与核验项</th><th>结论 / 附件</th><th>负责人 / 日期</th></tr>
+<tr><td><strong>C-P1-2</strong>核对项目、环境、服务端和渠道配置来源。真机连接预期服务，错误配置拒绝启动。</td><td><div contenteditable="true" aria-label="结论 / 附件"></div></td><td><div contenteditable="true" aria-label="负责人 / 日期"></div></td></tr>
+<tr><td><strong>GAP-P2-02-E2E-01</strong>macOS 构建机与 Xcode 版本、构建任务、归档及 IPA 下载校验。</td><td><div contenteditable="true" aria-label="结论 / 附件"></div></td><td><div contenteditable="true" aria-label="负责人 / 日期"></div></td></tr>
+<tr><td><strong>C-P1-4 / GAP-E2E-IOS-01</strong>验证生产签名、应用标识、授权范围和分发目标。</td><td><div contenteditable="true" aria-label="结论 / 附件"></div></td><td><div contenteditable="true" aria-label="负责人 / 日期"></div></td></tr>
+<tr><td><strong>OPEN-2026-11-10-28</strong>核对描述文件、有效期、证书指纹及设备适用范围。</td><td><div contenteditable="true" aria-label="结论 / 附件"></div></td><td><div contenteditable="true" aria-label="负责人 / 日期"></div></td></tr>
+<tr><td><strong>GAP-E2E-MG-01 / GAP-P0-02-S5-01</strong>附微信真实构建、上传及发布回执，核对渠道与版本。</td><td><div contenteditable="true" aria-label="结论 / 附件"></div></td><td><div contenteditable="true" aria-label="负责人 / 日期"></div></td></tr></table>
+<h2>设备记录</h2><table><colgroup><col style="width:26%"><col style="width:22%"><col style="width:28%"><col style="width:24%"></colgroup><tr><th>平台 / 机型 / 系统</th><th>安装与升级</th><th>登录 / 热更 / 恢复</th><th>结论 / 签名日期</th></tr>
+<tr><td>Android</td><td><div contenteditable="true" aria-label="安装与升级"></div></td><td><div contenteditable="true" aria-label="登录 / 热更 / 恢复"></div></td><td><div contenteditable="true" aria-label="结论 / 签名日期"></div></td></tr>
+<tr><td>iOS</td><td><div contenteditable="true" aria-label="安装与升级"></div></td><td><div contenteditable="true" aria-label="登录 / 热更 / 恢复"></div></td><td><div contenteditable="true" aria-label="结论 / 签名日期"></div></td></tr>
+<tr><td>微信</td><td><div contenteditable="true" aria-label="安装与升级"></div></td><td><div contenteditable="true" aria-label="登录 / 热更 / 恢复"></div></td><td><div contenteditable="true" aria-label="结论 / 签名日期"></div></td></tr></table>
+<h2>交叉核验</h2><table><colgroup><col style="width:44%"><col style="width:56%"></colgroup><tr><th>CI 运行编号 / 客户端版本</th><th>制品摘要 / 缺陷单 / 复验结果</th></tr>
+<tr><td><div contenteditable="true" aria-label="CI 运行编号 / 客户端版本"></div></td><td><div contenteditable="true" aria-label="制品摘要 / 缺陷单 / 复验结果"></div></td></tr></table>
+<h2>凭据保护</h2><aside>仅登记证书指纹和受限工单引用。禁止附私钥、令牌、完整设备标识及包含用户数据的原始日志。</aside>
+<footer><span>开发者平台　 /　 受控工单附件　·　须经责任人签署后生效</span><span>04　/　06</span></footer></section>
+
+<section><header><span>DEV PORTAL　 /　 P7　·　生产验收</span><span>变更单号　______________________</span></header>
+<h1>业务容量与稳定性</h1><p>06B.3　记录获批集群规格与负载模型。按 P4-02 同时核对成功吞吐、成功率与 P99。</p>
+<h2>环境与压测记录</h2><table><colgroup><col style="width:39%"><col style="width:61%"></colgroup><tr><th>记录项</th><th>配置 / 时段 / 附件</th></tr>
+<tr><td>集群 / 副本 / 数据库 / 缓存</td><td><div contenteditable="true" aria-label="配置 / 时段 / 附件"></div></td></tr>
+<tr><td>业务路径权重 / 数据规模</td><td><div contenteditable="true" aria-label="配置 / 时段 / 附件"></div></td></tr>
+<tr><td>施压端 / 升降载窗口 / 监控链接</td><td><div contenteditable="true" aria-label="配置 / 时段 / 附件"></div></td></tr></table>
+<h2>分档验证</h2><table><colgroup><col style="width:37%"><col style="width:21%"><col style="width:22%"><col style="width:20%"></colgroup><tr><th>档位 / 门槛</th><th>实际并发与时长</th><th>成功 RPS / 成功率</th><th>P99 / 资源曲线</th></tr>
+<tr><td><strong>S　50 虚拟用户 × 30 秒</strong>≥40 RPS，≥95%，≤500 ms</td><td><div contenteditable="true" aria-label="实际并发与时长"></div></td><td><div contenteditable="true" aria-label="成功 RPS / 成功率"></div></td><td><div contenteditable="true" aria-label="P99 / 资源曲线"></div></td></tr>
+<tr><td><strong>M　200 虚拟用户 × 60 秒</strong>≥400 RPS，≥95%，≤800 ms</td><td><div contenteditable="true" aria-label="实际并发与时长"></div></td><td><div contenteditable="true" aria-label="成功 RPS / 成功率"></div></td><td><div contenteditable="true" aria-label="P99 / 资源曲线"></div></td></tr>
+<tr><td><strong>L　1,000 虚拟用户 × 120 秒</strong>≥4,000 RPS，≥95%，≤1,000 ms</td><td><div contenteditable="true" aria-label="实际并发与时长"></div></td><td><div contenteditable="true" aria-label="成功 RPS / 成功率"></div></td><td><div contenteditable="true" aria-label="P99 / 资源曲线"></div></td></tr>
+<tr><td><strong>L　10 万同时在线</strong>附并发连接实测时序与业务流量</td><td><div contenteditable="true" aria-label="实际并发与时长"></div></td><td><div contenteditable="true" aria-label="成功 RPS / 成功率"></div></td><td><div contenteditable="true" aria-label="P99 / 资源曲线"></div></td></tr></table>
+<h2>容量签署</h2><table><colgroup><col style="width:38%"><col style="width:35%"><col style="width:27%"></colgroup><tr><th>核验项</th><th>结论 / 异常与复验</th><th>负责人 / 日期</th></tr>
+<tr><td><strong>GAP-P4-02-C-LOAD-SM</strong>S / M 多副本业务验证</td><td><div contenteditable="true" aria-label="结论 / 异常与复验"></div></td><td><div contenteditable="true" aria-label="负责人 / 日期"></div></td></tr>
+<tr><td><strong>GAP-P4-02-L-LOAD</strong>L 档业务阈值与真实在线量</td><td><div contenteditable="true" aria-label="结论 / 异常与复验"></div></td><td><div contenteditable="true" aria-label="负责人 / 日期"></div></td></tr></table>
+<h2>判定口径</h2><aside>按路径归档错误率、P50 / P95 / P99、数据库连接及资源饱和度。健康检查或 1,000 个虚拟用户的结果均无法证明 10 万同时在线。</aside>
+<footer><span>开发者平台　 /　 受控工单附件　·　须经责任人签署后生效</span><span>05　/　06</span></footer></section>
+
+<section><header><span>DEV PORTAL　 /　 P7　·　生产验收</span><span>变更单号　______________________</span></header>
+<h1>上线决策与回退记录</h1><p>06B.4　放量前确认前五页签署、遗留风险、回退演练和发布授权。每批单独决定是否继续。</p>
+<h2>决策依据</h2><table><colgroup><col style="width:39%"><col style="width:61%"></colgroup><tr><th>登记项</th><th>编号 / 结论 / 责任人</th></tr>
+<tr><td>变更单 / 授权单 / 适用范围</td><td><div contenteditable="true" aria-label="编号 / 结论 / 责任人"></div></td></tr>
+<tr><td>阻断缺陷与剩余风险</td><td><div contenteditable="true" aria-label="编号 / 结论 / 责任人"></div></td></tr>
+<tr><td>稳定版基线与停止阈值</td><td><div contenteditable="true" aria-label="编号 / 结论 / 责任人"></div></td></tr>
+<tr><td>回退演练与数据兼容检查</td><td><div contenteditable="true" aria-label="编号 / 结论 / 责任人"></div></td></tr></table>
+<h2>分批放量</h2><table><colgroup><col style="width:20%"><col style="width:19%"><col style="width:22%"><col style="width:20%"><col style="width:19%"></colgroup><tr><th>批次</th><th>范围 / 时间</th><th>错误率 / 失败率</th><th>关键页面耗时</th><th>决定 / 签名</th></tr>
+<tr><td>测试环境</td><td><div contenteditable="true" aria-label="范围 / 时间"></div></td><td><div contenteditable="true" aria-label="错误率 / 失败率"></div></td><td><div contenteditable="true" aria-label="关键页面耗时"></div></td><td><div contenteditable="true" aria-label="决定 / 签名"></div></td></tr>
+<tr><td>内部项目</td><td><div contenteditable="true" aria-label="范围 / 时间"></div></td><td><div contenteditable="true" aria-label="错误率 / 失败率"></div></td><td><div contenteditable="true" aria-label="关键页面耗时"></div></td><td><div contenteditable="true" aria-label="决定 / 签名"></div></td></tr>
+<tr><td>小范围试用</td><td><div contenteditable="true" aria-label="范围 / 时间"></div></td><td><div contenteditable="true" aria-label="错误率 / 失败率"></div></td><td><div contenteditable="true" aria-label="关键页面耗时"></div></td><td><div contenteditable="true" aria-label="决定 / 签名"></div></td></tr>
+<tr><td>分批放量</td><td><div contenteditable="true" aria-label="范围 / 时间"></div></td><td><div contenteditable="true" aria-label="错误率 / 失败率"></div></td><td><div contenteditable="true" aria-label="关键页面耗时"></div></td><td><div contenteditable="true" aria-label="决定 / 签名"></div></td></tr></table>
+<h2>停止与恢复</h2><aside>错环境、数据不一致、关键流程不可用或指标超过约定阈值时立即停止。回退至已验证的稳定构建，按兼容方案处理数据，核对生效包、业务读写、审计及告警恢复。</aside>
+<h2>处置与签署</h2><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tr><th>继续 / 暂停 / 回退及理由</th><th>执行记录 / 恢复时间 / 复核人</th></tr>
+<tr><td><div contenteditable="true" aria-label="继续 / 暂停 / 回退及理由"></div></td><td><div contenteditable="true" aria-label="执行记录 / 恢复时间 / 复核人"></div></td></tr></table>
+<br><table><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><tr><th>发布负责人 / 日期</th><th>运维负责人 / 日期</th><th>产品负责人 / 日期</th></tr>
+<tr><td><div contenteditable="true" aria-label="发布负责人 / 日期"></div></td><td><div contenteditable="true" aria-label="运维负责人 / 日期"></div></td><td><div contenteditable="true" aria-label="产品负责人 / 日期"></div></td></tr></table>
+<footer><span>开发者平台　 /　 受控工单附件　·　须经责任人签署后生效</span><span>06　/　06</span></footer></section></body></html>

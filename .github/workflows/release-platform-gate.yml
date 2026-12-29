@@ -96,7 +96,7 @@ jobs:
 
       - name: staging incident notify e2e
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: python -X utf8 scripts/staging_incident_notify_e2e.py
+        run: python -X utf8 scripts/staging_incident_notify_e2e.py --isolated
 
       - name: grafana smoke gate
         run: python -X utf8 scripts/grafana_smoke_gate.py
@@ -132,10 +132,12 @@ jobs:
           RELEASE_GATE_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL }}
           UNITY_PATH: ${{ vars.UNITY_PATH }}
           RELEASE_EVIDENCE_ROOT: ${{ vars.RELEASE_EVIDENCE_ROOT }}
+          HAS_GAME_KEY: ${{ secrets.RELEASE_GATE_GAME_KEY != '' }}
         run: |
-          $missing = @("MACLIENT_ROOT", "RELEASE_GATE_BASE_URL", "UNITY_PATH", "RELEASE_EVIDENCE_ROOT") |
-            Where-Object { ![Environment]::GetEnvironmentVariable($_) }
-          if ($missing) { throw "Missing release integration variables: $($missing -join ', ')" }
+          $missing = @(@("MACLIENT_ROOT", "RELEASE_GATE_BASE_URL", "UNITY_PATH", "RELEASE_EVIDENCE_ROOT") |
+            Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+          if ($env:HAS_GAME_KEY -ne 'true') { $missing += 'RELEASE_GATE_GAME_KEY' }
+          if ($missing) { throw "Missing release integration inputs: $($missing -join ', ')" }
 
   release-evidence:
     needs: integration-config
