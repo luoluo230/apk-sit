@@ -80,13 +80,27 @@
 .op-box summary {cursor:pointer;color:#526481;font-weight:bold}
 .op-box details[open] summary {margin-bottom:14px}
 .op-actions .op-repairs {justify-content:flex-end}
+.op-actions .op-recent {grid-column:1/-1}
+.op-actions .op-cols {row-gap:0}
+.op-actions .op-tabs {min-height:64px}
+.op-actions .op-fields label {font-size:14px}
+.op-actions .op-note {line-height:24px}
+.op-actions #execSummary dd:first-of-type {font-weight:700}
+.op-actions #execSummary dl {padding-bottom:36px}
+.op-actions #execSummary:not(:empty) + h2 {margin-top:18px}
+@media(forced-colors:none) {
+  .op-actions .op-fields select {
+    appearance:none;padding-right:36px;text-overflow:ellipsis;
+    background:#fff url(../project_ui/svg/global_chevron_down.svg) right 14px center/17px no-repeat
+  }
+}
 .op-note {border-radius:8px;background:#f5f7fb;color:#526481;padding:16px}
 .op-note[data-error=true],.op-note[data-tone=error],#actRisk[data-level=high],.ops-exec-event .err {color:#b72837;background:#fff0f0}
 .op-note[data-tone=ok],.ops-exec-event .ok {color:#087157;background:#e3f6ef}
 .op-note[data-tone=warn],#actRisk[data-level=medium],.ops-exec-event .warn {color:#915300;background:#fff4dc}
 #actRisk {padding:10px;border-radius:8px;color:#526481;background:#f5f7fb}
 .op-actions .op-receipt {display:flex;align-items:center;justify-content:space-between;gap:8px}
-.op-actions .op-receipt .op-note,#execSummary .op-note {display:inline-block;font-size:13px;line-height:20px;font-weight:600;padding:3px 10px;border-radius:14px}
+.op-actions .op-receipt .op-note,#execSummary .op-note {display:inline-block;font-size:13px;line-height:22px;font-weight:700;padding:4px 10px;border-radius:16px}
 .op-actions .op-receipt .op-note[hidden],#execSummary:empty {display:none}
 #execSummary {overflow:auto}
 #execSummary dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;margin:0;padding-bottom:24px;border-bottom:1px solid #e5ebf4}
@@ -114,8 +128,13 @@
 .gov-row {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .op-governance .op-box a:not(.record-btn) {text-decoration:none;color:#2059d3;font-weight:bold}
 .op-governance .op-box a:hover {text-decoration:underline}
-#govWindow {display:grid;gap:16px}
-.op-governance .chip {font-size:13px;font-weight:bold;border-radius:18px;padding:5px 10px}
+#govWindow {display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+#govFlowMeta:empty {display:none}
+#govWindow .op-repairs > span {display:flex;gap:12px;flex-wrap:wrap}
+#govWindow .op-repairs > span[hidden] {display:none}
+#govWindow .op-repairs > span:not([hidden]) {margin-left:auto}
+#govWindow .gov-row > span:first-child:not(.chip) {min-width:0;overflow-wrap:anywhere}
+.op-governance .chip {font-size:13px;font-weight:bold;border-radius:16px;padding:3px 9px}
 .op-governance .chip.high {color:#a8071a;background:#fff1f0;border:1px solid #ffa39e}
 .op-governance .chip.mid {color:#874d00;background:#fffbe6;border:1px solid #ffe58f}
 .op-governance .chip.low {color:#237804;background:#f6ffed;border:1px solid #b7eb8f}

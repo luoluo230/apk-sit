@@ -1,6 +1,6 @@
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
 <link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-4">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-5">
 {% set base = "/admin/projects/" ~ project_id ~ "/" %}
 {% set query = "?env_key=" ~ (env_key|urlencode) %}
 <section class="record-page op-view op-governance ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-topology="{{ 'yes' if topology_enabled else 'no' }}">
@@ -36,4 +36,4 @@
   <input type="hidden" id="govTopologyId"><input type="hidden" id="govEnvKey">
 </section>
 <script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
-<script src="/static/ops_platform_change_governance.js?v=20261230-2"></script>
+<script src="/static/ops_platform_change_governance.js?v=20261230-3"></script>

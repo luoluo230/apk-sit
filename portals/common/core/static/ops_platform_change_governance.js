@@ -73,15 +73,15 @@
     const canvas = base + (state.scope.topology_id ? "/canvas?" : "?") + params;
     $("govWindow").innerHTML = '<div class="gov-row">变更冻结（项目全部环境）'
       + (frozen ? chip("冻结中","high") : chip("可变更","low")) + '</div>'
-      + (topology ? '<div class="gov-row">拓扑运行　' + esc(state.scope.topology_id) + runtimeChip + '</div>' : '')
+      + (topology ? '<div class="gov-row"><span>本环境默认拓扑　' + esc(state.scope.topology_id) + '</span>' + runtimeChip + '</div>' : '')
       + (state.window.freeze_reason ? '<div class="op-note">' + esc(state.window.freeze_reason) + '</div>' : '')
       + '<div class="op-repairs">'
       + '<button id="btnFreezeOn" class="record-btn danger">开启冻结</button>'
       + '<button id="btnFreezeOff" class="record-btn">解除冻结</button>'
       + (topology ? '<a class="record-btn" href="' + esc(canvas) + '">' + (state.scope.topology_id ? '进入拓扑编排' : '选择拓扑') + '</a>' : '')
-      + '</div><div class="op-repairs"' + (topology ? '' : ' hidden') + '>'
+      + '<span' + (topology ? '' : ' hidden') + '>'
       + '<button id="btnFlowStart" class="record-btn primary">拓扑启动</button>'
-      + '<button id="btnFlowStop" class="record-btn danger">拓扑停止</button></div>'
+      + '<button id="btnFlowStop" class="record-btn danger">拓扑停止</button></span></div>'
       + '<div id="govFlowMeta" role="status"></div>';
 
     const disabled = !topology || !d.can_edit || !state.scope.topology_id || transitioning;
@@ -93,7 +93,7 @@
     $("btnFlowStop").disabled = disabled || !state.window.runtime_run_id || reason === "stopped_after_start";
     $("govFlowMeta").setAttribute("role", "status");
     $("govFlowMeta").textContent = message || (!d.can_edit ? "当前账号仅可查看" :
-      !topology ? "冻结适用于全部环境" : !state.scope.topology_id ? "请在拓扑资产中设置默认拓扑" : frozen ? "冻结期间无法启动拓扑" : "启停仅影响当前环境的默认拓扑");
+      !topology ? "冻结适用于全部环境" : !state.scope.topology_id ? "请在拓扑资产中设置默认拓扑" : frozen ? "冻结期间无法启动拓扑" : "");
     $('btnFreezeOn').onclick=()=>setFreeze(true);
     $('btnFreezeOff').onclick=()=>setFreeze(false);
     $('btnFlowStart').onclick=()=>runFlow('start');

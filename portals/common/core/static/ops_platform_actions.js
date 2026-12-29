@@ -76,12 +76,14 @@
       agent_id:t?String(t.agent_id||''):'',
       action_type:$('actType').value,
       target:$('actTarget').value,
-      reason:$('actReason').value,
-      ticket_id:$('actTicket')?$('actTicket').value:'',
-      approver:$('actApprover')?$('actApprover').value:'',
       via_agent:true,
       run_mode:'agent'
     };
+    if ($('actType').selectedOptions[0]?.dataset.approval === "true") {
+      req.reason = $('actReason').value;
+      req.ticket_id = $('actTicket').value;
+      req.approver = $('actApprover').value;
+    }
     const query = new URLSearchParams(location.search);
     if (req.target_type === "topology" && ["start", "restart"].includes(req.action_type)
         && query.has("launch_visible_console")) {
@@ -147,6 +149,8 @@
     const labels = {ticket_id:"变更单", reason:"原因", approver:"审批人", target:"目标"};
     const missing = (d.missing || []).map(field => labels[field] || field).join("、");
     const detail = unknown ? "请先核对任务队列，避免重复执行。" :
+      mode === "validate" && d.ok && !awaitingApproval && d.message === "预检通过"
+        ? "已校验目标和参数，尚未执行动作。" :
       queued ? "等待 Agent 执行，请在任务队列核对最终结果。" : d.error === "approval_required" ? "请先完成审批，再重新预检。"
       : missing ? "请补充" + missing : d.message || d.error || "请查看原始响应";
     const badge = $("execStatus");

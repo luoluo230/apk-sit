@@ -6,7 +6,24 @@ window.actionSelection = function actionSelection(state, submit) {
   const key = $("actTargetKey"), kind = $("actTargetType"), action = $("actType");
   const hint = $("actTargetMeta"), risk = $("actRisk");
   const target = () => state.targets.find(item => item.target_key === key.value);
+  const drafts = new Map();
+  const approvalFields = ["actTicket", "actApprover", "actReason"].map($);
+  let draftKey = "";
   let pending = false;
+
+  function syncApprovalDraft(item, option) {
+    const requires = option?.dataset.approval === "true";
+    const form = $("actTicketForm");
+    const next = requires && item ? JSON.stringify([state.projectId, state.envKey,
+      item.topology_id, item.target_key, item.node_id, item.agent_id, item.service_id, option.value]) : "";
+    if (next !== draftKey) {
+      const values = drafts.get(next);
+      approvalFields.forEach((field, i) => { field.value = values?.[i] || ""; });
+      draftKey = next;
+    }
+    form.hidden = !next;
+    form.open = !!next;
+  }
 
   function syncButtons() {
     const high = action.selectedOptions[0]?.dataset.approval === "true";
@@ -26,7 +43,7 @@ window.actionSelection = function actionSelection(state, submit) {
     risk.textContent = ({high:"高风险，需填写变更单、审批人和原因，审批通过后执行。",
       medium:"中风险，执行前请核对目标和影响范围。", low:"低风险，执行前请核对目标。"
     })[risk.dataset.level] || "请选择动作";
-    if (option?.dataset.approval === "true") $("actTicketForm").open = true;
+    syncApprovalDraft(item, option);
     hint.dataset.error = "false";
     hint.textContent = item && action.value
       ? [state.projectId, state.envKey, item.topology_id, item.node_id, item.agent_id].filter(Boolean).join(" · ")
@@ -52,6 +69,7 @@ window.actionSelection = function actionSelection(state, submit) {
   }
 
   function invalidate(text) {
+    drafts.delete(draftKey);
     key.value = "";
     sync();
     hint.textContent = text;
@@ -132,7 +150,11 @@ window.actionSelection = function actionSelection(state, submit) {
 
   kind.onchange = () => { options(); changed(); };
   key.onchange = action.onchange = changed;
-  $("actTicketForm").oninput = () => { resetResult(); sync(); };
+  $("actTicketForm").oninput = () => {
+    if (draftKey) drafts.set(draftKey, approvalFields.map(field => field.value));
+    resetResult();
+    sync();
+  };
   $("btnValidate").onclick = () => run("validate");
   $("btnExecute").onclick = () => run("execute");
   $("btnCreateApproval").onclick = () => run("approval");

@@ -38,7 +38,11 @@ def check_actions(page, base, out):
         stamp = page.evaluate("t => new Date(t).toLocaleString('zh-CN', {hour12:false})",
                               sample.value.json()["response_at"])
         assert stamp in page.inner_text("#execSummary") and page.inner_text("#execStatus") == "预检通过"
-        page.screenshot(path=out / "actions.png")
+        assert "尚未执行动作" in page.inner_text("#execMeta")
+        assert page.is_hidden("#actTicketForm")
+        assert not {"ticket_id", "reason", "approver"}.intersection(request)
+        snapshot = page.screenshot(path=out / "actions.png")
+        (out / "surface-20-1440.png").write_bytes(snapshot)
         check_widths(page)
         token = page.locator('meta[name="csrf-token"]').first.get_attribute("content")
         headers = {"X-CSRFToken": token}
@@ -125,6 +129,18 @@ def check_governance_display(page, base, scope, out):
     page.locator("#govEvents tbody tr").first.wait_for()
     assert counts.all_text_contents()[1:] == ["50%", "50%", "3"]
     assert sorted(page.locator("#govEvents tbody td:last-child").all_inner_texts()) == sorted(["成功", "失败", "—"])
+    check_widths(page)
+    page.set_viewport_size(dict(width=1440, height=900))
+    page.evaluate("window.scrollTo(0,0)")
+    assert page.locator("#govWindow .gov-row").last.get_by_text("本环境默认拓扑", exact=False).count()
+    controls = page.locator("#govWindow .record-btn:visible")
+    assert controls.count() == 4
+    assert len(set(controls.evaluate_all("nodes => nodes.map(el => el.offsetTop)"))) == 1
+    cards = page.locator(".op-cols .op-box").evaluate_all(
+        "els => els.map(el => [el.offsetTop,el.offsetWidth,el.offsetHeight])")
+    assert cards == [[286, 560, 230], [286, 560, 230]], cards
+    print("Governance cards", cards, flush=True)
+    page.screenshot(path=out / "surface-24-1440.png")
     page.locator("#govEvents summary").first.click()
     assert "查看本机治理记录" in page.inner_text("#govEvents")
     page.set_viewport_size(dict(width=1440,height=900))
@@ -170,6 +186,21 @@ def check_approval_feedback(page, base, api, aid, headers, out):
     assert page.locator("#execRawWrap").is_hidden()
     changed = inspect(False, "尚未通过审批")
     assert pending and approved and changed, (pending, approved, changed)
+    original = page.input_value("#actTargetKey")
+    page.select_option("#actTargetKey", index=2)
+    assert not any(page.input_value("#" + field) for field in ("actTicket", "actApprover", "actReason"))
+    page.select_option("#actTargetKey", original)
+    assert page.input_value("#actTicket") == "OTHER-CHANGE"
+    page.select_option("#actType", "health_check")
+    assert not page.is_visible("#actTicketForm")
+    with page.expect_response(api + "actions/validate") as readonly:
+        page.click("#btnValidate")
+    assert readonly.value.ok
+    assert not {"ticket_id", "reason", "approver"}.intersection(readonly.value.request.post_data_json)
+    page.wait_for_selector("#btnValidate:enabled")
+    page.select_option("#actType", "stop")
+    assert page.input_value("#actReason") == "本机检查" and page.input_value("#actApprover") == "林遥"
+    print("Ticket drafts isolated by action and target, no ticket fields on health check PASS", flush=True)
     page.select_option("#actTargetKey", index=2)
     assert "尚未通过审批" not in page.inner_text("#actRisk")
     assert page.locator("#execRawWrap").is_hidden()

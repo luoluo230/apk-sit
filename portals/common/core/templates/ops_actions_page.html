@@ -1,6 +1,6 @@
 <link rel="stylesheet" href="/static/project_ops_workspace.css?v=20261030-actions-w5">
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-7">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-9">
 <section class="record-page op-view op-actions ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}"
   data-ops-actions-page data-can-execute="{{ 'yes' if can_execute else 'no' }}">
   <div class="record-heading">
@@ -22,7 +22,7 @@
         <label>动作目标<select id="actTargetKey"></select></label>
         <label>目标 ID<input id="actTarget" readonly></label>
         <div id="actTargetMeta" role="status" class="op-note">正在获取操作目标…</div>
-        <details id="actTicketForm">
+        <details id="actTicketForm" hidden>
           <summary>审批与变更单（高危动作时填写）</summary>
           <div class="op-fields">
             <label>变更单<input id="actTicket" placeholder="OPS-20260613"></label>
@@ -45,6 +45,8 @@
       <h2>风险评估</h2>
       <div id="actRisk" role="status">等待选择动作</div>
       <details id="execRawWrap" hidden><summary>原始响应</summary><pre id="execOutput"></pre></details>
+    </section>
+    <section class="record-card op-box op-recent">
       <h2>最近事件</h2><div id="execEvents"></div>
     </section>
   </div>
@@ -92,5 +94,5 @@
   </div>
 </section>
 <script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
-<script src="/static/admin/action_selection.js?v=20261230-7"></script>
-<script src="/static/ops_platform_actions.js?v=20261230-7"></script>
+<script src="/static/admin/action_selection.js?v=20261230-9"></script>
+<script src="/static/ops_platform_actions.js?v=20261230-9"></script>
