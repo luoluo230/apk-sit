@@ -18,6 +18,8 @@ def get_release_manifest(project_id: str):
     if not pid:
         return jsonify({"ok": False, "error": "project_id required"}), 400
     row = manifest_service.get_manifest(pid)
+    if request.args.get("view") == "status":
+        return jsonify(ok=True, registered=bool(row), channel_count=len((row or {}).get("channels") or []))
     if not row:
         return jsonify({"ok": False, "error": "manifest not found", "project_id": pid}), 404
     return jsonify({"ok": True, "manifest": row, "project_id": pid})

@@ -56,6 +56,7 @@
     versionName: "",
     selectedTopologyId: "",
     state: null,
+    generation: 0,
     onSaved: null,
 
     init(options = {}) {
@@ -112,6 +113,7 @@
     },
 
     close() {
+      this.generation++;
       const drawer = document.getElementById("topologyBindingDrawer");
       if (!drawer) return;
       drawer.classList.add("is-hidden");
@@ -120,8 +122,21 @@
     },
 
     async loadPicker() {
+      const generation = ++this.generation;
+      this.state = null;
+      this.selectedTopologyId = "";
+      const preview = document.getElementById("topologyDrawerPreview");
+      const drawer = document.getElementById("topologyBindingDrawer");
+      const controls = drawer.querySelectorAll("input,select,#topologyDrawerSave,#topologyDrawerClear");
+      controls.forEach(control => { control.disabled = true; });
+      if (preview) preview.textContent = "选择目标拓扑并保存绑定";
       const summary = document.getElementById("topologyDrawerSummary");
       const list = document.getElementById("topologyDrawerList");
+      if (!this.channelId || !this.envKey) {
+        if (summary) summary.textContent = "绑定链接已失效，请重新选择渠道";
+        if (list) list.innerHTML = '<div class="topology-drawer-empty">关闭面板后，从当前环境的渠道列表打开拓扑绑定。</div>';
+        return;
+      }
       if (summary) summary.textContent = "加载拓扑列表…";
       if (list) list.innerHTML = '<div class="topology-drawer-empty">加载中…</div>';
       try {
@@ -137,12 +152,18 @@
         );
         const result = await response.json();
         if (!response.ok || result.ok === false) throw new Error(result.error || "加载失败");
+        if (generation !== this.generation) return;
+        controls.forEach(control => { control.disabled = false; });
         this.state = result.data || {};
         this.selectedTopologyId = String(this.state.resolved?.topology_id || "").trim();
+        const stale = this.selectedTopologyId && !this.state.topologies?.some(t => t.topology_id === this.selectedTopologyId);
+        if (stale) this.selectedTopologyId = "";
         this.populateFilters();
         this.renderSummary();
+        if (stale && preview) preview.textContent = "原拓扑已失效，请重新选择";
         this.renderList();
       } catch (error) {
+        if (generation !== this.generation) return;
         if (summary) summary.textContent = error.message || "加载失败";
         if (list) list.innerHTML = `<div class="topology-drawer-empty">${esc(error.message || "加载失败")}</div>`;
       }
@@ -260,6 +281,8 @@
     },
 
     async saveBinding() {
+      if (!this.state || !this.channelId) return;
+      const generation = this.generation;
       if (!this.selectedTopologyId) {
         alert("请先选择一个拓扑");
         return;
@@ -281,15 +304,17 @@
         const result = await response.json();
         if (!response.ok || result.ok === false) throw new Error(result.error || "保存失败");
         if (typeof this.onSaved === "function") await this.onSaved();
-        this.close();
+        if (generation === this.generation) this.close();
       } catch (error) {
         alert(error.message || "保存失败");
       } finally {
-        if (btn) btn.disabled = false;
+        if (generation === this.generation && btn) btn.disabled = false;
       }
     },
 
     async clearBinding() {
+      if (!this.state || !this.channelId) return;
+      const generation = this.generation;
       if (!confirm("清除当前 scope 的覆盖绑定并恢复继承？")) return;
       const btn = document.getElementById("topologyDrawerClear");
       try {
@@ -307,11 +332,11 @@
         const result = await response.json();
         if (!response.ok || result.ok === false) throw new Error(result.error || "清除失败");
         if (typeof this.onSaved === "function") await this.onSaved();
-        this.close();
+        if (generation === this.generation) this.close();
       } catch (error) {
         alert(error.message || "清除失败");
       } finally {
-        if (btn) btn.disabled = false;
+        if (generation === this.generation && btn) btn.disabled = false;
       }
     },
 

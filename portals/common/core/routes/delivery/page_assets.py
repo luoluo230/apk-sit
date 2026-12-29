@@ -7,9 +7,9 @@ def delivery_js_bundle(*extra: str) -> str:
         f'<script src="/static/delivery_scope.js?v={DELIVERY_ASSET_VER}"></script>',
     ]
     for name in extra:
-        parts.append(f'<script src="/static/{name}?v={DELIVERY_ASSET_VER}"></script>')
+        parts.append(f'<script src="/static/{name}?v={DELIVERY_ASSET_VER}-scope2"></script>')
     parts.append(f'<script src="/static/project_delivery_env.js?v={DELIVERY_ASSET_VER}"></script>')
-    parts.append(f'<script src="/static/project_delivery.js?v={DELIVERY_ASSET_VER}"></script>')
+    parts.append(f'<script src="/static/project_delivery.js?v={DELIVERY_ASSET_VER}-scope2"></script>')
     return "".join(parts)
 
 

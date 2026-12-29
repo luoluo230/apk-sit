@@ -449,7 +449,7 @@
     const node = document.getElementById("overviewScopeSyncStatus");
     if (!node) return;
     try {
-      const result = await fetch(`/api/release/manifests/${encodeURIComponent(projectId)}`, { credentials: "same-origin" }).then((r) => r.json());
+      const result = await fetch(`/api/release/manifests/${encodeURIComponent(projectId)}?view=status`, { credentials: "same-origin" }).then((r) => r.json());
       if (result.ok && result.manifest?.project_id) {
         const count = result.manifest.channels?.length || 0;
         node.textContent = `交付线 Scope：Manifest 已注册（${count} 个渠道）；变更白名单或环境范围后，请在渠道管理「初始化交付线 Scope」同步矩阵`;
@@ -465,10 +465,11 @@
     const manifestStatus = document.getElementById("overviewManifestStatus");
     if (!manifestBtn || !manifestStatus || manifestBtn.dataset.bound === "1") return;
     manifestBtn.dataset.bound = "1";
-    fetch(`/api/release/manifests/${encodeURIComponent(projectId)}`, { credentials: "same-origin" })
+    fetch(`/api/release/manifests/${encodeURIComponent(projectId)}?view=status`, { credentials: "same-origin" })
       .then((r) => r.json())
       .then((d) => {
-        manifestStatus.textContent = d.ok && d.manifest?.project_id ? `Manifest 已注册（${d.manifest.channels?.length || 0} 个渠道）` : "尚未注册 Manifest，初始化前请先配置项目渠道";
+        if (!d.ok) throw new Error(d.error || "读取失败");
+        manifestStatus.textContent = d.registered ? `Manifest 已注册（${d.channel_count} 个渠道）` : "尚未注册 Manifest，初始化前请先配置项目渠道";
       })
       .catch(() => {
         manifestStatus.textContent = "无法读取 Manifest 状态";
@@ -515,6 +516,8 @@
       } else if (name === "environments") {
         bindProjectEnvAdd();
         loadProjectEnvironments();
+      } else {
+        loadOverview().catch(error => toast(error.message, "error"));
       }
     };
     document.querySelectorAll("[data-overview-tab]").forEach((btn) => {
@@ -876,17 +879,8 @@
 
   const type=page.dataset.deliveryPage;
   if(type==="overview"){
-    initOverviewTabs();
     bindDeliveryScopeDialog();
-    bindProjectEnvAdd();
-    var tab=new URLSearchParams(location.search).get("tab");
-    if(tab==="channels"){loadProjectChannels();bindProjectChannelAdd();bindManifestBootstrap();}
-    else if(tab==="platforms"){loadProjectPlatforms();bindProjectPlatformAdd();}
-    else if(tab==="environments"){loadProjectEnvironments();}
-    else {
-      loadOverview().catch(error=>toast(error.message,"error"));
-      page.querySelector("[data-refresh-overview]")?.addEventListener("click",()=>loadOverview().catch(error=>toast(error.message,"error")));
-    }
+    initOverviewTabs();
     document.addEventListener("pm-shell-search",(e)=>{const q=e.detail?.query||"";if(!q)return;const cards=document.querySelectorAll(".p02-env-card,.p02-activity-item");cards.forEach(el=>{el.style.display=el.textContent?.toLowerCase().includes(q.toLowerCase())?"":"none";});});
   }
   if(type==="environment"){

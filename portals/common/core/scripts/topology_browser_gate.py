@@ -535,6 +535,12 @@ def main(out):
                 check_diagnostics(page, base, out)
                 browser.close()
                 return
+            if "--entries" in sys.argv:
+                from platform_entry_cases import check_entries
+                seed_scopes()
+                check_entries(page, base, out)
+                browser.close()
+                return
             if "--inspector" in sys.argv:
                 from topology_inspector_cases import check_inspector
                 seed_scopes()

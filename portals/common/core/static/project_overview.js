@@ -444,12 +444,4 @@
     };
   }
 
-  var tab = new URLSearchParams(location.search).get("tab");
-  if (tab) {
-    root.classList.add("is-config-mode");
-  } else {
-    loadOverview().catch(function (e) {
-      toast(e.message, "error");
-    });
-  }
 })();
