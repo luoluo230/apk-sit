@@ -190,9 +190,6 @@ def top_scores(
 # --- Economy ---
 
 
-_wallet_row = wallets_repo.get
-
-
 def get_wallet(service_id: str, player_id: str) -> Dict[str, Any]:
     if not feature_enabled(service_id, "economy"):
         return {"balances": {}}
@@ -214,14 +211,11 @@ def shop_catalog(service_id: str) -> List[Dict[str, Any]]:
 
 
 def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]:
+    from services.baas.afk.afk_shop_service import ProductNotFound, purchase as afk_purchase
+
     try:
-        from services.baas.afk.afk_shop_service import purchase as afk_purchase
         return afk_purchase(service_id, player_id, product_id)
-    except ValueError as exc:
-        # Fall through to economy catalog when AFK shop does not own the product.
-        if "不存在" not in str(exc):
-            raise
-    except Exception:
+    except ProductNotFound:
         pass
     if not feature_enabled(service_id, "economy"):
         raise ValueError("经济系统未启用")

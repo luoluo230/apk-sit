@@ -1,4 +1,6 @@
 """BaaS wallets. Callers can share one transaction with their grant or order."""
+from contextlib import contextmanager
+
 from models.db import get_cursor, init_db
 
 
@@ -54,6 +56,12 @@ def debit(cur, service, player, currency, cost, now):
 
 
 def purchase(service, player, product, currency, price, limit, order_id, now):
+    with checkout(service, player, product, currency, price, limit, order_id, now):
+        pass
+
+
+@contextmanager
+def checkout(service, player, product, currency, price, limit, order_id, now):
     if price < 0:
         raise ValueError("商品价格不能为负数")
     init_db()
@@ -73,6 +81,7 @@ def purchase(service, player, product, currency, price, limit, order_id, now):
                 raise ValueError("已达限购次数")
         if price and debit(cur, service, player, currency, price, now) is None:
             raise ValueError("余额不足")
+        yield cur
         cur.execute(
             "INSERT INTO baas_shop_orders (order_id, service_id, player_id, product_id, price, currency_id, created_at) "
             "VALUES (?,?,?,?,?,?,?)", (order_id, service, player, product, price, currency, now),

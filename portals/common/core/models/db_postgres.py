@@ -1459,14 +1459,10 @@ def sync_serial_sequences(raw, tables=None) -> None:
 
 @contextmanager
 def get_cursor():
-    with _db_lock:
-        conn = _get_conn()
-        try:
-            yield conn.cursor()
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+    from models.db_transactions import transaction_cursor
+
+    with _db_lock, transaction_cursor(_get_conn(), _local) as cur:
+        yield cur
 
 
 def log_audit_db(tenant_id, user, action, details, ip):

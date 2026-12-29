@@ -263,3 +263,70 @@ def test_wallet_races_and_rollback(registry):
         with get_cursor() as cur:
             for table in ("baas_shop_orders", "baas_wallets"):
                 cur.execute(f"DELETE FROM {table} WHERE service_id=? AND player_id=?", (sid, pid))
+
+
+def test_shop_atomic_grant(registry, monkeypatch):
+    from models.db import get_cursor
+    from repositories import baas_wallets as wallet
+    from services.baas.afk import afk_shop_service as shop
+    from services.baas.retention_services import purchase
+    from services.baas.service_crud import create_service, delete_service, update_service
+
+    _, project = registry
+    sid, player = "qa_" + project[-12:], "local"
+    create_service({"service_id": sid, "project_id": project, "name": "shop"})
+    products = [{"id": "broken", "item_key": "no_such_reward", "price": 3},
+                {"id": "valid", "item_key": "potion_hp", "price": 3}]
+    monkeypatch.setattr(shop, "_shop_goods", lambda: products)
+    try:
+        update_service(project, sid, {"feature_flags": {"inventory": True, "economy": True}})
+        with get_cursor() as cur:
+            wallet.adjust(cur, sid, player, "gold", 10, "2026-12-28")
+        with pytest.raises(ValueError, match="道具配置不存在"):
+            purchase(sid, player, "broken")
+        products.append({"id": "overflow", "item_key": "potion_hp", "price": 3, "quantity": 1000000})
+        with pytest.raises(ValueError, match="堆叠"):
+            purchase(sid, player, "overflow")
+        update_service(project, sid, {"feature_flags": {"inventory": False}})
+        with pytest.raises(ValueError, match="未启用"):
+            purchase(sid, player, "valid")
+        update_service(project, sid, {"feature_flags": {"inventory": True}})
+        assert wallet.balances(sid, player, [], "2026-12-28") == {"gold": 10}
+        order = purchase(sid, player, "valid")
+        assert order["grants"][0]["item_id"] == "potion_hp"
+        assert wallet.balances(sid, player, [], "2026-12-28") == {"gold": 7}
+        with get_cursor() as cur:
+            rows = cur.execute("SELECT product_id FROM baas_shop_orders WHERE service_id=?", (sid,)).fetchall()
+            assert [row["product_id"] for row in rows] == ["valid"]
+            items = cur.execute("SELECT quantity FROM baas_player_inventory WHERE service_id=?", (sid,)).fetchall()
+            assert [row["quantity"] for row in items] == [1]
+    finally:
+        with get_cursor() as cur:
+            for table in ("baas_shop_orders", "baas_wallets", "baas_player_inventory"):
+                cur.execute(f"DELETE FROM {table} WHERE service_id=?", (sid,))
+        delete_service(project, sid)
+
+
+def test_nested_savepoint_boundaries(registry):
+    from models.db import get_cursor
+    from repositories import baas_wallets as wallet
+
+    _, sid = registry
+    try:
+        with pytest.raises(RuntimeError):
+            with get_cursor():
+                with get_cursor() as inner:
+                    wallet.adjust(inner, sid, "test", "gold", 4, "now")
+                raise RuntimeError("cancel outer")
+        with get_cursor() as outer:
+            assert wallet.get(outer, sid, "test", "gold") is None
+            wallet.adjust(outer, sid, "test", "gold", 9, "now")
+            with pytest.raises(ValueError):
+                with get_cursor() as inner:
+                    wallet.debit(inner, sid, "test", "gold", 7, "now")
+                    raise ValueError("cancel inner")
+            assert wallet.get(outer, sid, "test", "gold")["balance"] == 9
+        assert wallet.balances(sid, "test", [], "now") == {"gold": 9}
+    finally:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM baas_wallets WHERE service_id=?", (sid,))

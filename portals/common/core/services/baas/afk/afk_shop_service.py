@@ -5,12 +5,15 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from models.db import get_cursor, init_db
+from repositories import baas_wallets
 from services.baas.afk.afk_config_loader import load_afk_bundle
 from services.baas.afk.afk_reward_grants import grant_rewards
 from services.baas.helpers import _now_iso, new_id
 from services.baas.service_crud import feature_enabled, get_feature_config
-from services.baas.wallet_helpers import credit_wallet, debit_wallet
+
+
+class ProductNotFound(ValueError):
+    """The economy catalog may own this product."""
 
 
 def _shop_goods() -> List[Dict[str, Any]]:
@@ -52,8 +55,10 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
     pid = str(product_id or "").strip()
     product = next((p for p in shop_catalog(service_id) if str(p.get("id")) == pid), None)
     if not product:
-        raise ValueError("商品不存在")
+        raise ProductNotFound("商品不存在")
     price = int(product.get("price") or 0)
+    if price < 0:
+        raise ValueError("商品价格不能为负数")
     try:
         from services.baas.afk.afk_vip_service import shop_discount_mul
         price = max(1, int(price * shop_discount_mul(service_id, player_id)))
@@ -62,25 +67,10 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
     currency = str(product.get("currency_id") or "gold")
     item_key = str(product.get("item_key") or "")
     qty = int(product.get("quantity") or 1)
-    init_db()
-    with get_cursor() as cur:
-        from services.baas.retention_services import _wallet_row
-
-        wallet = _wallet_row(cur, service_id, player_id, currency)
-        balance = int(wallet["balance"] or 0) if wallet else 0
-        if balance < price:
-            raise ValueError("余额不足")
-        debit_wallet(cur, service_id, player_id, currency, price)
-        rewards = {}
-        if item_key:
-            rewards[item_key] = qty
-        granted = grant_rewards(cur, service_id, player_id, rewards)
-        order_id = new_id("ord_")
-        cur.execute(
-            """
-            INSERT INTO baas_shop_orders (order_id, service_id, player_id, product_id, price, currency_id, created_at)
-            VALUES (?,?,?,?,?,?,?)
-            """,
-            (order_id, service_id, player_id, pid, price, currency, _now_iso()),
-        )
+    order_id = new_id("ord_")
+    limit = int(product.get("limit_per_player") or 0)
+    if item_key and qty <= 0:
+        raise ValueError("商品数量无效")
+    with baas_wallets.checkout(service_id, player_id, pid, currency, price, limit, order_id, _now_iso()) as cur:
+        granted = grant_rewards(cur, service_id, player_id, {item_key: qty} if item_key else {}, strict=True)
     return {"order_id": order_id, "product_id": pid, "spent": price, "currency_id": currency, "grants": granted}

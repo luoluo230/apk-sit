@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from models.db import get_cursor, init_db
 from services.baas.helpers import _json_dump, _json_load, _now_iso, new_id
@@ -88,7 +88,7 @@ def grant_item(
             "UPDATE baas_player_inventory SET quantity=?, updated_at=? WHERE item_uid=?",
             (new_qty, now, row["item_uid"]),
         )
-        return {"item_uid": row["item_uid"], "item_def_id": def_id, "quantity": new_qty, "granted": qty}
+        return {"item_uid": row["item_uid"], "item_def_id": def_id, "quantity": new_qty, "granted": new_qty - int(row["quantity"] or 0)}
     uid = new_id("item_")
     cur.execute(
         """
@@ -97,7 +97,7 @@ def grant_item(
         """,
         (uid, service_id, player_id, def_id, min(limit, qty), _json_dump(meta or {}), now),
     )
-    return {"item_uid": uid, "item_def_id": def_id, "quantity": min(limit, qty), "granted": qty}
+    return {"item_uid": uid, "item_def_id": def_id, "quantity": min(limit, qty), "granted": min(limit, qty)}
 
 
 def consume_item(service_id: str, player_id: str, item_uid: str, *, quantity: int = 1) -> Dict[str, Any]:
