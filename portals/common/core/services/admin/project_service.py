@@ -177,7 +177,7 @@ def create_project(data: Dict[str, Any], created_by: str, tenant_id: str = "defa
     return ok({"project_id": project_id}, legacy={"success": True}), 200
 
 
-def get_project(project_id: str) -> Tuple[Dict[str, Any], int]:
+def get_project(project_id: str, *, can_edit: bool = True, members_only: bool = False) -> Tuple[Dict[str, Any], int]:
     v = projects_repo.get_project(project_id)
     if not v:
         return attach_legacy_error(fail("项目不存在", code="not_found", legacy={"error": "项目不存在"})), 404
@@ -207,8 +207,14 @@ def get_project(project_id: str) -> Tuple[Dict[str, Any], int]:
         "baas_service_id": str(v.get("baas_service_id") or ""),
         "capacity_tier": str(v.get("capacity_tier") or ""),
         "game_id": str(v.get("game_id") or ""),
-        "game_key": str(v.get("game_key") or ""),
+        "can_edit": can_edit,
     }
+    if members_only:
+        fields = ("id", "name", "created_by", "editors", "viewers", "can_edit")
+        project = {key: project[key] for key in fields}
+    if members_only or not can_edit:
+        return ok({"project": project}, legacy={"project": project}), 200
+    project["game_key"] = str(v.get("game_key") or "")
     bc = build_config_for_api({**v, "id": project_id})
     project.update(bc)
     project["build_config"] = bc

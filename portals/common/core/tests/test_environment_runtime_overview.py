@@ -169,7 +169,8 @@ class EnvironmentRuntimeOverviewTests(unittest.TestCase):
         self.assertEqual(body["data"]["context"]["env_key"], "production")
 
     def test_runtime_page_redirect(self):
-        with patch("routes.delivery.pages.projects_db", _mock_projects_db()):
+        projects = _mock_projects_db()
+        with patch("routes.delivery.pages.projects_db", projects), patch("routes.delivery.project_access.projects_db", projects):
             client = app.test_client()
             with client.session_transaction() as sess:
                 sess["user"] = "admin"

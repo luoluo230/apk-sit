@@ -1,45 +1,35 @@
-<section class="delivery-app settings-app" data-delivery-page="settings" data-project-id="{{ project_id }}">
-  <div class="pm-page-head">
-    <div class="pm-page-head-copy">
-      <span class="pm-page-head-icon"><img src="/static/project_ui/svg/nav_project_setting.svg" alt=""></span>
-      <div>
-        <h1>项目设置</h1>
-        <p class="settings-lead ui-explain">管理成员权限、服务器架构，以及交付范围入口。</p>
-      </div>
-    </div>
-    <button class="pm-page-star" type="button" aria-label="收藏页面"><img src="/static/project_ui/svg/action_favorite.svg" alt=""></button>
-  </div>
-
+<section class="delivery-app settings-app" data-delivery-page="settings" data-can-edit="{{ '1' if can_edit else '0' }}" data-project-id="{{ project_id }}">
+  <h1>项目设置</h1>
+  <div class="settings-card">
   <nav class="settings-tabs" aria-label="设置分区" data-settings-tabs>
     <a class="settings-tab{% if request.args.get('tab', 'members') == 'members' %} is-active{% endif %}"
-       href="/admin/projects/{{ project_id }}/settings?tab=members"
-       data-settings-tab="members">成员与权限</a>
+       href="/admin/projects/{{ project_id }}/settings?tab=members&amp;env_key={{ env_key | urlencode }}"
+       data-settings-tab="members">项目成员</a>
     <a class="settings-tab{% if request.args.get('tab') == 'architecture' %} is-active{% endif %}"
-       href="/admin/projects/{{ project_id }}/settings?tab=architecture"
+       href="/admin/projects/{{ project_id }}/settings?tab=architecture&amp;env_key={{ env_key | urlencode }}"
        data-settings-tab="architecture">服务器架构</a>
     <a class="settings-tab{% if request.args.get('tab') == 'delivery' %} is-active{% endif %}"
-       href="/admin/projects/{{ project_id }}/settings?tab=delivery"
+       href="/admin/projects/{{ project_id }}/settings?tab=delivery&amp;env_key={{ env_key | urlencode }}"
        data-settings-tab="delivery">交付范围</a>
   </nav>
 
-  <section id="projectSettingsMembers" class="settings-panel pm-rail-panel" data-settings-panel="members"
+  <section id="projectSettingsMembers" class="settings-panel" data-settings-panel="members"
     {% if request.args.get('tab', 'members') != 'members' %}hidden{% endif %}>
-    <div class="settings-panel-head">
-      <div>
-        <h2>项目成员</h2>
-        <p>邀请成员并分配编辑者 / 查看者角色。</p>
-      </div>
-    </div>
-    <div id="settingsMemberList" class="p02-member-list"><div class="p02-empty">正在加载成员...</div></div>
-    <div class="settings-invite">
-      <label><span>用户名</span><input id="settingsInviteUsername" type="text" placeholder="系统内已有用户名" autocomplete="off"></label>
-      <label><span>角色</span>
-        <select id="settingsInviteRole">
-          <option value="viewer">查看者</option>
-          <option value="editor">编辑者</option>
-        </select>
+    <form class="settings-invite" id="settingsInviteForm" role="search">
+      <label class="settings-query">
+        <img src="/static/project_ui/svg/global_search.svg" alt="">
+        <input id="settingsInviteUsername" aria-label="搜索成员用户名" type="search" placeholder="搜索成员用户名" autocomplete="off" disabled>
       </label>
-      <button id="settingsInviteBtn" class="pm-btn pm-btn--primary" type="button">邀请成员</button>
+      {% if can_edit %}
+      <select id="settingsInviteRole" aria-label="添加成员角色" disabled>
+        <option value="viewer">查看者</option>
+        <option value="editor">编辑者</option>
+      </select>
+      <button id="settingsInviteBtn" type="button" disabled><img src="/static/project_ui/svg/action_add.svg" alt="">添加成员</button>
+      {% endif %}
+    </form>
+    <div id="settingsMemberList" class="settings-list" aria-live="polite">
+      <p class="settings-message">正在加载成员…</p>
     </div>
   </section>
 
@@ -78,23 +68,24 @@
       </div>
     </div>
     <div class="settings-dest-grid">
-      <a class="settings-dest" href="/admin/projects/{{ project_id }}/overview?tab=environments">
+      <a class="settings-dest" href="/admin/projects/{{ project_id }}/overview?tab=environments&amp;env_key={{ env_key | urlencode }}">
         <img src="/static/project_ui/svg/nav_environment.svg" alt="">
         <strong>环境与交付范围</strong>
         <span>配置环境、绑定与交付边界</span>
       </a>
-      <a class="settings-dest" href="/admin/projects/{{ project_id }}/overview?tab=channels">
+      <a class="settings-dest" href="/admin/projects/{{ project_id }}/overview?tab=channels&amp;env_key={{ env_key | urlencode }}">
         <img src="/static/project_ui/svg/nav_binding.svg" alt="">
         <strong>渠道白名单</strong>
         <span>控制可发布渠道</span>
       </a>
-      <a class="settings-dest" href="/admin/projects/{{ project_id }}/overview?tab=platforms">
+      <a class="settings-dest" href="/admin/projects/{{ project_id }}/overview?tab=platforms&amp;env_key={{ env_key | urlencode }}">
         <img src="/static/project_ui/svg/file_android.svg" alt="">
         <strong>平台白名单</strong>
         <span>控制 Android / iOS 等平台</span>
       </a>
     </div>
   </section>
+  </div>
 </section>
-<link rel="stylesheet" href="/static/project_settings.css?v=20261030-hub1">
-<script src="/static/project_settings.js?v=20261229-members"></script>
+<link rel="stylesheet" href="/static/project_settings.css?v=20261229-table">
+<script src="/static/project_settings.js?v=20261229-table"></script>

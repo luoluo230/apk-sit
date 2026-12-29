@@ -72,35 +72,45 @@
     toast("服务器类型在创建项目时已锁定，不可更改", "error");
   }
 
-  function renderMembers(members) {
-    var host = document.getElementById("settingsMemberList");
-    if (!host) return;
-    if (!members.length) {
-      host.innerHTML = '<div class="p02-empty">暂无项目成员</div>';
+  var list = document.getElementById("settingsMemberList");
+  var form = document.getElementById("settingsInviteForm");
+  var input = document.getElementById("settingsInviteUsername");
+  var members = [];
+  var busy = false;
+  var editable = false;
+
+  function memberRow(member) {
+    var name = esc(member.username);
+    var owner = member.role === "owner";
+    var role = owner ? '<b class="settings-owner">负责人</b>' : member.role_label;
+    var action = owner ? "受保护" : "只读";
+    if (editable && !owner) {
+      role = '<select data-member-role aria-label="' + name + ' 的角色" data-username="' + name + '">' +
+        '<option value="editor"' + (member.role === "editor" ? " selected" : "") + '>编辑者</option>' +
+        '<option value="viewer"' + (member.role === "viewer" ? " selected" : "") + '>查看者</option></select>';
+      action = '<button type="button" data-member-remove data-username="' + name +
+        '" aria-label="移除 ' + name + '">移除</button>';
+    }
+    var avatar = esc(Array.from(member.username)[0].toUpperCase());
+    return '<tr><td><b class="settings-person"><span aria-hidden="true">' + avatar + '</span>' +
+      '<bdi>' + name + '</bdi></b></td><td>' + esc(window.__settingsProject.name || projectId) +
+      '</td><td>' + role + '</td><td>' + action + '</td></tr>';
+  }
+
+  function renderMembers() {
+    var query = input.value.trim().toLowerCase();
+    var rows = members.filter(function (member) { return member.username.toLowerCase().includes(query); });
+    if (!rows.length) {
+      list.innerHTML = '<p class="settings-message">' + (query ? "没有匹配的成员" : "暂无项目成员") + '</p>';
       return;
     }
-    host.innerHTML = members.map(function (member) {
-      var isOwner = member.role === "owner";
-      var roleSelect = isOwner
-        ? '<em class="p02-role">' + esc(member.role_label || "项目负责人") + "</em>"
-        : (
-          '<select class="p02-role-select" data-member-role data-username="' + esc(member.username) + '">' +
-          '<option value="editor"' + (member.role === "editor" ? " selected" : "") + ">编辑者</option>" +
-          '<option value="viewer"' + (member.role === "viewer" ? " selected" : "") + ">查看者</option>" +
-          "</select>"
-        );
-      var removeBtn = isOwner
-        ? ""
-        : '<button type="button" class="pm-btn pm-btn--ghost" data-member-remove data-username="' + esc(member.username) + '">移除</button>';
-      return (
-        '<div class="p02-member-row">' +
-        '<img class="p02-member-avatar" src="/static/project_ui/svg/global_user.svg" alt="">' +
-        "<b>" + esc(member.username) + "</b>" +
-        roleSelect +
-        removeBtn +
-        "</div>"
-      );
-    }).join("");
+    list.innerHTML = '<table aria-label="项目成员"><thead><tr><th>成员</th><th>所属项目</th><th>角色</th>' +
+      '<th>操作</th></tr></thead><tbody>' + rows.map(memberRow).join("") + '</tbody></table>';
+  }
+
+  function lockControls(locked) {
+    form.querySelectorAll("button, input, select").forEach(function (el) { el.disabled = locked; });
+    list.querySelectorAll("button, select").forEach(function (el) { el.disabled = locked; });
   }
 
   async function saveMember(username, role, previous) {
@@ -113,21 +123,22 @@
     });
     var data = await response.json();
     if (!response.ok || data.error) throw new Error(data.error || "保存失败");
-    await loadProject();
-    return data;
+    if (!previous) input.value = "";
   }
 
   async function loadProject() {
-    var response = await fetch("/admin/projects/get/" + encodeURIComponent(projectId), { credentials: "same-origin" });
+    var response = await fetch("/admin/projects/get/" + encodeURIComponent(projectId) + "?view=members", { credentials: "same-origin" });
     var data = await response.json();
     if (!response.ok || data.error) throw new Error(data.error || "加载项目失败");
     var project = data.project || data;
-    var members = [];
-    var seen = {};
+    editable = project.can_edit === true && root.dataset.canEdit === "1";
+    form.querySelectorAll("button, select").forEach(function (el) { el.hidden = !editable; });
+    members = [];
+    var seen = new Set();
     function append(username, role, roleLabel) {
       var user = String(username || "").trim();
-      if (!user || seen[user]) return;
-      seen[user] = true;
+      if (!user || seen.has(user)) return;
+      seen.add(user);
       members.push({ username: user, role: role, role_label: roleLabel });
     }
     append(project.created_by, "owner", "项目负责人");
@@ -136,12 +147,11 @@
       if ((project.editors || []).indexOf(u) >= 0) return;
       append(u, "viewer", "查看者");
     });
-    renderMembers(members);
     window.__settingsProject = project;
+    renderMembers();
   }
 
   async function inviteMember() {
-    var input = document.getElementById("settingsInviteUsername");
     var roleSelect = document.getElementById("settingsInviteRole");
     if (!input || !roleSelect) return;
     var username = String(input.value || "").trim();
@@ -156,7 +166,6 @@
       return toast("该用户已是项目成员", "error");
     }
     await saveMember(username, role, "");
-    input.value = "";
     toast("成员已添加", "success");
   }
 
@@ -186,32 +195,48 @@
     toast("成员角色已更新", "success");
   }
 
-  function bindMembers() {
-    loadProject().catch(function (error) {
+  async function refreshMembers(change) {
+    if (busy || (change && !editable)) return;
+    busy = true;
+    lockControls(true);
+    try {
+      if (change) {
+        try {
+          await change();
+        } catch (error) {
+          toast(error.message || "保存失败", "error");
+        }
+      }
+      await loadProject();
+      lockControls(false);
+    } catch (error) {
+      editable = false;
+      members = [];
+      window.__settingsProject = null;
+      list.innerHTML = '<p class="settings-message" role="alert">无法读取成员列表' +
+        '<button type="button" data-member-retry>重新加载</button></p>';
       toast(error.message || "加载失败", "error");
-    });
-    var btn = document.getElementById("settingsInviteBtn");
-    if (btn) btn.onclick = function () { inviteMember().catch(function (e) { toast(e.message, "error"); }); };
-    var list = document.getElementById("settingsMemberList");
-    if (list) {
-      list.addEventListener("click", function (event) {
-        var removeBtn = event.target.closest("[data-member-remove]");
-        if (removeBtn) {
-          removeMember(removeBtn.getAttribute("data-username")).catch(function (e) { toast(e.message, "error"); });
-        }
-      });
-      list.addEventListener("change", function (event) {
-        var roleSelect = event.target.closest("[data-member-role]");
-        if (roleSelect) {
-          roleSelect.disabled = true;
-          changeMemberRole(roleSelect.dataset.username, roleSelect.value).catch(function (e) {
-            roleSelect.value = previousRole(roleSelect.dataset.username);
-            roleSelect.disabled = false;
-            toast(e.message, "error");
-          });
-        }
-      });
+    } finally {
+      busy = false;
     }
+  }
+
+  function bindMembers() {
+    form.addEventListener("submit", function (event) { event.preventDefault(); });
+    input.addEventListener("input", renderMembers);
+    var btn = document.getElementById("settingsInviteBtn");
+    if (btn) btn.onclick = function () { refreshMembers(inviteMember); };
+    list.addEventListener("click", function (event) {
+      if (event.target.closest("[data-member-retry]")) refreshMembers();
+      var remove = event.target.closest("[data-member-remove]");
+      if (remove) refreshMembers(function () { return removeMember(remove.dataset.username); });
+    });
+    list.addEventListener("change", function (event) {
+      var select = event.target.closest("[data-member-role]");
+      if (select) refreshMembers(function () { return changeMemberRole(select.dataset.username, select.value); });
+    });
+    window.addEventListener("pageshow", function (event) { if (event.persisted) refreshMembers(); });
+    refreshMembers();
   }
 
   function bindArchitecture() {

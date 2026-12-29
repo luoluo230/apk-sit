@@ -152,3 +152,46 @@
   .p7-confirm form { padding: 22px 16px; }
   .p7-confirm footer { flex-direction: column-reverse; }
 }
+
+/* Project pages with both a project picker and an environment selector. */
+.ops-shell-app .ops-shell-topbar:has(.ops-env-switch) {
+  height: 64px;
+  gap: 12px;
+  & .ops-shell-breadcrumb { min-width: 32px; overflow: hidden; }
+  & .ops-shell-breadcrumb strong { overflow: hidden; text-overflow: ellipsis; }
+  & .ops-shell-menu-button, & .ops-shell-icon-button, & .ops-env-switch { flex: none; }
+  & .ops-env-switch, & .ops-shell-profile { white-space: nowrap; }
+  & .ops-shell-profile span:nth-child(2), & .ops-context-trigger span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 9em;
+    white-space: nowrap;
+  }
+  & .ops-shell-top-actions { flex-shrink: 0; }
+  & .ops-shell-search { width: clamp(152px, 17vw, 248px); }
+  & .ops-context-trigger { min-width: 0; max-width: 176px; }
+  @media (max-width: 1280px) {
+    & .ops-shell-top-actions { gap: 8px; }
+    & .ops-shell-breadcrumb > :is(a, b, span), & .ops-env-switch > span { display: none; }
+    & .ops-context-trigger { max-width: 144px; }
+    & .ops-shell-profile span:nth-child(2) { max-width: 5em; }
+  }
+  @media (max-width: 1100px) {
+    & .ops-shell-search-wrap { display: none; }
+  }
+  @media (max-width: 700px) {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 4px 10px 8px;
+    height: auto;
+    gap: 4px;
+    & .ops-shell-top-actions { gap: 6px; }
+    & .ops-context-picker { flex: 1; min-width: 0; }
+    & .ops-context-trigger { width: 100%; max-width: none; padding: 0 6px; gap: 4px; }
+    & .ops-context-trigger img:first-child, & .ops-shell-profile > :not(.ops-shell-avatar) { display: none; }
+    & .ops-context-menu { position: fixed; inset: 84px 10px auto; width: auto; max-height: 65dvh; overflow: auto; }
+    & .ops-env-switch { padding: 0 4px; }
+    & .ops-env-switch select { max-width: 88px; }
+    & .ops-shell-profile { padding: 0; }
+  }
+}

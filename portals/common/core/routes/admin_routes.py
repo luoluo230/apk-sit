@@ -51,6 +51,7 @@ from routes.admin.api_notifications import register_routes as register_notificat
 from routes.admin.api_settings import register_routes as register_settings_api_routes
 from routes.admin.api_versions import register_routes as register_version_api_routes
 from routes.admin.api_tasks import register_routes as register_task_api_routes
+from routes.delivery.project_access import delivery_page_access
 from routes.admin.api_reports import register_routes as register_report_api_routes
 from routes.admin.api_media import register_routes as register_media_api_routes
 from routes.admin.api_site_config import register_routes as register_site_config_api_routes
@@ -187,7 +188,7 @@ def my_tasks_page():
 
 
 @bp.route('/admin/projects/<project_id>/tasks')
-@admin_required('projects')
+@delivery_page_access
 def project_tasks_page(project_id):
     # Keep ops-shell layout even if this blueprint wins route registration over delivery.pages.
     from routes.delivery.helpers import BREADCRUMB_BY_PAGE, _render_ops_page
@@ -207,7 +208,7 @@ def project_tasks_page(project_id):
 
 
 @bp.route('/admin/projects/<project_id>/tasks/stats')
-@admin_required('projects')
+@delivery_page_access
 def project_tasks_stats_page(project_id):
     content, title, err = render_project_tasks_stats_page(project_id, _current_username())
     if err:

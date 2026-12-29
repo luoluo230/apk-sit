@@ -5,10 +5,14 @@ from __future__ import annotations
 
 from routes.delivery.project_panels import _channel_panel_context, _platform_panel_context, _project_members_context
 
-from flask import redirect, request, session
+from flask import abort, redirect, request, session
+from urllib.parse import urlencode
+
+from routes.delivery.project_access import delivery_page_access
+from routes.project_scope import page_environment
 
 from models.data import projects_db
-from services.authz import admin_required
+from services.authz import can_access_module
 from services.release.env_registry import get_project_env_defs, normalize_release_env_key, project_env_label
 from services.release.release_order_service import create_release_order, find_draft_release_order, get_release_order
 from services.release.scope_ids import resolve_channel_id
@@ -22,29 +26,17 @@ from routes.delivery.helpers import (
 
 def register_page_routes(bp) -> None:
     @bp.route("/admin/projects/<project_id>/overview/runtime")
-    @admin_required("projects")
+    @delivery_page_access
     def project_runtime_overview_redirect(project_id: str):
         if project_id not in projects_db:
             return "项目不存在", 404
-        from services.ops.topology_registry import _resolve_ops_env_key
-
-        raw_env = str(request.args.get("env_key") or "").strip()
-        env_key = normalize_release_env_key(
-            raw_env or _resolve_ops_env_key(""),
-            project_id=project_id,
-        )
-        parts = []
-        for key in ("channel_id", "platform"):
-            val = str(request.args.get(key) or "").strip()
-            if val:
-                parts.append(f"{key}={val}")
+        env_key = page_environment(project_id)
+        params = {key: request.args[key] for key in ("channel_id", "platform") if request.args.get(key)}
         target = f"/admin/projects/{project_id}/environments/{env_key}/runtime"
-        if parts:
-            target += "?" + "&".join(parts)
-        return redirect(target)
+        return redirect(target + ("?" + urlencode(params) if params else ""))
 
     @bp.route("/admin/projects/<project_id>/environments/<env_key>/runtime")
-    @admin_required("projects")
+    @delivery_page_access
     def environment_runtime_page(project_id: str, env_key: str):
         if project_id not in projects_db:
             return "项目不存在", 404
@@ -71,7 +63,7 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/environments/<env_key>")
-    @admin_required("projects")
+    @delivery_page_access
     def environment_detail_page(project_id: str, env_key: str):
         if project_id not in projects_db:
             return "项目不存在", 404
@@ -88,7 +80,7 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/release-hub")
-    @admin_required("projects")
+    @delivery_page_access
     def project_release_hub_page(project_id: str):
         if project_id not in projects_db:
             return "项目不存在", 404
@@ -103,7 +95,7 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/release")
-    @admin_required("projects")
+    @delivery_page_access
     def project_release_console_page(project_id: str):
         if project_id not in projects_db:
             return "项目不存在", 404
@@ -141,9 +133,8 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/environments/<env_key>/channels/<channel_id>/build")
-    @admin_required("projects")
+    @delivery_page_access
     def channel_build_journey_page(project_id: str, env_key: str, channel_id: str):
-        from urllib.parse import urlencode
 
         if project_id not in projects_db:
             return "项目不存在", 404
@@ -170,9 +161,8 @@ def register_page_routes(bp) -> None:
         return redirect(f"/admin/projects/{project_id}/versions?{qs}")
 
     @bp.route("/admin/projects/<project_id>/environments/<env_key>/channels/<channel_id>/release")
-    @admin_required("projects")
+    @delivery_page_access
     def channel_release_journey_page(project_id: str, env_key: str, channel_id: str):
-        from urllib.parse import urlencode
 
         if project_id not in projects_db:
             return "项目不存在", 404
@@ -188,7 +178,7 @@ def register_page_routes(bp) -> None:
         return redirect(f"/admin/projects/{project_id}/versions?{qs}")
 
     @bp.route("/admin/projects/<project_id>/activities")
-    @admin_required("projects")
+    @delivery_page_access
     def project_activities_page(project_id: str):
         if project_id not in projects_db:
             return "项目不存在", 404
@@ -201,7 +191,7 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/overview")
-    @admin_required("projects")
+    @delivery_page_access
     def project_overview_page(project_id: str):
         tab = str(request.args.get("tab") or "").strip().lower()
         if tab == "environments":
@@ -228,14 +218,13 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/release-orders")
-    @admin_required("projects")
+    @delivery_page_access
     def release_orders_page(project_id: str):
         return _page("release_orders.html", "发布单", project_id, "release-orders", breadcrumb_module="交付发版")
 
     @bp.route("/admin/projects/<project_id>/release-orders/start")
-    @admin_required("projects")
+    @delivery_page_access
     def release_order_start_page(project_id: str):
-        from urllib.parse import urlencode
 
         from services.release.version_id_utils import resolve_version_row
 
@@ -300,9 +289,8 @@ def register_page_routes(bp) -> None:
         return redirect(f"/admin/projects/{project_id}/versions?{qs}")
 
     @bp.route("/admin/projects/<project_id>/release-orders/new")
-    @admin_required("projects")
+    @delivery_page_access
     def release_order_new_page(project_id: str):
-        from urllib.parse import urlencode
 
         version_id = str(request.args.get("version_id") or "").strip()
         if not version_id:
@@ -316,7 +304,7 @@ def register_page_routes(bp) -> None:
         return redirect(f"/admin/projects/{project_id}/release-orders/start?{urlencode(extra)}")
 
     @bp.route("/admin/projects/<project_id>/release-orders/<order_id>/edit")
-    @admin_required("projects")
+    @delivery_page_access
     def release_order_edit_page(project_id: str, order_id: str):
         from models.data import can_edit_project
 
@@ -335,7 +323,7 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/release-orders/<order_id>")
-    @admin_required("projects")
+    @delivery_page_access
     def release_order_detail_page(project_id: str, order_id: str):
         from models.data import can_edit_project, can_view_project
 
@@ -355,12 +343,12 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/download-center")
-    @admin_required("projects")
+    @delivery_page_access
     def project_download_center_page(project_id: str):
         return _page("project_download_center.html", "下载中心", project_id, "download-center")
 
     @bp.route("/admin/projects/<project_id>/test-devices")
-    @admin_required("projects")
+    @delivery_page_access
     def project_test_devices_page(project_id: str):
         from models.data import can_edit_project
 
@@ -374,7 +362,7 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/tasks")
-    @admin_required("projects")
+    @delivery_page_access
     def project_tasks_page(project_id: str):
         from routes.admin.views.project_tasks import render_project_tasks_page
         from routes.delivery.helpers import _render_ops_page, BREADCRUMB_BY_PAGE
@@ -393,7 +381,7 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/docs")
-    @admin_required("projects")
+    @delivery_page_access
     def project_docs_page(project_id: str):
         from routes.delivery.page_context import project_docs_embed_context
 
@@ -407,30 +395,35 @@ def register_page_routes(bp) -> None:
         )
 
     @bp.route("/admin/projects/<project_id>/settings")
-    @admin_required("projects")
+    @delivery_page_access
     def project_settings_page(project_id: str):
+        from models.data import can_edit_project
+
         return _page(
             "project_settings.html",
             "项目设置",
             project_id,
             "project-settings",
-            extra_css='<link rel="stylesheet" href="/static/project_settings.css?v=20261030-hub1">',
+            can_edit=can_edit_project(project_id, _actor()),
         )
 
     @bp.route("/admin/projects/<project_id>/channels")
-    @admin_required("projects")
+    @delivery_page_access
     def project_channels_legacy_redirect(project_id: str):
-        return redirect(f"/admin/projects/{project_id}/overview?tab=channels")
+        qs = urlencode({"tab": "channels", "env_key": page_environment(project_id)})
+        return redirect(f"/admin/projects/{project_id}/overview?{qs}")
 
     @bp.route("/admin/projects/<project_id>/members")
-    @admin_required("projects")
+    @delivery_page_access
     def project_members_legacy_redirect(project_id: str):
-        return redirect(f"/admin/projects/{project_id}/settings?tab=members")
+        qs = urlencode({"tab": "members", "env_key": page_environment(project_id)})
+        return redirect(f"/admin/projects/{project_id}/settings?{qs}")
 
     @bp.route("/admin/projects/<project_id>/audit-log")
-    @admin_required("projects")
+    @delivery_page_access
     def project_audit_log_page(project_id: str):
-        from urllib.parse import urlencode
 
-        qs = urlencode({"keyword": project_id})
+        if not can_access_module("audit_log"):
+            abort(403)
+        qs = urlencode({"keyword": project_id, "env_key": page_environment(project_id)})
         return redirect(f"/admin/audit-log?{qs}")

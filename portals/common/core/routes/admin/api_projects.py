@@ -19,8 +19,8 @@ def projects_generate_credentials_response(project_id: str):
     return jsonify(payload), status
 
 
-def projects_get_response(project_id: str):
-    payload, status = project_service.get_project(project_id)
+def projects_get_response(project_id: str, *, can_edit: bool):
+    payload, status = project_service.get_project(project_id, can_edit=can_edit, members_only=request.args.get("view") == "members")
     return jsonify(payload), status
 
 
@@ -149,7 +149,7 @@ def register_routes(bp, current_username_getter, tenant_id_getter):
             return jsonify({"error": "项目不存在"})
         if not can_view_project(project_id, current_username_getter()):
             return jsonify({"error": "无权限查看该项目"}), 403
-        return projects_get_response(project_id)
+        return projects_get_response(project_id, can_edit=can_edit_project(project_id, current_username_getter()))
 
     @admin_required("projects")
     def _projects_update():

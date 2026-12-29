@@ -553,3 +553,42 @@ def test_gm_targeted_mail_wallet_and_audit_are_service_scoped(login):
     assert detail["unread_mail_count"] == initial["unread_mail_count"] + 1
     assert any(w["currency_id"] == "gold" and w["balance"] == balance for w in detail["wallets"])
     assert list_gm_audit("svc_prod") == other
+
+
+@pytest.mark.parametrize("role", ["outside", "ops"])
+def test_project_delivery_pages_reject_before_redirect(login, role):
+    client = login(role)
+    for path in ("members", "channels", "audit-log", "activities", "settings", "test-devices", "tasks",
+                 "docs", "overview/runtime", "overview", "download-center", "release-hub",
+                 "environments/production/runtime", "environments/production"):
+        response = client.get(f"/admin/projects/topo/{path}?env_key=production")
+        assert response.status_code == 403 and not response.location, path
+
+
+def test_project_delivery_links_require_consistent_environment(login):
+    client = login("reader")
+    base = "/admin/projects/topo/"
+    for suffix in ("members?env_key=testing", "channels?env_key=production&env_key=development",
+                   "settings?project_id=baas", "environments/production/runtime?env_key=development"):
+        assert client.get(base + suffix).status_code == 400, suffix
+    assert client.get(base + "audit-log").status_code == 403
+    for link, target in (("members", "settings"), ("channels", "overview")):
+        assert client.get(base + link + "?env_key=production").location == (
+            base + target + "?tab=" + link + "&env_key=production"
+        )
+    response = client.get(base + "overview/runtime?env_key=production&channel_id=a%26b&platform=android")
+    assert response.location == base + "environments/production/runtime?channel_id=a%26b&platform=android"
+
+
+@pytest.mark.parametrize("role", ["manager", "editor", "reader"])
+def test_member_lookup_only_returns_role_fields(login, role):
+    client = login(role)
+    path = "/admin/projects/get/topo"
+    member = client.get(path + "?view=members").get_json()
+    assert member["project"] == member["data"]["project"]
+    assert set(member["project"]) == {"id", "name", "created_by", "editors", "viewers", "can_edit"}
+    assert member["project"]["can_edit"] == (role != "reader")
+    detail = client.get(path).get_json()
+    for obj in (detail["project"], detail["data"]["project"]):
+        for key in ("game_key", "git_ssh_key_path", "build_config"):
+            assert (key in obj) == (role != "reader")

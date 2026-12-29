@@ -406,6 +406,10 @@ def main(out):
         page.set_default_timeout(5500)
         page.on("pageerror", lambda err: print("PAGE ERROR", str(err)[:160], flush=True))
         try:
+            if "--roles" in sys.argv:
+                from platform_role_cases import run_role_matrix
+                run_role_matrix(browser, base, password, out)
+                return
             login(page, base, password)
             if "--editor" in sys.argv:
                 check_editor(page, base, out)
