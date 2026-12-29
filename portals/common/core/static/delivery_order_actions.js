@@ -53,6 +53,7 @@
         return PortalUI.notify("缺少可核对的回滚目标，请刷新后重试", "error");
       }
       const body = {};
+      if (action === "publish") body.expected_live = item.active_bundle_id || "";
       if (impact[action]) {
         const details = {项目:item.project_id, 环境:item.env_key, 渠道:item.channel_id, 平台:item.platform,
           版本:item.version_name + " / " + item.version_code, 发布单:item.release_order_id,

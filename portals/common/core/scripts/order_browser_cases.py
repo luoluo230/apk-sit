@@ -108,6 +108,16 @@ def check_orders(page, base, out):
     assert any(e["payload"].get("note") == "隔离验证" for e in approved["events"])
     page.locator('#orderActions [data-next-action="publish"]').wait_for()
     operate("publish", cancel=True)
+    message = page.evaluate("""async () => {
+        try {
+          await PortalUI.request("/api/projects/orderqa/release-orders/review/publish", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({expected_live:"previous-package"}),
+          });
+        } catch (e) { return e.message; }
+    }""")
+    assert "线上版本已变更" in message
+    assert get_release_order("orderqa", "review")["status"] == "approved"
     assert "版本不存在" in operate("publish", reject=True)["error"]
     page.locator('#orderActions [data-next-action="precheck"]').wait_for()
     assert get_release_order("orderqa", "review")["status"] == "publish_failed"

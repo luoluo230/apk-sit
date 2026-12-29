@@ -465,3 +465,65 @@ def test_restore_matching_active_order_only(registry, monkeypatch):
             cur.execute("DELETE FROM release_order_events WHERE release_order_id IN (?,?)", (old, live))
             for table in ("release_bundles", "release_orders", "release_scopes"):
                 cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))
+
+
+def test_one_publication_per_confirmed_bundle(registry, monkeypatch):
+    from models.db import get_cursor
+    from repositories import release_orders, release_publication
+    from services.release.order_crud import get_release_order
+    from services.release.storage import find_scope, upsert_scope
+
+    _, pid = registry
+    sid = "scope-" + pid
+    scope = dict(project_id=pid, scope_id=sid, env_key="testing", channel_id="qa", platform="android")
+    now = "2026-12-29T13:30:00"
+    ids = ["order" + str(i) + pid for i in range(3)]
+
+    def save(order):
+        oid = order["release_order_id"]
+        bundle = {**scope, "bundle_id": "pkg-" + oid, "publish_status": "published", "release_order_id": oid,
+                  "server": {"topology_id": "test", "runtime_run_id": "test-run"},
+                  "client": {"platform": "android", "version_name": "1.0", "version_code": "1"}}
+        release_publication.publish(order, bundle, "qa", now)
+
+    def race(order):
+        try:
+            save(order)
+            return True
+        except ValueError as exc:
+            assert "已变更" in str(exc)
+            return False
+
+    def audit_error(*args):
+        raise RuntimeError("audit failed")
+
+    try:
+        upsert_scope({**scope, "active_bundle_id": ""})
+        for oid in ids:
+            release_orders.insert(order_id=oid, project_id=pid, env_key="testing", channel_id="qa",
+                                  platform="android", version={"id": "v", "version_code": "1", "version_name": "1.0"},
+                                  scope=scope, binding={}, status="publishing", reason="test", record_payload={},
+                                  actor="qa", now=now)
+        save(get_release_order(pid, ids[0]))
+        orders = [get_release_order(pid, oid) for oid in ids[1:]]
+        with monkeypatch.context() as patch:
+            patch.setattr(release_publication, "append_event", audit_error)
+            with pytest.raises(RuntimeError, match="audit failed"):
+                save(orders[0])
+        assert find_scope(sid)["active_bundle_id"] == "pkg-" + ids[0]
+        assert get_release_order(pid, ids[1])["status"] == "publishing"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            winners = list(pool.map(race, orders))
+        assert sum(winners) == 1
+        winner = orders[winners.index(True)]["release_order_id"]
+        assert find_scope(sid)["active_bundle_id"] == "pkg-" + winner
+        assert get_release_order(pid, winner)["events"][0]["from_status"] == "publishing"
+        with get_cursor() as cur:
+            rows = cur.execute("SELECT release_order_id, publish_status FROM release_bundles WHERE scope_id=?",
+                               (sid,)).fetchall()
+        assert {r["release_order_id"]: r["publish_status"] for r in rows} == {ids[0]: "superseded", winner: "published"}
+    finally:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM release_order_events WHERE release_order_id IN (?,?,?)", tuple(ids))
+            for table in ("release_bundles", "release_orders", "release_scopes"):
+                cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))

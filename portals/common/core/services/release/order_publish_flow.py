@@ -14,12 +14,13 @@ from typing import Any, Dict
 logger = logging.getLogger(__name__)
 
 from models.data import project_versions_db
+from repositories import release_orders, release_publication
 from models.db import get_cursor, init_db
 from services.release.bundle_service import run_scope_precheck
 from services.release.scope_resolver import resolve_network_profile, resolve_scope, resolve_topology_binding_for_scope
 from services.release.topology_binding_service import upsert_topology_binding
 from services.release.order_constants import PUBLISHABLE_STATUSES
-from services.release.order_helpers import _bundle_id, _decode, _event, _find_version, _json, _now_iso
+from services.release.order_helpers import _bundle_id, _event, _find_version, _json, _now_iso
 
 
 def _order_crud():
@@ -342,24 +343,29 @@ def approve_release_order(project_id: str, order_id: str, actor: str, note: str 
     return _order_crud().get_release_order(project_id, order_id)
 
 
-def publish_release_order(project_id: str, order_id: str, actor: str, *, reason="") -> Dict[str, Any]:
+def publish_release_order(project_id: str, order_id: str, actor: str, *, reason="", expected_live=None) -> Dict[str, Any]:
     order = _order_crud().get_release_order(project_id, order_id, include_details=True)
     if order.get("status") not in PUBLISHABLE_STATUSES:
         raise ValueError("发布单必须先通过预检和审批")
     if order["env_key"] == "production" and order.get("status") != "approved":
         raise ValueError("生产环境发布必须审批")
-    _order_crud()._transition(project_id, order_id, actor, "publishing", "publish_started", {"reason": reason})
+    if expected_live is not None and expected_live != order.get("active_bundle_id"):
+        raise ValueError("线上版本已变更，请刷新后重新核对")
+    from services.release.order_state_machine import assert_transition
+
+    assert_transition(order["status"], "publishing")
+    release_orders.transition(project_id, order_id, order, "publishing", "publish_started", actor, {"reason": reason}, {})
     try:
         return _publish_release_order_body(project_id, order_id, actor, order)
     except Exception as exc:
-        failed = _order_crud()._transition(
-            project_id,
-            order_id,
-            actor,
-            "publish_failed",
-            "publish_failed",
-            {"error": str(exc)[:500]},
-        )
+        current = _order_crud().get_release_order(project_id, order_id, include_details=False)
+        if current.get("status") != "publishing":
+            # A downstream deploy may fail after the client transaction committed.
+            raise
+        assert_transition("publishing", "publish_failed")
+        release_orders.transition(project_id, order_id, current, "publish_failed", "publish_failed",
+                                  actor, {"error": str(exc)[:500]}, {})
+        failed = _order_crud().get_release_order(project_id, order_id)
         try:
             from services.release.incident_loop_service import handle_publish_failure
 
@@ -458,52 +464,10 @@ def _publish_release_order_body(project_id: str, order_id: str, actor: str, orde
         "rollout_percentage": gray_meta["rollout_percentage"],
         "gray_status": "active" if gray_meta["is_gray_active"] else "full",
     }
-    init_db()
-    with get_cursor() as cur:
-        active = cur.execute(
-            "SELECT bundle_id, payload FROM release_bundles WHERE scope_id=? AND publish_status='published' AND platform=? ORDER BY published_at DESC LIMIT 1",
-            (order["scope_id"], order["platform"]),
-        ).fetchone()
-        if active:
-            previous = _decode(active["payload"], {}) or {}
-            previous["publish_status"] = "superseded"
-            previous["updated_at"] = now
-            cur.execute(
-                "UPDATE release_bundles SET publish_status='superseded', payload=?, updated_at=? WHERE bundle_id=?",
-                (_json(previous), now, active["bundle_id"]),
-            )
-            bundle["supersedes_bundle_id"] = active["bundle_id"]
-        else:
-            bundle["supersedes_bundle_id"] = ""
-        cur.execute(
-            """
-            INSERT INTO release_bundles (
-                bundle_id, release_order_id, project_id, scope_id, env_key, channel_id,
-                publish_status, topology_id, runtime_run_id, version_name, version_code,
-                platform, payload, published_at, published_by, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            (
-                bundle_id, order_id, project_id, order["scope_id"], order["env_key"], order["channel_id"],
-                "published", topology_id, runtime_run_id, order["version_name"], order["version_code"],
-                order["platform"], _json(bundle), now, actor, now, now,
-            ),
-        )
-        from services.release.order_state_machine import assert_transition
+    from services.release.order_state_machine import assert_transition
 
-        assert_transition("publishing", "published")
-        cur.execute(
-            """
-            UPDATE release_orders SET status='published', bundle_id=?, topology_id=?, runtime_run_id=?,
-            topology_binding_source=?, published_at=?, updated_at=? WHERE project_id=? AND release_order_id=?
-            """,
-            (bundle_id, topology_id, runtime_run_id, str(binding.get("binding_source") or ""), now, now, project_id, order_id),
-        )
-        cur.execute(
-            "UPDATE release_scopes SET active_bundle_id=?, updated_at=? WHERE scope_id=?",
-            (bundle_id, now, order["scope_id"]),
-        )
-        _event(cur, order_id, "published", actor, order["status"], "published", {"bundle_id": bundle_id, "topology_id": topology_id, "runtime_run_id": runtime_run_id})
+    assert_transition("publishing", "published")
+    release_publication.publish(order, bundle, actor, now)
     published = _order_crud().get_release_order(project_id, order_id)
     _sync_version_row_from_publish(project_id, published, bundle_id)
     try:

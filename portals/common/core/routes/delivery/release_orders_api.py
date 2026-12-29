@@ -85,7 +85,7 @@ def register_release_order_routes(bp) -> None:
             "approve": lambda: approve_release_order(
                 project_id, order_id, _actor(), str(payload.get("note") or reason)
             ),
-            "publish": lambda: publish_release_order(project_id, order_id, _actor(), reason=reason),
+            "publish": lambda: publish_release_order(project_id, order_id, _actor(), reason=reason, expected_live=payload.get("expected_live")),
             "verify": lambda: verify_release_order(
                 project_id, order_id, _actor(), bool(payload.get("ok", True))
             ),
