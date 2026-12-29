@@ -1,6 +1,6 @@
 def _project_has_cluster_json(project_id: str = "") -> bool:
     pid = str(project_id or "").strip()
-    if pid and pid != "GomeKu":
+    if pid and pid != (os.getenv("GAME_SERVER_PROJECT_ID") or "GomeKu").strip():
         return False
     return bool(_load_cluster_json())
 

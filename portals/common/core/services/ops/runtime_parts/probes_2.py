@@ -1,17 +1,8 @@
 def _probe_background_tick() -> None:
     """后台探活一轮：线程池并发探测所有 agent，结果写入缓存，变化时通知 SSE。"""
-    global _probe_cache, _probe_cache_agents, _probe_cache_ts, _probe_cache_sync_ts, _probe_change_seq
+    global _probe_cache, _probe_cache_agents, _probe_cache_ts, _probe_change_seq
 
-    # --- 1. 定期同步 cluster.json → agent registry ---
-    now = _time_mod.time()
-    if now - _probe_cache_sync_ts >= PROBE_SYNC_INTERVAL_SEC:
-        try:
-            _sync_cluster_to_agents()
-            _probe_cache_sync_ts = now
-        except Exception:
-            pass
-
-    # --- 2. 加载 agent 列表 ---
+    # Sampling must never create agents or import cluster.json over a saved graph.
     reg = _load_agent_registry_v2()
     agents = [_normalize_agent_descriptor_v2(x) for x in reg.values() if isinstance(x, dict)]
     agents = [a for a in agents if not a.get("stale")]
@@ -266,7 +257,7 @@ def _ws_handshake_probe(host: str = "127.0.0.1", port: int = 15050, path: str = 
 
         ws = create_connection(ws_url, timeout=timeout_sec)
         try:
-            ws.close()
+            ws.close(timeout=min(0.25, timeout_sec))
         except Exception:
             pass
         return True, "ws_open"
@@ -334,8 +325,22 @@ def _refresh_runtime_service_probes_from_topology(
     bindings = agent_bindings if isinstance(agent_bindings, dict) else _load_scope_agent_bindings(tid)
     scope = _resolve_orchestration_scope(pid, tid, bindings)
     default_host = str(scope.get("default_probe_host") or DEFAULT_LOOPBACK)
-    gateway_live = _probe_tcp_open(default_host, _RUNTIME_GATEWAY_PROBE_PORT)
-    ops_live = _probe_tcp_open(default_host, _RUNTIME_OPS_PROBE_PORT)
+    gateway_live = False
+    ops_live = False
+    gateway_results = {}
+    for endpoint in topo_nodes or []:
+        role = str(endpoint.get("role") or "").lower()
+        if role not in ("gateway", "edge", "ops", "admin"):
+            continue
+        contract = _resolve_node_contract_for_topology_node(endpoint)
+        port = _resolve_topology_node_port(endpoint, contract, None, None)
+        host = _resolve_orchestration_probe_host(pid, tid, endpoint, bindings) or default_host
+        if role in ("gateway", "edge"):
+            ready = _ws_handshake_probe(host, port or _RUNTIME_GATEWAY_PROBE_PORT)[0]
+            gateway_results[str(endpoint.get("id") or "").strip()] = ready
+            gateway_live = gateway_live or ready
+        else:
+            ops_live = ops_live or _probe_tcp_open(host, port or _RUNTIME_OPS_PROBE_PORT)
     live_count = 0
     total = 0
     for topo_node in topo_nodes or []:
@@ -350,8 +355,11 @@ def _refresh_runtime_service_probes_from_topology(
         probe_port = _resolve_topology_probe_port(topo_node, contract, None, None)
         host = _resolve_orchestration_probe_host(pid, tid, topo_node, bindings)
         service_id = str((service_bindings or {}).get(nid) or nid).strip()
-        if _is_embedded_topology_node(topo_node, contract):
-            live = gateway_live or ops_live
+        if nid in gateway_results:
+            live = gateway_results[nid]
+        elif _is_embedded_topology_node(topo_node, contract):
+            relay = _cluster_relay_port_for_type(_cluster_type_for_contract(contract, node.get("role")), node.get("role"))
+            live = bool(relay and _probe_tcp_open(host, relay))
         elif probe_port > 0:
             live = _probe_tcp_open(host, probe_port)
         else:
@@ -363,6 +371,7 @@ def _refresh_runtime_service_probes_from_topology(
         if service_id:
             _update_canonical_service_runtime(
                 service_id,
+                project_id=pid,
                 status=st,
                 run_state=st,
                 probe_status="PASS" if live else "FAIL",
@@ -370,7 +379,7 @@ def _refresh_runtime_service_probes_from_topology(
             )
     reg = _load_agent_registry_v2()
     canonical = reg.get(CANONICAL_LOCAL_AGENT_ID) if isinstance(reg.get(CANONICAL_LOCAL_AGENT_ID), dict) else None
-    if isinstance(canonical, dict):
+    if isinstance(canonical, dict) and canonical.get("project_id") == pid:
         any_live = live_count > 0 and (gateway_live or ops_live)
         canonical["status"] = "ONLINE" if any_live else "OFFLINE"
         canonical["effective_status"] = canonical["status"]

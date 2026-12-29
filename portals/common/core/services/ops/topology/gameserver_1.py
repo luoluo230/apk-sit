@@ -24,7 +24,7 @@ def _blueprint_edge_instance_pairs(source_ids: List[str], target_ids: List[str],
 def _gameserver_tcp_probe_port(service_id: str, node: Optional[Dict[str, Any]] = None) -> int:
     sid = str(service_id or "").strip().lower()
     if sid in _GAMESERVER_TCP_PROBE_PORTS:
-        return int(_GAMESERVER_TCP_PROBE_PORTS.get(sid) or 0)
+        return _gameserver_service_port(sid, node)
     return 0
 
 

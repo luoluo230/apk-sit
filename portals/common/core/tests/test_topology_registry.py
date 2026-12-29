@@ -8,6 +8,57 @@ from unittest.mock import patch
 
 
 class TopologyRegistryTests(unittest.TestCase):
+    def test_foreign_agent_cannot_be_claimed_or_updated(self):
+        from services.ops import agent_registry as agents, topology_registry as registry
+
+        svc = dict(service_id="gateway", status="STOPPED")
+        rows = {agents.CANONICAL_LOCAL_AGENT_ID: dict(project_id="owner", services=[svc])}
+        with patch.object(agents, "_load_agent_registry_v2", return_value=rows), \
+             patch.object(registry, "_load_agent_registry_v2", return_value=rows), \
+             patch.object(registry, "_save_agent_registry_v2") as save:
+            self.assertFalse(agents._ensure_canonical_local_agent("foreign", [svc]))
+            registry._update_canonical_service_runtime("gateway", project_id="foreign", status="RUNNING")
+            self.assertEqual(svc["status"], "STOPPED")
+            save.assert_not_called()
+            registry._update_canonical_service_runtime("gateway", project_id="owner", status="RUNNING")
+            save.assert_called_once()
+            self.assertEqual(svc["status"], "RUNNING")
+
+    def test_import_refuses_mixed_and_ambiguous_scopes_before_write(self):
+        from services.ops import cluster_importer as importer, cross_bind
+        cross_bind.wire_all()
+        first = dict(ServerId="gateway", Metadata={"ProjectId": "p", "EnvKey": "dev"})
+        for other, error in [
+            (first, "invalid_cluster_server_id"),
+            (dict(ServerId="other", Metadata={"ProjectId": "q"}), "cluster_project_mismatch"),
+            (dict(ServerId="ops", Metadata={"EnvKey": "production"}), "cluster_scope_mismatch"),
+        ]:
+            with self.assertRaisesRegex(ValueError, error):
+                importer._cluster_scope([first, other], "p")
+        with patch.object(importer, "_load_cluster_json", return_value=[first]), \
+             patch.object(importer, "_project_has_cluster_json", return_value=True), \
+             patch.object(importer, "_load_nodes", return_value=[dict(id="gateway", project_id="q")]), \
+             patch.object(importer, "_save_nodes") as save:
+            self.assertEqual(importer._sync_cluster_to_agents("p")["error"], "cluster_node_scope_conflict")
+            save.assert_not_called()
+
+    def test_reading_local_graph_preserves_manual_bindings_and_content(self):
+        from services.ops import topology_registry as registry
+        graph = {"nodes": [{"id": "gateway-cn-1"}], "meta": {"runtime_topology": True}}
+        row = dict(project_id="p", topology_id="manual", env_key="testing")
+        with patch.object(registry, "_migrate_topology_storage_if_needed"), \
+             patch.object(registry, "_list_topologies", return_value=[row]), \
+             patch.object(registry, "_load_topology_contents", return_value={"manual": graph}), \
+             patch.object(registry, "_project_has_cluster_json", return_value=True), \
+             patch.object(registry, "_load_node_agent_bindings", return_value={"manual::gateway-cn-1": "remote"}), \
+             patch.object(registry, "_load_node_service_bindings", return_value={"manual::gateway-cn-1": "custom"}), \
+             patch.object(registry, "_save_node_agent_bindings") as agents, \
+             patch.object(registry, "_save_node_service_bindings") as services:
+            result = registry._resolve_topology_context("p", "testing", "manual")
+            self.assertEqual(result["topology"], graph)
+            agents.assert_not_called()
+            services.assert_not_called()
+
     def test_heartbeat_cannot_replay_persisted_or_expired_values(self):
         from services.ops import heartbeat_samples as samples
 

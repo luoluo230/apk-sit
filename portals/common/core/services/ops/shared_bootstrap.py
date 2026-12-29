@@ -112,8 +112,6 @@ _probe_cache_agents: List[Dict[str, Any]] = []
 
 _probe_cache_ts: float = 0.0
 
-_probe_cache_sync_ts: float = 0.0
-
 _probe_cache_lock = threading.Lock()
 
 _probe_change_seq = 0
@@ -125,8 +123,6 @@ _sse_sub_lock = threading.Lock()
 _probe_pool = ThreadPoolExecutor(max_workers=10, thread_name_prefix="ops-probe")
 
 PROBE_INTERVAL_SEC = 5.0
-
-PROBE_SYNC_INTERVAL_SEC = 30.0
 
 PM_UI_CSS = (
     '<link rel="stylesheet" href="/static/project_ui/ui-microcopy-cleanup.css?v=20260729-v2">'

@@ -62,6 +62,12 @@ def ops_platform_runtime_flow_control():
     service_bindings = ops_helpers._load_scope_service_bindings(scoped_topology_id)
 
     if ops_helpers._project_uses_runtime_topology(scoped_project_id):
+        local_id = ops_helpers.CANONICAL_LOCAL_AGENT_ID
+        if any((bindings.get(nid) or local_id) == local_id for nid in node_ids):
+            agent = ops_helpers._load_agent_registry_v2().get(local_id) or {}
+            if agent.get("project_id") and agent["project_id"] != scoped_project_id:
+                return jsonify(ok=False, error="local_agent_project_mismatch",
+                               message="本机 Agent 已绑定其他项目，请重新选择节点绑定"), 409
         if op == "stop":
             ops_helpers._cancel_runtime_start_runs_for_scope(
                 scoped_project_id, scoped_env_key, scoped_topology_id, except_run_id=run_id

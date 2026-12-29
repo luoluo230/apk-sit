@@ -40,6 +40,11 @@ def check_links(page, base, out):
     open_topology(PROJECT, ENV, "old-qa", "待删除的拓扑", "林遥")
     open_topology(PROJECT, "testing", "test-qa", "测试环境拓扑", "林遥")
     open_topology("anotherqa", ENV, "other-qa", "其他项目拓扑", "林遥")
+    # Seed only the two disposable diagrams used for drag/save and stale-link tests.
+    from services.ops import topology_registry as registry
+    for tid in ("default-qa", "old-qa"):
+        diagram = registry._core_minimal_topology_content(PROJECT, ENV)
+        registry._save_topology_scoped(PROJECT, ENV, tid, diagram)
     api = base + API
     canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?env_key={ENV}"
     old_url = canvas + "&topology_id=old-qa"
@@ -51,9 +56,16 @@ def check_links(page, base, out):
     with page.expect_response(lambda r: "/topology?" in r.url) as first:
         page.goto(old_url)
     assert first.value.json()["topology_id"] == "old-qa"
+    page.locator("#nodeLayer > *").first.wait_for()
     jobs = _load_agent_jobs()
     audit = get_audit_log_from_db(action_filter="ops_platform_topology_save")
-    assert close_topology("old-qa")
+    # Delete after the click but before Flask receives the save. A background
+    # refresh can otherwise detect deletion first and remove the workbench.
+    def delete_before_save(route):
+        assert close_topology("old-qa")
+        route.continue_()
+
+    page.route("**/api/ops-platform/topology/save", delete_before_save, times=1)
     with page.expect_response(lambda r: r.url.endswith("/topology/save")) as save:
         page.locator("#toolSave").click()
     assert save.value.status == 409
@@ -256,6 +268,9 @@ def check_canvas(page, out):
     page.wait_for_url("**/*topology_id=" + new_id)
     assert page.locator(".ops-topology-app").get_attribute("data-topology-id") == new_id
     page.locator("#nodeLayer").wait_for(state="attached")
+    fresh = page.request.get(page.url.split("/admin/")[0] + API + "topology",
+                             params={**SCOPE, "topology_id": new_id})
+    assert fresh.ok and fresh.json()["topology"]["nodes"] == []
     selector.select_option("default-qa")
     page.wait_for_url("**/*topology_id=default-qa")
     page.locator("#nodeLayer > *").first.wait_for()
@@ -333,6 +348,8 @@ def check_access(browser, base, password):
                                  data={**scope, "workbench_mode": "edit"})
         print(name, "read", read.status, "write", write.status, flush=True)
         assert write.status == (200 if name == "editor" else 403)
+        if name != "editor":
+            assert tab.request.post(base + API + "cluster/sync", data=scope).status == 403
         tab.close()
 
 

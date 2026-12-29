@@ -183,6 +183,7 @@ def _save_scope_service_binding(topology_id: str, node_id: str, service_id: str)
 def _apply_service_runtime_after_action(
     service_id: str,
     *,
+    project_id: str,
     status: str,
     live: bool,
     metrics: Optional[Dict[str, Any]] = None,
@@ -192,16 +193,16 @@ def _apply_service_runtime_after_action(
     fields: Dict[str, Any] = {"status": st, "run_state": st, "probe_status": probe}
     if metrics is not None:
         fields["metrics"] = metrics
-    _update_canonical_service_runtime(service_id, **fields)
+    _update_canonical_service_runtime(service_id, project_id=project_id, **fields)
 
 
-def _update_canonical_service_runtime(service_id: str, **fields: Any) -> None:
+def _update_canonical_service_runtime(service_id: str, *, project_id: str, **fields: Any) -> None:
     sid = str(service_id or "").strip()
     if not sid:
         return
     reg = _load_agent_registry_v2()
     canonical = reg.get(CANONICAL_LOCAL_AGENT_ID) if isinstance(reg.get(CANONICAL_LOCAL_AGENT_ID), dict) else None
-    if not canonical:
+    if not project_id or not canonical or canonical.get("project_id") != project_id:
         return
     services = canonical.get("services") if isinstance(canonical.get("services"), list) else []
     now = _now_iso()
@@ -211,6 +212,8 @@ def _update_canonical_service_runtime(service_id: str, **fields: Any) -> None:
             continue
         if str(svc.get("service_id") or svc.get("node_id") or "").strip() != sid:
             continue
+        if svc.get("project_id") and svc["project_id"] != project_id:
+            return
         for key, value in fields.items():
             if value is not None:
                 svc[key] = value

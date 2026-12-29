@@ -124,6 +124,7 @@
       state.runtimeStarting = false;
       const ok = st === "success";
       if (!ok) {
+        state.runtimeStopping = false;
         stopRuntimeLiveWait();
         const partial = buildSequentialFlowVizFromItems(d.items || [], effectiveOpFinal);
         const runningNodes = partial.vizNodes.filter((nid) => String(statusByNode[nid] || "").toUpperCase() === "RUNNING");
@@ -151,6 +152,7 @@
       if (effectiveOpFinal === "start") {
         state.runtimePartialRecovery = false;
         await refreshAgentsIfNeeded(true);
+        if (runId !== state.runtimeRunId || state.runtimeStopping) return;
         if (!seqViz.edgesEnabled && !clusterServicesRunning()) {
           startRuntimeLiveWait(runId);
           return;

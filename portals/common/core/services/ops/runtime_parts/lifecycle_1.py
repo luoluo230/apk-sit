@@ -126,7 +126,7 @@ def _runtime_cluster_stop_all(
             ok = bool(result.get("success"))
             if service_id:
                 st = "STOPPED" if ok else "FAILED"
-                _update_canonical_service_runtime(service_id, status=st, run_state=st, probe_status="FAIL")
+                _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
             items.append({"node_id": nid, "job_id": "", "trace_id": "", "status": "SUCCESS" if ok else "FAILED", "mode": "daemon"})
             logs.append(
                 {
@@ -189,18 +189,28 @@ def _ensure_runtime_infra_ports(
         str(project_id or ""), tid, {"id": "redis-cache-cn-1"}, bindings
     )
 
+    try:
+        mongo_port = int(os.environ.get("GAME_SERVER_MONGO_PORT", "27017"))
+        redis_port = int(os.environ.get("GAME_SERVER_REDIS_PORT", "6379"))
+    except ValueError:
+        return False, "MongoDB 或 Redis 端口配置无效"
+    if not all(0 < port <= 65535 for port in (mongo_port, redis_port)):
+        return False, "MongoDB 或 Redis 端口配置无效"
+
     def _ports_snapshot() -> Tuple[bool, str]:
-        mongo_ok = _probe_tcp_open(mongo_host, 27017, timeout=0.15)
-        redis_ok = _probe_tcp_open(redis_host, 6379, timeout=0.15)
+        mongo_ok = _probe_tcp_open(mongo_host, mongo_port, timeout=0.15)
+        redis_ok = _probe_tcp_open(redis_host, redis_port, timeout=0.15)
         msg = (
-            f"mongo:{mongo_host}:27017={'PASS' if mongo_ok else 'FAIL'} "
-            f"redis:{redis_host}:6379={'PASS' if redis_ok else 'FAIL'}"
+            f"mongo:{mongo_host}:{mongo_port}={'PASS' if mongo_ok else 'FAIL'} "
+            f"redis:{redis_host}:{redis_port}={'PASS' if redis_ok else 'FAIL'}"
         )
         return bool(mongo_ok and redis_ok), msg
 
     ok, msg = _ports_snapshot()
     if ok:
         return True, msg
+    if "GAME_SERVER_MONGO_PORT" in os.environ or "GAME_SERVER_REDIS_PORT" in os.environ:
+        return False, "指定的外部依赖未就绪，未启动本机默认服务。 " + msg
 
     pid = str(project_id or "GomeKu").strip()
     env = _normalize_env_key(env_key or "production")

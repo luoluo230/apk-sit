@@ -15,6 +15,9 @@ def _execute_canonical_service_action(
         return {"ok": False, "message": "服务节点不属于当前项目", "mode": "direct"}
     if not node:
         return {"ok": False, "message": "topology node not found", "mode": "direct"}
+    owner = (_load_agent_registry_v2().get(CANONICAL_LOCAL_AGENT_ID) or {}).get("project_id")
+    if owner and owner != project_id:
+        return {"ok": False, "message": "本机 Agent 已绑定其他项目", "mode": "direct"}
 
     if _is_external_daemon_node(node):
         result = _ops_platform_daemon_action(node, act, reason, ticket_id, operator)
@@ -52,7 +55,7 @@ def _execute_canonical_service_action(
                 st = "STARTING"
             else:
                 st = "STOPPED"
-            _update_canonical_service_runtime(service_id, status=st, run_state=st, probe_status="PASS" if live else "FAIL")
+            _update_canonical_service_runtime(service_id, project_id=project_id, status=st, run_state=st, probe_status="PASS" if live else "FAIL")
         return {"ok": ok, "message": str(result.get("message") or ""), "data": result.get("data") or {}, "mode": "daemon"}
 
     if act == "status":
@@ -85,10 +88,11 @@ def _execute_canonical_service_action(
             ok = bool(stop_res.get("success"))
             metrics = _sample_local_control_metrics()
             if ok:
-                _apply_service_runtime_after_action(service_id, status="STOPPED", live=False, metrics=metrics)
+                _apply_service_runtime_after_action(service_id, project_id=project_id, status="STOPPED", live=False, metrics=metrics)
             else:
                 _update_canonical_service_runtime(
                     service_id,
+                    project_id=project_id,
                     status="ERROR",
                     run_state="ERROR",
                     probe_status="FAIL",
@@ -110,11 +114,12 @@ def _execute_canonical_service_action(
         metrics = _sample_local_control_metrics()
         if ok:
             st = "RUNNING" if live else "STARTING"
-            _apply_service_runtime_after_action(service_id, status=st, live=live, metrics=metrics)
-            _update_canonical_service_runtime(service_id, last_action="start")
+            _apply_service_runtime_after_action(service_id, project_id=project_id, status=st, live=live, metrics=metrics)
+            _update_canonical_service_runtime(service_id, project_id=project_id, last_action="start")
         else:
             _update_canonical_service_runtime(
                 service_id,
+                project_id=project_id,
                 status="ERROR",
                 run_state="ERROR",
                 probe_status="FAIL",
@@ -190,7 +195,7 @@ def _execute_canonical_service_action(
         )
         st = "STARTING" if (result.get("data") or {}).get("starting") else ("RUNNING" if act != "stop" and live else ("STOPPED" if act == "stop" else "RUNNING"))
         metrics = _sample_local_control_metrics()
-        _apply_service_runtime_after_action(service_id, status=st, live=live, metrics=metrics)
+        _apply_service_runtime_after_action(service_id, project_id=project_id, status=st, live=live, metrics=metrics)
         canonical = _load_agent_registry_v2().get(CANONICAL_LOCAL_AGENT_ID)
         if isinstance(canonical, dict):
             _append_realtime_agent_sample(canonical)

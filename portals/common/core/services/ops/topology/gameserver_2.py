@@ -301,6 +301,10 @@ def _launch_gameserver_service_impl(
     if _find_gameserver_pid_by_service(sid) > 0:
         return {"success": False, "message": f"{sid} 已有进程，未通过就绪检查，请核对后再启动"}
     if tcp_port > 0:
+        configured = next((s for s in _load_cluster_json()
+                           if str(s.get("ServerId") or "").lower() == sid), None)
+        if not configured or int(configured.get("Port") or 0) != tcp_port:
+            return {"success": False, "message": f"{sid} 监听端口与本机集群配置不一致，请核对后再启动"}
         if _probe_tcp_open(host, tcp_port, timeout=0.25) and not _wait_gameserver_tcp_port_free(
             tcp_port, timeout_sec=20.0, probe_host=host
         ):

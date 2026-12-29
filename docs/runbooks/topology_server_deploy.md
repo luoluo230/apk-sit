@@ -16,10 +16,14 @@ powershell -ExecutionPolicy Bypass -File scripts\Start-DevStack.ps1 -SkipGameSer
 
 ### Windows 隔离验证
 
-在仓库根目录运行。准备 .NET Framework 4.8 构建产物、MongoDB、Memurai、Chrome、Playwright 与 requirements-dev.txt。示例使用本机的 Unity 版本。执行时会创建临时数据库、临时密钥和仅监听回环的集群。省略 `--unity` 可跳过 Editor 检查，省略 `--canvas` 可跳过 Chrome。禁止使用生产集群或生产密钥作为测试目标。
+指定 `GAME_SERVER_PROJECT_ID` 绑定本机 cluster.json 的项目，未设置时沿用 GomeKu。后台探活不会导入配置。显式导入使用 `POST /api/ops-platform/cluster/sync`，传入 project_id，按 Servers 的 Metadata.ProjectId、EnvKey 和 TopologyId 检查归属。未提供环境和拓扑的旧文件沿用生产默认拓扑。混合范围、重名冲突、已失效的拓扑或本机 Agent 归属冲突返回 409。先核对绑定，避免直接重试。同步不会写入内置密钥，新地址由运行环境提供 GAME_OPS_READ_KEY 和 GAME_OPS_WRITE_KEY。
+
+`--lifecycle` 先在隔离开发环境用 Chrome 启停单个网关，核对流程、独立探活、WebSocket 握手和进程归属，再验证集群导入。脚本给临时进程传入 `GAME_SERVER_MONGO_PORT` 和 `GAME_SERVER_REDIS_PORT`，须与服务端配置一致。任一端口显式指定时，外部依赖不可用将阻止启动，不会拉起默认服务。后续七节点联调使用独立进程。
+
+在仓库根目录运行。准备 .NET Framework 4.8 构建产物、MongoDB、Memurai、Chrome、Playwright 与 requirements-dev.txt。示例使用本机的 Unity 版本。执行时会创建临时数据库、临时密钥和仅监听回环的集群。省略 `--unity` 可跳过 Editor 检查，同时省略 `--canvas` 和 `--lifecycle` 可跳过 Chrome。禁止使用生产集群或生产密钥作为测试目标。
 
 ```powershell
-py -3 portals/common/core/scripts/isolated_gameserver_gate.py --repo E:\maclient\Server --server-bin E:\maclient\Server\game-server\bin\Debug --canvas --unity "C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Unity.exe"
+py -3 portals/common/core/scripts/isolated_gameserver_gate.py --repo E:\maclient\Server --server-bin E:\maclient\Server\game-server\bin\Debug --lifecycle --canvas --unity "C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Unity.exe"
 ```
 
 在已有本地集群上只读检查可设置 `GAMESERVER_CLUSTER_GATE_STRICT=1` 后运行 `scripts/gameserver_cluster_gate.py --cluster <cluster.json>`（相对 portals/common/core）。检查 Gateway WebSocket、Ops 健康与就绪、Auth 和 Game 的中继监听。中继端口可达仅说明监听存在。

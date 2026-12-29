@@ -73,6 +73,8 @@
 
 ### 追加核对
 
+scope-v9 在本地 `docs/evidence/2026-12-29/04C/` 留存 `live6.log`、`canvas22.log`、`review22/comparison.png` 和 `suite27.log`。Chrome 在开发环境通过 `/api/ops-platform/runtime/flow-control` 启停单网关，`flow-status`、`active`、WebSocket 握手及进程归属一致。停止时取消旧启动等待，迟到的结果不得覆盖新运行。集群跨项目导入拒绝、指定作用域导入、七节点真实下发回读、Unity 编辑器握手和 204 项回归通过。新建空图保持为空，六节点交互由隔离测试显式建图。保存请求发出后删除目标，返回 409，手动重选、四角色、断网恢复、两次心跳、七档宽度通过。对照四幅归档图，操作分区、模式锁和管理弹层双栏匹配。工具图标、节点分组、日志区高度与弹层边距差异仍阻止严格验收，PARTIAL。
+
 scope-v8 复验见 `04C/review18/comparison.png`、`04C/review18/sample.png`、`canvas18.log`、`live4.log`、`workstationD.log`、`suite26.log`。七档宽度、四角色、模式锁定、整图与链路段切换、起止相同拒绝、两次实测 HTTP 延迟与缺样清空通过。Chrome 走 `/api/ops-platform/agents` 读取绑定 Agent 心跳。时间窗 15 秒，样本只在接收进程有效。运行详情按项目、环境、拓扑和运行编号核对。移除未接通的业务测试按钮，保留单元与压力测试。联调没有执行压力测试。四态对照中，测试区分组、锁定说明、起止选择、进度计数排布及表单提示与参考一致。工具图标、节点库分组、连线与日志区比例、弹层负责人和页边距有差异，严格视觉验收仍为 PARTIAL。
 
 scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`、`canvas14.log`、`suite24.log`、`live2.log`。Chrome 经过实际画布保存路由向隔离七节点下发，读回名称、七个节点的类型和监听地址，对照失联提示和成功日志。无匹配网关时保存但不下发，错误图不写入。入口 `/api/ops-platform/topology/save` 经 `/ops/cluster` 预检和 `/ops/topology/apply` 下发。Unity Editor 使用 Portal 响应构造器生成的临时用例连接同一网关，尚未验证正式发行客户端。四态沿用下述差异，PARTIAL。

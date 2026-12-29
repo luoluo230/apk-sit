@@ -67,14 +67,14 @@ def _runtime_orchestrate_stop_worker(
                 detail = detail + "; " + down_msg
             if service_id:
                 st = "STOPPED" if ok else "FAILED"
-                _update_canonical_service_runtime(service_id, status=st, run_state=st, probe_status="FAIL")
+                _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
         elif not _is_local_runtime_agent(bound_agent_id):
             ok, detail, _job_id = _orchestrate_remote_node_action(
                 pid, env, tid, topo_node, service_bindings, bindings, "stop", actor, reason, ticket_id
             )
             if service_id:
                 st = "STOPPED" if ok else "FAILED"
-                _update_canonical_service_runtime(service_id, status=st, run_state=st, probe_status="FAIL")
+                _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
         else:
             stop_res = _stop_gameserver_service(service_id, node, probe_host=probe_host)
             ok = bool(stop_res.get("success"))
@@ -85,7 +85,7 @@ def _runtime_orchestrate_stop_worker(
                 detail = detail + "; " + down_msg
             if service_id:
                 st = "STOPPED" if ok else "FAILED"
-                _update_canonical_service_runtime(service_id, status=st, run_state=st, probe_status="FAIL")
+                _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
 
         if ok:
             _runtime_orchestrator_set_item(items, nid, "SUCCESS", step=seq, step_total=total)

@@ -179,31 +179,6 @@ def _resolve_topology_context(project_id: str = "", env_key: str = "", topology_
         topo = _topology_seed_content(project_for_topo, env_for_topo)
         contents[tid_str] = topo
         _save_topology_contents(contents)
-    elif _project_has_cluster_json(project_for_topo):
-        topo_meta = topo.get("meta") if isinstance(topo.get("meta"), dict) else {}
-        node_ids = {
-            str(n.get("id") or "")
-            for n in (topo.get("nodes") or [])
-            if isinstance(n, dict) and str(n.get("id") or "")
-        }
-        needs_cluster_sync = (
-            _topology_has_design_demo_nodes(topo)
-            or not (topo_meta.get("runtime_topology") or topo_meta.get("cluster_source"))
-            or _topology_missing_runtime_infra(topo)
-            or bool({"tcp-01"} & node_ids)
-        )
-        if needs_cluster_sync:
-            _sync_cluster_to_agents(project_for_topo)
-            _apply_runtime_minimal_topology(tid_str, project_for_topo, env_for_topo)
-            _purge_design_demo_project_state(project_for_topo, tid_str)
-            contents = _load_topology_contents()
-            topo = contents.get(tid_str) if isinstance(contents.get(tid_str), dict) else topo
-    elif _needs_design_reference_upgrade(topo):
-        meta = topo.get("meta") if isinstance(topo.get("meta"), dict) else {}
-        if not meta.get("cluster_source") and not meta.get("runtime_topology"):
-            topo = _core_minimal_topology_content(project_for_topo, env_for_topo, runtime_ids=False)
-            contents[tid_str] = topo
-            _save_topology_contents(contents)
     topo_meta = topo.get("meta") if isinstance(topo.get("meta"), dict) else {}
     runtime_node_ids = [
         str(n.get("id") or "")
@@ -212,9 +187,6 @@ def _resolve_topology_context(project_id: str = "", env_key: str = "", topology_
     ]
     if runtime_node_ids and (topo_meta.get("runtime_topology") or topo_meta.get("cluster_source")):
         _ensure_runtime_topology_bindings(tid_str, runtime_node_ids)
-    elif not topo_meta.get("cluster_source") and not topo_meta.get("runtime_topology"):
-        _ensure_design_reference_bindings(tid_str)
-        _ensure_design_reference_agents(project_for_topo or pid or "")
     return {
         "topology": topo,
         "row": target,

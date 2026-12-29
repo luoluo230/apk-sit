@@ -35,7 +35,7 @@ def _launch_gameserver_service_posix(
             "message": f"{service_id} 已在后台启动",
             "data": {"pid": int(proc.pid), "service_id": service_id, "log": log_path, "exe": launch_exe, "starting": True},
         }
-    tcp_port = _gameserver_tcp_probe_port(service_id)
+    tcp_port = _gameserver_tcp_probe_port(service_id, node)
     deadline = time.time() + max(20, int(timeout_sec))
     exit_code: Optional[int] = None
     ready_after = time.time() + 4.0
@@ -113,7 +113,7 @@ def _launch_gameserver_service_windows(
         cwd=cfg_dir,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW,
     )
     _set_daemon_state(service_id, {"status": "STARTING", "pid": int(proc.pid), "last_action": "start", "log_path": log_path})
     if not wait_ready:
@@ -122,7 +122,7 @@ def _launch_gameserver_service_windows(
             "message": f"{service_id} 已在后台启动",
             "data": {"pid": int(proc.pid), "service_id": service_id, "log": log_path, "exe": exe, "starting": True},
         }
-    tcp_port = _gameserver_tcp_probe_port(service_id)
+    tcp_port = _gameserver_tcp_probe_port(service_id, node)
     deadline = time.time() + max(20, int(timeout_sec))
     exit_code: Optional[int] = None
     ready_after = time.time() + 4.0

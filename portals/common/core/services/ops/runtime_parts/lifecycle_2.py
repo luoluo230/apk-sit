@@ -19,13 +19,14 @@ def _orchestration_post_launch_wait(
     cluster_type = _cluster_type_for_contract(contract, role)
     relay_port = int(_CLUSTER_RELAY_PROBE_PORTS.get(sid) or _cluster_relay_port_for_type(cluster_type, role) or 0)
     if role in ("gateway", "edge") or cluster_type.lower() == "gateway":
-        ws_ok, ws_detail = _ws_handshake_probe(host, _RUNTIME_GATEWAY_PROBE_PORT)
-        tcp_ok = _probe_tcp_open(host, _RUNTIME_GATEWAY_PROBE_PORT, timeout=0.35)
+        port = _resolve_topology_node_port(topo_node, contract, None, None) or _RUNTIME_GATEWAY_PROBE_PORT
+        ws_ok, ws_detail = _ws_handshake_probe(host, port)
+        tcp_ok = _probe_tcp_open(host, port, timeout=0.35)
         if ws_ok and tcp_ok:
-            return True, detail or f"gateway ws/tcp PASS @{host}:{_RUNTIME_GATEWAY_PROBE_PORT}"
+            return True, f"{detail}; gateway ws/tcp PASS @{host}:{port}"
         return False, (
             f"{detail}; gateway ws={'PASS' if ws_ok else 'FAIL'} ({ws_detail}) "
-            f"tcp:{host}:{_RUNTIME_GATEWAY_PROBE_PORT}={'PASS' if tcp_ok else 'FAIL'}"
+            f"tcp:{host}:{port}={'PASS' if tcp_ok else 'FAIL'}"
         )
     if relay_port > 0 and role in ("auth", "game", "business"):
         relay_ok = _probe_tcp_open(host, relay_port, timeout=0.5)

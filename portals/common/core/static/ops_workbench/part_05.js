@@ -43,6 +43,7 @@
     state.runtimeAwaitLive = false;
     stopRuntimeLiveWait();
     await refreshAgentsIfNeeded(true);
+    if (runId !== state.runtimeRunId || state.runtimeStopping) return;
     const nodes = (state.topology.nodes || []).filter((n) => !(n.ui || {}).list_only);
     const healthy = healthyRunningNodeIdSet();
     if (!healthy.size) {
@@ -86,6 +87,7 @@
     const tick = async () => {
       if (!state.runtimeAwaitLive) return;
       await refreshAgentsIfNeeded(true);
+      if (!state.runtimeAwaitLive || state.runtimeRunId !== runId) return;
       redrawGraph();
       if (clusterServicesRunning()) {
         await finalizeRuntimeStartSteady(runId);

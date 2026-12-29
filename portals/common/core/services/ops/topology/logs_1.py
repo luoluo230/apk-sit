@@ -213,11 +213,11 @@ def _ensure_runtime_topology_bindings(topology_id: str, node_ids: List[str]) -> 
         if not node_id:
             continue
         agent_key = _scope_binding_key(tid, node_id)
-        if str(agent_store.get(agent_key) or "").strip() != CANONICAL_LOCAL_AGENT_ID:
+        if not str(agent_store.get(agent_key) or "").strip():
             agent_store[agent_key] = CANONICAL_LOCAL_AGENT_ID
             agent_changed = True
         service_key = _scope_binding_key(tid, node_id)
-        if str(service_store.get(service_key) or "").strip() != node_id:
+        if not str(service_store.get(service_key) or "").strip():
             service_store[service_key] = node_id
             service_changed = True
     if agent_changed:

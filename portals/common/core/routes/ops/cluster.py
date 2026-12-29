@@ -15,7 +15,7 @@ def ops_platform_cluster_sync():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维执行权限 (ops.platform.execute)"}), 403
     payload = request.get_json(silent=True) or {}
-    project_id = str(payload.get("project_id") or request.args.get("project_id") or "GomeKu").strip()
+    project_id = str(payload.get("project_id") or request.args.get("project_id") or os.getenv("GAME_SERVER_PROJECT_ID") or "GomeKu").strip()
     repo = ops_helpers._resolve_game_server_repo()
     cluster_path = ops_helpers.CLUSTER_JSON_PATH
     if not os.path.isfile(cluster_path):
@@ -26,6 +26,8 @@ def ops_platform_cluster_sync():
             "game_server_repo": repo,
         }), 404
     stat = ops_helpers._sync_cluster_to_agents(project_id)
+    if stat.get("error"):
+        return jsonify(ok=False, error=stat["error"], message="集群同步失败，请检查项目归属和节点配置"), 409
     return jsonify({
         "ok": True,
         "project_id": project_id,

@@ -150,7 +150,7 @@ def exercise_topology(cluster, nodes, key, directory):
     print("Portal Ops apply PASS: live readback and seven rejected changes preserved the running cluster", flush=True)
 
 
-def exercise_canvas(root, nodes, key, cluster):
+def exercise_canvas(root, nodes, key, cluster, dependencies=None):
     import logging
     from threading import Thread
     from playwright.sync_api import sync_playwright
@@ -160,18 +160,36 @@ def exercise_canvas(root, nodes, key, cluster):
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     password = secrets.token_urlsafe()
     os.environ["GAME_SERVER_REPO"] = str(root)
-    app, db = isolated_site(root, password)
+    site = root / ("control" if dependencies else "portal")
+    site.mkdir()
+    if dependencies:
+        os.environ.update(GAME_SERVER_PROJECT_ID="test-project",
+                          GAME_SERVER_MONGO_PORT=str(dependencies[0]), GAME_SERVER_REDIS_PORT=str(dependencies[1]),
+                          CLUSTER_RELAY_TOKEN=secrets.token_urlsafe(32))
+    app, db = isolated_site(site, password)
     from repositories.admin.projects_repo import upsert_project
     from server_frameworks.topology_plane import open_topology
     from services.ops import cluster_importer, topology_registry as registry
     from services.ops_platform_gateway import OpsPlatformGateway
 
     pid, env, tid = "test-project", "development", "test-topology"
+    if dependencies:
+        nodes = [n for n in nodes if n["Type"] == "Gateway"]
+        assert len(nodes) == 1 and nodes[0]["Host"] == "127.0.0.1"
+        assert Path(cluster_importer._resolve_game_server_repo()).resolve() == root.resolve()
+        if Path(cluster_importer.CLUSTER_JSON_PATH).resolve() != (root / "config/cluster.json").resolve():
+            raise RuntimeError("Cluster import must use the disposable configuration")
     upsert_project(pid, dict(name=pid, game_id=pid, server_mode="topology", created_by="林遥", status="active"))
     open_topology(pid, env, tid, "隔离联调", "林遥")
     graph = cluster_importer._build_cluster_topology_content(nodes, pid)
+    for row in graph["nodes"]:
+        row["env"] = env
     graph["meta"]["replace_all"] = True
     registry._save_topology_scoped(pid, env, tid, graph)
+    if dependencies:
+        assert registry._project_uses_runtime_topology(pid)
+        from services.ops.agent_registry import _upsert_agents_from_topology
+        assert _upsert_agents_from_topology(pid, graph["nodes"])["updated"] == 1
     target = dict(id="isolated", project_id=pid, env=env, topology_id=tid, role="ops", enabled=True,
                   ops_base_url="http://127.0.0.1:" + str(cluster["ops"][0]), ops_read_key=key, ops_write_key=key)
     registry._save_nodes([target])
@@ -187,6 +205,11 @@ def exercise_canvas(root, nodes, key, cluster):
             login(page, base, password)
             page.goto(f"{base}/admin/projects/{pid}/topologies/canvas?env_key={env}&topology_id={tid}")
             page.locator("#nodeLayer > *").first.wait_for()
+            if dependencies:
+                from isolated_gateway_lifecycle import check_lifecycle
+                check_lifecycle(page, base, pid, env, tid, nodes[0], cluster)
+                browser.close()
+                return
             if page.locator("#toolSave").is_disabled():
                 page.locator('[data-topology-left-tab="mode"]').click()
                 page.locator('[data-mode-value="edit"]').click()
@@ -231,6 +254,19 @@ def exercise_unity(root, args, cluster):
                     "-Bootstrap", fixture, "-Work", root], check=True)
 
 
+def run_browser(root, nodes, key, cluster, dependencies=None):
+    from multiprocessing import get_context
+    worker = get_context("spawn").Process(target=exercise_canvas, args=(root, nodes, key, cluster, dependencies))
+    worker.start()
+    worker.join(240 if dependencies else 75)
+    if worker.is_alive():
+        worker.terminate()
+        worker.join()
+        raise TimeoutError("Canvas test timeout")
+    if worker.exitcode:
+        raise RuntimeError(f"Canvas test exited {worker.exitcode}")
+
+
 def run(root, args, stack):
     mongo, redis = allocate(), allocate()
     data = root / "db"
@@ -247,6 +283,9 @@ def run(root, args, stack):
     selection = ",".join(n["ServerId"] for n in nodes)
     print("Selected nodes", selection, flush=True)
     cluster = endpoints(root / "config/cluster.json")
+    if args.lifecycle:
+        run_browser(root, nodes, key, cluster, (mongo, redis))
+        assert not any(probe(cluster).values()), "Gateway did not stop"
     server = spawn(stack, exe.parent, [exe, "--servers=" + selection, "--headless-seconds=200"])
     wait_port(cluster["gateway"][0], server)
     wait_port(cluster["ops"][0], server)
@@ -261,16 +300,7 @@ def run(root, args, stack):
     exercise_topology(cluster, nodes, key, exe.parent)
     if args.canvas:
         # Let Windows release all portal database handles before deleting the test directory.
-        from multiprocessing import get_context
-        worker = get_context("spawn").Process(target=exercise_canvas, args=(root, nodes, key, cluster))
-        worker.start()
-        worker.join(60)
-        if worker.is_alive():
-            worker.terminate()
-            worker.join()
-            raise TimeoutError("Canvas test timeout")
-        if worker.exitcode:
-            raise RuntimeError(f"Canvas test exited {worker.exitcode}")
+        run_browser(root, nodes, key, cluster)
     if args.unity:
         exercise_unity(root, args, cluster)
         assert all(probe(cluster).values())
@@ -284,6 +314,7 @@ def main():
     parser.add_argument("--server-bin", type=Path)
     parser.add_argument("--unity", type=Path, help="Run the companion maclient Unity Editor test")
     parser.add_argument("--canvas", action="store_true", help="Save to the isolated cluster in Chrome")
+    parser.add_argument("--lifecycle", action="store_true", help="Also start and stop the isolated gateway from Chrome")
     parser.add_argument("--mongo", type=Path, default=Path("C:/Program Files/MongoDB/Server/6.0/bin/mongod.exe"))
     parser.add_argument("--redis", type=Path, default=Path("C:/Program Files/Memurai/memurai.exe"))
     args = parser.parse_args()

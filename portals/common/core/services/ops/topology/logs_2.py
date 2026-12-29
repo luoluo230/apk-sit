@@ -338,8 +338,6 @@ def _migrate_topology_storage_if_needed() -> None:
 def _list_topologies(project_id: str = "", env_key: Optional[str] = None) -> List[Dict[str, Any]]:
     _migrate_topology_storage_if_needed()
     pid = str(project_id or "").strip()
-    if pid == "GomeKu" and _project_has_cluster_json(pid):
-        _migrate_gomeku_design_topology_contents(pid)
     env_filter = _normalize_env_key(env_key) if (env_key is not None and str(env_key).strip()) else None
     if pid:
         _purge_design_demo_topology_registry(pid)

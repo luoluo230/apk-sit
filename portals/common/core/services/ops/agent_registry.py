@@ -156,6 +156,8 @@ def _ensure_canonical_local_agent(
     reg = _load_agent_registry_v2()
     now = _now_iso()
     hit = reg.get(CANONICAL_LOCAL_AGENT_ID) if isinstance(reg.get(CANONICAL_LOCAL_AGENT_ID), dict) else {}
+    if not pid or hit.get("project_id") not in (None, "", pid):
+        return ""
     merged_services: Dict[str, Dict[str, Any]] = {}
     for svc in services or []:
         if not isinstance(svc, dict):
@@ -250,7 +252,8 @@ def _consolidate_runtime_agents_to_canonical(project_id: str) -> Dict[str, Any]:
         host = str(item.get("probe_host") or item.get("host_name") or item.get("host_ip") or host)
     if not services_map:
         return {"ok": False, "reason": "no_services"}
-    _ensure_canonical_local_agent(pid, list(services_map.values()), host=host, ops_port=ops_port)
+    if not _ensure_canonical_local_agent(pid, list(services_map.values()), host=host, ops_port=ops_port):
+        return {"ok": False, "reason": "local_agent_project_mismatch"}
     reg = _load_agent_registry_v2()
     now = _now_iso()
     for aid, item in reg.items():
@@ -284,8 +287,8 @@ def _upsert_agents_from_topology(project_id: str, nodes: List[Dict[str, Any]]) -
         services.append(_service_dict_from_topology_node(pid, node, now))
     if _project_uses_runtime_topology(pid):
         stat = _consolidate_runtime_agents_to_canonical(pid)
-        if services:
-            _ensure_canonical_local_agent(pid, services)
+        if services and not _ensure_canonical_local_agent(pid, services):
+            return {"updated": 0, "added": 0, "error": "local_agent_project_mismatch"}
         return {"updated": len(services), "added": 0, "active": len(services), "canonical": stat}
     reg = _load_agent_registry_v2()
     added = 0

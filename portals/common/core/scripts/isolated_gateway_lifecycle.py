@@ -1,0 +1,114 @@
+"""Verify the canvas controls using a real portal-owned gateway and loopback dependencies."""
+import time
+import json
+from pathlib import Path
+
+from gameserver_cluster_gate import probe
+
+
+def check_lifecycle(page, base, pid, env, tid, node, cluster):
+    from services.ops import local_processes as owned
+    from services.ops.storage import _find_runtime_run
+
+    scope = dict(project_id=pid, env_key=env, topology_id=tid)
+    endpoint = base + "/api/ops-platform/runtime/"
+    service_id = node["ServerId"]
+    observed = []
+
+    def observe(response):
+        if response.url.startswith(endpoint + "flow-status?"):
+            observed.append((time.monotonic(), response))
+
+    def toggle(action):
+        observed.clear()
+        with page.expect_response(lambda r: r.url == endpoint + "flow-control", timeout=30000) as hit:
+            page.locator("#btnRun" + action.title() + "All").click()
+        body = hit.value.json()
+        assert hit.value.ok, (action, body.get("error"))
+        run_id = body["run_id"]
+        print("Gateway", action, run_id, flush=True)
+        deadline = time.monotonic() + 145
+        read = 0
+        while time.monotonic() < deadline:
+            page.wait_for_timeout(250)
+            if observed and time.monotonic() - observed[-1][0] > 20:
+                print("Polling stalled", page.locator("#runtimeStatusPill").text_content(), flush=True)
+                break
+            while read < len(observed):
+                when, res = observed[read]
+                read += 1
+                status = res.json()
+                assert res.ok, (res.status, status.get("error"))
+                if status.get("run_id") != run_id:
+                    continue
+                assert all(status[k] == v for k, v in scope.items())
+                print(action, round(when - observed[0][0], 2), status["status"], status["done"], flush=True)
+                if status["status"] == "failed":
+                    raise AssertionError([row["message"][:180] for row in status["logs"][-5:]])
+                if status["status"] != "success":
+                    continue
+                assert status["done"] == status["success"] == status["total"] == 1
+                assert status["items"][0]["node_id"] == service_id
+                active = page.request.get(endpoint + "active", params=scope).json()
+                expected = action == "start"
+                if active["active"] != expected:
+                    from services.ops import helpers, runtime_readiness
+                    from services.business_test_catalog import resolve_gateway_endpoint
+                    graph = runtime_readiness.topology_nodes(pid, env, tid)
+                    bindings = helpers._load_scope_agent_bindings(tid)
+                    registry = helpers._load_agent_registry_v2()
+                    print("Gateway diagnostics", cluster["gateway"], probe({"gateway": cluster["gateway"]})["gateway_ws"],
+                          resolve_gateway_endpoint({"nodes": graph})["port"], bindings,
+                          [(a, v.get("project_id"), v.get("stale")) for a, v in registry.items()],
+                          [(n.get("id"), n.get("env"), n.get("project_id")) for n in graph], flush=True)
+                assert active["active"] == expected, active
+                assert probe({"gateway": cluster["gateway"]})["gateway_ws"] == expected
+                assert bool(owned.owned_pid(service_id, scope)) == expected
+                return
+        raise AssertionError((run_id, (_find_runtime_run(run_id) or {}).get("status"), read))
+
+    page.on("response", observe)
+    try:
+        assert not probe({"gateway": cluster["gateway"]})["gateway_ws"]
+        page.locator('[data-topology-left-tab="mode"]').click()
+        with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
+            page.locator('[data-mode-value="run"]').click()
+        assert mode.value.ok
+        toggle("start")
+        page.locator("#runtimeSuccessCount").get_by_text("1", exact=True).wait_for()
+        toggle("stop")
+        print("Portal-owned Gateway lifecycle PASS", flush=True)
+        verify_import(page, base, pid, env, tid, service_id)
+    finally:
+        if owned.owned_pid(service_id, scope):
+            owned.stop(service_id, scope)
+
+
+def verify_import(page, base, pid, env, tid, service_id):
+    from services.ops import topology_registry as registry
+    from services.ops.cluster_importer import CLUSTER_JSON_PATH
+
+    url = base + "/api/ops-platform/cluster/sync"
+    path = Path(CLUSTER_JSON_PATH)
+    original = path.read_bytes()
+    before = registry._load_topology_contents()
+    assert len(before[tid]["nodes"]) == 1
+    try:
+        doc = json.loads(original)
+        for row in doc["Servers"]:
+            row["Metadata"].update(ProjectId=pid, EnvKey=env, TopologyId=tid)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        rejected = page.request.post(url, data={"project_id": "another-project"})
+        assert rejected.status == 409, rejected.status
+        assert registry._load_topology_contents() == before
+        result = page.request.post(url, data={"project_id": pid})
+        assert result.ok, (result.status, result.text()[:200])
+        assert result.json()["sync"]["topology"]["topology_id"] == tid
+        after = registry._load_topology_contents()
+        assert all(after[k] == v for k, v in before.items() if k != tid)
+        assert service_id in {n["id"] for n in after[tid]["nodes"]}
+        assert len(after[tid]["nodes"]) == len(doc["Servers"])
+        assert all(n["env"] == env for n in after[tid]["nodes"])
+        print("Scoped cluster import and foreign project rejection PASS", flush=True)
+    finally:
+        path.write_bytes(original)

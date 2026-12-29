@@ -212,8 +212,9 @@
     state.runtimeEdgesLogged = false;
     dbg("runFullLifecycle-click", { op, mode: state.mode, lockedMode: state.lockedMode || "", currentRunId: state.runtimeRunId || "" });
     stopRuntimePolling();
+    stopRuntimeLiveWait();
+    state.runtimeStopping = !start;
     if (!start) {
-      state.runtimeStopping = true;
       clearFlowViz(true, "runFullLifecycle-stop-before-control");
     }
     state.runtimeSteady = false;

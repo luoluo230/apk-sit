@@ -105,6 +105,24 @@ def _cluster_node_capabilities(server: Dict[str, Any]) -> List[str]:
         return [str(x) for x in supported if str(x).strip()]
     return base
 
+def _cluster_scope(servers, project_id):
+    """Reject mixed deployments before updating any of the three registries."""
+    scopes = set()
+    ids = set()
+    for server in servers:
+        sid = str(server.get("ServerId") or "").strip() if isinstance(server, dict) else ""
+        if not sid or sid in ids:
+            raise ValueError("invalid_cluster_server_id")
+        ids.add(sid)
+        meta = server.get("Metadata") or {}
+        if not isinstance(meta, dict) or str(meta.get("ProjectId") or project_id).strip() != project_id:
+            raise ValueError("cluster_project_mismatch")
+        scopes.add((_normalize_env_key(meta.get("EnvKey")), str(meta.get("TopologyId") or "").strip()))
+    if len(scopes) != 1:
+        raise ValueError("cluster_scope_mismatch")
+    return scopes.pop()
+
+
 def _sync_cluster_to_nodes(servers: List[Dict[str, Any]], project_id: str = "GomeKu") -> None:
     """
     从 cluster.json 同步拓扑到 nodes 配置（OpsPlatformGateway 需要用 ops_base_url 连 game-server）。
@@ -125,6 +143,10 @@ def _sync_cluster_to_nodes(servers: List[Dict[str, Any]], project_id: str = "Gom
     ops_base_url = f"http://{ops_host}:{ops_port}"
 
     # 生成新的 nodes 列表
+    env, tid = _cluster_scope(servers, project_id)
+    existing = _load_nodes()
+    previous = {n["id"]: n for n in existing if n.get("project_id") == project_id
+                and _normalize_env_key(n.get("env")) == env and (n.get("topology_id") or "") == tid}
     new_nodes: List[Dict[str, Any]] = []
     for srv in servers:
         srv_id = str(srv.get("ServerId") or "").strip()
@@ -134,13 +156,14 @@ def _sync_cluster_to_nodes(servers: List[Dict[str, Any]], project_id: str = "Gom
         role = str(srv.get("Role") or srv_type.lower()).strip()
         host = str(srv.get("ProbeHost") or srv.get("Host") or "127.0.0.1").strip()
         port = int(srv.get("Port") or 0)
+        old = previous.get(srv_id, {})
         new_nodes.append(_normalize_node({
             "id": srv_id,
             "name": str(srv.get("DisplayName") or srv_id),
             "base_url": f"http://{host}:{port}" if port else ops_base_url,
             "ops_base_url": ops_base_url,
-            "ops_read_key": "ops-read-key-2026",
-            "ops_write_key": "ops-write-key-2026",
+            "ops_read_key": old.get("ops_read_key") if old.get("ops_base_url") == ops_base_url else "",
+            "ops_write_key": old.get("ops_write_key") if old.get("ops_base_url") == ops_base_url else "",
             "ops_actor": "local-ops",
             "ops_role": "SuperAdmin",
             "server_id": srv_id,
@@ -148,23 +171,14 @@ def _sync_cluster_to_nodes(servers: List[Dict[str, Any]], project_id: str = "Gom
             "owner": "ops-admin",
             "role": role,
             "description": str(srv.get("Description") or ""),
-            "enabled": True,
-            "env": "prod",
+            "enabled": old.get("enabled", True),
+            "env": env,
+            "topology_id": tid,
             "channel": "1001",
         }))
     if new_nodes:
-        existing = _load_nodes()
         new_ids = {str(item.get("id") or "") for item in new_nodes}
-        kept = []
-        for item in existing:
-            if not isinstance(item, dict):
-                continue
-            item_id = str(item.get("id") or "")
-            item_pid = str(item.get("project_id") or "").strip()
-            if item_id in new_ids:
-                continue
-            if item_pid and item_pid != str(project_id or "").strip():
-                kept.append(item)
+        kept = [n for n in existing if n.get("id") not in new_ids or n.get("id") not in previous]
         _save_nodes(kept + new_nodes)
 
 def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
@@ -181,9 +195,19 @@ def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
         return {"synced": 0, "added": 0, "updated": 0, "stale": 0, "error": "no cluster.json data"}
 
     pid = str(project_id or "GomeKu").strip()
-    owns_cluster = globals().get("_project_has_cluster_json")
-    if callable(owns_cluster) and not owns_cluster(pid):
+    if not _project_has_cluster_json(pid):
         return {"synced": 0, "added": 0, "updated": 0, "stale": 0, "error": "project has no cluster.json"}
+    try:
+        env, tid = _cluster_scope(servers, pid)
+    except ValueError as exc:
+        return {"synced": 0, "error": str(exc)}
+    if tid and not any(row.get("topology_id") == tid for row in _list_topologies(pid, env)):
+        return {"synced": 0, "error": "topology_mismatch"}
+    ids = {str(s["ServerId"]).strip() for s in servers}
+    for node in _load_nodes():
+        if node.get("id") in ids and (node.get("project_id") != pid
+                or _normalize_env_key(node.get("env")) != env or (node.get("topology_id") or "") != tid):
+            return {"synced": 0, "error": "cluster_node_scope_conflict"}
     if _project_uses_runtime_topology(pid):
         services: List[Dict[str, Any]] = []
         active_node_ids: set = set()
@@ -222,7 +246,7 @@ def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
                 }
             )
         try:
-            ctx = _resolve_topology_context(pid, "production", "")
+            ctx = _resolve_topology_context(pid, env, tid)
             topo = ctx.get("topology") if isinstance(ctx.get("topology"), dict) else {}
             topo_meta = topo.get("meta") if isinstance(topo.get("meta"), dict) else {}
             if topo_meta.get("runtime_topology") or topo_meta.get("cluster_source"):
@@ -237,7 +261,8 @@ def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
                             services.append(_service_dict_from_topology_node(pid, node, now))
         except Exception:
             pass
-        _ensure_canonical_local_agent(pid, services, host=host, ops_port=ops_port)
+        if not _ensure_canonical_local_agent(pid, services, host=host, ops_port=ops_port):
+            return {"synced": 0, "error": "local_agent_project_mismatch"}
         reg = _load_agent_registry_v2()
         stale_count = 0
         for aid, item in reg.items():
@@ -578,6 +603,7 @@ def _sync_cluster_to_topology(project_id: str, servers: Optional[List[Dict[str, 
     if not pid or not rows:
         return {"updated": False, "reason": "missing_project_or_cluster"}
 
+    env, requested = _cluster_scope(rows, pid)
     _migrate_topology_storage_if_needed()
     registry_rows = _load_topology_registry()
     target = None
@@ -585,15 +611,19 @@ def _sync_cluster_to_topology(project_id: str, servers: Optional[List[Dict[str, 
         if not isinstance(item, dict):
             continue
         row = _normalize_topology_registry_row(item)
-        if row.get("project_id") == pid and row.get("is_default"):
+        if row.get("project_id") != pid or row.get("env_key") != env:
+            continue
+        if (row.get("topology_id") == requested if requested else row.get("is_default")):
             target = row
             break
+    if requested and target is None:
+        return {"updated": False, "reason": "topology_mismatch"}
     if target is None:
         target = _normalize_topology_registry_row({
-            "topology_id": f"topology-{pid.replace('/', '-').replace(' ', '-').lower()}-production",
+            "topology_id": _runtime_default_topology_id(pid, env),
             "project_id": pid,
-            "env_key": "production",
-            "name": "生产主拓扑",
+            "env_key": env,
+            "name": _env_label(env) + "主拓扑",
             "version_label": "cluster-v1",
             "owner": "cluster.sync",
             "description": "由 cluster.json 自动同步",
@@ -617,6 +647,8 @@ def _sync_cluster_to_topology(project_id: str, servers: Optional[List[Dict[str, 
 
     cluster_topo = _build_cluster_topology_content(rows, pid)
     cluster_nodes = cluster_topo.get("nodes") if isinstance(cluster_topo.get("nodes"), list) else []
+    for node in cluster_nodes:
+        node["env"] = env
     cluster_edges = cluster_topo.get("edges") if isinstance(cluster_topo.get("edges"), list) else []
     cluster_ids = {str(n.get("id") or "").strip() for n in cluster_nodes if isinstance(n, dict) and str(n.get("id") or "").strip()}
     minimal_default = (
