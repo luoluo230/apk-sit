@@ -35,6 +35,8 @@
     selectedPort: null,
     runtimeRunId: "",
     runtimePollTimer: null,
+    runtimeTasks: new Map(),
+    runtimePollInterrupted: false,
     runtimeLogSeen: new Set(),
     runtimeProgressSig: "",
     runtimeSteady: false,

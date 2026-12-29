@@ -21,6 +21,8 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
             observed.append((time.monotonic(), response))
 
     def toggle(action, approved=False):
+        if approved and action == "start":
+            page.route("**/runtime/flow-status?*", lambda route: route.abort(), times=1)
         observed.clear()
         with page.expect_response(lambda r: r.url == endpoint + "flow-control", timeout=30000) as hit:
             page.locator("#btnRun" + action.title() + "All").click()
@@ -28,6 +30,10 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
         assert hit.value.ok, (action, body.get("error"))
         run_id = body["run_id"]
         print("Gateway", action, run_id, flush=True)
+        if approved and action == "start":
+            page.locator("#runtimeStatusPill").filter(has_text="跟踪中断").wait_for(timeout=6000)
+            assert page.locator(".node-status-line.status-ok").count() == 0
+            print("Flow status disconnected, awaiting retry for", run_id, flush=True)
         deadline = time.monotonic() + 145
         read = 0
         while time.monotonic() < deadline:
@@ -53,6 +59,18 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
                         return toggle(action, approved=True)
                     raise AssertionError(messages)
                 if status["status"] != "success":
+                    card = page.locator(f'[data-graph-node="{service_id}"]')
+                    label = card.locator(".node-queue")
+                    if label.count():
+                        values = card.evaluate("""el => {
+                            const chip = el.querySelector(".node-queue");
+                            const line = el.querySelector(".node-status-line");
+                            return [el.querySelector(".node-probe").innerText, chip.innerText,
+                                    line.classList.contains("status-ok"), chip.scrollWidth - chip.clientWidth];
+                        }""")
+                        print("Probe and queue", action, values, flush=True)
+                        assert ("停止" if action == "stop" else "启动") in values[1]
+                        assert values[2] == (values[0] == "运行中") and values[3] <= 1
                     continue
                 assert status["done"] == status["success"] == status["total"] == 1
                 assert status["items"][0]["node_id"] == service_id
@@ -100,6 +118,9 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
                 print("Live service probes", row.get("agent_id"), [(s.get("service_id"), s.get("service_port"),
                       s.get("probe_status")) for s in row["services"]], flush=True)
         page.locator("#runtimeSuccessCount").get_by_text("1", exact=True).wait_for()
+        if agent:
+            page.locator("#modeLog").get_by_text("已恢复编排跟踪", exact=False).first.wait_for()
+            print("Same approved run resumed automatically PASS", flush=True)
         page.locator("#runtimeStatusPill").filter(has_text="运行中").wait_for(timeout=15000)
         page.locator(".node-status-line").filter(has_text="运行中").wait_for()
         agent_url = "**/api/ops-platform/agents?*"
@@ -115,6 +136,8 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
             page.locator('[data-topology-left-tab="mode"]').click()
         toggle("stop")
         page.locator("#runtimeStatusPill").filter(has_text="已停止").wait_for(timeout=15000)
+        page.locator(".node-probe").filter(has_text="已停止").first.wait_for()
+        assert not page.locator(".node-queue, .node-status-line.status-ok").count()
         print("Agent-owned Gateway lifecycle PASS" if agent else "Portal-owned Gateway lifecycle PASS", flush=True)
         verify_import(page, base, pid, env, tid, service_id)
     finally:

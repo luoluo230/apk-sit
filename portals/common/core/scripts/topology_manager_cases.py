@@ -8,6 +8,13 @@ def check_manager(page, base, out):
     scope = dict(project_id="canvasqa", env_key="development")
     api = base + "/api/ops-platform/"
     catalog = api + "topologies/"
+    delayed = []
+
+    def hold_blueprints(route):
+        print("holding blueprints", flush=True)
+        delayed.append(route)
+
+    page.context.route(api + "topology-blueprints", hold_blueprints)
     page.goto(base + "/admin/projects/canvasqa/topologies/canvas?env_key=development&topology_id=default-qa")
     page.locator("[data-graph-node]").first.wait_for()
     posts = []
@@ -67,8 +74,31 @@ def check_manager(page, base, out):
     print("Manager keyboard focus, Escape, reopen and stale list response PASS", flush=True)
     page.locator("#btnCreateTopologyFromModal").click()
     page.locator("#topologyCopySource").select_option("default-qa")
+    page.fill("#topologyCreateName", "保留编辑中的名称")
     page.locator("#btnManageBlueprints").click()
-    page.locator("#topologyBlueprintOptions button").filter(has_text="最小框架").click()
+    options = page.locator("#topologyBlueprintOptions")
+    print("Delayed blueprint panel", options.inner_text(), flush=True)
+    assert "正在加载蓝图" in options.inner_text()
+    page.screenshot(path=out / "blueprints-loading.png")
+    for _ in range(100):
+        if delayed:
+            break
+        page.wait_for_timeout(100)
+    assert len(delayed) == 1
+    delayed[0].fulfill(status=503, json={"ok": False})
+    page.context.unroute(api + "topology-blueprints", hold_blueprints)
+    retry = options.get_by_role("button", name="蓝图加载失败，点击重试")
+    retry.wait_for()
+    page.screenshot(path=out / "blueprints-retry.png")
+    with page.expect_response(lambda r: r.url.startswith(api + "topology-blueprints")) as loaded:
+        retry.click()
+    assert loaded.value.ok and len(loaded.value.json()["blueprints"]) >= 4
+    button = options.get_by_role("button").filter(has_text="最小框架")
+    button.wait_for()
+    assert page.input_value("#topologyCreateName") == "保留编辑中的名称"
+    assert page.input_value("#topologyCopySource") == "default-qa"
+    print("Retry loaded blueprints in the open dialog, copy and draft preserved PASS", flush=True)
+    button.click()
     assert not page.input_value("#topologyCopySource")
     assert page.input_value("#topologyCreateBlueprint") == "minimal_framework"
     source = submit("create", "最小框架")

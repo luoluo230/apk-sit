@@ -77,65 +77,67 @@
     return true;
   }
 
-  function buildSequentialFlowVizFromItems(items, op, opts) {
-    const requireProbe = !!(opts && opts.requireProbe);
-    const effectiveOp = String(op || "start").toLowerCase();
-    const ordered = (items || []).slice().sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
+  function buildSequentialFlowVizFromItems(items, op, terminal) {
+    const stopping = op === "stop";
+    const healthy = healthyRunningNodeIdSet();
+    const tasks = new Map();
     const statusByNode = {};
     const vizNodes = [];
-    let hasFailure = false;
-    ordered.forEach((it) => {
-      const nid = String((it && it.node_id) || "");
-      const st = String((it && it.status) || "PENDING").toUpperCase();
-      if (!nid) return;
-      if (effectiveOp === "stop") {
-        if (st === "PENDING") {
-          statusByNode[nid] = "RUNNING";
-          vizNodes.push(nid);
-        } else if (st === "RUNNING" || st === "LEASED") {
-          statusByNode[nid] = "STARTING";
-          vizNodes.push(nid);
-        } else if (st === "FAILED" || st === "TIMEOUT") {
-          statusByNode[nid] = "FAILED";
-          vizNodes.push(nid);
-          hasFailure = true;
-        } else if (st === "SUCCESS") {
-          statusByNode[nid] = "STOPPED";
-        }
-        return;
+    let successCount = 0;
+    (items || []).forEach((item) => {
+      const id = String(item?.node_id || "");
+      if (!id) return;
+      const status = String(item.status || "").toUpperCase();
+      const action = stopping ? "停止" : "启动";
+      const failed = ["FAILED", "TIMEOUT", "CANCELED"].includes(status);
+      if (failed) {
+        const suffix = {FAILED: "失败", TIMEOUT: "超时", CANCELED: "取消"}[status];
+        tasks.set(id, {label: action + suffix, tone: "error"});
+        statusByNode[id] = status;
+      } else if (!terminal && ["PENDING", "QUEUED"].includes(status)) {
+        tasks.set(id, {label: "待" + action, tone: "pending"});
+        statusByNode[id] = "PENDING";
+      } else if (!terminal && ["LEASED", "RUNNING"].includes(status)) {
+        tasks.set(id, {label: action + "中", tone: "busy"});
+        statusByNode[id] = stopping ? "STOPPING" : "STARTING";
+      } else if (status === "SUCCESS" && !stopping && healthy.has(id)) {
+        statusByNode[id] = "RUNNING";
+        successCount += 1;
       }
-      if (st === "SUCCESS") {
-        let probeOk = true;
-        if (requireProbe) {
-          const topoNode = (state.topology.nodes || []).find((n) => String(n.id) === nid);
-          const ag = topoNode ? resolveAgentForNode(topoNode) : null;
-          const aid = String((state.nodeBindings || {})[nid] || (ag && ag.agent_id) || "");
-          const rs = topoNode ? nodeRuntimeStatus(topoNode, ag, aid) : { cls: "err" };
-          probeOk = rs.cls === "ok";
-        }
-        if (probeOk) {
-          statusByNode[nid] = "RUNNING";
-          vizNodes.push(nid);
-        } else {
-          statusByNode[nid] = "STARTING";
-          vizNodes.push(nid);
-          hasFailure = true;
-        }
-      } else if (st === "RUNNING" || st === "LEASED") {
-        statusByNode[nid] = "STARTING";
-        vizNodes.push(nid);
-      } else if (st === "FAILED" || st === "TIMEOUT" || st === "CANCELED") {
-        statusByNode[nid] = st;
-        vizNodes.push(nid);
-        hasFailure = true;
-      } else if (st === "SKIPPED") {
-        statusByNode[nid] = "SKIPPED";
-      }
+      if (statusByNode[id]) vizNodes.push(id);
     });
-    const total = ordered.length;
-    const successCount = ordered.filter((it) => String((it && it.status) || "").toUpperCase() === "SUCCESS").length;
-    const edgesEnabled = total > 0 && successCount === total && !hasFailure;
-    return { statusByNode, vizNodes, edgesEnabled, successCount, total, hasFailure };
+    const edgesEnabled = !stopping && successCount > 0 && successCount === items.length && clusterServicesRunning();
+    return {statusByNode, vizNodes, edgesEnabled, tasks};
+  }
+
+  function renderProbeSummary(nodes, healthy) {
+    const pill = $("runtimeStatusPill");
+    if (!pill) return;
+    const allStopped = nodes.length && nodes.every((n) => {
+      const agent = resolveAgentForNode(n);
+      return serviceRuntimeStatusForNode(agent, n.id)?.text === "已停止";
+    });
+    let text = "状态未知";
+    let tone = "warn";
+    if (state.agentsUnavailable) text = "探活中断";
+    else if (state.runtimePollInterrupted) text = "跟踪中断";
+    else if (healthy.size && healthy.size === nodes.length) {
+      text = "运行中";
+      tone = "ok";
+    } else if (healthy.size) text = "部分运行 " + healthy.size + "/" + nodes.length;
+    else if (state.runtimeStarting || state.runtimeAwaitLive) text = "等待探活";
+    else if (allStopped) {
+      text = "已停止";
+      tone = "muted";
+    }
+    pill.textContent = text;
+    pill.className = "state-pill state-" + tone;
+    return text;
+  }
+
+  function refreshProbeSummary() {
+    const nodes = (state.topology.nodes || []).filter((n) => !(n.ui || {}).list_only);
+    return renderProbeSummary(nodes, healthyRunningNodeIdSet());
   }
 
   function syncPartialRecoveryFromAgent() {
@@ -174,20 +176,15 @@
 
   function reconcileFlowVizWithAgentTruth() {
     if (!isRunMode()) return;
-    if (state.runtimeStopping) return;
     const nodes = (state.topology.nodes || []).filter((n) => !(n.ui || {}).list_only);
     const healthy = healthyRunningNodeIdSet();
+    renderProbeSummary(nodes, healthy);
+    if (state.runtimeStopping || state.runtimeStarting) return;
     if (!healthy.size) {
       if (state.flowViz.mode === "run" || state.runtimeSteady || state.agentsUnavailable) {
         clearFlowViz(true, "reconcile-all-stopped");
         state.runtimeSteady = false;
         state.runtimePartialRecovery = false;
-      }
-      if ($("runtimeStatusPill")) {
-        const pending = state.runtimeStarting || state.runtimeAwaitLive;
-        const interrupted = state.agentsUnavailable;
-        $("runtimeStatusPill").textContent = interrupted ? "探活中断" : pending ? "等待探活" : "已停止";
-        $("runtimeStatusPill").className = "state-pill " + (interrupted || pending ? "state-warn" : "state-muted");
       }
       return;
     }
@@ -196,10 +193,6 @@
     const allHealthy = healthy.size >= nodes.length;
     syncFlowViz("run", Array.from(healthy), statusByNode, { edgesEnabled: allHealthy });
     state.runtimeSteady = allHealthy;
-    if ($("runtimeStatusPill")) {
-      $("runtimeStatusPill").textContent = allHealthy ? "运行中" : ("部分运行 " + healthy.size + "/" + nodes.length);
-      $("runtimeStatusPill").className = "state-pill " + (allHealthy ? "state-ok" : "state-warn");
-    }
   }
 
   function syncLiveFlowVisualsForMode() {

@@ -63,7 +63,6 @@
       const agHealth = agentHealthLabel(ag);
       const runtimeStatus = nodeRuntimeStatus(n, ag, aid);
       const st = String(n.bizStatus || "normal");
-      const stLabel = runtimeStatus.text;
       const flowSt = String((state.flowViz.statusByNode || {})[n.id] || "").toUpperCase();
       const isFlow = state.flowViz.nodes.has(n.id);
       const palette = nodePalette(n);
@@ -71,17 +70,10 @@
       const displayTitle = nodeDisplayTitle(n);
       const metaId = String(runtimeItem.server_id || n.server_id || n.id || "-");
       const descLine = String(n.desc || "").trim() || roleLabel(n.role);
-      let statusText = runtimeStatus.text;
-      let statusCls = runtimeStatus.cls;
-      const probeOk = runtimeStatus.cls === "ok";
-      const flowStarting = isFlow && (flowSt === "STARTING" || flowSt === "RUNNING");
-      if (flowStarting && (statusText === "已停止" || statusText === "未知" || statusText === "探活中")) {
-        statusText = flowSt === "RUNNING" ? "运行中" : "启动中";
-        statusCls = flowSt === "RUNNING" ? "ok" : "warn";
-      } else if (state.runtimeStarting && state.runtimeLastStatus === "running" && statusText === "已停止") {
-        statusText = "等待启动";
-        statusCls = "warn";
-      }
+      const task = state.runtimeTasks.get(String(n.id));
+      const taskHtml = task
+        ? '<span class="node-queue" data-tone="' + task.tone + '" title="编排任务 · ' + esc(task.label) + '">' + esc(task.label) + '</span>'
+        : "";
 
       const hasIn = (state.topology.edges || []).some((e) => String(e.to) === String(n.id));
       const agentHref = agentServerHref(ag, aid, n.id);
@@ -91,8 +83,7 @@
           + '" title="打开服务器 · ' + esc(agentText) + '">' + esc(agentText) + '</button>'
         : '<div class="node-agent-line" title="' + esc(agentText) + '">' + esc(agentText) + '</div>';
       const segmentHl = isTestSegmentScope() && state.highlight.nodes.size > 0;
-      const seqAnim = probeOk && isFlow && (flowSt === "RUNNING" || flowSt === "STARTING");
-      const liveRunning = probeOk && (nodeIsLiveRunning(n, ag, aid, runtimeStatus) || seqAnim);
+      const liveRunning = nodeIsLiveRunning(n, ag, aid, runtimeStatus);
 
       const id = String(n.id);
       const el = existing.get(id) || document.createElement("div");
@@ -104,7 +95,7 @@
         + (segmentHl && state.highlight.nodes.has(n.id) ? " hl" : "")
         + (segmentHl && !state.highlight.nodes.has(n.id) ? " path-dim" : "")
         + (isFlow ? " flow-active" : "")
-        + (flowSt === "STARTING" ? " flow-starting" : "")
+        + (task?.tone === "busy" ? " flow-starting" : "")
         + (liveRunning ? " live-running run-active" : "")
         + (["FAILED", "TIMEOUT", "CANCELED"].includes(flowSt) ? " flow-fail" : "")
         + (flowSt === "SUCCESS" ? " flow-ok" : "")
@@ -130,7 +121,7 @@
         +     '</div>'
         +   '</div>'
         +   '<div class="node-id-line" title="' + esc(metaId) + '">ID: ' + esc(metaId) + '</div>'
-        +   '<div class="node-status-line status-' + esc(statusCls) + '"><span class="node-status-dot"></span>' + esc(statusText) + '</div>'
+        +   '<div class="node-status-line status-' + esc(runtimeStatus.cls) + '"><span class="node-status-dot"></span><span class="node-probe">' + esc(runtimeStatus.text) + '</span>' + taskHtml + '</div>'
         +   agentLine
         + '</div>';
       if (nodeMarkup.get(el) !== html) {

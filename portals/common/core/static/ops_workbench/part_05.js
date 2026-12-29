@@ -49,10 +49,7 @@
     if (!healthy.size) {
       state.runtimeSteady = false;
       clearFlowViz(true, "finalize-no-healthy-services");
-      if ($("runtimeStatusPill")) {
-        $("runtimeStatusPill").textContent = "已停止";
-        $("runtimeStatusPill").className = "state-pill state-muted";
-      }
+      refreshProbeSummary();
       logMode("Agent 探活未通过，未进入运行态可视化", "warn");
       redrawGraph();
       return;
@@ -64,10 +61,7 @@
     const steadyStatus = {};
     steadyNodes.forEach((nid) => { steadyStatus[String(nid)] = "RUNNING"; });
     syncFlowViz("run", steadyNodes, steadyStatus, { edgesEnabled: state.runtimeSteady });
-    if ($("runtimeStatusPill")) {
-      $("runtimeStatusPill").textContent = state.runtimeSteady ? "运行中" : ("部分运行 " + steadyNodes.length + "/" + nodes.length);
-      $("runtimeStatusPill").className = "state-pill " + (state.runtimeSteady ? "state-ok" : "state-warn");
-    }
+    renderProbeSummary(nodes, healthy);
     applyModeUI();
     redrawGraph();
     dbg("runtime-steady-on", { runId, activeNodes: steadyNodes.length, allHealthy: state.runtimeSteady });
@@ -91,7 +85,7 @@
       redrawGraph();
       if (clusterServicesRunning()) {
         await finalizeRuntimeStartSteady(runId);
-        toast("GameServer 已就绪", "ok");
+        if (state.runtimeSteady) toast("GameServer 已就绪", "ok");
         return;
       }
       if (Date.now() >= state.runtimeAwaitLiveUntil) {
@@ -136,14 +130,13 @@
       warn: 0,
       progress_pct: 0,
     });
-    if ($("runtimeStatusPill")) {
-      $("runtimeStatusPill").textContent = "已停止";
-      $("runtimeStatusPill").className = "state-pill state-muted";
-    }
+    const confirmed = refreshProbeSummary() === "已停止";
+    const result = confirmed ? "全流程已停止" : "停止任务已返回，尚未确认全部服务停止";
+    toast(result, confirmed ? "ok" : "warn");
     applyModeUI();
     redrawGraph();
     renderRuntimeNodeList();
-    logMode("全流程已停止，运行态已清除");
+    logMode(result, confirmed ? "info" : "warn");
   }
 
   function mergeAgentPayload(d) {
@@ -206,6 +199,7 @@
       if (selected) updateInspectorHeader(selected);
       renderMonitorPanel(selected?.id);
       if (state.runtimeStopping || state.runtimeStarting) {
+        refreshProbeSummary();
         redrawGraph();
         return;
       }

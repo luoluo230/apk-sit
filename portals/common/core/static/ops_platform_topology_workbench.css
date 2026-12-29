@@ -2057,6 +2057,24 @@
 }
 
 .ops-topology-app .tw-node .node-status-line.status-ok { color: var(--tw-success); }
+.ops-topology-app .tw-node .node-status-line.status-err { color: #d92d20; }
+.ops-topology-app .tw-node .node-status-line.status-warn { color: #b54708; }
+.ops-topology-app .tw-node .node-probe { flex: none; white-space: nowrap; }
+.ops-topology-app .tw-node .node-queue {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  border-radius: 4px;
+  color: #175cd3;
+  background: #eff8ff;
+}
+.ops-topology-app .tw-node .node-queue[data-tone="busy"] { color: #b54708; background: #fffaeb; }
+.ops-topology-app .tw-node .node-queue[data-tone="error"] { color: #b42318; background: #fef3f2; }
 
 .ops-topology-app .tw-node .node-status-dot {
   width: 6px;

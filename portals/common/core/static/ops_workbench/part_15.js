@@ -206,20 +206,6 @@
       else warns.push("总览");
     };
 
-    const applyBlueprints = (blueprints) => {
-      if (checkAuthExpired(blueprints)) return;
-      if (blueprints && blueprints.ok !== false && Array.isArray(blueprints.blueprints)) {
-        state.blueprints = blueprints.blueprints;
-        renderBlueprintSelectors();
-        const bpSel = $("flowBlueprintSelect");
-        if (bpSel) {
-          bpSel.innerHTML = '<option value="">流程模板</option>' + state.blueprints.map((b) => '<option value="' + esc(b.blueprint_id) + '">' + esc(b.name) + '</option>').join("");
-        }
-      } else {
-        warns.push("流程模板");
-      }
-    };
-
     const applyServices = (servicesResp) => {
       if (checkAuthExpired(servicesResp)) return;
       if (servicesResp && servicesResp.ok !== false) state.services = servicesResp.services || servicesResp.items || [];
@@ -236,6 +222,7 @@
       return false;
     };
 
+    loadBlueprintCatalog();
     // 关键路径：绑定 + 本机实时探活（并行），不等待 overview 等慢接口
     const critical = await Promise.allSettled([
       OpsApi.loadNodeBindings(scope),
@@ -252,16 +239,12 @@
 
     Promise.allSettled([
       OpsApi.loadOverview(scope.project_id, scope.env_key),
-      OpsApi.loadTopologyBlueprints(),
       OpsApi.listServices(scope.project_id, scope.env_key),
     ]).then((settled) => {
       if (!isCurrent()) return;
-      const [overview, blueprints, servicesResp] = settled.map((r) => r.status === "fulfilled" ? r.value : { ok: false, error: String(r.reason || "request_failed") });
+      const [overview, servicesResp] = settled.map((r) => r.status === "fulfilled" ? r.value : { ok: false, error: String(r.reason || "request_failed") });
       applyOverview(overview);
-      applyBlueprints(blueprints);
       applyServices(servicesResp);
-      renderScopeSelectors();
-      renderTopologyManagerList();
       touchRuntimeStatusUi();
       if (warns.length) {
         setTopologyHint("部分辅助数据加载失败: " + warns.join("、") + "，画布仍可操作", "warn");

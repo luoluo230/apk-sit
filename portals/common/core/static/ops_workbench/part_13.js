@@ -199,16 +199,16 @@
     stopRuntimePolling();
     stopRuntimeLiveWait();
     state.runtimeStopping = !start;
-    if (!start) {
-      clearFlowViz(true, "runFullLifecycle-stop-before-control");
-    }
+    state.runtimeTasks.clear();
+    state.runtimePollInterrupted = false;
+    clearFlowViz(true, "before-control");
     state.runtimeSteady = false;
     state.runtimePartialRecovery = false;
     state.runtimeLastStatus = "";
     state.runtimeLogSeen = new Set();
     state.runtimeProgressSig = "";
     state.runtimeStarting = !!start;
-    logMode((start ? "开始" : "开始") + (start ? "一键启动" : "一键停止") + "全流程");
+    logMode(start ? "开始一键启动全流程" : "开始一键停止全流程");
     if (start && !isRuntimeTopologyProject()) {
       const startupNodes = (state.topology.nodes || []).map((n) => n.id);
       const pre = await checkAgentBindings(startupNodes);

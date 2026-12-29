@@ -186,11 +186,62 @@
     }
   }
 
+  let blueprintLoading = false;
+  let blueprintLoaded = false;
+  let blueprintFailed = false;
+
+  async function loadBlueprintCatalog() {
+    if (blueprintLoading || blueprintLoaded) return;
+    blueprintLoading = true;
+    blueprintFailed = false;
+    renderBlueprintOptions();
+    try {
+      const response = await OpsApi.loadTopologyBlueprints();
+      if (checkAuthExpired(response)) return;
+      if (response?.ok === false || !Array.isArray(response?.blueprints)) {
+        blueprintFailed = true;
+        return;
+      }
+      state.blueprints = response.blueprints;
+      blueprintLoaded = true;
+      renderBlueprintSelectors();
+    } catch (_) {
+      blueprintFailed = true;
+    } finally {
+      blueprintLoading = false;
+      renderBlueprintOptions();
+    }
+  }
+
   function toggleBlueprintOptions() {
     const panel = $("topologyBlueprintOptions");
     panel.hidden = !panel.hidden;
     $("btnManageBlueprints").setAttribute("aria-expanded", String(!panel.hidden));
     if (panel.hidden) return;
+    if (!blueprintLoaded && !blueprintFailed && !blueprintLoading) loadBlueprintCatalog();
+    renderBlueprintOptions();
+    panel.scrollIntoView({block: "nearest"});
+  }
+
+  function renderBlueprintOptions() {
+    const panel = $("topologyBlueprintOptions");
+    if (!panel || panel.hidden) return;
+    panel.setAttribute("aria-busy", String(blueprintLoading));
+    if (blueprintLoading) {
+      panel.textContent = "正在加载蓝图…";
+      return;
+    }
+    if (blueprintFailed) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "蓝图加载失败，点击重试";
+      retry.onclick = () => {
+        $("btnManageBlueprints").focus();
+        loadBlueprintCatalog();
+      };
+      panel.replaceChildren(retry);
+      return;
+    }
     panel.replaceChildren();
     for (const bp of state.blueprints || []) {
       const btn = document.createElement("button");
@@ -208,7 +259,6 @@
       panel.append(btn);
     }
     if (!panel.childElementCount) panel.textContent = "暂无可用蓝图";
-    panel.scrollIntoView({block: "nearest"});
   }
 
   function renderTopologyManagerList() {
@@ -268,7 +318,7 @@
     const options = '<option value="">请选择蓝图（可选）</option>' + (state.blueprints || []).map((b) => (
       '<option value="' + esc(b.blueprint_id) + '">' + esc(b.name || b.blueprint_id) + "</option>"
     )).join("");
-    if (bpSel) bpSel.innerHTML = '<option value="">请选择蓝图模板</option>' + (state.blueprints || []).map((b) => (
+    if (bpSel) bpSel.innerHTML = '<option value="">流程模板</option>' + (state.blueprints || []).map((b) => (
       '<option value="' + esc(b.blueprint_id) + '">' + esc(b.name || b.blueprint_id) + "</option>"
     )).join("");
     if (createBpSel) createBpSel.innerHTML = options;
@@ -309,6 +359,8 @@
   function closeTopologyManager() {
     const modal = $("topologyManagerModal");
     ++managerRequest;
+    $("topologyBlueprintOptions").hidden = true;
+    $("btnManageBlueprints").setAttribute("aria-expanded", "false");
     modal.classList.add("hidden");
     setModalOpen(false);
     managerOpener?.focus();

@@ -63,6 +63,8 @@ jobs:
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/inspector" --inspector
       - name: Check live Agent history, missing metrics and disconnected page expiry
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/sampling" --sampling
+      - name: Check stopped services during queue transitions and failure replay
+        run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/queue" --queue
       - name: Check topology templates, copies and pagination
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/manager" --manager
       - name: Check scoped diagnostics, alert isolation and CSV

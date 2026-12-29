@@ -75,13 +75,29 @@
     const d = await OpsApi.runtimeFlowStatus(runId, currentScope());
     if (runtimePoll !== token || runId !== state.runtimeRunId) return;
     if (!d || d.ok === false) {
-      if (d?.error === "run_scope_mismatch" || d?.error === "run_not_found") {
+      const invalid = ["run_scope_mismatch", "run_not_found", "forbidden", "auth_redirect"].includes(d?.error)
+        || [401, 403, 404].includes(d?._http_status);
+      state.runtimeTasks.clear();
+      if (invalid) {
+        stopRuntimePolling();
         state.runtimeRunId = "";
+        state.runtimeStarting = state.runtimeStopping = false;
+        state.runtimePollInterrupted = false;
+        clearFlowViz(true, "unavailable-run");
         saveRuntimeState();
+        logMode("编排记录已失效或无权访问，请重新选择", "error");
+      } else if (!state.runtimePollInterrupted) {
+        state.runtimePollInterrupted = true;
+        logMode("编排跟踪中断，正在重试", "warn");
       }
-      logMode("运行状态拉取失败: " + ((d && (d.message || d.error)) || "未知错误"), "error");
-      stopRuntimePolling();
+      refreshProbeSummary();
+      renderRuntimeNodeList();
+      redrawGraph();
       return;
+    }
+    if (state.runtimePollInterrupted) {
+      logMode("已恢复编排跟踪", "info");
+      state.runtimePollInterrupted = false;
     }
     appendRuntimeLogs(d.logs || []);
     if (d.debug && typeof d.debug === "object") {
@@ -89,7 +105,11 @@
     }
     const op = String(d.op || "").toLowerCase();
     const effectiveOp = op || String(state.runtimeRequestedOp || "").toLowerCase() || "start";
-    const seqViz = buildSequentialFlowVizFromItems(d.items || [], effectiveOp, { requireProbe: effectiveOp === "start" });
+    const terminal = ["success", "failed"].includes(String(d.status || "").toLowerCase());
+    const seqViz = buildSequentialFlowVizFromItems(d.items || [], effectiveOp, terminal);
+    state.runtimeTasks = seqViz.tasks;
+    state.runtimeStarting = !terminal && effectiveOp === "start";
+    state.runtimeStopping = !terminal && effectiveOp === "stop";
     const statusByNode = seqViz.statusByNode;
     const activeNodes = seqViz.vizNodes;
     syncFlowViz("run", activeNodes, statusByNode, { edgesEnabled: seqViz.edgesEnabled });
@@ -97,7 +117,7 @@
       state.runtimeEdgesLogged = true;
       logMode("全部节点已就绪，开始连线流量动画", "");
     }
-    if (effectiveOp === "start") reconcileFlowVizWithAgentTruth();
+    refreshProbeSummary();
     pushFlowSnapshot();
     updateRuntimeSummary(d);
     redrawGraph();
@@ -126,11 +146,10 @@
       if (!ok) {
         state.runtimeStopping = false;
         stopRuntimeLiveWait();
-        const partial = buildSequentialFlowVizFromItems(d.items || [], effectiveOpFinal);
-        const runningNodes = partial.vizNodes.filter((nid) => String(statusByNode[nid] || "").toUpperCase() === "RUNNING");
+        const runningNodes = activeNodes.filter((nid) => statusByNode[nid] === "RUNNING");
         if (runningNodes.length) {
           state.runtimePartialRecovery = true;
-          syncFlowViz("run", partial.vizNodes, partial.statusByNode, { edgesEnabled: false });
+          syncFlowViz("run", activeNodes, statusByNode, { edgesEnabled: false });
           redrawGraph();
           toast("部分节点启动失败，已保留成功节点；可在 Agent 修复后自动同步", "warn");
           logMode("运行结束: FAILED（" + runningNodes.length + " 个节点仍运行，等待 Agent 修复同步）", "warn");
@@ -138,31 +157,31 @@
         }
         const errLog = (d.logs || []).slice().reverse().find((row) => String((row && row.level) || "").toLowerCase() === "error");
         const errMsg = errLog ? String(errLog.message || "") : "";
-        toast(errMsg || "全流程启动失败，请查看模式日志", "error");
+        toast(errMsg || (effectiveOp === "stop" ? "全流程停止失败" : "全流程启动失败") + "，请查看模式日志", "error");
         logMode("运行结束: " + st.toUpperCase() + (errMsg ? (" — " + errMsg) : ""), "warn");
         replayFailureFlow();
         setTimeout(() => {
+          if (state.runtimeRunId !== runId || state.runtimeLastStatus !== "failed") return;
+          state.runtimeTasks.clear();
           clearFlowViz(true, "pollRuntimeRun-failed-finalize");
           redrawGraph();
         }, 2200);
         return;
       }
-      toast("全流程执行完成", "ok");
       logMode("运行结束: " + st.toUpperCase(), "");
       if (effectiveOpFinal === "start") {
         state.runtimePartialRecovery = false;
         await refreshAgentsIfNeeded(true);
         if (runId !== state.runtimeRunId || state.runtimeStopping) return;
-        if (!seqViz.edgesEnabled && !clusterServicesRunning()) {
+        if (!clusterServicesRunning()) {
           startRuntimeLiveWait(runId);
           return;
         }
         await finalizeRuntimeStartSteady(runId);
-        toast("全流程执行完成", "ok");
+        if (state.runtimeSteady) toast("全流程执行完成", "ok");
         return;
       }
       await finalizeRuntimeStop("pollRuntimeRun-stop-success");
-      toast("全流程已停止", "ok");
       return;
     }
   }
