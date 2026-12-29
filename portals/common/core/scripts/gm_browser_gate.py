@@ -45,12 +45,20 @@ def site(root, password, standalone):
     from repositories.admin.projects_repo import upsert_project
     from services.baas.service_crud import create_service
 
+    from data.notifications import add_notification
+    from services.company_profile import COMPANY_PROFILE_FILE
+    from utils import save_json
+
+    assert Path(COMPANY_PROFILE_FILE).parent == root
+    save_json(COMPANY_PROFILE_FILE, {"company_name": "岚屿工作室"})
     upsert_user("林遥", {"role": "admin", "password": hashlib.sha256(password.encode()).hexdigest()})
+    for n in range(3):
+        add_notification("林遥", "project", f"服务更新 {n + 1}")
     for name in ("editor", "reader", "outside"):
         upsert_user(name, {"role": "user", "allowed_modules": ["projects"],
                            "password": hashlib.sha256(password.encode()).hexdigest()})
     upsert_project("cloudcape", {"editors": ["editor"], "viewers": ["reader"], "name": "云岬来信", "server_mode": "casual_baas", "created_by": "林遥",
-                                 "baas_service_id": OTHER, "status": "active"})
+                                 "baas_service_id": OTHER, "status": "active", "icon": "/static/project_list_0.webp"})
     keys = {}
     for sid, env in [(TARGET, "production"), (OTHER, "development")]:
         _, keys[sid] = create_service({"service_id": sid, "project_id": "cloudcape", "name": sid, "env_key": env})
@@ -82,6 +90,12 @@ def exercise(page, base, password, keys, out):
         page.set_viewport_size({"width": width, "height": 900})
         page.screenshot(path=out / f"gm-{width}.png")
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+    for selector, target in ((".gm-scope", (1144, 152)), (".gm-control", (696, 528)), (".gm-related", (424, 528))):
+        box = page.locator(selector).bounding_box()
+        assert (round(box["width"]), round(box["height"])) == target, (selector, box)
+    for view, color in (("broadcast", "rgb(32, 89, 211)"), ("gameserver", "rgb(201, 50, 63)")):
+        button = page.locator(f'.gm-related button[data-gm-view="{view}"]')
+        assert button.evaluate("el => getComputedStyle(el).color") == color, view
     toggle = page.locator("#gmMaintSaveBtn")
     toggle.click()
     page.keyboard.press("Escape")
@@ -96,6 +110,8 @@ def exercise(page, base, password, keys, out):
         page.locator("#gmAck").check()
         assert page.locator("#gmSubmit").evaluate("b => getComputedStyle(b).color") == "rgb(255, 255, 255)"
         if paused:
+            box = page.locator("#gmConfirm").bounding_box()
+            assert [round(box[k]) for k in ("x", "y", "width", "height")] == [428, 152, 584, 596], box
             page.screenshot(path=out / "03-gm-confirm.png")
             page.route("**/gm/maintenance?*", lambda route: route.abort(), times=1)
             page.locator("#gmSubmit").click()
@@ -127,13 +143,13 @@ def exercise(page, base, password, keys, out):
     page.locator("#gmAuditList").get_by_text("维护工单 GM-2846", exact=False).wait_for()
     assert "升级核验结束" in page.locator("#gmAuditList").inner_text()
     assert not errors, errors
-    check_role_access(page, base, password, url)
     check_lost_reply(page, url, maintenance_history)
+    check_role_access(page, base, password, url, maintenance_history, guest)
     assert not errors, errors
     print("GM pause, resume, confirmation, audit and service isolation PASS")
 
 
-def check_role_access(page, base, password, url):
+def check_role_access(page, base, password, url, history, guest):
     endpoint = base + "/api/projects/cloudcape/baas/services/" + TARGET + "/gm/maintenance?env_key=production"
     for name in ("editor", "reader", "outside"):
         tab = page.context.browser.new_page()
@@ -151,12 +167,30 @@ def check_role_access(page, base, password, url):
             else:
                 assert result.ok, (name, result.status)
                 assert tab.goto(url).ok
-                tab.locator("#gmStatus").get_by_text("写入正常").wait_for()
+                expected = "已暂停写入" if name == "editor" else "写入正常"
+                tab.locator("#gmStatus").get_by_text(expected).wait_for()
                 assert tab.locator("#gmMaintSaveBtn").is_enabled() == (name == "editor")
-            if name != "editor":
+            if name == "editor":
+                for paused, reason in ((False, "编辑者接手恢复"), (True, "编辑者暂停验证"), (False, "编辑者恢复验证")):
+                    tab.locator("#gmMaintSaveBtn").click()
+                    tab.locator("#gmReason").fill(reason)
+                    tab.locator("#gmAck").check()
+                    tab.locator("#gmSubmit").click()
+                    tab.locator("#gmConfirm").wait_for(state="hidden")
+                    tab.locator("#gmStatus").get_by_text("已暂停写入" if paused else "写入正常").wait_for()
+                    record = history("cloudcape", TARGET, "production")[0]
+                    assert record["user"] == name and record["enabled"] is paused and record["reason"] == reason
+                    response = guest(TARGET)
+                    if paused:
+                        assert response.json()["error_code"] == "BAAS_MAINTENANCE"
+                    else:
+                        assert response.ok
+                    assert guest(OTHER).ok
+            else:
                 token = tab.locator('meta[name="csrf-token"]').get_attribute("content")
                 denied = tab.request.post(endpoint, data={"enabled": True}, headers={"X-CSRFToken": token})
                 assert denied.status == 403, (name, denied.status, denied.text()[:100])
+            assert len(history("cloudcape", TARGET, "production")) == 6
         finally:
             tab.close()
 

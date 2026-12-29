@@ -30,6 +30,8 @@ def workstation_context(project, env, page, path):
         items["jenkins"]["icon"] = "nav_agent_server"
     if "release-orders" in items:
         items["release-orders"]["icon"] = "nav_release_order"
+    if "casual-services" in items:
+        items["casual-services"]["icon"] = "nav_environment"
     sections = []
 
     def section(title, keys):

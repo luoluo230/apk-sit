@@ -1,7 +1,11 @@
 /* P7 · 服务范围、写入控制和二次核对 */
 .baas-gm .gm-service {
-  --gm-body: #374969; --gm-edge: #c7d3e6;
+  --gm-body: #41516b; --gm-edge: #cfd8e6;
   font: 15px/24px var(--font-family); color: var(--color-text); overflow-wrap: anywhere;
+}
+@media (min-width: 1208px) {
+  .baas-shell-content-only .ops-shell-content:has(.baas-gm) { padding: 32px; }
+  .baas-shell-content-only .baas-gm .gm-service { max-width: 1144px; margin-inline: auto; }
 }
 .baas-gm [hidden] { display: none !important; }
 .gm-service *, .gm-service *::before, .gm-service *::after { box-sizing: border-box; }
@@ -20,7 +24,7 @@
 .gm-service button:active:not(:disabled) { transform: translateY(1px); }
 .gm-service .p7-button:not([data-tone]) { color: var(--gm-body); }
 .gm-service .gm-card {
-  border-radius: 12px; background: white; box-shadow: 0 2px 10px #1d365411, inset 0 0 0 1px var(--color-line);
+  border-radius: 12px; background: white; box-shadow: 0 2px 8px #2336590f, inset 0 0 0 1px #e4e9f1;
 }
 .gm-service .gm-icon { display: inline-block; width: 20px; height: 20px; background: currentColor; mask: var(--image) center/contain no-repeat; }
 .gm-service .gm-danger { color: var(--color-danger); font-weight: 700; }
@@ -98,7 +102,7 @@
 .gm-service .gm-related h3 span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--ink); background: var(--tint); }
 .gm-service .gm-related .gm-icon { width: 24px; height: 24px; }
 .gm-service .gm-related p { margin: 12px 0 16px; }
-.gm-service .gm-related button { min-width: 144px; color: var(--ink); }
+.baas-gm .gm-service .gm-related button.p7-button { min-width: 144px; color: var(--ink); }
 .gm-service .gm-related button:hover { background: var(--tint); border-color: var(--ink); color: var(--ink); }
 .gm-service .gm-close { width: 32px; height: 32px; position: relative; }
 .gm-service .gm-close::before, .gm-service .gm-close::after {
@@ -109,9 +113,9 @@
 .gm-service #gmConfirm {
   color: var(--color-text); font: 15px/24px var(--font-family); width: min(584px,94vw);
   background: white; border: none; border-radius: 16px; padding: 30px 32px 28px; margin: auto;
-  max-height: 92dvh; overflow: auto; box-shadow: 0 14px 48px #17243d36;
+  max-height: 92dvh; overflow: auto; box-shadow: 0 2px 44px #23365946;
 }
-.gm-service #gmConfirm::backdrop { background: rgb(23 36 61 / 45%); }
+.gm-service #gmConfirm::backdrop { background: rgb(12 26 53 / 43%); }
 .gm-service #gmConfirm .gm-close { position: absolute; top: 22px; right: 20px; }
 .gm-service #gmConfirm header { gap: 16px; padding-right: 18px; }
 .gm-service #gmConfirm header span { display: grid; place-items: center; flex: 0 0 46px; height: 46px; border-radius: 50%; background: var(--color-danger-weak); color: var(--color-danger); }
@@ -127,7 +131,13 @@
 .gm-service #gmConfirm small { font-size: 13px; color: var(--color-muted); font-weight: 400; margin-left: 10px; }
 .gm-service #gmReason { display: block; width: 100%; height: 40px; padding: 0 12px; margin: 9px 0 24px; }
 .gm-service .gm-ack { display: flex; align-items: flex-start; gap: 11px; font-size: 14px; color: var(--gm-body); cursor: pointer; }
-.gm-service #gmAck { flex: 0 0 18px; width: 18px; height: 18px; margin: 3px 0; accent-color: var(--color-primary); }
+.gm-service #gmAck { flex: 0 0 18px; width: 18px; height: 18px; margin: 2px 0; accent-color: var(--color-primary); }
+@media (forced-colors: none) {
+  .gm-service #gmAck { appearance: none; display: grid; place-content: center; border: 1px solid var(--color-muted); border-radius: 4px; cursor: pointer; }
+  .gm-service #gmAck:checked { background: var(--color-primary); border-color: var(--color-primary); }
+  .gm-service #gmAck:checked::after { content: ""; width: 6px; height: 10px; margin-top: -2px; transform: rotate(45deg); border: solid white; border-width: 0 2px 2px 0; }
+  .gm-service #gmAck:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+}
 .gm-service #gmConfirm footer { margin-top: 32px; justify-content: end; gap: 16px; flex-wrap: wrap; }
 .gm-service #gmCancel { min-width: 96px; }
 .gm-service #gmSubmit { min-width: 256px; }
