@@ -11,6 +11,7 @@
 param(
     [string]$ApkSiteRoot = "",
     [string]$MaclientRoot = "",
+    [string]$ProjectId = "GomeKu",
     [string]$GameServerRoot = "",
     [string]$PortalBaseUrl = "http://127.0.0.1:5003",
     [string]$GatewayWs = "ws://127.0.0.1:15050/ws",
@@ -70,7 +71,7 @@ function Get-HotUpdateGameCredentials([string]$Root) {
     }
     $text = Get-Content $asset -Raw
     function Read-Field([string]$Name) {
-        if ($text -match '(?m)^\s*' + [regex]::Escape($Name) + ':\s*(.+?)\s*$') { return $Matches[1].Trim() }
+        if ($text -match '(?m)^  ' + [regex]::Escape($Name) + ':[ \t]*([^\r\n]*)') { return $Matches[1].Trim() }
         return ""
     }
     return @{
@@ -128,7 +129,11 @@ $portal = ($(if ($PortalBaseUrl) { $PortalBaseUrl } else { "" })).Trim().TrimEnd
 
 $env:OPS_DEV_UNIFIED_GAMESERVER_ALL = "1"
 $env:MACLIENT_ROOT = $MaclientRoot
-$env:UNITY_PROJECT_PATH = $MaclientRoot
+$unityRoot = $MaclientRoot
+if (Test-Path -LiteralPath (Join-Path $MaclientRoot "Client\Assets\Content\Resources\HotUpdateConfig.asset")) {
+    $unityRoot = Join-Path $MaclientRoot "Client"
+}
+$env:UNITY_PROJECT_PATH = $unityRoot
 
 Write-Host "=== Start-DevStack ===" -ForegroundColor Cyan
 Write-Host "[dev-stack] apk-site=$ApkSiteRoot"
@@ -293,7 +298,7 @@ if (-not $SkipClientSync) {
         throw "Sync script missing: $SyncScript"
     }
     & powershell -ExecutionPolicy Bypass -File $SyncScript `
-        -MaclientRoot $MaclientRoot `
+        -MaclientRoot $unityRoot -ProjectId $ProjectId `
         -PortalBaseUrl $portal `
         -GatewayWs $GatewayWs
     if ($LASTEXITCODE -ne 0) { throw "Sync-DevStackClientConfig failed exit=$LASTEXITCODE" }
@@ -303,7 +308,7 @@ else {
 }
 
 # --- Summary ---
-$creds = Get-HotUpdateGameCredentials $MaclientRoot
+$creds = Get-HotUpdateGameCredentials $unityRoot
 $bootstrapOk = $false
 $bootstrapDetail = "skipped"
 if ($creds.GameId -and $creds.GameKey) {
@@ -319,12 +324,14 @@ if ($creds.GameId -and $creds.GameKey) {
     $bootstrapUrl = "$portal/api/public/runtime-bootstrap?$($query -join '&')"
     try {
         $boot = Invoke-RestMethod -Uri $bootstrapUrl -TimeoutSec 8
-        $bootstrapOk = [bool]$boot.ok
         $gw = $boot.network_profile.gateway_ws
-        $bootstrapDetail = if ($bootstrapOk) { "gateway_ws=$gw" } else { [string]$boot.error }
+        $bootstrapOk = [bool]$boot.ok -and $boot.project_id -ceq $ProjectId -and
+            $boot.env_key -ceq "development" -and $gw -and
+            $gw.TrimEnd("/") -ceq $GatewayWs.TrimEnd("/")
+        $bootstrapDetail = if ($bootstrapOk) { "gateway_ws=$gw" } else { "Check project, environment and gateway in bootstrap response" }
     }
     catch {
-        $bootstrapDetail = $_.Exception.Message
+        $bootstrapDetail = "Bootstrap request failed"
     }
 }
 
@@ -353,15 +360,17 @@ Write-Host ""
 Write-Host "=== Dev Stack Summary ===" -ForegroundColor Cyan
 Write-Check "mongo:27017" (Test-Tcp "127.0.0.1" 27017)
 Write-Check "redis:6379" (Test-Tcp "127.0.0.1" 6379)
-Write-Check "gateway:15050" (Test-Tcp "127.0.0.1" 15050)
+$targetWs = [uri]$GatewayWs
+Write-Check "gateway:$($targetWs.Port)" (Test-Tcp $targetWs.Host $targetWs.Port)
 Write-Check "ops:5504" (Test-Tcp "127.0.0.1" 5504)
-Write-Check "portal:5003" (Wait-HttpOk "$portal/health" 3)
+Write-Check "portal:$(([uri]$portal).Port)" (Wait-HttpOk "$portal/health" 3)
 Write-Check "runtime-bootstrap" $bootstrapOk $bootstrapDetail
 Write-Host ""
 Write-Host "Portal:    $portal  (login: see data/users or admin seed)" -ForegroundColor White
 Write-Host "Gateway:   $GatewayWs" -ForegroundColor White
-Write-Host "Unity:     open $MaclientRoot and press Play (Profile=Development)" -ForegroundColor White
+Write-Host "Unity:     open $unityRoot and press Play (Profile=Development)" -ForegroundColor White
 Write-Host "Resync:    powershell -File scripts\Sync-DevStackClientConfig.ps1" -ForegroundColor White
+if (!$SkipClientSync -and !$bootstrapOk) { throw "Development runtime bootstrap verification failed." }
 Write-Host "=== Start-DevStack DONE ===" -ForegroundColor Green
 
 $hardFail = @(

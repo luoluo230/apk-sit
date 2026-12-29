@@ -173,7 +173,7 @@ GAP-P0-02-S6-01 和 OPEN-2026-11-10-04 已转 DONE。[远端 PostgreSQL 与双�
 | W-P1-3 | 三套节点注册表 | DONE | — | P1-05 DoD 已勾；infra_nodes SSOT + OPT-01 调度；证据 W-P1-3.json |
 | W-P1-5 | gap_analysis 35/35 与真债不符 | DONE | — | gap_analysis→MASTER；`docs/evidence/2026-11-10/W-P1-5.json` |
 | C-P1-1 | 客户端 bootstrap 三路径 | DONE | — | 本仓 gate PASS；maclient Out |
-| C-P1-2 | 客户端配置来源 | PARTIAL | maclient 已可访问 | 本地提交 d6e59134 与 live12.log 已验启动配置归属、快照及网关握手。按 P2-02 继续核查配置写入入口、开发默认值和发布构建，真机回执归 06B.2 |
+| C-P1-2 | 客户端配置来源 | PARTIAL | maclient 已可访问 | 本地提交 d6e59134 与 live12.log 已验启动配置归属、快照及网关握手。8863c965 和 04C/unityConfig1.log 已实测 Unity 6000.3.29f1 在隔离项目切换开发与生产配置，网关预设隔离、发布校验恢复及错误地址拒绝。suite56.log 含商业任务参数、开发同步和清单校验。实际 Jenkins 构建后资产比对及真机回执归 06B.2 |
 | C-P1-3 / GAP-P2-02-OUT-01 | WebGL/小游戏热更 | DONE | 真发仍 BLOCKED | 产品不做：`platform_capability` 关闭 hotupdate；证据 `2026-11-10/C-P1-3.json` |
 | GAP-P2-01-S5-01 | 服配置热更 | DONE | Out | Portal MVP Out；`P2-01_server_release_plane.md` Step 5；证据 `docs/evidence/2026-11-10/GAP-P2-01-S5-01.json` |
 | GAP-P1-05-OPT-01 | Jenkins label sync cron | DONE | — | schtasks apk-site-jenkins-label-sync + gate PASS |

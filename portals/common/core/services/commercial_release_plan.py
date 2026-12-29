@@ -276,7 +276,9 @@ def plan_to_jenkins_params(
     # Client bootstrap identity: Portal project credentials → Jenkins → HotUpdateConfigSyncCli
     game_id = str(plan.get("gameId") or plan.get("game_id") or "").strip()
     game_key = str(plan.get("gameKey") or plan.get("game_key") or "").strip()
-    if pid and (not game_id or not game_key):
+    if bool(game_id) != bool(game_key):
+        raise ValueError("game_id/game_key 必须来自同一项目并成对提供")
+    if pid:
         proj = None
         try:
             from models.data import projects_db
@@ -292,10 +294,13 @@ def plan_to_jenkins_params(
             except Exception:
                 proj = None
         if isinstance(proj, dict):
-            if not game_id:
-                game_id = str(proj.get("game_id") or "").strip()
-            if not game_key:
-                game_key = str(proj.get("game_key") or "").strip()
+            identity = (str(proj.get("game_id") or "").strip(), str(proj.get("game_key") or "").strip())
+            if game_id and (game_id, game_key) != identity:
+                raise ValueError("构建凭据与项目不一致，请重新选择项目")
+            game_id, game_key = identity
+            params["CLIENT_SERVER_MODE"] = "baas" if proj.get("server_mode") == "casual_baas" else "topology"
+        else:
+            raise ValueError("项目已失效，请重新选择项目")
     if pid and (not game_id or not game_key):
         raise ValueError(
             f"项目 {pid} 缺少接入凭据 game_id/game_key；请在项目管理中生成凭据后再触发构建，"

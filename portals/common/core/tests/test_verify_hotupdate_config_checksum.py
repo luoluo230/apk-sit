@@ -27,7 +27,7 @@ CurrentClientVersion: 1.0.0
 RuntimeBootstrapUrl: http://127.0.0.1:5003
 VersionResolveUrl: http://127.0.0.1:5003
 ResourceServerUrl: https://cdn.example/bucket
-RuntimeChannel: development
+RuntimeChannel: wechat
 ExpectedUploadEnvironment: Development
 PreferWebVersionResolve: 0
 AllowOssMetadataFallback: 0
@@ -50,6 +50,23 @@ PreferUnifiedBootstrap: 1
             self.assertEqual(a_sum, e_sum)
         finally:
             os.remove(path)
+
+    def test_empty_field_cannot_consume_next_line(self):
+        from scripts.verify_hotupdate_config_checksum import _read_yaml_scalars
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "config.asset")
+            with open(path, "w", encoding="utf8") as stream:
+                stream.write("  ProjectId: \n  GameKey: private\n  Channel: common\n")
+            self.assertEqual(_read_yaml_scalars(path), {"ProjectId": "", "Channel": "common"})
+            with open(path, "a", encoding="utf8") as stream:
+                stream.write("  Channel: game\n")
+            with self.assertRaises(ValueError):
+                _read_yaml_scalars(path)
+
+    def test_release_identity(self):
+        data = _normalize_manifest({"release_environment": "prod", "release_channel": "1002"})
+        self.assertEqual(data["ExpectedUploadEnvironment"], "Production")
+        self.assertEqual(data["RuntimeChannel"], "douyin")
 
     def test_mismatch_detected(self):
         asset_yaml = "Profile: Production\nChannel: wechat\n"

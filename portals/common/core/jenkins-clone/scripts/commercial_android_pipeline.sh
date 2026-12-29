@@ -547,7 +547,8 @@ if [ "${APK_BUILD_ENABLED:-false}" = "true" ]; then
   export APP_NAME="${APP_NAME:-GomeKu}"
   export OUTPUT_BASE_DIR="${OUTPUT_BASE_DIR:-${APK_DIR:-}}"
   export GIT_BRANCH="${GIT_BRANCH:-main}"
-  export PROJECT_ID="${PROJECT_ID:-GomeKu}"
+  : "${PROJECT_ID:?Missing Portal project ID}"
+  export PROJECT_ID
   export VERSION_STAGE="${VERSION_STAGE:-dev}"
   echo "=== Step 4-pre: 同步 HotUpdateConfig（免手工改 Unity） ==="
   if [ -z "${GAME_ID:-}" ] || [ -z "${GAME_KEY:-}" ]; then
@@ -557,9 +558,11 @@ if [ "${APK_BUILD_ENABLED:-false}" = "true" ]; then
   _HC_ARGS="-releaseVersion \"${RELEASE_VERSION:-${VERSION_NAME:-1.0.0}}\""
   _HC_ARGS="$_HC_ARGS -releaseEnvironment \"${RELEASE_ENVIRONMENT:-Development}\""
   _HC_ARGS="$_HC_ARGS -releaseChannel \"${RELEASE_CHANNEL:-${CHANNEL:-wechat}}\""
-  _HC_ARGS="$_HC_ARGS -projectId \"${PROJECT_ID:-GomeKu}\""
+  _HC_ARGS="$_HC_ARGS -projectId \"${PROJECT_ID}\""
   _HC_ARGS="$_HC_ARGS -gameId \"${GAME_ID}\""
-  _HC_ARGS="$_HC_ARGS -gameKey \"${GAME_KEY}\""
+  # Unity reads GAME_KEY from its environment. Never interpolate it into the logged command line.
+  export GAME_KEY
+  export CLIENT_SERVER_MODE="${CLIENT_SERVER_MODE:-topology}"
   _HC_ARGS="$_HC_ARGS -versionCode \"${VERSION_CODE:-1}\""
   if [ -n "${RESOURCE_SERVER_URL:-}" ]; then
     _HC_ARGS="$_HC_ARGS -resourceServerUrl \"${RESOURCE_SERVER_URL}\""

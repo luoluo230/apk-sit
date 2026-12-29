@@ -34,6 +34,15 @@ def _build_param_defs_xml(build_defaults, output_base, instance_type='general'):
         git_branches = [default_branch] + [b for b in git_branches if b != default_branch]
     lines = []
     if instance_type == 'commercial':
+        # This block replaces all parameters from the overlay, including the Portal identity.
+        for key, label in (("PROJECT_ID", "所属项目"), ("GAME_ID", "游戏标识"),
+                           ("CLIENT_SERVER_MODE", "网络模块"), ("PORTAL_BASE_URL", "启动服务地址")):
+            lines.append(f"<hudson.model.StringParameterDefinition><name>{key}</name>"
+                         f"<description>{label}</description><defaultValue></defaultValue>"
+                         "<trim>true</trim></hudson.model.StringParameterDefinition>")
+        lines.append("<hudson.model.PasswordParameterDefinition><name>GAME_KEY</name>"
+                     "<description>由项目注入，禁止保存默认值</description>"
+                     "</hudson.model.PasswordParameterDefinition>")
         lines.extend([
             '<hudson.model.StringParameterDefinition>',
             '  <name>UNITY_VERSION</name><description>Unity 版本（由版本配置传入，见 unity_paths.json）</description>',

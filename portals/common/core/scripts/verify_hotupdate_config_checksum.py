@@ -39,27 +39,35 @@ TRACKED_FIELDS = (
 def _read_yaml_scalars(path: str) -> Dict[str, str]:
     if not os.path.isfile(path):
         raise FileNotFoundError(path)
-    text = open(path, encoding="utf-8").read()
+    with open(path, encoding='utf-8-sig') as stream:
+        text = stream.read()
     out: Dict[str, str] = {}
     for field in TRACKED_FIELDS:
-        m = re.search(rf"(?m)^\s*{re.escape(field)}:\s*(.*?)\s*$", text)
-        if m:
-            out[field] = m.group(1).strip()
+        matches = re.findall(rf"(?m)^(?:  )?{re.escape(field)}:[ \t]*([^\r\n]*)", text)
+        if len(matches) > 1:
+            raise ValueError(f"Duplicate Unity field: {field}")
+        if matches:
+            out[field] = matches[0].strip()
     return out
 
 
 def _normalize_manifest(raw: Dict[str, Any]) -> Dict[str, str]:
     portal = str(raw.get("portal_base_url") or raw.get("runtime_bootstrap_url") or "").strip().rstrip("/")
+    profile = str(raw.get("profile") or raw.get("release_environment") or "Development").strip().lower()
+    env = {"dev": "Development", "development": "Development", "test": "Testing", "testing": "Testing",
+           "stage": "Staging", "staging": "Staging", "prod": "Production", "production": "Production"}[profile]
+    channel = str(raw.get("channel") or raw.get("release_channel") or "common").strip()
+    channel = {"1001": "wechat", "1002": "douyin"}.get(channel, channel)
     return {
-        "Profile": str(raw.get("profile") or raw.get("release_environment") or "Development"),
-        "Channel": str(raw.get("channel") or raw.get("release_channel") or "common"),
+        "Profile": env,
+        "Channel": channel,
         "ProjectId": str(raw.get("project_id") or ""),
         "CurrentClientVersion": str(raw.get("version_name") or raw.get("current_client_version") or ""),
         "RuntimeBootstrapUrl": portal,
         "VersionResolveUrl": portal,
         "ResourceServerUrl": str(raw.get("resource_server_url") or "").strip().rstrip("/"),
-        "RuntimeChannel": str(raw.get("runtime_channel") or "development"),
-        "ExpectedUploadEnvironment": str(raw.get("expected_upload_environment") or raw.get("profile") or "Development"),
+        "RuntimeChannel": str(raw.get("runtime_channel") or channel),
+        "ExpectedUploadEnvironment": str(raw.get("expected_upload_environment") or env),
         "PreferWebVersionResolve": "0",
         "AllowOssMetadataFallback": "0",
         "PreferUnifiedBootstrap": "1",
@@ -79,17 +87,17 @@ def compare(asset_path: str, expected: Dict[str, Any]) -> Tuple[bool, List[str],
     for key in TRACKED_FIELDS:
         act = str(actual_raw.get(key) or "").strip()
         exp = str(expected_raw.get(key) or "").strip()
-        if act != exp:
+        if key not in actual_raw or act != exp:
             mismatches.append(f"{key}: asset={act!r} expected={exp!r}")
     return len(mismatches) == 0, mismatches, _checksum(actual_raw), _checksum(expected_raw)
 
 
 def load_portal_manifest(project_id: str) -> Dict[str, Any]:
-    from models.data import projects_db
+    from repositories.admin.projects_repo import get_project
 
-    project = projects_db.get(project_id) if isinstance(projects_db, dict) else {}
-    if not isinstance(project, dict):
-        project = {}
+    project = get_project(project_id)
+    if not project:
+        raise ValueError("Unknown Portal project. Re-select the project.")
     base = os.environ.get("PORTAL_BASE_URL", "http://127.0.0.1:5003").strip().rstrip("/")
     return {
         "project_id": project_id,
@@ -98,7 +106,7 @@ def load_portal_manifest(project_id: str) -> Dict[str, Any]:
         "channel": project.get("default_channel") or "wechat",
         "version_name": project.get("default_version") or "",
         "resource_server_url": project.get("resource_server_url") or "",
-        "runtime_channel": "development" if str(project.get("default_env") or "").lower().startswith("dev") else "production",
+        "runtime_channel": project.get("runtime_channel") or "",
     }
 
 
@@ -120,9 +128,9 @@ def main() -> int:
     args = parser.parse_args()
 
     unity_root = str(args.maclient_root or "").strip().rstrip("/\\")
-    if unity_root and not os.path.isdir(os.path.join(unity_root, "Assets")):
+    if unity_root:
         client = os.path.join(unity_root, "Client")
-        if os.path.isdir(os.path.join(client, "Assets")):
+        if os.path.isfile(os.path.join(client, "Assets", "Content", "Resources", "HotUpdateConfig.asset")):
             unity_root = client
     asset = args.asset.strip() or os.path.join(
         unity_root,

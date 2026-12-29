@@ -115,6 +115,12 @@ class RequestBuildIdentityTests(unittest.TestCase):
                 )
         self.assertIn("game_id", str(ctx.exception))
 
+    def test_plan_rejects_mixed_or_stale_identity(self):
+        with mock.patch("models.data.projects_db", {"p1": {"game_id": "one", "game_key": "key"}}):
+            for plan in ({"gameKey": "partial"}, {"gameId": "two", "gameKey": "foreign"}):
+                with self.assertRaises(ValueError):
+                    plan_to_jenkins_params(plan, "inline.json", {"id": "v1"}, project_id="p1")
+
     def test_plan_writes_game_credentials_from_project(self):
         with mock.patch(
             "models.data.projects_db",
@@ -126,6 +132,7 @@ class RequestBuildIdentityTests(unittest.TestCase):
                 {"id": "v1", "version_name": "1.0.0"},
                 project_id="GomeKu",
             )
+        self.assertEqual(params["CLIENT_SERVER_MODE"], "topology")
         self.assertEqual(params["GAME_ID"], "gomeku-abc")
         self.assertEqual(params["GAME_KEY"], "secret-key")
         self.assertEqual(params["PROJECT_ID"], "GomeKu")
