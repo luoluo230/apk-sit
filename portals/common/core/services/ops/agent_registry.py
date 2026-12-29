@@ -335,15 +335,12 @@ def _auth_agent_node(node_id: str, token: str, cert_fp: str = "") -> Optional[Di
     nid = str(node_id or "").strip()
     tok = str(token or "").strip()
     if not nid or not tok:
-        print(f"[auth_agent] missing nid or tok: nid={nid} tok={tok[:8] if tok else ''}")
         return None
     node = _resolve_node(node_id=nid)
-    if not node:
-        print(f"[auth_agent] node not found: {nid}")
+    if not node or node.get("id") != nid or not node.get("enabled", True):
         return None
     expected = _agent_token_for_node(node)
     if not expected or expected != tok:
-        print(f"[auth_agent] token mismatch: expected={expected[:16] if expected else 'EMPTY'} got={tok[:16]} node_id={nid} node_keys={list(node.keys())}")
         return None
     policy = _load_agent_policy()
     mtls_required = bool(policy.get("mtls_required"))

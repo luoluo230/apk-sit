@@ -303,8 +303,10 @@ def _spawn_runtime_start_orchestration(
         }
     ]
     _runtime_run_patch(run_id, items=items, logs_append=logs, status="running")
+    from flask import copy_current_request_context
+    worker = copy_current_request_context(_run_worker_safely) if has_request_context() else _run_worker_safely
     threading.Thread(
-        target=_run_worker_safely,
+        target=worker,
         args=(_runtime_orchestrate_start_worker, run_id, pid, env, tid, topo_nodes, topo_edges, service_bindings, agent_bindings, actor),
         daemon=True,
     ).start()

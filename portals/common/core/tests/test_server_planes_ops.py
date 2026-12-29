@@ -4,6 +4,10 @@
 from __future__ import annotations
 
 import os
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from unittest.mock import patch
 import sys
 import unittest
 
@@ -118,7 +122,40 @@ class ServerPlanesOpsTests(unittest.TestCase):
         self.assertIn("gateway_http", ids)
         self.assertIn("business_main", ids)
 
+    def _local_ops_api(self):
+        # Keep the diagnostics client and all four TCP checks on one ephemeral port.
+        seen = []
+
+        class OpsHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path)
+                servers = [dict(Type=role, Port=self.server.server_port)
+                           for role in ("Gateway", "Auth", "Game", "Cross")]
+                body = json.dumps({"success": True, "data": {"Servers": servers}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), OpsHandler)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}"
+        env = patch.dict(os.environ, GAME_OPS_BASE_URL=url, GM_LEGACY_OPS_BASE_URL=url,
+                         NO_PROXY="127.0.0.1", GAME_OPS_READ_KEY=TOKEN)
+        env.start()
+        self.addCleanup(env.stop)
+        return seen, url
+
     def test_topology_graph_agent_and_deploy(self):
+        seen, ops_url = self._local_ops_api()
         open_topology(TOPO_PROJECT, ENV, TOPO_ID, "测试拓扑", "admin")
         self.addCleanup(self._cleanup_topology)
         try:
@@ -212,7 +249,6 @@ class ServerPlanesOpsTests(unittest.TestCase):
 
             from services.ops.constants import CANONICAL_LOCAL_AGENT_ID
             from routes.ops.topology_platform_nodes import ops_helpers
-            from unittest.mock import patch
 
             scope = dict(project_id=TOPO_PROJECT, env_key=ENV, topology_id=TOPO_ID)
             candidate = dict(status="ONLINE", probe_status="PASS", services=[{"node_id": GW_ID}])
@@ -264,6 +300,8 @@ class ServerPlanesOpsTests(unittest.TestCase):
             self.assertTrue(jobs, pulled.get_data(as_text=True))
             job = next(item for item in jobs if item.get("action_type") == "deploy_server_artifact")
 
+            self.assertEqual(job["payload"]["env_key"], ENV)
+            self.assertEqual(job["payload"]["project_id"], TOPO_PROJECT)
             reported = self.client.post(
                 "/api/ops-platform/agent/report",
                 json={
@@ -287,12 +325,15 @@ class ServerPlanesOpsTests(unittest.TestCase):
             self.assertEqual(active.status_code, 200, active.get_data(as_text=True))
             self.assertIn("active", active.get_json())
 
+            _save_nodes([dict(row, ops_base_url=ops_url) if row.get("project_id") == TOPO_PROJECT else row
+                         for row in _load_nodes()])
             summary = self.client.get(
                 "/api/ops-platform/diagnostics/summary",
                 query_string={"project_id": TOPO_PROJECT, "env_key": ENV},
             )
             self.assertEqual(summary.status_code, 200, summary.get_data(as_text=True))
             self.assertTrue(summary.get_json())
+            self.assertIn("/ops/runtime-snapshot", seen)
 
             frozen = self.client.post(
                 "/api/ops-platform/change-governance/freeze",

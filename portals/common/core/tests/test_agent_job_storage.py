@@ -43,3 +43,16 @@ def test_agent_job_sqlite_roundtrip_preserves_action_type_and_payload():
     assert loaded.get("payload", {}).get("service_id") == "game-cn-1"
     assert loaded.get("node_id") == "game-cn-1"
     assert loaded.get("reason") == "pytest roundtrip"
+
+
+def test_same_service_jobs_are_scoped_to_registered_agent():
+    from services.ops.agent_scope import scoped_jobs
+
+    node = dict(id="worker", project_id="alpha", env="development")
+    payload = dict(project_id="alpha", env_key="dev", desired_agent_id="A")
+    job = dict(node_id="shared-service", payload=payload)
+    other_jobs = [dict(job, payload=dict(payload, **changes)) for changes in [
+        dict(project_id="beta"), dict(env_key="testing"), dict(desired_agent_id="B"),
+    ]]
+    other_jobs.append(dict(job, status="RUNNING", lease={"agent_id": "B"}))
+    assert list(scoped_jobs([job] + other_jobs, node, "A")) == [job]

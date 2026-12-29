@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from services.ops import shared_bootstrap as _boot
+from services.ops.agent_scope import job_transaction
 
 globals().update({k: getattr(_boot, k) for k in dir(_boot) if not k.startswith("__")})
 
@@ -18,6 +19,7 @@ def _idempotency_key(node_id: str, action_type: str, target: str, payload: Dict[
     raw = json.dumps(body, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
+@job_transaction()
 def _enqueue_agent_job(node_id: str, action_type: str, target: str, payload: Dict[str, Any], validation: Dict[str, Any]) -> Dict[str, Any]:
     jobs = _load_agent_jobs()
     idem_key = _idempotency_key(node_id, action_type, target, payload, str(validation.get("ticket_id") or ""))

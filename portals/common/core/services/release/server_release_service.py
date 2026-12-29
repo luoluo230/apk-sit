@@ -245,6 +245,7 @@ def deploy_server_release(project_id: str, server_release_id: str, actor: str) -
         project_id=project_id,
         server_release_id=server_release_id,
         topology_id=str(row.get("topology_id") or ""),
+        env_key=str(row.get("env_key") or ""),
         artifact=artifact,
         target_services=targets,
         actor=actor,

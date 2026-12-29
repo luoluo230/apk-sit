@@ -113,7 +113,7 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
         payload["target"] = str(payload.get("target") or dispatch_id)
         payload["via_agent"] = True
         payload["run_mode"] = "agent"
-        body_payload.setdefault("desired_agent_id", target_id)
+        body_payload["desired_agent_id"] = target_id
         return node, ""
 
     node, err = _node_or_400(payload)
@@ -578,6 +578,12 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
     run_mode = str(payload.get("run_mode") or body_payload.get("run_mode") or "").strip().lower()
     via_agent = bool(payload.get("via_agent")) or bool(body_payload.get("via_agent")) or (run_mode == "agent")
     if via_agent:
+        from services.ops.agent_scope import same_scope
+
+        if not same_scope(node, payload) or not same_scope(node, body_payload):
+            return {"ok": False, "error": "scope_mismatch", "message": "派发项目或环境与节点不符"}
+        body_payload = dict(body_payload, dispatch_node_id=node.get("id"), project_id=node.get("project_id") or "",
+                            env_key=node.get("env_key") or node.get("env") or "")
         queued = _enqueue_agent_job(
             node_id=str(node.get("id") or ""),
             action_type=str(action_type or ""),

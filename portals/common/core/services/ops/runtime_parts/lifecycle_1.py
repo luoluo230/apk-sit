@@ -333,6 +333,7 @@ def _orchestrate_remote_node_action(
             "desired_role": str(node.get("role") or ""),
             "desired_server_id": str(node.get("server_id") or nid),
             "desired_service_id": service_id,
+            "desired_agent_id": str((agent_bindings or {}).get(nid) or ""),
             "switch_required": act in ("start", "restart"),
             "launch_visible_console": False,
         },
@@ -341,8 +342,7 @@ def _orchestrate_remote_node_action(
     if not validation.get("ok"):
         return False, "validation_failed: " + str(validation.get("missing") or ""), ""
     if validation.get("require_approval") and not validation.get("approved"):
-        validation = dict(validation)
-        validation["approved"] = True
+        return False, "该节点操作需要审批，未派发", ""
     result = _execute_validated(req, node, validation)
     if not result.get("ok"):
         return False, str(result.get("message") or result.get("error") or "remote action failed"), ""

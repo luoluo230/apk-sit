@@ -177,6 +177,8 @@ def exercise(page, base, password):
     check_split_assets(page, base)
     check_release_console(page, base, OUT)
     check_orders(page, base, OUT)
+    from agent_dispatch_cases import check_dispatch
+    check_dispatch(page, base)
     check_order_viewer(page, base, password)
     assert not failures, sorted(set(failures))
     return results

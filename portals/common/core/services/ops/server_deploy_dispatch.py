@@ -40,10 +40,14 @@ def enqueue_deploy_server_artifact(
     project_id: str,
     server_release_id: str,
     topology_id: str,
+    env_key: str,
     artifact: Dict[str, Any],
     target_services: List[str],
     actor: str,
 ) -> List[Dict[str, Any]]:
+    from services.ops.topology_registry import _load_scope_agent_bindings
+
+    bindings = _load_scope_agent_bindings(topology_id)
     jobs: List[Dict[str, Any]] = []
     bundle_path = str(artifact.get("bundle_path") or "")
     artifact_id = str(artifact.get("artifact_id") or "")
@@ -56,6 +60,8 @@ def enqueue_deploy_server_artifact(
             "project_id": project_id,
             "server_release_id": server_release_id,
             "topology_id": topology_id,
+            "env_key": env_key,
+            "desired_agent_id": bindings.get(node_id) or "",
             "artifact_id": artifact_id,
             "bundle_path": bundle_path,
             "checksum": str(artifact.get("checksum") or ""),

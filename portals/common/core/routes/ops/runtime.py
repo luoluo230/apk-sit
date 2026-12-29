@@ -168,6 +168,7 @@ def ops_platform_runtime_flow_control():
             "payload": {
                 "run_mode": "agent" if use_agent_mode else "direct",
                 "desired_role": desired_role,
+                "desired_agent_id": bound_agent if use_agent_mode else "",
                 "desired_server_id": str(node.get("server_id") or ""),
                 "switch_required": bool(op == "start" and use_agent_mode and desired_role and current_role and current_role != desired_role),
                 "current_role": current_role,
