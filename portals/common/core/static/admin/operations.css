@@ -74,6 +74,9 @@
 .op-note[data-tone=ok],.ops-exec-event .ok {color:#087157;background:#e3f6ef}
 .op-note[data-tone=warn],#actRisk[data-level=medium],.ops-exec-event .warn {color:#915300;background:#fff4dc}
 #actRisk {padding:10px;border-radius:8px;color:#526481;background:#f5f7fb}
+.op-actions .op-receipt {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.op-actions .op-receipt .op-note,#execSummary .op-note {display:inline-block;font-size:13px;line-height:20px;font-weight:600;padding:3px 10px;border-radius:14px}
+.op-actions .op-receipt .op-note[hidden],#execSummary:empty {display:none}
 #execSummary {overflow:auto}
 #execSummary dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;margin:0;padding-bottom:24px;border-bottom:1px solid #e5ebf4}
 #execSummary dd {text-align:right;margin:0}

@@ -1,6 +1,6 @@
 <link rel="stylesheet" href="/static/project_ops_workspace.css?v=20261030-actions-w5">
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-4">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-7">
 <section class="record-page op-view op-actions ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}"
   data-ops-actions-page data-can-execute="{{ 'yes' if can_execute else 'no' }}">
   <div class="record-heading">
@@ -39,7 +39,7 @@
       </div>
     </section>
     <section class="record-card op-box">
-      <h2>执行结果</h2>
+      <h2 class="op-receipt">执行结果<span id="execStatus" class="op-note" hidden></span></h2>
       <div id="execMeta" role="status" class="op-note">请选择动作和目标，执行前请先预检查。</div>
       <div id="execSummary"></div>
       <h2>风险评估</h2>
@@ -92,5 +92,5 @@
   </div>
 </section>
 <script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
-<script src="/static/admin/action_selection.js?v=20261230-6"></script>
-<script src="/static/ops_platform_actions.js?v=20261230-5"></script>
+<script src="/static/admin/action_selection.js?v=20261230-7"></script>
+<script src="/static/ops_platform_actions.js?v=20261230-7"></script>

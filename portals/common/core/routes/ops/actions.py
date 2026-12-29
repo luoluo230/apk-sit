@@ -207,6 +207,7 @@ def ops_platform_actions_validate():
 
     return jsonify({
         "ok": True,
+        "response_at": ops_helpers._now_iso(),
         "message": "预检通过",
         "risk": validation.get("risk"),
         "domain": validation.get("domain"),
@@ -247,6 +248,7 @@ def ops_platform_actions_approval():
     return jsonify({
         "ok": True,
         "message": "审批已发起，请在审批通过后执行。",
+        "response_at": ops_helpers._now_iso(),
         "approval_id": aid,
         "approval_target_id": validation.get("approval_target_id"),
         "approval_center": "/admin/approval",
@@ -305,7 +307,7 @@ def ops_platform_actions_execute():
 
     result = ops_helpers._execute_validated(payload, node, validation)
     status = 200 if result.get("ok") else 502
-    return jsonify(result), status
+    return jsonify({**result, "response_at": ops_helpers._now_iso()}), status
 
 
 

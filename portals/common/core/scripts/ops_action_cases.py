@@ -35,6 +35,9 @@ def check_actions(page, base, out):
         request = sample.value.request.post_data_json
         assert request["topology_id"] == "default-qa" and request["target_key"] == key
         page.locator("#execMeta").get_by_text("预检通过", exact=False).wait_for()
+        stamp = page.evaluate("t => new Date(t).toLocaleString('zh-CN', {hour12:false})",
+                              sample.value.json()["response_at"])
+        assert stamp in page.inner_text("#execSummary") and page.inner_text("#execStatus") == "预检通过"
         page.screenshot(path=out / "actions.png")
         check_widths(page)
         token = page.locator('meta[name="csrf-token"]').first.get_attribute("content")
@@ -52,12 +55,14 @@ def check_actions(page, base, out):
         page.click("#btnValidate")
         page.locator("#execMeta").get_by_text("变更单", exact=False).wait_for()
         page.fill("#actTicket", "TEST-APPROVAL-ONLY")
+        assert page.is_hidden("#execStatus") and not page.inner_text("#execSummary")
         page.fill("#actReason", "本机检查")
         page.fill("#actApprover", "林遥")
         with page.expect_response(api + "actions/approval") as approval:
             page.click("#btnCreateApproval")
         assert approval.value.ok
         page.locator("#execMeta").get_by_text(approval.value.json()["approval_id"], exact=False).wait_for()
+        assert page.inner_text("#execStatus") == "待审批" and approval.value.json()["response_at"]
         check_approval_feedback(page, base, api, approval.value.json()["approval_id"], headers, out)
         assert not any(call.endswith("/execute") for call in calls)
         print("Stale links, manual selection, reload, validate once, stale POST, cancel and approval PASS", flush=True)

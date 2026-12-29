@@ -57,10 +57,10 @@ def check_inspector(page, base, out):
         print("Persisted and reloaded", desc, group, notes, flush=True)
 
     assert not binding_calls, binding_calls
-    check_binding(page, base, scope, select, read)
+    check_binding(page, base, scope, select, read, out)
 
 
-def check_binding(page, base, scope, select, read):
+def check_binding(page, base, scope, select, read, out):
     from urllib.parse import urlsplit
 
     api = base + "/api/ops-platform/"
@@ -106,10 +106,10 @@ def check_binding(page, base, scope, select, read):
     assert good.ok and good.json()["bindings"]["game-01"] == aid
     print("Cross-environment binding rejected for matching service IDs", flush=True)
 
-    check_lifecycle(page, base, select, dict(node, agent_id=aid, service_id="inspect-service"))
+    check_lifecycle(page, base, select, out, dict(node, agent_id=aid, service_id="inspect-service"))
 
 
-def check_lifecycle(page, base, select, target):
+def check_lifecycle(page, base, select, out, target):
     from services.ops.storage import _load_agent_jobs
     from services.ops.diagnostics import _save_change_freeze
 
@@ -167,11 +167,25 @@ def check_lifecycle(page, base, select, target):
                 decision = tab.request.post(base + "/admin/approval/" + approval + "/approve",
                                             data={}, headers={"X-CSRFToken": token})
                 assert decision.ok
+                tab.route("**/api/ops-platform/agent/jobs?*", lambda route: route.abort(), times=1)
                 with tab.expect_response(api + "actions/execute") as executed:
                     tab.click("#btnExecute")
                     tab.get_by_role("button", name="确认执行", exact=True).click()
                 assert executed.value.ok, executed.value.text()[:200]
                 job_id = executed.value.json()["data"]["job_id"]
+                expect(tab.locator("#execStatus")).to_have_text("已入队")
+                expect(tab.locator("#execSummary")).to_contain_text(job_id)
+                expect(tab.locator("#execEvents")).to_contain_text(job_id)
+                expect(tab.locator("#queueTableWrap")).to_contain_text("队列读取失败")
+                expect(tab.locator("#btnExecute")).to_be_enabled()
+                expect(tab.locator("#execMeta")).to_contain_text("已入队")
+                assert "成功" not in tab.inner_text("#execMeta") and executed.value.json()["response_at"]
+                tab.evaluate("window.scrollTo(0, 0)")
+                tab.screenshot(path=out / "queued.png", full_page=True)
+                tab.click('[data-ops-act-tab="queue"]')
+                tab.click("#btnRefreshQueue")
+                expect(tab.locator("#queueTableWrap")).to_contain_text(job_id)
+                print("Receipt survives queue outage, event and refreshed job ID agree", flush=True)
                 queued = _load_agent_jobs()
                 assert len(queued) == len(jobs) + 1
                 job = next(row for row in queued if row["job_id"] == job_id)

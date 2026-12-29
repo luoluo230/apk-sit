@@ -100,6 +100,10 @@
     state.catalog=(catalog.actions||catalog.catalog||catalog.data||[]);
     renderCatalog();
     controls.initialize(targetsResp.ok && catalog.ok);
+    renderEvents(events);
+  }
+
+  function renderEvents(events){
     const list=$('execEvents'); list.innerHTML='';
     const items=(events.events||[]).slice(0,12);
     if(!events.ok) {
@@ -107,7 +111,7 @@
       return;
     }
     if(!items.length){
-      list.innerHTML='<div class="ops-workspace-empty"><strong>暂无执行事件</strong><span>预检查或执行动作后，结果与事件将显示在这里。</span></div>';
+      list.innerHTML='<div class="ops-workspace-empty"><strong>暂无执行事件</strong><span>执行动作后，可在这里查看事件。</span></div>';
       return;
     }
     items.forEach(it=>{
@@ -132,14 +136,27 @@
       out.textContent=raw;
     }
     $("execRawWrap").hidden = false;
+    const queued = d.ok && mode === "execute" && (d.result?.queued || d.data?.status === "PENDING");
     const awaitingApproval = d.ok && mode === "validate" && d.require_approval && !d.approved;
-    const status = d.degraded ? "降级执行" : awaitingApproval ? "未获批准" : d.ok ? "成功" : "失败";
+    const unknown = mode === "execute" && (!d._http_status || d.error === "non_json_response" || d.ok == null);
+    const status = unknown ? "结果未知" : !d.ok ? "失败" : queued ? "已入队" :
+      d.degraded ? "降级执行" : awaitingApproval ? "未获批准" :
+      ({validate:"预检通过", approval:"待审批", execute:"执行成功"})[mode];
+    const tone = unknown ? "warn" : !d.ok ? "error" :
+      queued || d.degraded || awaitingApproval || mode === "approval" ? "warn" : "ok";
     const labels = {ticket_id:"变更单", reason:"原因", approver:"审批人", target:"目标"};
     const missing = (d.missing || []).map(field => labels[field] || field).join("、");
-    const detail = d.error === "approval_required" ? "请先完成审批，再重新预检。"
+    const detail = unknown ? "请先核对任务队列，避免重复执行。" :
+      queued ? "等待 Agent 执行，请在任务队列核对最终结果。" : d.error === "approval_required" ? "请先完成审批，再重新预检。"
       : missing ? "请补充" + missing : d.message || d.error || "请查看原始响应";
-    $("execMeta").textContent = [status, detail, d.trace_id, d.approval_id].filter(Boolean).join(" · ");
-    $("execMeta").dataset.tone = d.degraded || awaitingApproval ? "warn" : d.ok ? "ok" : "error";
+    const badge = $("execStatus");
+    badge.hidden = false;
+    badge.textContent = status;
+    badge.dataset.tone = $("execMeta").dataset.tone = tone;
+    $("execMeta").textContent = [...new Set([status, detail, d.trace_id, d.approval_id].filter(Boolean))].join(" · ");
+    if (queued && d.validation?.approved && d.validation.require_approval) {
+      $("actRisk").textContent = "高风险，提交时审批已通过。请核对任务的最终执行结果。";
+    }
     if ((mode === "validate" && d.ok && d.require_approval) || d.error === "approval_required") {
       $("actRisk").textContent = d.approved ? "高风险，本次预检时目标与变更单的审批已通过。" : "高风险，当前变更尚未通过审批。";
     }
@@ -152,14 +169,19 @@
         const msg=s.message||s.detail||s.error||'';
         return '<tr><td>'+esc(name)+'</td><td>'+esc(st)+'</td><td>'+esc(msg)+'</td></tr>';
       }).join('');
-      sum.innerHTML = rows
-        ? '<table class="ops-exec-table"><thead><tr><th>步骤</th><th>结果</th><th>说明</th></tr></thead><tbody>'+rows+'</tbody></table>'
-        : '<dl><dt>目标节点</dt><dd>'+esc(req.node_id || req.agent_id)+'</dd>'
-          +'<dt>动作类型</dt><dd>'+esc($("actType").selectedOptions[0].text)+'</dd>'
-          +'<dt>操作</dt><dd>'+esc(({validate:"预检查",approval:"发起审批",execute:"执行"})[mode])+'</dd>'
-          +'<dt>返回结果</dt><dd>'+esc(status)+'</dd></dl>';
+      const time = Date.parse(d.response_at);
+      const stamp = Number.isFinite(time) ? new Date(time).toLocaleString("zh-CN", {hour12:false}) : "—";
+      const job = queued ? d.data?.job_id || d.result?.job_id : "";
+      sum.innerHTML = '<dl><dt>目标节点</dt><dd>'+esc(req.node_id || req.agent_id || req.target)+'</dd>'
+        +'<dt>动作类型</dt><dd>'+esc($("actType").selectedOptions[0].text)+'</dd>'
+        +'<dt>响应时间</dt><dd>'+esc(stamp)+'</dd>'
+        +(job ? '<dt>任务编号</dt><dd>'+esc(job)+'</dd>' : '')
+        +'<dt>返回结果</dt><dd><span class="op-note" data-tone="'+tone+'">'+esc(status)+'</span></dd></dl>'
+        +(rows ? '<table class="ops-exec-table"><thead><tr><th>步骤</th><th>结果</th><th>说明</th></tr></thead><tbody>'+rows+'</tbody></table>' : '');
     }
-    if(mode==='execute' && d.ok) await loadAgentRegistryAndQueue();
+    if (mode === "execute") {
+      await Promise.allSettled([loadAgentRegistryAndQueue(), OpsApi.loadEvents(30, state).then(renderEvents)]);
+    }
     return d;
   }
 

@@ -37,7 +37,10 @@ window.actionSelection = function actionSelection(state, submit) {
     $("execMeta").textContent = target() && action.value
       ? "已选择动作和目标，执行前请先预检查。" : "请选择动作和目标，执行前请先预检查。";
     $("execMeta").dataset.tone = "";
+    $("execStatus").hidden = true;
+    $("execStatus").textContent = "";
     $("execSummary").replaceChildren();
+    $("execRawWrap").open = false;
     $("execRawWrap").hidden = true;
     $("execOutput").textContent = "";
   }
