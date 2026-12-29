@@ -92,6 +92,8 @@ def _visual_editor_normalize_modules(modules, portal_kind):
                 'type': module_type,
                 'title': str(item.get('title') or '').strip(),
                 'description': str(item.get('description') or '').strip(),
+                **({key: str(item.get(key) or '').strip() for key in ('local_title', 'local_summary')}
+                   if portal_kind == 'dev' and module_type == 'products' else {}),
                 'enabled': item.get('enabled', True) is not False,
                 'order': index + 1,
                 'limit': item.get('limit') if str(item.get('limit') or '').strip() else '',
@@ -108,7 +110,14 @@ def _visual_editor_normalize_modules(modules, portal_kind):
     return cleaned
 
 
-def _visual_editor_product_options():
+def _visual_editor_product_options(portal_kind):
+    if portal_kind == 'dev':
+        from routes.products_public import _display_product_intro, _display_product_name
+
+        rows = (item for item in products_db if item.get("id")) if isinstance(products_db, list) else ()
+        return [dict(id=str(item["id"]), name=_display_product_name(item), intro=_display_product_intro(item))
+                for item in sorted(rows, key=lambda p: (p.get("order", 999), p.get("updated_at", "")))]
+
     options = []
     for product in (products_db if isinstance(products_db, list) else []):
         product_id = str(product.get('id') or '').strip()
@@ -137,7 +146,7 @@ def render_site_config_visual_editor(portal_kind, get_csrf_token):
     company = get_company_profile()
     portal = get_player_portal_content() if portal_kind == 'player' else get_dev_portal_content()
     modules = _visual_editor_normalize_modules(portal.get('home_modules'), portal_kind)
-    product_options = _visual_editor_product_options()
+    product_options = _visual_editor_product_options(portal_kind)
     portal_label = '玩家官网' if portal_kind == 'player' else '开发者官网'
     company_name = _clean_display_text(company.get('company_name') or portal.get('site_name') or '星云游戏站', '星云游戏站')
     return render_template(

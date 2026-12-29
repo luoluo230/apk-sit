@@ -53,6 +53,10 @@ def save_visual_editor(portal_kind: str, payload: Dict[str, Any], normalize_modu
             if not key or key in seen:
                 return {"error": "模块标识为空或重复，请检查模块列表"}, 400
             seen.add(key)
+            if item["type"].strip() == "products":
+                for field in ("local_title", "local_summary"):
+                    if field in item and not isinstance(item[field], str):
+                        return {"error": "产品入口的本地标题和摘要须为文本"}, 400
     modules = normalize_modules_fn(payload.get("home_modules"), portal_kind)
     hero_gallery_urls = normalize_local_media_urls(payload.get("hero_gallery_urls") or [], max_count=12)
 

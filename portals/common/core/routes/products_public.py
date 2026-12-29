@@ -164,6 +164,8 @@ def _normalize_modules(portal_content, defaults):
                 "type": mtype,
                 "title": str(item.get("title") or "").strip(),
                 "description": str(item.get("description") or "").strip(),
+                "local_title": str(item.get("local_title") or "").strip(),
+                "local_summary": str(item.get("local_summary") or "").strip(),
                 "order": order,
                 "size": str(item.get("size") or "full").strip() or "full",
                 "limit": limit,

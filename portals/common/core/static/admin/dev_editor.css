@@ -12,7 +12,7 @@ header h1,.editor-layout h2 {margin:0;font:bold 24px/32px "Microsoft YaHei",sans
 .editor-layout .glass-panel {border-radius:12px;overflow-wrap:anywhere;background:#142039;border:1px solid #2a3956;padding:24px;box-shadow:none;backdrop-filter:none}
 button,input,textarea,select {font:inherit;max-width:100%;min-width:0}
 button,header a,summary {cursor:pointer}
-header a[href],#saveLayoutBtn,#moduleInspector button,.library-button,.editor-jump {
+header a[href],#saveLayoutBtn,:is(#moduleInspector,.layout-fields) button,.library-button,.editor-jump {
     display:inline-flex;align-items:center;justify-content:center;min-height:40px;color:#ecf3ff;background:#0f192d;
     font:inherit;font-weight:bold;border-radius:8px;padding:0 14px;border:1px solid #354563;text-decoration:none;box-shadow:none
 }
@@ -42,16 +42,26 @@ button:not(:disabled):hover,header a:hover,.editor-jump:hover {border-color:#a5b
 .portal-input,.portal-select,.portal-textarea {display:block;background:#0f192d;border:1px solid #354563;color:#ecf3ff;border-radius:8px;font:inherit;padding:8px 14px;height:40px}
 .portal-textarea {resize:vertical;min-height:40px;max-height:280px;height:auto;field-sizing:content}
 #module_description {height:auto;min-height:40px}
+.editor-layout [hidden],.local-image-picker>div:empty,#moduleInspector .local-image-picker button[hidden] {display:none}
+.local-image-picker {position:relative}
+.local-image-picker>span {display:block;line-height:38px;color:#ecf3ff;background:#0f192d;border:1px solid #354563;border-radius:8px;padding:0 14px}
+.local-image-picker input[type=file] {position:absolute;inset:0 0 auto;width:100%;height:40px;opacity:0;cursor:pointer}
+.local-image-picker:has(input:focus-visible)>span {outline:2px solid #a5b4fc;outline-offset:2px}
+.local-image-picker:hover>span {border-color:#a5b4fc}
+.local-image-picker img,.product-entry-image {object-fit:cover;max-width:100%;max-height:110px;border-radius:8px}
+.product-entry-title {font:bold 22px/30px "Microsoft YaHei",sans-serif;color:#17243d;margin:10px 0}
+#moduleInspector .local-image-picker button {margin-top:8px}
+.layout-fields {margin-top:18px}
 #moduleInspector {margin-top:29px}
 #moduleInspector>*+*,.panel-block+.panel-block {margin-top:11px}
 .editor-fields>.panel-block+.panel-block,.editor-advanced .grid>.panel-block,.glass-panel .grid>.panel-block {margin-top:0}
 .editor-note {font-size:13px;color:#bfcef0;background:#1e3151;padding:10px;border-radius:8px}
-.editor-advanced {margin-top:24px}
+.editor-advanced {margin:0}
 .editor-advanced summary {color:#bfcef0;font-weight:bold;padding:8px 0}
 .editor-advanced .portal-textarea {height:84px}
 .portal-select[multiple] {height:130px}
-#moduleInspector .grid {gap:10px;margin-block:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))}
-#moduleInspector .grid>* {min-width:0}
+:is(#moduleInspector,.layout-fields) .grid {gap:10px;margin-block:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))}
+:is(#moduleInspector,.layout-fields) .grid>* {min-width:0}
 .editor-canvas.is-flow {display:flex;flex-direction:column;min-height:auto}
 .editor-canvas.is-flow .editor-card {min-height:240px;cursor:pointer}
 .editor-canvas.is-flow .resize-handle {display:none}
@@ -87,5 +97,5 @@ button:not(:disabled):hover,header a:hover,.editor-jump:hover {border-color:#a5b
     body main[class] {padding:14px}
     #saveStatus {width:100%;max-width:none}
     header a[href],#saveLayoutBtn {padding:0 10px;font-size:13px}
-    #moduleInspector .grid {grid-template-columns:minmax(0,1fr)}
+    :is(#moduleInspector,.layout-fields) .grid {grid-template-columns:minmax(0,1fr)}
 }

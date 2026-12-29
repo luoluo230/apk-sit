@@ -128,7 +128,7 @@
         }
     </style>
     {% if portal_kind == 'dev' %}
-    <link rel="stylesheet" href="/static/admin/dev_editor.css?v=20261230-2">
+    <link rel="stylesheet" href="/static/admin/dev_editor.css?v=20261230-4">
     <script src="/static/admin/dev_editor.js?v=20261229-1"></script>
     {% endif %}
 </head>
@@ -166,6 +166,8 @@
                 <section class="glass-panel module-tree">
                     <h2>页面模块</h2>
                     <div id="moduleList"></div>
+                </section>
+                <section class="glass-panel">
                     <a class="editor-jump" href="#editorCanvas">查看画布 ↓</a>
                     <h2>添加展示模块</h2>
                     <div class="library-grid">
@@ -221,6 +223,8 @@
                         </div>
                         {% endfor %}
                     </div>
+                </section>
+                <section class="glass-panel">
                     <details class="editor-advanced">
                     <summary>媒体、导航与产品配置</summary>
                     <div class="mt-4 grid gap-4 md:grid-cols-2">
@@ -351,15 +355,15 @@
                             <textarea id="module_description" class="portal-textarea" rows="4"></textarea>
                         </div>
 {% if portal_kind == 'dev' %}
-                        <div class="editor-fields">
-                            <div class="panel-block">
-                                <label class="panel-label" for="module_cta_text">按钮文案</label>
-                                <input id="module_cta_text" class="portal-input">
-                            </div>
-                            <div class="panel-block">
-                                <label class="panel-label" for="module_cta_link">按钮链接</label>
-                                <input id="module_cta_link" class="portal-input">
-                            </div>
+                        <div id="productLocalFields" class="editor-fields" hidden>
+                            <div><label class="panel-label" for="module_local_title">本地标题</label>
+                                <input id="module_local_title" class="portal-input" placeholder="沿用首页标题"></div>
+                            <div><label class="panel-label" for="module_local_summary">本地摘要</label>
+                                <textarea id="module_local_summary" class="portal-textarea" rows="1" placeholder="沿用首页简介"></textarea></div>
+                        </div>
+                        <div class="panel-block" id="moduleImageField">
+                            <label class="panel-label" for="module_image_picker">本地图片</label>
+                            <input id="module_image_url" type="hidden" readonly>
                         </div>
                         <div class="editor-order">
                             <button type="button" id="moveEarlier" title="上移顺序">上移</button>
@@ -369,20 +373,26 @@
                             <button id="cloneModuleBtn" type="button" class="rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-100">复制</button>
                             <button id="deleteModuleBtn" type="button" class="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">删除</button>
                         </div>
-                        <div class="editor-note">主视觉模块的标题、描述和按钮优先于首页配置。</div>
-                        <div class="grid gap-4 md:grid-cols-2">
+                        <div class="editor-fields" id="moduleButtonFields">
                             <div class="panel-block">
-                                <label class="panel-label" for="module_image_url">本地图片</label>
-                                <input id="module_image_url" class="portal-input" readonly>
+                                <label class="panel-label" for="module_cta_text">按钮文案</label>
+                                <input id="module_cta_text" class="portal-input">
                             </div>
+                            <div class="panel-block">
+                                <label class="panel-label" for="module_cta_link">按钮链接</label>
+                                <input id="module_cta_link" class="portal-input">
+                            </div>
+                        </div>
+                        <div class="editor-note" id="heroPriority">主视觉模块的标题、描述和按钮优先于首页配置。</div>
+                        <div id="moduleExtraMedia">
                             <div class="panel-block">
                                 <label class="panel-label" for="module_video_url">本地视频</label>
                                 <input id="module_video_url" class="portal-input" readonly>
                             </div>
-                        </div>
-                        <div class="panel-block">
-                            <label class="panel-label" for="module_media_urls">本地图集</label>
-                            <textarea id="module_media_urls" class="portal-textarea" rows="3" readonly></textarea>
+                            <div class="panel-block">
+                                <label class="panel-label" for="module_media_urls">本地图集</label>
+                                <textarea id="module_media_urls" class="portal-textarea" rows="3" readonly></textarea>
+                            </div>
                         </div>
 {% else %}
                         <div class="grid gap-4 md:grid-cols-2">
@@ -409,6 +419,13 @@
                                 <input id="module_cta_link" class="portal-input">
                             </div>
                         </div>
+{% endif %}
+{% if portal_kind == 'dev' %}
+                    </div>
+                </section>
+                <section class="glass-panel" id="moduleLayoutPanel">
+                    <h2>数据与布局</h2>
+                    <div class="layout-fields">
 {% endif %}
                         <div class="grid gap-4 md:grid-cols-2">
                             <div class="panel-block">
@@ -486,6 +503,8 @@
             'module_type',
             'module_title',
             'module_description',
+            'module_local_title',
+            'module_local_summary',
             'module_image_url',
             'module_video_url',
             'module_media_urls',
@@ -578,7 +597,30 @@
             const picker = wrapper.querySelector('input[type="file"]');
             picker.disabled = readOnlyPreview;
             const preview = wrapper.querySelector('div');
-            const refresh = () => renderMediaCards(preview, input.value || '', kind);
+            const localImage = portalKind === 'dev' && fieldId === 'module_image_url';
+            const clear = document.createElement('button');
+            if (localImage) {
+                wrapper.className = 'local-image-picker';
+                wrapper.querySelector('label').remove();
+                picker.id = 'module_image_picker';
+                const label = document.createElement('span');
+                label.textContent = '选择图片';
+                picker.before(label);
+                clear.type = 'button';
+                clear.textContent = '清除图片';
+                clear.disabled = readOnlyPreview;
+                clear.onclick = () => {
+                    input.value = '';
+                    input.dispatchEvent(new Event('input', {bubbles:true}));
+                    picker.focus();
+                };
+                wrapper.appendChild(clear);
+            }
+            const refresh = () => {
+                if (localImage) clear.hidden = !input.value;
+                if (localImage && !input.value) preview.replaceChildren();
+                else renderMediaCards(preview, input.value || '', kind);
+            };
             mediaRefreshers[fieldId] = refresh;
             refresh();
             input.addEventListener('input', refresh);
@@ -692,6 +734,8 @@
                 image_url: base.image_url || '',
                 video_url: base.video_url || '',
                 media_urls: Array.isArray(base.media_urls) ? base.media_urls : [],
+                local_title: base.local_title || '',
+                local_summary: base.local_summary || '',
                 cta_text: base.cta_text || '',
                 cta_link: base.cta_link || '',
                 layout: {
@@ -763,8 +807,17 @@
             return productOptions.find((item) => item.id === productId) || null;
         }
 
+        function visibleProducts() {
+            const ids = state.portal.visible_product_ids?.split(',').filter(Boolean) || [];
+            return ids.length ? ids.map(productById).filter(Boolean) : productOptions;
+        }
+
         function preferredFeaturedProduct() {
             const featuredIds = String(state.portal.featured_product_ids || '').split(',').map((item) => item.trim()).filter(Boolean);
+            if (devEditor) {
+                const visible = visibleProducts();
+                return visible.find(product => featuredIds.includes(product.id)) || visible[0] || null;
+            }
             if (featuredIds.length) {
                 return productById(featuredIds[0]);
             }
@@ -794,6 +847,19 @@
             }
 
             if (module.type === 'products') {
+                const entryName = module.local_title || (devEditor?.flow() ? '游戏产品入口' : heroProduct?.name || '游戏产品');
+                const summary = module.local_summary || (devEditor?.flow() ? '' : heroProduct?.intro) || module.description || state.portal.games_description || '';
+                if (devEditor) return `
+                    <div class="editor-card-surface">
+                        <div class="module-pill bg-violet-100 text-violet-700">${title}</div>
+                        <h3 class="product-entry-title">${escapeHtml(entryName)}</h3>
+                        <p>${escapeHtml(summary)}</p>
+                        ${module.image_url ? '<img class="product-entry-image" alt="" src="' + escapeHtml(module.image_url) + '">' : ''}
+                        <div class="mt-4 space-y-2 text-sm text-slate-600">
+                            ${visibleProducts().slice(0, Number(module.limit) || (devEditor.flow() ? 6 : 4)).map(item => '<div>' + escapeHtml(item.name) + '</div>').join('') || '暂无产品'}
+                        </div>
+                    </div>
+                `;
                 return `
                     <div class="editor-card-surface">
                         <div class="flex items-start justify-between gap-3">
@@ -1000,6 +1066,10 @@
         function renderInspector() {
             devEditor?.refresh();
             const module = getSelectedModule();
+            if (devEditor) {
+                document.getElementById('moduleLayoutPanel').hidden = !module;
+                document.getElementById('module_source').parentElement.hidden = module?.type === 'products';
+            }
             if (!module) {
                 moduleInspector.classList.add('hidden');
                 emptyInspector.classList.remove('hidden');
@@ -1012,6 +1082,15 @@
                 .join('');
             document.getElementById('module_title').value = module.title || '';
             document.getElementById('module_description').value = module.description || '';
+            if (devEditor) {
+                const products = module.type === 'products';
+                document.getElementById('productLocalFields').hidden = !products;
+                document.getElementById('moduleButtonFields').hidden = products;
+                document.getElementById('moduleExtraMedia').hidden = products;
+                document.getElementById('heroPriority').hidden = module.type !== 'hero';
+                document.getElementById('module_local_title').value = module.local_title || '';
+                document.getElementById('module_local_summary').value = module.local_summary || '';
+            }
             document.getElementById('module_image_url').value = module.image_url || '';
             document.getElementById('module_video_url').value = module.video_url || '';
             document.getElementById('module_media_urls').value = (module.media_urls || []).join('\n');
@@ -1088,6 +1167,10 @@
                 image_url: module.image_url,
                 video_url: module.video_url,
                 media_urls: module.media_urls || [],
+                ...(devEditor && module.type === 'products' ? {
+                    local_title: module.local_title,
+                    local_summary: module.local_summary,
+                } : {}),
                 cta_text: module.cta_text,
                 cta_link: module.cta_link,
                 layout: {
@@ -1165,6 +1248,8 @@
                     if (id === 'module_type') module.type = input.value || 'text';
                     if (id === 'module_title') module.title = input.value || '';
                     if (id === 'module_description') module.description = input.value || '';
+                    if (id === 'module_local_title') module.local_title = input.value;
+                    if (id === 'module_local_summary') module.local_summary = input.value;
                     if (id === 'module_image_url') module.image_url = input.value || '';
                     if (id === 'module_video_url') module.video_url = input.value || '';
                     if (id === 'module_media_urls') module.media_urls = input.value.replace(/\n/g, ',').split(',').map((item) => item.trim()).filter(Boolean);

@@ -167,4 +167,93 @@ def check_home(page, base, out):
     assert page.input_value("#secondary_link") == "//example.invalid"
     page.reload()
     assert page.input_value("#secondary_link") == "/dashboard"
+    check_product_entry(page, base, url, out)
     print("Editor flow and visual homepage links, module override, invalid input and reload PASS", flush=True)
+
+
+def check_product_entry(page, base, url, out):
+    def select_product():
+        page.locator("#moduleList .module-item").nth(1).click()
+        assert page.input_value("#module_type") == "products"
+        assert page.is_visible("#module_local_title") and not page.is_visible("#module_cta_link")
+
+    def save():
+        with page.expect_response(url + "/save") as saved:
+            page.click("#saveLayoutBtn")
+        assert saved.value.ok, saved.value.status
+        return saved.value.request.post_data_json
+
+    title, summary = "本地展示 <测试>", "查看本机产品 & 详情"
+    select_product()
+    page.fill("#module_local_title", title)
+    page.fill("#module_local_summary", summary)
+    page.select_option("#layoutMode", "flow")
+    assert page.locator(".product-entry-title").inner_text() == title
+    page.evaluate("window.scrollTo(0,0)")
+    page.screenshot(path=out / "products.png", animations="disabled")
+    data = dict(name="product.png", mimeType="image/png", buffer=(out / "products.png").read_bytes())
+    with page.expect_response("**/admin/media/upload") as uploaded:
+        page.set_input_files("#module_image_picker", data)
+    assert uploaded.value.ok
+    asset = uploaded.value.json()["file"]["url"]
+    page.locator(".product-entry-image").wait_for()
+    page.locator("#moduleList .module-item").first.click()
+    assert not page.is_visible("#module_local_title") and page.input_value("#module_image_url") != asset
+    select_product()
+    for mode in ("flow", "visual"):
+        page.select_option("#layoutMode", mode)
+        payload = save()
+        page.goto(base + "/")
+        entry = page.locator("#games")
+        assert title in entry.inner_text() and summary in entry.inner_text()
+        assert entry.locator("img").first.get_attribute("src") == asset
+        assert page.request.get(base + asset).body() == data["buffer"]
+        page.goto(url)
+        select_product()
+        assert page.input_value("#module_local_title") == title
+        assert page.input_value("#module_local_summary") == summary
+        assert page.input_value("#module_image_url") == asset
+    payload["home_modules"][1]["local_title"] = ["invalid"]
+    headers = {"X-CSRFToken": page.locator('meta[name="csrf-token"]').first.get_attribute("content")}
+    assert page.request.post(url + "/save", headers=headers, data=payload).status == 400
+    page.reload()
+    select_product()
+    assert page.input_value("#module_local_title") == title
+    page.fill("#module_local_title", "")
+    page.fill("#module_local_summary", "")
+    page.get_by_role("button", name="清除图片", exact=True).click()
+    assert not page.input_value("#module_image_url")
+    for mode in ("flow", "visual"):
+        page.select_option("#layoutMode", mode)
+        save()
+        page.goto(base + "/")
+        entry = page.locator("#games")
+        assert title not in entry.inner_text() and summary not in entry.inner_text()
+        assert entry.locator("h2,h3").first.inner_text().strip()
+        assert asset not in entry.inner_html()
+        page.goto(url)
+        select_product()
+    from repositories.admin.projects_repo import upsert_project
+
+    for suffix in ("A", "B"):
+        pid = "editor" + suffix.lower()
+        upsert_project(pid, dict(name=pid, game_id=pid, server_mode="topology",
+                                created_by="林遥", status="active"))
+        created = page.request.post(base + "/admin/products", headers=headers,
+                                    form=dict(id=pid, project_id=pid, name="验收产品" + suffix, intro="简介" + suffix))
+        assert created.ok, created.status
+    for visible, expected in ((["editora", "editorb"], "B"), (["editora"], "A")):
+        page.goto(url)
+        select_product()
+        page.click(".editor-advanced summary")
+        page.select_option("#featured_product_ids", "editorb")
+        page.select_option("#visible_product_ids", visible)
+        assert page.inner_text(".product-entry-title") == "验收产品" + expected
+        assert page.inner_text(".product-entry-title + p") == "简介" + expected
+        save()
+        page.goto(base + "/")
+        assert page.inner_text("#games h3") == "验收产品" + expected
+        assert page.inner_text("#games h3 + p") == "简介" + expected
+        if expected == "A":
+            assert "验收产品B" not in page.inner_text("#games")
+    print("Dev product override, image upload, isolation, both layouts, invalid input, clear and visibility PASS", flush=True)
