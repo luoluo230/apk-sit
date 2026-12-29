@@ -269,3 +269,7 @@ role2 对照发现非试点项目顶栏 375 宽重叠，1440 下环境和用户�
 - 项目设置路由实际读取 project_settings.css?v=20261230-members 和 /admin/projects/get/{id}?view=members。memberBoard1→memberBoard7 使用七名隔离成员，卡片 x264 y160、1144×610，工具栏和表头各列边界与设计一致。六档、保护负责人、角色、筛选与清空复验。保留项目编辑者、查看者及实际分组顺序。整图差异由 120,903 变为 30,524，正文由 93,342 变为 2,963 像素。顶栏项目切换、未读、导航、角色文字、顺序及图标栅格有差异，严格视觉 PARTIAL。
 - directory5 截图超时，调整截图等待上限后 directory6 已验 18 个账号、七档、分页、权限回写、乱序、失败重试、取消、停用、恢复、删除及回读。平台账号保护 admin，不以参考图虚构登录记录。matrix32 的 50 个入口六档无整页横向溢出、页面异常或 5xx。reference15 保留原 15 屏并追加两屏，严格比对 17 组均存在差异。
 - 复验用 platform_browser_gate.py 的 --members-board 与 --accounts，分别输出到独立目录，再为 tools/p7_reference/compare.py 的原三项参数追加两次 --populated <目录>。两个测试已加入 release-platform-gate.yml，隔离账号截图不上传。
+
+## 01C.1 首页跳转检查
+
+[eb09bd7 首次运行](https://github.com/luoluo230/apk-sit/actions/runs/52592424867/job/162737079863) 已跳至 /docs，在等待 load 时达到 5.5 秒上限。为导航单独保留 20 秒上限，验证真实主文档响应、完整加载、精确 URL、对应页面容器内可见标题，页面错误不能冒充成功。04C/edHome6.log 的两种首页布局各点击文档中心和数据分析，四次 200，另验主推、图片上传、隔离、非法输入与重载。

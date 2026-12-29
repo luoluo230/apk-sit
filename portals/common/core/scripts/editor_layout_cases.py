@@ -120,6 +120,7 @@ def check_layout(page, out):
 
 def check_home(page, base, out):
     """Use the combined deployment to read the actual homepage after saving."""
+    page.set_default_navigation_timeout(20000)
     page.route("https://**/*", lambda route: route.abort())
     url = base + "/admin/site-config/editor/dev"
     assert page.goto(url).ok
@@ -143,9 +144,15 @@ def check_home(page, base, out):
         for name, path in (("查看文档", "/docs"), ("分析看板", "/dashboard")):
             link = page.get_by_role("link", name=name, exact=True)
             assert link.get_attribute("href") == path
-            with page.expect_navigation() as target:
-                link.click()
-            assert target.value.ok and page.url == base + path
+            selector, title = (".doc-index", "文档中心") if path == "/docs" else (".analytics-page", "数据分析")
+            with page.expect_response(lambda response: response.url == base + path
+                                      and response.request.is_navigation_request(), timeout=20000) as target:
+                link.click(timeout=20000)
+            page.wait_for_url(base + path, wait_until="load")
+            heading = page.locator(selector + " h1")
+            heading.wait_for()
+            assert target.value.ok and page.url == base + path and heading.inner_text() == title
+            print("Homepage destination", mode, path, target.value.status, title, flush=True)
             page.goto(base + "/")
         page.screenshot(path=out / ("home-" + mode + ".png"))
         page.goto(url)
