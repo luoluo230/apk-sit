@@ -12,6 +12,7 @@
     const status = raw.toUpperCase();
     const severity = String((item && (item.severity || item.level)) || "").trim().toUpperCase();
 
+    if (status === "INTERRUPTED") return { tone: "warn", text: "刷新中断" };
     if (kind === "job") {
       if (["SUCCESS", "DONE", "COMPLETED"].includes(status)) return { tone: "ok", text: "成功" };
       if (["RUNNING", "IN_PROGRESS", "PROCESSING"].includes(status)) return { tone: "info", text: "执行中" };

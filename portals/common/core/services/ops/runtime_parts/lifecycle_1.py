@@ -36,8 +36,8 @@ def _service_starting_grace_active(service: Dict[str, Any], grace_sec: float = 1
         return False
     ts = _parse_iso_ts(service.get("updated_at"))
     if ts <= 0:
-        return True
-    return (_time_mod.time() - ts) <= max(10.0, float(grace_sec))
+        return False
+    return 0 <= (_time_mod.time() - ts) <= max(10.0, float(grace_sec))
 
 
 def _run_worker_safely(worker, run_id, *args):

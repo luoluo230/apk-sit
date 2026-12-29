@@ -58,6 +58,9 @@ def ops_platform_agent_register():
             "status": "ONLINE",
             "version": str(payload.get("version") or existing.get("version") or ""),
             "last_seen": now,
+            "os": payload.get("os") or existing.get("os"),
+            "arch": payload.get("arch") or existing.get("arch"),
+            "install_time": payload.get("install_time") or existing.get("install_time"),
             "display_name": str(payload.get("display_name") or existing.get("display_name") or agent_id),
             "port": int(payload.get("port") or existing.get("port") or 0),
             "remote_game_server_port": int(payload.get("remote_game_server_port") or payload.get("port") or existing.get("remote_game_server_port") or 0),
@@ -88,10 +91,8 @@ def ops_platform_agent_register():
     reg_v2[agent_id].pop("stale_reason", None)
     reg_v2[agent_id].pop("superseded_by", None)
     changes = ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
-    record_heartbeat(reg_v2[agent_id], payload)
-    if isinstance(payload.get("metrics"), dict):
-        ops_helpers._append_realtime_agent_sample({**reg_v2[agent_id], "metrics": payload["metrics"]})
     save_agent_changes({**changes, agent_id: reg_v2[agent_id]})
+    record_heartbeat(reg_v2[agent_id], payload)
     if agent_id == CANONICAL_LOCAL_AGENT_ID:
         ops_helpers._consolidate_runtime_agents_to_canonical(str(payload.get("project_id") or node.get("project_id") or ""))
     upgrade = ops_helpers._desired_agent_upgrade(agent_id, policy)
@@ -144,6 +145,9 @@ def ops_platform_agent_heartbeat():
             "status": str(payload.get("status") or prev.get("status") or "ONLINE"),
             "version": str(payload.get("version") or prev.get("version") or ""),
             "last_seen": now,
+            "os": payload.get("os") or prev.get("os"),
+            "arch": payload.get("arch") or prev.get("arch"),
+            "install_time": payload.get("install_time") or prev.get("install_time"),
             "display_name": str(payload.get("display_name") or prev.get("display_name") or agent_id),
             "port": int(payload.get("port") or prev.get("port") or 0),
             "remote_game_server_port": int(payload.get("remote_game_server_port") or prev.get("remote_game_server_port") or payload.get("port") or prev.get("port") or 0),
@@ -177,10 +181,8 @@ def ops_platform_agent_heartbeat():
     reg_v2[agent_id].pop("stale_reason", None)
     reg_v2[agent_id].pop("superseded_by", None)
     changes = ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
-    record_heartbeat(reg_v2[agent_id], payload)
-    if isinstance(payload.get("metrics"), dict):
-        ops_helpers._append_realtime_agent_sample({**reg_v2[agent_id], "metrics": payload["metrics"]})
     save_agent_changes({**changes, agent_id: reg_v2[agent_id]})
+    record_heartbeat(reg_v2[agent_id], payload)
     with job_transaction():
         all_jobs = ops_helpers._load_agent_jobs()
         jobs = list(scoped_jobs(all_jobs, node, agent_id))

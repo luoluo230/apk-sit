@@ -7,10 +7,10 @@ def check_lifecycle(tab, out):
            "/agent/detail?" in req.url else None)
     for resource in ("api", "agent_tables", "agent_panels", "agent_actions", "agent_detail", "agent_boot", "agent_logs"):
         url = tab.locator(f'script[src*="ops_platform_{resource}.js"]').get_attribute("src")
-        assert "20261229-lifecycle-2" in url, url
+        assert "20261230-sampling-1" in url, url
     for resource in ("services", "metrics", "charts"):
         url = tab.locator(f'script[src*="ops_platform_agent_{resource}.js"]').get_attribute("src")
-        assert "20261229-lifecycle-2" in url, url
+        assert "20261230-sampling-1" in url, url
     tab.locator("#detailMetaLine").get_by_text("开发环境", exact=False).wait_for(timeout=5500)
     assert "初始化失败" not in tab.inner_text("#detailFlash")
     assert tab.locator("#detailEditBtn").is_enabled()

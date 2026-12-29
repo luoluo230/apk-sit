@@ -8,17 +8,10 @@ from services.ops import shared_bootstrap as _boot
 globals().update({k: getattr(_boot, k) for k in dir(_boot) if not k.startswith("__")})
 
 from services.ops.agent_registry_metrics import (  # noqa: E402
-    _append_realtime_agent_sample,
-    _apply_service_metrics_from_agent,
     _build_agent_metric_series,
     _device_metrics_snapshot,
-    _ensure_agent_metrics_live,
-    _extract_control_metrics,
-    _inject_live_control_metrics,
-    _latest_realtime_metric,
     _overlay_live_metrics,
     _parse_iso_ts,
-    _realtime_metric_points,
     _sample_local_control_metrics,
 )
 

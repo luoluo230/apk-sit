@@ -115,6 +115,42 @@ def verify_result(handle, action, service_id):
     return job["job_id"]
 
 
+def check_live_metrics(page, base, handle, service_id, scope, child_pid):
+    from playwright.sync_api import expect
+
+    project, env = scope["project_id"], scope["env_key"]
+    query = f"env_key={env}&agent_id={AGENT}"
+    tab = page.context.new_page()
+    try:
+        with tab.expect_response(lambda r: "/agent/detail?" in r.url) as response:
+            tab.goto(f"{base}/admin/projects/{project}/agent-detail?{query}", timeout=25000)
+        data = response.value.json()
+        agent = data["agent"]
+        assert agent["metrics_live"] and agent["metrics_expires_in_ms"] > 0
+        assert "Windows" in agent["os"] and agent["arch"] in ("X64", "Arm64")
+        readings = agent["metrics"]["control"]
+        assert all(0 <= readings[k] <= 100 for k in ("cpu_percent", "mem_percent", "disk_percent"))
+        assert readings["rtt_ms"] >= 0 and readings["qps"] >= 0
+        history = data["metrics_history"]["points"]
+        assert len(history) >= 2 and len({p["time"] for p in history}) == len(history)
+        service = next(s for s in data["services"] if s["service_id"] == service_id)
+        memory = service["metrics"]["service_memory_mb"]
+        process = psutil.Process(child_pid)
+        assert process.ppid() == handle[0].pid
+        rss = process.memory_info().rss / 1024**2
+        assert memory > 0 and abs(memory - rss) < max(12, rss * .3), (memory, rss)
+        footer = tab.locator("#tab-overview .agent-system-footer")
+        expect(footer).to_contain_text(agent["os"])
+        expect(footer).to_contain_text(agent["arch"])
+        expect(tab.locator("#tab-overview .agent-chart-head strong").first).to_contain_text("%")
+        expect(tab.locator("#tab-overview tr[data-service-id]").first).to_contain_text("MB")
+        print("Live Agent", agent["os"], agent["arch"], "gateway", child_pid, "MB", memory,
+              "OS RSS MB", round(rss, 2), "history", len(history), "CPU", readings["cpu_percent"],
+              "RTT", readings["rtt_ms"], flush=True)
+    finally:
+        tab.close()
+
+
 def restart_from_inspector(page, base, handle, service_id, scope, cluster):
     from playwright.sync_api import expect
     from gameserver_cluster_gate import probe
@@ -126,6 +162,7 @@ def restart_from_inspector(page, base, handle, service_id, scope, cluster):
 
     previous = pid()
     assert previous and psutil.Process(previous).ppid() == handle[0].pid
+    check_live_metrics(page, base, handle, service_id, scope, previous)
     page.locator('[data-topology-left-tab="tools"]').click()
     page.locator(f'[data-graph-node="{service_id}"]').click()
     with page.context.expect_page() as opened:

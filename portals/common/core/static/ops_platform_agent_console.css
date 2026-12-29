@@ -1401,13 +1401,17 @@ button {
   font-weight: 700;
 }
 
+.agent-detail-summary-status[data-tone="warn"] { color: #b54708; }
+.agent-detail-summary-status[data-tone="offline"] { color: #d92d20; }
+.agent-detail-summary-status[data-tone="info"] { color: #475467; }
+
 .agent-detail-summary-status::before {
   content: "";
   width: 9px;
   height: 9px;
   border-radius: 999px;
   background: currentColor;
-  box-shadow: 0 0 0 4px rgba(18, 183, 106, 0.12);
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 12%, transparent);
 }
 
 .agent-detail-summary-foot {

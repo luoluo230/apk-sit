@@ -80,21 +80,6 @@ def _build_agent_detail(
         agent["probe_status"] = "PASS" if cached_pr.get("ok") else "FAIL"
         agent["probe_rtt_ms"] = cached_pr.get("rtt_ms", 0.0)
         agent["probe_at"] = str(cached_pr.get("probe_at") or "")
-        if isinstance(cached_pr.get("metrics"), dict):
-            base_m = agent.get("metrics") if isinstance(agent.get("metrics"), dict) else {}
-            control = base_m.get("control") if isinstance(base_m.get("control"), dict) else base_m
-            business = base_m.get("business") if isinstance(base_m.get("business"), dict) else {}
-            pr_m = cached_pr.get("metrics") or {}
-            merged = dict(control)
-            for key in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms", "service_cpu_percent", "service_memory_mb"):
-                if merged.get(key) is None and pr_m.get(key) is not None:
-                    merged[key] = pr_m.get(key)
-            if not merged.get("updated_at"):
-                merged["updated_at"] = str(pr_m.get("updated_at") or "")
-            if not merged.get("source"):
-                merged["source"] = str(pr_m.get("source") or "agent")
-            agent["metrics"] = {"control": merged, "business": business, **merged}
-            agent["metrics_live"] = True
     else:
         agent["effective_status"] = str(agent.get("status") or "UNKNOWN").upper()
 
@@ -126,11 +111,6 @@ def _build_agent_detail(
     service_ids = [str(s.get("service_id") or "").strip() for s in services if str(s.get("service_id") or "").strip()]
     member_agent_ids = [str(x or "").strip() for x in (logical_hit.get("member_agent_ids") or []) if str(x or "").strip()]
     member_node_ids = [str(x or "").strip() for x in (logical_hit.get("member_node_ids") or []) if str(x or "").strip()]
-    if want_metrics or _agent_detail_include_wants(include_set, "all"):
-        _ensure_agent_metrics_live(agent, member_agent_ids)
-    elif not cached_pr:
-        agent["metrics_live"] = False
-    services = _apply_service_metrics_from_agent(services, agent)
     node_id = str(agent.get("node_id") or (member_node_ids[0] if member_node_ids else "")).strip()
     node = _resolve_ops_dispatch_node(project_id, node_id, env_key) if want_node or _agent_detail_include_wants(include_set, "all") else {}
 

@@ -8,6 +8,7 @@ from data.projects import can_view_project
 from models.data import log_audit
 from services.ops.runtime_approval import authorize_run
 from services.ops.agent_scope import owned_by
+from services.ops.sample_time import age_seconds
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
@@ -140,13 +141,10 @@ def ops_platform_runtime_flow_control():
         fresh = False
         hb_age = -1.0
         if bound_desc and bound_desc.get("last_seen"):
-            try:
-                hb = datetime.fromisoformat(str(bound_desc.get("last_seen")).replace("Z", ""))
-                hb_age = (datetime.utcnow() - hb).total_seconds()
-                fresh = hb_age <= fresh_sec
-            except Exception:
-                fresh = False
-                hb_age = -1.0
+            age = age_seconds(bound_desc.get("last_seen"))
+            if age is not None and age >= 0:
+                hb_age = age
+                fresh = age <= fresh_sec
         online = online and fresh and probe_ok
         use_agent_mode = online
         desired_role = str(node.get("role") or "")
@@ -285,12 +283,8 @@ def ops_platform_runtime_flow_status():
     histogram = dict.fromkeys(("PENDING", "LEASED", "RUNNING", "SUCCESS", "FAILED", "TIMEOUT", "CANCELED", "SKIPPED"), 0)
     items = run_obj.get("items") if isinstance(run_obj.get("items"), list) else []
     created_at = str(run_obj.get("created_at") or "")
-    timed_out = False
-    try:
-        base_dt = datetime.fromisoformat(created_at.replace("Z", ""))
-        timed_out = writable and (datetime.utcnow() - base_dt).total_seconds() > 90
-    except Exception:
-        timed_out = False
+    run_age = age_seconds(created_at)
+    timed_out = writable and run_age is not None and run_age > 90
 
     for item in items:
         if not isinstance(item, dict):

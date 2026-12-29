@@ -226,79 +226,13 @@ def _build_sse_payload(agents: List[Dict[str, Any]], probe_results: Dict[str, Di
         obj["probe_source"] = "bg-engine"
         obj["probe_at"] = str(pr.get("probe_at") or now_iso)
         obj["is_bound"] = aid in bound_agent_ids
-        # Heartbeat metrics are the source of truth. Probe metrics may be stale or
-        # synthetic, so only fill fields that the agent did not report.
-        pr_metrics = pr.get("metrics") or {}
-        base_m = obj.get("metrics") if isinstance(obj.get("metrics"), dict) else {}
-        merged_metrics = dict(base_m)
-        if pr_metrics:
-            for key in (
-                "cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms",
-                "service_cpu_percent", "service_memory_mb", "total_requests",
-                "total_responses", "queue_depth", "reconnect_success_rate",
-            ):
-                if merged_metrics.get(key) is None and pr_metrics.get(key) is not None:
-                    merged_metrics[key] = pr_metrics.get(key)
-            if not merged_metrics.get("updated_at"):
-                merged_metrics["updated_at"] = str(pr_metrics.get("updated_at") or now_iso)
-            if not merged_metrics.get("source"):
-                merged_metrics["source"] = str(pr_metrics.get("source") or "probe")
-        if merged_metrics:
-            control_metrics = {
-                "cpu_percent": merged_metrics.get("cpu_percent"),
-                "mem_percent": merged_metrics.get("mem_percent"),
-                "disk_percent": merged_metrics.get("disk_percent"),
-                "qps": merged_metrics.get("qps"),
-                "rtt_ms": merged_metrics.get("rtt_ms"),
-                "service_cpu_percent": merged_metrics.get("service_cpu_percent"),
-                "service_memory_mb": merged_metrics.get("service_memory_mb"),
-                "total_requests": merged_metrics.get("total_requests"),
-                "total_responses": merged_metrics.get("total_responses"),
-                "queue_depth": merged_metrics.get("queue_depth"),
-                "reconnect_success_rate": merged_metrics.get("reconnect_success_rate"),
-                "updated_at": str(merged_metrics.get("updated_at") or now_iso),
-                "source": str(merged_metrics.get("source") or "agent"),
-            }
-            business_metrics = (base_m.get("business") if isinstance(base_m.get("business"), dict) else {})
-            obj["metrics"] = {**control_metrics, "control": control_metrics, "business": business_metrics}
-            obj["metrics_missing"] = {
-                "control": not any(control_metrics.get(k) is not None for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms")),
-                "business": not any(business_metrics.get(k) is not None for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn")),
-            }
-        else:
-            obj["metrics_missing"] = {"control": True, "business": True}
+        _overlay_live_metrics(obj, [])
         if str(obj.get("effective_status") or "").upper() in ("ONLINE", "READY", "RUNNING"):
             online += 1
         out_agents.append(obj)
-    device_snaps: Dict[str, Dict[str, Any]] = {}
+    device_snaps = _device_metrics_snapshot(out_agents)
     for item in out_agents:
-        did = str(item.get("device_id") or "unknown-device")
-        m = item.get("metrics") if isinstance(item.get("metrics"), dict) else {}
-        mc = m.get("control") if isinstance(m.get("control"), dict) else m
-        mb = m.get("business") if isinstance(m.get("business"), dict) else {}
-        snap = device_snaps.get(did) if isinstance(device_snaps.get(did), dict) else {
-            "control": {"cpu_percent": None, "mem_percent": None, "disk_percent": None, "qps": None, "rtt_ms": None, "service_cpu_percent": None, "service_memory_mb": None, "updated_at": "", "source": "missing"},
-            "business": {"qps": None, "rtt_p95_ms": None, "rtt_p99_ms": None, "error_rate": None, "conn": None, "updated_at": "", "source": "missing"},
-            "updated_at": "", "source": "missing",
-        }
-        for key in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms", "service_cpu_percent", "service_memory_mb"):
-            if mc.get(key) is not None:
-                snap["control"][key] = mc.get(key)
-        for key in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn"):
-            if mb.get(key) is not None:
-                snap["business"][key] = mb.get(key)
-        if mc.get("updated_at"):
-            snap["control"]["updated_at"] = str(mc.get("updated_at"))
-            snap["updated_at"] = str(mc.get("updated_at"))
-        if mc.get("source"):
-            snap["control"]["source"] = str(mc.get("source"))
-            snap["source"] = str(mc.get("source"))
-        device_snaps[did] = snap
-    for item in out_agents:
-        snap = device_snaps.get(str(item.get("device_id") or "unknown-device")) or {}
-        item["device_metrics_snapshot"] = snap
-        item["metrics"] = {**(snap.get("control") or {}), "control": (snap.get("control") or {}), "business": (snap.get("business") or {})}
-        item["metrics_missing"] = {"control": not any((snap.get("control") or {}).get(k) is not None for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms")), "business": not any((snap.get("business") or {}).get(k) is not None for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn"))}
+        item["device_metrics_snapshot"] = device_snaps.get(str(item.get("device_id") or "unknown-device"), {})
     return {
         "ok": True,
         "metrics": {

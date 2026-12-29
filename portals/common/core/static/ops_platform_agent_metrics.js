@@ -27,6 +27,7 @@
   }
 
   function agentStatus() {
+    if (getState().refreshInterrupted) return "INTERRUPTED";
     const detail = getState().detail || {};
     return String((detail.overview || {}).status || (detail.agent || {}).effective_status || (detail.agent || {}).status || "UNKNOWN").toUpperCase();
   }

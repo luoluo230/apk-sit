@@ -149,18 +149,9 @@ def _build_instance_donut(service_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _aggregate_resource_trends(agents: List[Dict[str, Any]]) -> Dict[str, Any]:
-    from services.ops.agent_registry import _realtime_metric_points
+    from services.ops.heartbeat_samples import history_points
 
-    agent_ids: List[str] = []
-    for ag in agents:
-        for aid in ag.get("member_agent_ids") or []:
-            text = str(aid or "").strip()
-            if text:
-                agent_ids.append(text)
-        primary = str(ag.get("agent_id") or "").strip()
-        if primary and primary not in agent_ids:
-            agent_ids.append(primary)
-    points = _realtime_metric_points(list(dict.fromkeys(agent_ids)))
+    points = history_points(agents)
 
     def _series(key: str) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []
@@ -172,7 +163,8 @@ def _aggregate_resource_trends(agents: List[Dict[str, Any]]) -> Dict[str, Any]:
         return out
 
     def _latest(key: str) -> Optional[float]:
-        vals = [_safe_float(point.get(key)) for point in points]
+        vals = [_safe_float((agent.get("metrics") or {}).get(key))
+                for agent in agents if agent.get("metrics_live")]
         clean = [v for v in vals if v is not None]
         return round(sum(clean) / len(clean), 1) if clean else None
 
@@ -533,7 +525,7 @@ def build_environment_runtime_overview(
         runtime_info["topology_id"] = topology_id
         runtime_info["topology_name"] = str(topo.get("name") or topology_id or "")
         probe_source = "agent-registry" if agents else "ops-empty"
-        metrics_missing = not bool(agents)
+        metrics_missing = not any(a.get("metrics_live") for a in agents)
 
     if platform:
         services = [

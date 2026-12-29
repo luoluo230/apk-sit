@@ -1,5 +1,5 @@
 """Project agent list and device views."""
-from datetime import datetime
+from services.ops.sample_time import elapsed_seconds
 
 from flask import jsonify, request
 from services.authz import admin_required
@@ -45,12 +45,9 @@ def ops_platform_agents_list():
         except Exception:
             cluster_status_map = {}
     bound_agent_ids = set(str(v or "") for v in resolved_bindings.values() if str(v or "").strip())
-        # 走缓存：不再每次请求都探活，用后台引擎缓存结果
+    # Probe health is independent of heartbeat metrics.
     with ops_helpers._probe_cache_lock:
         cached_probe = dict(ops_helpers._probe_cache)
-    # 指标也走探活缓存（而不是 registry 里的旧 metrics）
-    # device_snap = ops_helpers._device_metrics_snapshot(rows)  # 旧逻辑
-    now_ts = datetime.utcnow().timestamp()
     out: List[Dict[str, Any]] = []
     for item in rows:
         if device_id and str(item.get("device_id") or "") != device_id:
@@ -68,46 +65,10 @@ def ops_platform_agents_list():
         if bound == "no" and is_bound:
             continue
         obj = dict(item)
-        did = str(obj.get("device_id") or "unknown-device")
-        # Agent heartbeat metrics are canonical. Probe metrics only fill missing values.
         aid = str(obj.get("agent_id") or "")
         obj["heartbeat_sample"] = current_heartbeat(project_id, env_key, aid)
         cached_pr = cached_probe.get(aid)
-        base_m = obj.get("metrics") if isinstance(obj.get("metrics"), dict) else {}
-        base_c = base_m.get("control") if isinstance(base_m.get("control"), dict) else base_m
-        base_b = base_m.get("business") if isinstance(base_m.get("business"), dict) else {}
-        if cached_pr and isinstance(cached_pr.get("metrics"), dict):
-            pr_m = cached_pr.get("metrics") or {}
-            pr_c = pr_m.get("control") if isinstance(pr_m.get("control"), dict) else pr_m
-            merged = {
-                "cpu_percent": base_c.get("cpu_percent") if base_c.get("cpu_percent") is not None else pr_c.get("cpu_percent"),
-                "mem_percent": base_c.get("mem_percent") if base_c.get("mem_percent") is not None else pr_c.get("mem_percent"),
-                "disk_percent": base_c.get("disk_percent") if base_c.get("disk_percent") is not None else pr_c.get("disk_percent"),
-                "qps": base_c.get("qps") if base_c.get("qps") is not None else pr_c.get("qps"),
-                "rtt_ms": base_c.get("rtt_ms") if base_c.get("rtt_ms") is not None else pr_c.get("rtt_ms"),
-                "service_cpu_percent": base_c.get("service_cpu_percent") if base_c.get("service_cpu_percent") is not None else pr_c.get("service_cpu_percent"),
-                "service_memory_mb": base_c.get("service_memory_mb") if base_c.get("service_memory_mb") is not None else pr_c.get("service_memory_mb"),
-                "updated_at": str(base_c.get("updated_at") or pr_c.get("updated_at") or ops_helpers._now_iso()),
-                "source": str(base_c.get("source") or pr_c.get("source") or "agent"),
-            }
-            obj["metrics"] = {
-                "control": merged,
-                "business": base_b,
-                **merged,
-            }
-            obj["metrics_live"] = True
-            obj["metrics_missing"] = {"control": not any(merged.get(k) is not None for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms")), "business": not any(base_b.get(k) is not None for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn"))}
-        else:
-            obj["metrics"] = {"control": base_c, "business": base_b, **base_c}
-            obj["metrics_live"] = bool(obj.get("metrics_live"))
-            obj["metrics_missing"] = {"control": not any(base_c.get(k) is not None for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms")), "business": not any(base_b.get(k) is not None for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn"))}
-        obj["device_metrics_snapshot"] = {}
-        last_seen_raw = str(obj.get("last_seen") or "")
-        try:
-            last_seen_ts = datetime.fromisoformat(last_seen_raw.replace("Z", "")).timestamp()
-            obj["last_seen_age_sec"] = max(0, int(now_ts - last_seen_ts))
-        except Exception:
-            obj["last_seen_age_sec"] = None
+        obj["last_seen_age_sec"] = elapsed_seconds(obj.get("last_seen"))
         obj["is_bound"] = is_bound
         obj["topology_group"] = str(obj.get("node_id") or "ungrouped").split("-", 1)[0]
         obj["placement"] = {
@@ -158,52 +119,9 @@ def ops_platform_agents_list():
         if status and str(obj.get("effective_status") or "").upper() != status:
             continue
         out.append(obj)
-    # 同设备统一快照：同一 device_id 下所有卡片显示一致口径
-    grouped_snap: Dict[str, Dict[str, Any]] = {}
-    for a in out:
-        did = str(a.get("device_id") or "unknown-device")
-        m = a.get("metrics") if isinstance(a.get("metrics"), dict) else {}
-        mc = m.get("control") if isinstance(m.get("control"), dict) else m
-        mb = m.get("business") if isinstance(m.get("business"), dict) else {}
-        snap = grouped_snap.get(did) if isinstance(grouped_snap.get(did), dict) else {
-            "control": {"cpu_percent": None, "mem_percent": None, "disk_percent": None, "qps": None, "rtt_ms": None, "updated_at": "", "source": "missing"},
-            "business": {"qps": None, "rtt_p95_ms": None, "rtt_p99_ms": None, "error_rate": None, "conn": None, "updated_at": "", "source": "missing"},
-            "updated_at": "", "source": "missing"
-        }
-        for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms", "service_cpu_percent", "service_memory_mb"):
-            if mc.get(k) is not None:
-                snap["control"][k] = mc.get(k)
-        for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn"):
-            if mb.get(k) is not None:
-                snap["business"][k] = mb.get(k)
-        if mc.get("updated_at"):
-            snap["control"]["updated_at"] = str(mc.get("updated_at"))
-            snap["updated_at"] = str(mc.get("updated_at"))
-        if mc.get("source"):
-            snap["control"]["source"] = str(mc.get("source"))
-            snap["source"] = str(mc.get("source"))
-        if mb.get("updated_at"):
-            snap["business"]["updated_at"] = str(mb.get("updated_at"))
-        if mb.get("source"):
-            snap["business"]["source"] = str(mb.get("source"))
-        grouped_snap[did] = snap
-    for idx, a in enumerate(out):
-        did = str(a.get("device_id") or "unknown-device")
-        snap = grouped_snap.get(did) or {}
-        a["device_metrics_snapshot"] = snap
-        # Keep per-agent heartbeat metrics as the card truth.
-        # Device snapshot is for group header only and must not overwrite agent values.
-        m = a.get("metrics") if isinstance(a.get("metrics"), dict) else {}
-        mc = m.get("control") if isinstance(m.get("control"), dict) else m
-        mb = m.get("business") if isinstance(m.get("business"), dict) else {}
-        a["metrics"] = {**mc, "control": mc, "business": mb}
-        a["metrics_missing"] = {
-            "control": not any(mc.get(k) is not None for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms")),
-            "business": not any(mb.get(k) is not None for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn")),
-        }
-        member_ids = [str(x or "").strip() for x in (a.get("member_agent_ids") or []) if str(x or "").strip()]
-        if not topology_id:
-            out[idx] = ops_helpers._overlay_live_metrics(a, member_ids or [str(a.get("agent_id") or "")])
+    snapshots = ops_helpers._device_metrics_snapshot(out)
+    for item in out:
+        item["device_metrics_snapshot"] = snapshots.get(str(item.get("device_id") or "unknown-device"), {})
     return jsonify({
         "ok": True,
         "count": len(out),
@@ -228,18 +146,13 @@ def ops_platform_agents_devices():
     with ops_helpers._probe_cache_lock:
         cached_probe = dict(ops_helpers._probe_cache)
     grouped: Dict[str, Dict[str, Any]] = {}
-    now_ts = datetime.utcnow().timestamp()
     for item in rows:
         did = str(item.get("device_id") or "unknown-device")
         cur = grouped.get(did) if isinstance(grouped.get(did), dict) else {"device_id": did, "project_id": project_id, "agents": [], "online": 0, "total": 0}
         obj = dict(item)
-        age_sec = None
-        try:
-            last_seen_ts = datetime.fromisoformat(str(obj.get("last_seen") or "").replace("Z", "")).timestamp()
-            age_sec = max(0, int(now_ts - last_seen_ts))
-        except Exception:
-            age_sec = None
+        age_sec = elapsed_seconds(obj.get("last_seen"))
         obj["last_seen_age_sec"] = age_sec
+        ops_helpers._overlay_live_metrics(obj, [])
         # 走缓存
         aid = str(obj.get("agent_id") or "")
         cached_pr = cached_probe.get(aid)
@@ -249,18 +162,6 @@ def ops_platform_agents_devices():
             obj["probe_rtt_ms"] = cached_pr.get("rtt_ms", 0.0)
             obj["probe_at"] = str(cached_pr.get("probe_at") or "")
             obj["probe_source"] = "bg-engine"
-            if isinstance(cached_pr.get("metrics"), dict):
-                base_m = obj.get("metrics") if isinstance(obj.get("metrics"), dict) else {}
-                pr_m = cached_pr.get("metrics") or {}
-                merged = dict(base_m)
-                for key in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms", "service_cpu_percent", "service_memory_mb"):
-                    if merged.get(key) is None and pr_m.get(key) is not None:
-                        merged[key] = pr_m.get(key)
-                if not merged.get("updated_at"):
-                    merged["updated_at"] = str(pr_m.get("updated_at") or "")
-                if not merged.get("source"):
-                    merged["source"] = str(pr_m.get("source") or "agent")
-                obj["metrics"] = merged
         else:
             base_status = str(obj.get("status") or "UNKNOWN").upper()
             if age_sec is None:
@@ -284,37 +185,7 @@ def ops_platform_agents_devices():
         grouped[did] = cur
     out = list(grouped.values())
     for g in out:
-        # 设备快照统一按同 device_id 聚合，避免卡片字段缺失/不一致
-        snap = {
-            "control": {"cpu_percent": None, "mem_percent": None, "disk_percent": None, "qps": None, "rtt_ms": None, "updated_at": "", "source": "missing"},
-            "business": {"qps": None, "rtt_p95_ms": None, "rtt_p99_ms": None, "error_rate": None, "conn": None, "updated_at": "", "source": "missing"},
-            "updated_at": "",
-            "source": "missing",
-        }
-        for a in (g.get("agents") if isinstance(g.get("agents"), list) else []):
-            m = a.get("metrics") if isinstance(a.get("metrics"), dict) else {}
-            mc = m.get("control") if isinstance(m.get("control"), dict) else m
-            mb = m.get("business") if isinstance(m.get("business"), dict) else {}
-            for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms", "service_cpu_percent", "service_memory_mb"):
-                if mc.get(k) is not None:
-                    snap["control"][k] = mc.get(k)
-            for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn"):
-                if mb.get(k) is not None:
-                    snap["business"][k] = mb.get(k)
-            if mc.get("updated_at"):
-                snap["control"]["updated_at"] = str(mc.get("updated_at"))
-                snap["updated_at"] = str(mc.get("updated_at"))
-            if mc.get("source"):
-                snap["control"]["source"] = str(mc.get("source"))
-                snap["source"] = str(mc.get("source"))
-            if mb.get("updated_at"):
-                snap["business"]["updated_at"] = str(mb.get("updated_at"))
-            if mb.get("source"):
-                snap["business"]["source"] = str(mb.get("source"))
-        snap["metrics_missing"] = {
-            "control": not any((snap["control"]).get(k) is not None for k in ("cpu_percent", "mem_percent", "disk_percent", "qps", "rtt_ms")),
-            "business": not any((snap["business"]).get(k) is not None for k in ("qps", "rtt_p95_ms", "rtt_p99_ms", "error_rate", "conn")),
-        }
-        g["device_metrics_snapshot"] = snap
+        snapshots = ops_helpers._device_metrics_snapshot(g["agents"])
+        g["device_metrics_snapshot"] = snapshots.get(g["device_id"], {})
     out.sort(key=lambda x: str(x.get("device_id") or ""))
     return jsonify({"ok": True, "count": len(out), "devices": out})

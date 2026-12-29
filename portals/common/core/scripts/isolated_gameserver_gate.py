@@ -206,7 +206,7 @@ def exercise_canvas(root, nodes, key, cluster, dependencies=None, agent_bin=None
                 from online_agent_gate import register
                 agent = register(stack, agent_bin, root, base, nodes[0], key, pid, env, tid)
             browser = pw.chromium.launch(channel="chrome")
-            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
             page.set_default_timeout(9000)
             page.set_default_navigation_timeout(25000)
             login(page, base, password)

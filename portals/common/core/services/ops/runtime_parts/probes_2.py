@@ -87,7 +87,7 @@ def _probe_background_tick() -> None:
     except Exception:
         pass
 
-    # 采集本机指标（Redis/MongoDB/Daemon 等非 game-server 节点）
+    # 仅供本机 Agent 使用，不可用于远程设备或进程级读数。
     try:
         import psutil
         disk_pct = None
@@ -129,19 +129,11 @@ def _probe_background_tick() -> None:
         for a in agents:
             if str(a.get("agent_id") or "") == aid:
                 _merge_probe_with_cluster_status(probe_info, a, cluster_status)
-                nid = str(a.get("node_id") or "").strip()
                 config_state = str(a.get("config_state") or "").strip().upper()
                 if config_state == "MAINTENANCE":
                     probe_info["effective_status"] = "MAINTENANCE"
-                # 指标：优先 game-server 上报的，fallback 本机
-                if nid and nid in cluster_metrics:
-                    probe_info["metrics"] = cluster_metrics[nid]
-                    probe_info["metrics"]["source"] = "real"
-                else:
-                    # 非集群节点或集群没上报指标的，用本机指标
-                    if probe_info.get("effective_status") == "ONLINE" and proc_metrics:
-                        probe_info["metrics"] = dict(proc_metrics)
-                        probe_info["metrics"]["source"] = "local"
+                if aid == CANONICAL_LOCAL_AGENT_ID:
+                    probe_info["metrics"] = dict(proc_metrics)
                 break
 
     # --- 4. 检测变化，更新缓存 ---
@@ -178,26 +170,18 @@ def _probe_background_tick() -> None:
                     continue
                 resolved = _resolve_service_runtime_state(svc, host=host, cluster_status=cluster_status)
                 nid = str(resolved.get("node_id") or resolved.get("service_id") or "").strip()
-                if nid and nid in cluster_metrics:
+                resolved["metrics"] = {}
+                if (nid and nid in cluster_metrics and ops_node
+                        and ops_node.get("project_id") == canonical.get("project_id")
+                        and _normalize_env_key(ops_node.get("env_key") or ops_node.get("env"))
+                        == _normalize_env_key(canonical.get("env_key"))):
                     resolved["metrics"] = dict(cluster_metrics[nid])
-                    resolved["metrics"]["source"] = "runtime.sample"
-                elif resolved.get("probe_status") == "PASS" and proc_metrics:
-                    resolved["metrics"] = dict(proc_metrics)
                     resolved["metrics"]["source"] = "runtime.sample"
                 resolved["updated_at"] = tick_now
                 refreshed_services.append(resolved)
                 svc_changed = True
             services = refreshed_services
-            merged_control: Dict[str, Any] = _sample_local_control_metrics()
-            if proc_metrics:
-                for key, val in proc_metrics.items():
-                    if val is not None:
-                        merged_control[key] = val
-            for nid, cm in cluster_metrics.items():
-                if isinstance(cm, dict):
-                    for key in ("cpu_percent", "mem_percent", "qps", "rtt_ms", "queue_depth"):
-                        if cm.get(key) is not None:
-                            merged_control[key] = cm.get(key)
+            merged_control = dict(proc_metrics)
             if merged_control:
                 merged_control["updated_at"] = tick_now
                 merged_control["source"] = "runtime.sample"
@@ -210,7 +194,8 @@ def _probe_background_tick() -> None:
             if pr_main:
                 canonical["probe_status"] = "PASS" if pr_main.get("ok") else "FAIL"
                 canonical["probe_rtt_ms"] = float(pr_main.get("rtt_ms") or 0.0)
-            _append_realtime_agent_sample(canonical)
+            from services.ops.heartbeat_samples import record_local_sample
+            record_local_sample(canonical, merged_control, services)
             reg[CANONICAL_LOCAL_AGENT_ID] = canonical
             from services.ops.storage import save_agent_changes
             save_agent_changes({CANONICAL_LOCAL_AGENT_ID: canonical})
@@ -391,5 +376,6 @@ def _refresh_runtime_service_probes_from_topology(
         reg[CANONICAL_LOCAL_AGENT_ID] = canonical
         from services.ops.storage import save_agent_changes
         save_agent_changes({CANONICAL_LOCAL_AGENT_ID: canonical})
-        _append_realtime_agent_sample(canonical)
+        from services.ops.heartbeat_samples import record_local_sample
+        record_local_sample(canonical, canonical["metrics"])
     return {"live_count": live_count, "total": total, "gateway_live": gateway_live, "ops_live": ops_live}

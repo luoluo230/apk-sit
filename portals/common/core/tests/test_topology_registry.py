@@ -120,6 +120,54 @@ class TopologyRegistryTests(unittest.TestCase):
             clock.return_value = 26
             self.assertIsNone(samples.current_heartbeat("p", "dev", "device"))
 
+    def test_sample_time_is_independent_of_host_timezone(self):
+        from services.ops import sample_time
+        from services.ops.agent_registry import _parse_iso_ts
+
+        stamp = 1704067200.0
+        for value in ("2024-01-01T00:00:00Z", "2024-01-01T08:00:00+08:00",
+                      "2024-01-01T00:00:00", "2023-12-31T19:00:00-05:00"):
+            self.assertEqual(_parse_iso_ts(value), stamp)
+            with patch.object(sample_time, "time", return_value=stamp + 5):
+                self.assertEqual(sample_time.elapsed_seconds(value), 5)
+            with patch.object(sample_time, "time", return_value=stamp - 5):
+                self.assertIsNone(sample_time.elapsed_seconds(value))
+        self.assertIsNone(sample_time.elapsed_seconds("invalid"))
+
+    def test_scoped_sample_history_excludes_stale_future_invalid_and_duplicate_reads(self):
+        from collections import OrderedDict
+        from services.ops import heartbeat_samples as samples
+        from services.ops.agent_registry import _overlay_live_metrics
+
+        agent = dict(project_id="qa", env_key="dev", agent_id="one", status="ONLINE",
+                     metrics=dict(cpu_percent=90), services=[dict(service_id="web", metrics=dict(cpu_percent=90))])
+        with patch.object(samples, "_samples", OrderedDict()), patch.object(samples, "_history", OrderedDict()):
+            samples.record_heartbeat(agent, {"metrics": dict(cpu_percent=False, mem_percent=120,
+                                                            disk_percent=float("nan"), qps=-1)})
+            self.assertFalse(samples.history_points([agent]))
+            samples.record_heartbeat(agent, {"metrics": {"control": dict(cpu_percent=0), "business": dict(conn=7)},
+                                             "services": [dict(service_id="web", metrics=dict(service_memory_mb=10))]})
+            samples.record_heartbeat(dict(agent, project_id="other"), {"metrics": dict(cpu_percent=33)})
+            samples.record_heartbeat(dict(agent, env_key="production"), {"metrics": dict(cpu_percent=44)})
+            for _ in range(3):
+                _overlay_live_metrics(agent, ["one"])
+                self.assertEqual(agent["metrics"]["control"]["cpu_percent"], 0)
+                self.assertEqual(agent["metrics"]["business"]["conn"], 7)
+                self.assertEqual(agent["services"][0]["metrics"]["service_memory_mb"], 10)
+            points = samples.history_points([agent, dict(agent, env_key="development", member_agent_ids=["one"])])
+            self.assertEqual(len(points), 1)
+            for shift in (-1, 3601):
+                with patch.object(samples, "time", return_value=points[0]["_ts"] + shift):
+                    self.assertFalse(samples.history_points([agent]))
+            samples.record_heartbeat(agent, {"metrics": {"rtt_ms": 7}})
+            _overlay_live_metrics(agent, [])
+            self.assertNotIn("cpu_percent", agent["metrics"])
+            self.assertFalse(agent["services"][0]["metrics"])
+            samples.record_heartbeat(dict(agent, status="OFFLINE"), {"metrics": {"cpu_percent": 8}})
+            _overlay_live_metrics(agent, [])
+            self.assertFalse(agent["metrics_live"])
+            self.assertEqual(len(samples.history_points([agent])), 2)
+
     def test_empty_binding_does_not_borrow_a_different_graph(self):
         from services.ops import topology_registry as registry
 

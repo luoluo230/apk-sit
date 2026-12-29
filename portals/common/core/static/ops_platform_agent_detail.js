@@ -221,6 +221,7 @@
         summaryNumbers: summaryNumbers,
         lineChartData: lineChartData,
         chartMarkup: chartMarkup,
+        normalizeStatus: normalizeStatus,
         statusText: statusText,
         agentStatus: agentStatus,
         serviceConsole: function (title) { return serviceConsole(title); },
@@ -259,7 +260,7 @@
       "环境: " + (label || env || "未指定"),
       "版本: " + String(agent.version || "-"),
       "最近心跳: " + relativeTime(agent.last_seen),
-      "安装时间: " + formatDate(agent.created_at || agent.updated_at || agent.last_seen),
+      "安装时间: " + formatDate(agent.install_time),
     ].join("  |  ");
   }
 

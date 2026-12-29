@@ -34,7 +34,7 @@
       '<div class="agent-detail-summary-grid">' +
         '<article class="agent-detail-summary-card">' +
           '<div class="agent-detail-summary-title">Agent 状态</div>' +
-          '<div class="agent-detail-summary-status">' + esc(statusText(agentStatus())) + "</div>" +
+          '<div class="agent-detail-summary-status" data-tone="' + ctx.normalizeStatus(agentStatus()) + '">' + esc(statusText(agentStatus())) + "</div>" +
           '<div class="agent-detail-summary-foot"><span>健康度</span><strong>' + esc(summary.healthyRatio) + "</strong></div>" +
         "</article>" +
         '<article class="agent-detail-summary-card">' +
@@ -61,7 +61,7 @@
       '<div class="agent-detail-main-grid">' +
         serviceConsole("服务与进程") +
         '<article class="agent-detail-white-card">' +
-          '<div class="agent-detail-card-head"><strong>监控指标（最近 1 小时）</strong><span>1 小时</span></div>' +
+          '<div class="agent-detail-card-head"><strong>监控指标（最近 1 小时）</strong><span>' + samplingLabel() + '</span></div>' +
           '<div class="agent-detail-card-body">' +
             '<div class="agent-chart-grid">' +
               chartMarkup("CPU 使用率 (%)", "#2f6bff", charts.cpu, summary.cpuPercent) +
@@ -89,10 +89,10 @@
     const agent = (getDetail() || {}).agent || {};
     const footer = [
       "系统信息",
-      "操作系统: " + String(agent.os || "CentOS 7.9"),
-      "架构: " + String(agent.arch || "x86_64"),
+      "操作系统: " + String(agent.os || "--"),
+      "架构: " + String(agent.arch || "--"),
       "最近心跳: " + relativeTime(agent.last_seen),
-      "安装时间: " + formatDate(agent.created_at || agent.install_time || agent.updated_at),
+      "安装时间: " + formatDate(agent.install_time),
       "最后更新时间: " + formatDate(agent.updated_at || agent.last_seen),
       "Agent ID: " + String(agent.agent_id || state.agentId),
     ];
@@ -132,10 +132,16 @@
       "</div>";
   }
 
+  function samplingLabel() {
+    const detail = getDetail() || {};
+    if (detail.agent && detail.agent.metrics_live) return "实时采样";
+    return (detail.metrics_history || {}).has_history ? "历史采样" : "暂无实时采样";
+  }
+
   function metricsMarkup() {
     const charts = lineChartData();
     const summary = summaryNumbers();
-    return '<article class="agent-detail-white-card"><div class="agent-detail-card-head"><strong>监控指标（最近 1 小时）</strong><span>实时采样</span></div><div class="agent-detail-card-body"><div class="agent-chart-grid">' +
+    return '<article class="agent-detail-white-card"><div class="agent-detail-card-head"><strong>监控指标（最近 1 小时）</strong><span>' + samplingLabel() + '</span></div><div class="agent-detail-card-body"><div class="agent-chart-grid">' +
       chartMarkup("CPU 使用率 (%)", "#2f6bff", charts.cpu, summary.cpuPercent) +
       chartMarkup("内存使用率 (%)", "#16c47f", charts.mem, summary.memPercent) +
       chartMarkup("磁盘使用率 (%)", "#8e4ef8", charts.disk, summary.diskPercent) +

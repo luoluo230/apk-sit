@@ -17,6 +17,7 @@ def build_control_plane_summary() -> Dict[str, Any]:
     agents = [a for a in agents if not a.get("stale")]
     for agent in agents:
         aid = str(agent.get("agent_id") or "")
+        ops_helpers._overlay_live_metrics(agent, [])
         probe = cached_probe.get(aid)
         if probe:
             agent["effective_status"] = probe.get("effective_status", "UNKNOWN")

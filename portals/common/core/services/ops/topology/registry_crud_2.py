@@ -100,8 +100,9 @@ def _execute_canonical_service_action(
                     metrics=metrics,
                 )
             canonical = _load_agent_registry_v2().get(CANONICAL_LOCAL_AGENT_ID)
-            if isinstance(canonical, dict):
-                _append_realtime_agent_sample(canonical)
+            if isinstance(canonical, dict) and canonical.get("project_id") == project_id:
+                from services.ops.heartbeat_samples import record_local_sample
+                record_local_sample(canonical, metrics)
             return {
                 "ok": ok,
                 "message": str(stop_res.get("message") or ("已停止" if ok else "停止失败")),
@@ -127,8 +128,9 @@ def _execute_canonical_service_action(
                 metrics=metrics,
             )
         canonical = _load_agent_registry_v2().get(CANONICAL_LOCAL_AGENT_ID)
-        if isinstance(canonical, dict):
-            _append_realtime_agent_sample(canonical)
+        if isinstance(canonical, dict) and canonical.get("project_id") == project_id:
+            from services.ops.heartbeat_samples import record_local_sample
+            record_local_sample(canonical, metrics)
         return {
             "ok": ok,
             "message": str(launch.get("message") or ("启动成功" if ok else "启动失败")),
@@ -197,8 +199,9 @@ def _execute_canonical_service_action(
         metrics = _sample_local_control_metrics()
         _apply_service_runtime_after_action(service_id, project_id=project_id, status=st, live=live, metrics=metrics)
         canonical = _load_agent_registry_v2().get(CANONICAL_LOCAL_AGENT_ID)
-        if isinstance(canonical, dict):
-            _append_realtime_agent_sample(canonical)
+        if isinstance(canonical, dict) and canonical.get("project_id") == project_id:
+            from services.ops.heartbeat_samples import record_local_sample
+            record_local_sample(canonical, metrics)
 
     return {
         "ok": ok,

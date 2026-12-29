@@ -2,15 +2,11 @@
 """Ops platform constants."""
 from __future__ import annotations
 
-import threading
-from collections import deque
 from typing import Any, Dict, Optional
 
 from services.ops_platform_gateway import OpsPlatformGateway
 
 ops_gateway = OpsPlatformGateway()
-_agent_metric_history_lock = threading.Lock()
-_agent_metric_history: Dict[str, deque] = {}
 _NODE_CONTRACT_REGISTRY_CACHE: Optional[Dict[str, Any]] = None
 
 OPS_TRACE_LOG_KEY = "OPS_PLATFORM_TRACE_LOGS"

@@ -657,6 +657,12 @@ def main(out):
                 check_diagnostics(page, base, out)
                 browser.close()
                 return
+            if "--sampling" in sys.argv:
+                from agent_sampling_cases import check_metrics
+                seed_scopes()
+                check_metrics(page, base, out)
+                browser.close()
+                return
             if "--entries" in sys.argv:
                 from platform_entry_cases import check_entries
                 seed_scopes()

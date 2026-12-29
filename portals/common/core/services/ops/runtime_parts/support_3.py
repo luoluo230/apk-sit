@@ -56,7 +56,7 @@ def _service_runtime_cache_fresh(services: List[Dict[str, Any]], max_age_sec: fl
         if run in ("STARTING", "STOPPING", "RESTARTING"):
             return False
         ts = _parse_iso_ts(svc.get("updated_at"))
-        if ts <= 0 or (now - ts) > max(4.0, float(max_age_sec)):
+        if ts <= 0 or ts > now or (now - ts) > max(4.0, float(max_age_sec)):
             return False
     return True
 

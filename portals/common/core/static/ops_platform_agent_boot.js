@@ -99,6 +99,50 @@
     });
   }
 
+  function scheduleExpiry(started) {
+    window.clearTimeout(state.metricsExpiryTimer);
+    const detail = state.detail;
+    const agent = detail && detail.agent;
+    if (!agent) return;
+    function check() {
+      if (state.detail.agent !== agent) return;
+      const elapsed = performance.now() - started;
+      let changed = false;
+      let next = Infinity;
+      function expired(ttl) {
+        const remaining = (Number(ttl) || 0) - elapsed;
+        if (remaining <= 0) return true;
+        next = Math.min(next, remaining);
+        return false;
+      }
+      if (agent.metrics_live && expired(agent.metrics_expires_in_ms)) {
+        agent.metrics_live = false;
+        changed = true;
+      }
+      (detail.services || []).forEach(function (service) {
+        const metrics = service.metrics;
+        if (metrics && Object.keys(metrics).length && expired(metrics.expires_in_ms)) {
+          service.metrics = {};
+          changed = true;
+        }
+      });
+      if (changed && !state.suspended) renderStatusRefresh();
+      if (Number.isFinite(next)) state.metricsExpiryTimer = window.setTimeout(check, Math.ceil(next));
+    }
+    check();
+  }
+
+  function interruptRefresh() {
+    if (state.detail) {
+      state.detail.actions = {};
+      if (!state.refreshInterrupted) {
+        state.refreshInterrupted = true;
+        renderStatusRefresh();
+      }
+    }
+    applyPermissions(null);
+  }
+
   async function load(options) {
     const silent = !!(options && options.silent);
     const partial = !!(options && options.partial);
@@ -112,6 +156,7 @@
     state.detailRead = read;
     state.loading = true;
     try {
+      const started = performance.now();
       const response = await window.OpsApi.agentDetail(state.projectId, state.agentId, { env_key: state.envKey, include: include, live: live, signal: read.signal });
       if (read.signal.aborted) return;
       if (response && (response.error_code === "OPS_AUTH_REQUIRED" || response.error === "auth_redirect")) {
@@ -119,15 +164,16 @@
         return;
       }
       if (!response || !response.ok) {
-        if (state.detail) state.detail.actions = {};
-        applyPermissions(null);
+        interruptRefresh();
         if (!silent || [403, 404].includes(response && response._http_status)) {
           ensureOk(response, "加载 Agent 详情失败");
           nodes.loading.classList.add("is-hidden");
         }
         return;
       }
+      if (response.agent) state.refreshInterrupted = false;
       mergeDetailResponse(response, include);
+      if (response.agent) scheduleExpiry(started);
       nodes.loading.classList.add("is-hidden");
       if (silent && include === "core" && !partial) {
         renderStatusRefresh();
@@ -139,6 +185,9 @@
         renderAll();
         fillEdit();
       }
+    } catch (error) {
+      if (!read.signal.aborted) interruptRefresh();
+      throw error;
     } finally {
       if (state.detailRead === read) {
         state.detailRead = null;

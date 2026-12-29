@@ -285,7 +285,6 @@ def _refresh_services_live_state(
     fast_probe: bool = False,
     probe_timeout: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
-    sample = {} if fast_probe else _sample_local_control_metrics()
     cs_map = cluster_status if isinstance(cluster_status, dict) else {}
     if not cs_map and project_id and not fast_probe:
         try:
@@ -305,15 +304,7 @@ def _refresh_services_live_state(
             fast_probe=fast_probe,
         )
         if not fast_probe:
-            metrics = svc.get("metrics") if isinstance(svc.get("metrics"), dict) else {}
-            merged = dict(metrics)
-            if str(svc.get("probe_status") or "").upper() == "PASS":
-                for key in ("cpu_percent", "mem_percent", "disk_percent", "source", "updated_at"):
-                    if sample.get(key) is not None and merged.get(key) is None:
-                        merged[key] = sample.get(key)
-            if merged:
-                svc["metrics"] = merged
-            svc["updated_at"] = str(svc.get("updated_at") or sample.get("updated_at") or _now_iso())
+            svc["updated_at"] = str(svc.get("updated_at") or _now_iso())
         return svc
 
     if len(rows) <= 1:

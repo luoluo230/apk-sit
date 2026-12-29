@@ -114,6 +114,7 @@
   }
 
   function normalizeAgentStatus(agent) {
+    if (state.refreshInterrupted) return "INTERRUPTED";
     if (!agent) return "UNKNOWN";
     return normalizeStatus(agent.effective_status || agent.status, agent.probe_status);
   }
@@ -124,6 +125,7 @@
   }
 
   function statusText(status) {
+    if (status === "INTERRUPTED") return "刷新中断";
     if (status === "ONLINE") return "在线";
     if (status === "OFFLINE") return "离线";
     if (status === "WARN") return "异常";
@@ -133,7 +135,7 @@
   function stateClass(status) {
     if (status === "ONLINE") return "agent-state-pill--ok";
     if (status === "OFFLINE") return "agent-state-pill--offline";
-    if (status === "WARN") return "agent-state-pill--warn";
+    if (status === "WARN" || status === "INTERRUPTED") return "agent-state-pill--warn";
     return "agent-state-pill--info";
   }
 
@@ -157,30 +159,10 @@
     return Math.max(0, Math.round((Date.now() - ms) / 1000));
   }
 
-  function metricSource(agent) {
-    if (agent && String(agent.probe_status || "").toUpperCase() === "FAIL") {
-      return { control: {}, snapshot: {}, live: false };
-    }
-    const metrics = agent && typeof agent.metrics === "object" ? agent.metrics : {};
-    const control = metrics && typeof metrics.control === "object" ? metrics.control : metrics;
-    const snapshot = agent && agent.device_metrics_snapshot && typeof agent.device_metrics_snapshot.control === "object"
-      ? agent.device_metrics_snapshot.control
-      : {};
-    const controlLive = !!(agent && agent.metrics_live) || String((control || {}).source || "") === "runtime.sample";
-    const snapshotLive = String((snapshot || {}).source || "") === "runtime.sample";
-    return {
-      control: controlLive ? (control || {}) : {},
-      snapshot: snapshotLive ? (snapshot || {}) : {},
-    };
-  }
-
   function metricValue(agent, key) {
-    const source = metricSource(agent);
-    const primary = Number(source.control[key]);
-    if (Number.isFinite(primary)) return Math.max(0, Math.round(primary));
-    const fallback = Number(source.snapshot[key]);
-    if (Number.isFinite(fallback)) return Math.max(0, Math.round(fallback));
-    return null;
+    if (!agent || !agent.metrics_live || !agent.metrics) return null;
+    const raw = (agent.metrics.control || agent.metrics)[key];
+    return Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : null;
   }
 
   function metricLabel(agent, key, prefix) {
@@ -239,7 +221,7 @@
         statusText: statusText(status),
         ip: String(agent.host_ip || agent.host_name || (agent.placement || {}).host_ip || "--"),
         heartbeat: formatDate(agent.last_seen),
-        freshAge: Number(agent.last_seen_age_sec),
+        freshAge: agent.last_seen_age_sec == null ? NaN : Number(agent.last_seen_age_sec),
         description: String(agent.desc || ""),
         services: services,
         serviceSummary: summary,
@@ -685,10 +667,48 @@
     state.summaryExtra.running = runningResponse && runningResponse.ok ? Number(runningResponse.count || 0) : 0;
   }
 
+  let expiryTimer;
+  function checkExpirations() {
+    clearTimeout(expiryTimer);
+    const now = performance.now();
+    let next = Infinity;
+    let changed = false;
+    state.agents.forEach(function (agent) {
+      if (!agent.metrics_live) return;
+      if (agent.expiresAt <= now) {
+        agent.metrics_live = false;
+        changed = true;
+      } else {
+        next = Math.min(next, agent.expiresAt - now);
+      }
+    });
+    if (changed) {
+      state.rows = buildRows(state.agents);
+      render();
+    }
+    if (Number.isFinite(next)) expiryTimer = setTimeout(checkExpirations, Math.ceil(next));
+  }
+
+  function interruptRefresh() {
+    if (state.refreshInterrupted || !state.agents.length) return;
+    state.refreshInterrupted = true;
+    state.rows = buildRows(state.agents);
+    render();
+  }
+
   async function loadAgents() {
+    const started = performance.now();
     const response = await window.OpsApi.agents(state.projectId, { env_key: state.envKey });
-    if (!ensureOk(response, "加载 Agent 失败")) return false;
+    if (!ensureOk(response, "加载 Agent 失败")) {
+      interruptRefresh();
+      return false;
+    }
+    state.refreshInterrupted = false;
     state.agents = Array.isArray(response.agents) ? response.agents : [];
+    state.agents.forEach(function (agent) {
+      agent.expiresAt = started + (Number(agent.metrics_expires_in_ms) || 0);
+    });
+    checkExpirations();
     state.rows = buildRows(state.agents);
     return true;
   }
@@ -875,6 +895,7 @@
     try {
       await loadAll();
     } catch (error) {
+      interruptRefresh();
       console.error("[agent-control] refresh failed", error);
     } finally {
       refreshRunning = false;
@@ -908,6 +929,7 @@
 
   window.addEventListener("pagehide", function () {
     suspended = true;
+    clearTimeout(expiryTimer);
     clearInterval(state.pollTimer);
     if (state._sse) state._sse.close();
     state._sse = null;
@@ -915,6 +937,7 @@
   window.addEventListener("pageshow", function (event) {
     if (!event.persisted) return;
     suspended = false;
+    checkExpirations();
     refreshAgents();
     startSSE();
   });
