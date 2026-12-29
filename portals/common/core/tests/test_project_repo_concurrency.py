@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 import subprocess
 import sys
 import threading
@@ -35,6 +34,29 @@ def registry_db(tmp_path, monkeypatch):
     yield
     project_repo_mod._shared = None
     db_mod.reset_db_connection(close_all=True)
+
+
+def test_registry_threads_use_application_migration_lock(registry_db, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from models import db
+    from repositories.registry import _db
+
+    monkeypatch.setattr(_db, "_db_mod", None)
+    db.reset_db_connection(close_all=True)
+    start = threading.Barrier(8)
+
+    def initialize():
+        start.wait(timeout=10)
+        module = _db.db_module()
+        try:
+            module.init_db()
+            return module
+        finally:
+            module.reset_db_connection()
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(initialize) for _ in range(8)]
+        assert all(f.result(timeout=30) is db for f in futures)
 
 
 def test_concurrent_project_reads_and_writes(registry_db):
