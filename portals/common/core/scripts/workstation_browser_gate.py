@@ -567,15 +567,26 @@ def main():
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root, sync_playwright() as pw:
         password = secrets.token_urlsafe()
+        # Detail diagnostics probe the catalog and manifests on the backend.
+        # Keep missing artifacts on this same temporary host, away from the default CDN.
+        def serve(environ, start_response):
+            return app(environ, start_response)
+
+        server = make_server("127.0.0.1", 0, serve, threaded=True)
+        base = f"http://127.0.0.1:{server.server_port}"
+        os.environ.update(COMMERCIAL_RESOURCE_SERVER_URL=base + "/test-assets", NO_PROXY="127.0.0.1")
         app, db = isolated_site(Path(root), password)
-        server = make_server("127.0.0.1", 0, app, threaded=True)
+        from services.commercial_release_plan import DEFAULT_RESOURCE_SERVER
+
+        assert DEFAULT_RESOURCE_SERVER == base + "/test-assets"
+        app.add_url_rule("/test-assets/<path:filename>", "missing_test_artifact", lambda filename: ("", 404))
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             browser = pw.chromium.launch(channel="chrome")
             page = browser.new_page()
             page.set_default_timeout(6000)
-            results = exercise(page, f"http://127.0.0.1:{server.server_port}", password)
+            results = exercise(page, base, password)
             print(json.dumps(results))
             if OUT:
                 (OUT / "metrics.json").write_text(json.dumps(results, indent=2), encoding="utf-8")

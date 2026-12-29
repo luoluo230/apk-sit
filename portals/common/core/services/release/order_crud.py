@@ -168,7 +168,9 @@ def create_release_order(project_id: str, payload: Dict[str, Any], actor: str, *
         reason=str(payload.get("reason") or ""), record_payload=record_payload, actor=actor,
         now=now, batch_id=batch_id, artifacts=artifacts,
     )
-    return get_release_order(project_id, order_id)
+    # Batch writes are followed by a single read of the whole batch. Detailed
+    # projections would probe remote artifacts while holding the transaction.
+    return get_release_order(project_id, order_id, include_details=not batch_id)
 
 
 def _transition(project_id: str, order_id: str, actor: str, to_status: str, event_type: str, payload=None, **fields) -> Dict[str, Any]:
@@ -182,7 +184,9 @@ def _transition(project_id: str, order_id: str, actor: str, to_status: str, even
     return get_release_order(project_id, order_id)
 
 
-def update_release_order(project_id: str, order_id: str, payload: Dict[str, Any], actor: str) -> Dict[str, Any]:
+def update_release_order(
+    project_id: str, order_id: str, payload: Dict[str, Any], actor: str, *, include_details: bool = True,
+) -> Dict[str, Any]:
     order = get_release_order(project_id, order_id, include_details=False)
     if not order:
         raise ValueError("发布单不存在")
@@ -202,7 +206,7 @@ def update_release_order(project_id: str, order_id: str, payload: Dict[str, Any]
     stamp_selected_build(record_payload)
     now = _now_iso()
     orders.edit_plan(project_id, order_id, order, reason, record_payload, now, actor, sorted(payload))
-    return get_release_order(project_id, order_id)
+    return get_release_order(project_id, order_id, include_details=include_details)
 
 def find_release_order_for_version(project_id: str, version_id: str) -> Optional[Dict[str, Any]]:
     """Latest non-terminal release order for a VersionCode (for hub/matrix actions)."""

@@ -436,6 +436,13 @@ def test_batch_boundaries_and_persistence(login, monkeypatch):
         rejected = editor.post(batches, json={**payload, "line_targets": [line, bad]})
         assert rejected.status_code == 400, rejected.json
         assert editor.get(batches).json["data"] == before
+    from services.release import order_projection
+
+    def no_diagnostics(*args, **kwargs):
+        raise AssertionError("批次创建和保存时不得在事务内执行远程探测")
+
+    diagnostics = order_projection.summarize_order_diagnostic_issues
+    monkeypatch.setattr(order_projection, "summarize_order_diagnostic_issues", no_diagnostics)
     created = editor.post(batches, json=payload)
     assert created.status_code == 201, created.json
     batch = created.json["data"]
@@ -455,7 +462,7 @@ def test_batch_boundaries_and_persistence(login, monkeypatch):
     assert editor.post(target + "/cancel", json={"env_key": "production"}).status_code == 400
     patch = {"shared_plan": {"owner": "ops"}, "updated_at": batch["updated_at"]}
     with monkeypatch.context() as local:
-        def reject(*_):
+        def reject(*args, **kwargs):
             raise ValueError("模拟子单保存失败")
 
         local.setattr(order_crud, "update_release_order", reject)
@@ -476,6 +483,7 @@ def test_batch_boundaries_and_persistence(login, monkeypatch):
     for invalid in (["test"], {"announcement": "abc"}, {"shared_plan": ["bad"]}):
         assert editor.patch(target, json=invalid).status_code == 400
         assert editor.post(batches, json=invalid).status_code == 400
+    monkeypatch.setattr(order_projection, "summarize_order_diagnostic_issues", diagnostics)
     with monkeypatch.context() as local:
         from services.release import release_order_service
 

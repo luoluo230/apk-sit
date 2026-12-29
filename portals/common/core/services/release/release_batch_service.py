@@ -347,7 +347,7 @@ def update_release_batch(project_id: str, batch_id: str, payload: Dict[str, Any]
             order_patch = _merge_shared_into_order_payload(shared_plan)
             for order in orders:
                 if str(order.get("status") or "") in {"draft", "artifacts_ready", "precheck_failed"}:
-                    update_release_order(project_id, order["release_order_id"], order_patch, actor)
+                    update_release_order(project_id, order["release_order_id"], order_patch, actor, include_details=False)
     return get_release_batch(project_id, batch_id)
 
 
