@@ -6,7 +6,6 @@
 
   function create(ctx) {
     var el = ctx.el;
-    var escapeHtml = ctx.escapeHtml || function (s) { return String(s == null ? "" : s); };
     var cache = [];
 
     function resetForm() {
@@ -30,26 +29,25 @@
         return;
       }
       if (empty) empty.classList.add("is-hidden");
-      tbody.innerHTML = cache
-        .map(function (ch) {
-          var chId = escapeHtml(ch.id || "");
-          return (
-            "<tr><td>" +
-            chId +
-            "</td><td>" +
-            escapeHtml(ch.name || "-") +
-            "</td><td>" +
-            escapeHtml((ch.apk_subdir || "").slice(0, 12) || "-") +
-            "</td><td>" +
-            escapeHtml((ch.build_param || "").slice(0, 20) || "-") +
-            "</td><td><button type='button' class='channel-edit-btn' data-channel-id='" +
-            chId +
-            "'>编辑</button> <button type='button' class='channel-delete-btn' data-channel-id='" +
-            chId +
-            "'>删除</button></td></tr>"
-          );
-        })
-        .join("");
+      const columns = el("channelManageModal").querySelectorAll("thead th");
+      tbody.replaceChildren(...cache.map(ch => {
+        const row = document.createElement("tr");
+        for (const value of [ch.id, ch.name, ch.apk_subdir, ch.build_param]) {
+          const cell = row.insertCell();
+          cell.dataset.label = columns[cell.cellIndex].textContent;
+          cell.textContent = value || "—";
+        }
+        const actions = row.insertCell();
+        for (const [key, label] of [["edit", "编辑"], ["delete", "删除"]]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "channel-" + key + "-btn";
+          button.dataset.channelId = ch.id;
+          button.textContent = label;
+          actions.append(button);
+        }
+        return row;
+      }));
     }
 
     const feedback = el("channelFeedback");

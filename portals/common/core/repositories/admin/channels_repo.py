@@ -43,6 +43,9 @@ def version_project_ids_using_channel(channel_id: str) -> List[str]:
     project_ids: List[str] = []
     for pid, versions in list_all_project_versions().items():
         rows = versions or []
-        if any((v.get("channel") or "") == channel_id for v in rows if isinstance(v, dict)):
+        if any(
+            str(row.get("channel_id") or row.get("channel") or "").strip() == channel_id
+            for row in rows if isinstance(row, dict)
+        ):
             project_ids.append(str(pid))
     return project_ids

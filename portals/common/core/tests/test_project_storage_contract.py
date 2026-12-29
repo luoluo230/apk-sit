@@ -68,3 +68,24 @@ def test_version_patch_is_scoped_and_rejects_stale_snapshots(registry):
         assert versions.get(vid) is None
     finally:
         versions.delete_project(pid)
+
+
+def test_channel_single_creator_and_delete(registry):
+    from repositories.registry.channel_repo import ChannelRepository
+
+    repo = ChannelRepository()
+    _, cid = registry
+    payload = {"id": cid, "name": "渠道"}
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: repo.create(cid, payload), range(2)))
+        assert results.count(True) == 1
+        assert repo.get(cid) == payload
+        assert repo.update(cid, {**payload, "name": "新名称"})
+        assert repo.get(cid)["name"] == "新名称"
+        assert repo.delete(cid)
+        assert not repo.delete(cid)
+        assert not repo.update(cid, payload)
+        assert repo.get(cid) is None
+    finally:
+        repo.delete(cid)

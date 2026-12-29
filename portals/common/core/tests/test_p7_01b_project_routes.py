@@ -300,6 +300,16 @@ def test_channel_crud_roundtrip(login):
     assert client.post(base + "/create", json=payload).status_code == 409
     assert client.post(base + "/update", json={**payload, "name": "Updated"}).status_code == 200
     assert read()["review_x"]["name"] == "Updated"
+    from repositories.registry.version_row_repo import VersionRowRepository
+
+    versions = VersionRowRepository()
+    try:
+        for field in ("channel", "channel_id"):
+            versions.save("topo::review", "topo", {field: "review_x"})
+            assert client.delete(base + "/delete/review_x").status_code == 409
+            assert read()["review_x"]["name"] == "Updated"
+    finally:
+        versions.delete("topo::review")
     assert client.delete(base + "/delete/review_x").status_code == 200
     assert client.delete(base + "/delete/review_x").status_code == 404
     assert read() == original

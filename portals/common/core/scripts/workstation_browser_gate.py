@@ -104,6 +104,15 @@ def clear_project_screen(ids):
 def exercise(page, base, password):
     failures = []
     page.on("pageerror", lambda error: failures.append(str(error)))
+
+    def slow_response(request):
+        from urllib.parse import urlsplit
+
+        duration = request.timing["responseEnd"]
+        if duration > 1000 and request.resource_type in ("fetch", "xhr"):
+            print(request.method, urlsplit(request.url).path, round(duration), "ms")
+
+    page.on("requestfinished", slow_response)
     page.on("response", lambda res: failures.append(res.url) if "/static/" in res.url and res.status >= 400 else None)
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
     assert page.request.get(base + "/health").json()["status"] == "ok"
@@ -193,6 +202,22 @@ def check_channels(page, base):
     save.click()
     row.get_by_text("渠道复验").wait_for()
     assert get_channel("qa_channel")["name"] == "渠道复验"
+    for width in (375, 390, 768, 1280, 1440, 1920):
+        page.set_viewport_size({"width": width, "height": 844 if width <= 768 else 900})
+        assert modal.evaluate("d => d.scrollWidth === d.clientWidth && d.clientWidth <= innerWidth"), width
+        assert modal.locator(".p01-modal-scroll").evaluate("d => d.scrollWidth <= d.clientWidth"), width
+        if width <= 768:
+            for button in (save, row.locator(".channel-delete-btn"), row.locator(".channel-edit-btn")):
+                box = button.bounding_box()
+                assert min(box["height"], box["width"]) >= 44, (width, box)
+        row.evaluate("tr => tr.scrollIntoView({block:'center',behavior:'instant'})")
+        assert row.evaluate("""tr => {
+            const r = tr.getBoundingClientRect(), view = tr.closest('.p01-modal-scroll').getBoundingClientRect();
+            return r.top >= view.top && r.bottom <= view.bottom;
+        }"""), width
+        if OUT:
+            page.screenshot(path=OUT / f"channels-{width}.png")
+    page.set_viewport_size({"width": 1440, "height": 900})
     remove = row.locator(".channel-delete-btn")
     remove.click()
     page.locator("dialog.p7-confirm").wait_for()
@@ -368,7 +393,7 @@ def check_pipeline(page, base):
 
         page.route("**/version-groups?**", capture_loading, times=1)
     assert page.goto(endpoint).ok
-    page.wait_for_selector('#versionGroups[aria-busy="false"]')
+    wait_pipeline(page, '#versionGroups[aria-busy="false"]')
     assert page.locator(".vw-track").count(), page.locator("#versionGroups").inner_text()
     for width in (1920, 1280, 768, 390, 375, 1440):
         page.set_viewport_size({"width": width, "height": 900})
@@ -394,15 +419,20 @@ def check_pipeline(page, base):
                               timeout=30000) as changed:
         page.locator('#vwDialog [type="submit"]').click()
     assert changed.value.ok, changed.value.status
+    wait_pipeline(page, ".vw-release")
+    check_pipeline_states(page, base)
+
+
+def wait_pipeline(page, selector):
+    # The UI uses a 30 s request timeout. CI must observe the resulting error state too.
     try:
-        page.locator(".vw-release").wait_for(timeout=30000)
+        page.locator(selector).wait_for(timeout=31000)
     except Exception:
         if OUT:
-            page.screenshot(path=OUT / "release-save-error.png")
+            page.screenshot(path=OUT / "pipeline-error.png")
         for selector in ("#vwDialog [role=alert]", ".p7-notice", "#versionGroups"):
             print(selector, page.locator(selector).all_inner_texts()[:2])
         raise
-    check_pipeline_states(page, base)
 
 
 def check_pipeline_states(page, base):
@@ -421,7 +451,7 @@ def check_pipeline_states(page, base):
     _transition("nightbay", oid, "林遥", "build_failed", "build_failed",
                 {"failure_summary": "构建节点断开连接", "build_number": 8421})
     page.reload()
-    page.locator('[data-do="retry"]').wait_for()
+    wait_pipeline(page, '[data-do="retry"]')
     if OUT:
         page.screenshot(path=OUT / "02-pipeline-retry.png")
     page.locator('[data-do="retry"]').click()
@@ -435,14 +465,14 @@ def check_pipeline_states(page, base):
     versions_repo.save_versions("nightbay", rows)
     _transition("nightbay", oid, "林遥", "artifacts_ready", "artifacts_ready")
     page.reload()
-    page.wait_for_selector('#versionGroups[aria-busy="false"]')
+    wait_pipeline(page, '#versionGroups[aria-busy="false"]')
     assert page.locator('[data-do="accept"]').count(), page.locator("#versionGroups").inner_text()
     if OUT:
         page.screenshot(path=OUT / "02-pipeline-acceptance.png")
     page.locator('[data-do="accept"]').click()
     page.locator('[name=note]').fill("浏览器验收写回测试")
     page.locator('[data-do="passed"]').click()
-    page.locator('[data-do="release"]').wait_for()
+    wait_pipeline(page, '[data-do="release"]')
     updated = versions_repo.list_versions("nightbay")
     assert any(item.get("client_acceptance", {}).get("status") == "passed" for item in updated)
 
@@ -502,7 +532,7 @@ def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root, sync_playwright() as pw:
         password = secrets.token_urlsafe()
         app, db = isolated_site(Path(root), password)
-        server = make_server("127.0.0.1", 0, app)
+        server = make_server("127.0.0.1", 0, app, threaded=True)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

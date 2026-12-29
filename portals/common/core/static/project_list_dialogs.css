@@ -99,11 +99,24 @@ dialog#plCsv { background:white; width:min(720px,94vw) }
 #plCsvReport.is-error { color:var(--color-danger) }
 
 #channelFeedback{font-size:14px;line-height:20px;margin:8px 0;color:#14643e;overflow-wrap:anywhere}
-#channelFeedback[data-tone=error],#channelManageModal .channel-delete-btn{color:#ae2336}
+#channelFeedback[data-tone=error]{color:#ae2336}
 #channelManageModal [hidden]{display:none}
-#channelManageModal .channel-table-scroll{overflow-x:auto}
+#channelManageModal .channel-table-scroll{flex:none;overflow-x:auto}
 #channelManageModal .p01-mini-table button{color:#184ca8;background:white;border:0;cursor:pointer;min-height:32px}
 #channelManageModal .p01-mini-table button.channel-delete-btn{color:#ae2336}
 #channelManageModal .p01-mini-table button:hover{text-decoration:underline}
 #channelManageModal .p01-mini-table button:disabled{opacity:.6;cursor:wait}
-@media(max-width:768px){#channelManageModal button{min-width:44px;min-height:44px}#channelManageModal .p01-mini-table button{min-height:44px}}
+
+#channelManageModal .p01-channel-form{display:grid;gap:12px}
+#channelManageModal .p01-mini-table td{overflow-wrap:anywhere}
+#channelManageModal .p01-mini-table td:last-child{white-space:nowrap}
+@media(max-width:768px){
+  #channelManageModal button,#channelManageModal .p01-mini-table button{min-width:44px;min-height:44px}
+  #channelManageModal .p01-field input{min-height:44px}
+  #channelManageModal .p01-mini-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #channelManageModal .p01-mini-table,#channelManageModal tbody{display:block}
+  #channelManageModal .p01-mini-table tr{display:block;border-top:1px solid #dce4f2;padding:12px 0}
+  #channelManageModal .p01-mini-table td{display:grid;grid-template-columns:84px minmax(0,1fr);padding:4px 0;border:none;font-size:14px;line-height:20px}
+  #channelManageModal td[data-label]::before{content:attr(data-label);color:#475467}
+  #channelManageModal .p01-mini-table td:last-child{display:flex;justify-content:flex-end;gap:12px}
+}
