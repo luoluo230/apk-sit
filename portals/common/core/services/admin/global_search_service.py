@@ -3,12 +3,10 @@
 
 from __future__ import annotations
 
-import json
-import os
 from typing import Any, Dict, List
 from urllib.parse import quote
 
-from config import DATA_DIR
+from services.admin.knowledge import visible_docs
 from repositories.admin.tasks_repo import all_tasks
 from models.data import (
     can_edit_project,
@@ -157,40 +155,16 @@ def search_admin_content(query: str, username: str) -> Dict[str, List[Dict[str, 
         if len(results["versions"]) >= 20:
             break
 
-    try:
-        docs_path = os.path.join(DATA_DIR, "documents.json")
-        if os.path.isfile(docs_path):
-            with open(docs_path, "r", encoding="utf-8") as fh:
-                docs_payload = json.load(fh)
-            doc_rows = docs_payload if isinstance(docs_payload, list) else (docs_payload.get("documents") or [])
-            for doc in doc_rows or []:
-                if not isinstance(doc, dict):
-                    continue
-                hay = " ".join(
-                    [
-                        str(doc.get("id") or ""),
-                        str(doc.get("title") or ""),
-                        str(doc.get("summary") or doc.get("description") or ""),
-                        str(doc.get("module") or ""),
-                        str(doc.get("category") or ""),
-                    ]
-                ).lower()
-                if ql not in hay:
-                    continue
-                did = str(doc.get("id") or doc.get("slug") or "")
-                results["docs"].append(
-                    {
-                        "id": did,
-                        "title": str(doc.get("title") or did)[:60],
-                        "category": "doc",
-                        "link": "/docs/%s" % quote(did) if did else "/docs",
-                    }
-                )
-                if len(results["docs"]) >= 20:
-                    break
-    except Exception:
-        pass
-
+    for doc in visible_docs():
+        hay = " ".join(str(doc.get(k) or "") for k in
+                       ("id", "title", "summary", "description", "module", "category"))
+        if ql not in hay.lower():
+            continue
+        did = str(doc["id"])
+        results["docs"].append({"id": did, "title": str(doc.get("title") or did)[:60],
+                                "category": "doc", "link": "/docs/" + quote(did, safe="")})
+        if len(results["docs"]) >= 20:
+            break
     return results
 
 

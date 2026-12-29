@@ -1,0 +1,26 @@
+{% macro options(choices, selected, label) %}
+<option value="">{{ label }}</option>
+{% for key, text in choices.items() %}<option value="{{ key }}" {% if key == selected %}selected{% endif %}>{{ text }}</option>{% endfor %}
+{% endmacro %}
+{% macro actions(row) %}
+{% set access = rights(row) %}
+{% if access.edit %}<a class="pm-btn pm-btn--compact" href="/docs/{{ row.id }}/edit{{ suffix }}">编辑</a>{% endif %}
+{% if access.manage %}<a class="pm-btn pm-btn--compact" href="/docs/{{ row.id }}/permissions{{ suffix }}">权限</a>{% endif %}
+{% if access.delete %}<button class="pm-btn pm-btn--compact pm-btn--danger" type="button" data-delete="{{ row.id }}" data-title="{{ row.title }}" data-version="{{ row.updated_at }}">删除</button>{% endif %}
+{% endmacro %}
+{% set detail = '/docs/' ~ doc.id ~ suffix if doc and doc.id else '/docs' ~ suffix %}
+<div class="studio-page knowledge" data-suffix="{{ suffix }}">
+  <header class="pm-page-head">
+    <div class="pm-page-head-copy">
+      <span class="pm-page-head-icon"><img src="/static/project_ui/svg/nav_docs.svg" alt=""></span>
+      <div><h1>{{ title }}</h1>{% if not doc %}<p>项目文档、运维手册与 FAQ，统一在工作站内管理。</p>{% endif %}</div>
+    </div>
+    <div class="pm-page-head-actions">
+      {% if project_back %}<a class="pm-btn" href="{{ project_back }}">返回项目文档</a>{% endif %}
+      {% if doc %}<a class="pm-btn" href="/docs{{ suffix }}">返回列表</a>{% endif %}
+      {% block actions %}{% endblock %}
+    </div>
+  </header>
+  <div id="docError" class="studio-feedback is-error" role="alert" hidden></div>
+  {% block body %}{% endblock %}
+</div>

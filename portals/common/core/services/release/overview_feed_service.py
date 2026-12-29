@@ -3,16 +3,14 @@
 
 from __future__ import annotations
 
-import json
-import os
 from urllib.parse import quote
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from config import DATA_DIR
+from services.admin.knowledge import visible_docs
 from repositories.admin.tasks_repo import list_tasks
 from models.data import projects_db
-from models.db import _db_lock, _get_conn, get_audit_log_from_db, init_db
+from models.db import _db_lock, _get_conn, init_db
 from services.release.env_registry import list_project_env_keys, project_env_label
 from services.release.order_helpers import _decode
 
@@ -24,7 +22,6 @@ TASK_STATUS_LABELS = {
     "abandoned": "已放弃",
 }
 
-DOC_ACTION_PREFIXES = ("doc_", "docs_", "changelog_")
 
 
 def _activity_row(
@@ -85,27 +82,6 @@ def _derive_service_alerts(
             }
         )
     return alerts
-
-
-def _load_project_documents(project_id: str) -> List[Dict[str, Any]]:
-    path = os.path.join(DATA_DIR, "documents.json")
-    if not os.path.isfile(path):
-        return []
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            raw = json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return []
-    rows = raw if isinstance(raw, list) else raw.get("documents") if isinstance(raw, dict) else []
-    out: List[Dict[str, Any]] = []
-    for row in rows or []:
-        if not isinstance(row, dict):
-            continue
-        pid = str(row.get("project_id") or row.get("project") or "").strip()
-        if pid and pid != project_id:
-            continue
-        out.append(row)
-    return out
 
 
 def _project_member_count(project_id: str) -> int:
@@ -364,7 +340,7 @@ def _alert_activities(project_id: str, filters: Dict[str, str], *, fetch_limit: 
 
 def _doc_activities(project_id: str, *, fetch_limit: int) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
-    for doc in _load_project_documents(project_id):
+    for doc in visible_docs(project_id):
         doc_id = str(doc.get("id") or doc.get("doc_id") or "").strip()
         title = str(doc.get("title") or "未命名文档").strip()
         actor = str(doc.get("updated_by") or doc.get("created_by") or "系统")
@@ -382,32 +358,6 @@ def _doc_activities(project_id: str, *, fetch_limit: int) -> List[Dict[str, Any]
             )
         )
 
-    try:
-        audit_rows = get_audit_log_from_db(limit=80, action_filter=None)
-    except Exception:
-        audit_rows = []
-    project_token = str(project_id or "").strip()
-    for row in audit_rows or []:
-        if not isinstance(row, dict):
-            continue
-        action = str(row.get("action") or "")
-        if not any(action.startswith(prefix) for prefix in DOC_ACTION_PREFIXES):
-            continue
-        details = str(row.get("details") or "")
-        if project_token and project_token not in details and f"project={project_token}" not in details:
-            if not details.startswith("doc") and project_token not in action:
-                continue
-        out.append(
-            _activity_row(
-                kind="doc",
-                type_label="文档",
-                title=f"文档操作 · {action.replace('_', ' ')}",
-                actor=str(row.get("user") or "系统"),
-                created_at=str(row.get("timestamp") or ""),
-                href=f"/admin/projects/{project_id}/docs",
-                event_type=action,
-            )
-        )
     out.sort(key=lambda item: str(item.get("time") or ""), reverse=True)
     return out[:fetch_limit]
 

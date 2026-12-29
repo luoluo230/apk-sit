@@ -1,0 +1,21 @@
+{% extends "knowledge/base.html" %}
+{% block actions %}{{ actions(doc) }}{% endblock %}
+{% block body %}
+<section class="studio-config-panel">
+  <h2>{{ doc.title }}</h2>
+  <div class="doc-buttons">
+    <span>{{ projects.get(doc.project_id, '受限项目') if doc.project_id else '未关联' }}</span>
+    <span>{{ modules.get(doc.module, '—') }} / {{ categories.get(doc.category, '—') }}</span>
+    {% if tags(doc) %}<span class="pm-tag">{{ tags(doc) }}</span>{% endif %}
+    {% if doc.pinned %}<span class="pm-tag">置顶</span>{% endif %}
+    <span>创建者 {{ doc.created_by }}</span><span>更新于 {{ (doc.updated_at or '')[:19]|replace('T',' ') }}</span>
+  </div>
+  <article class="pm-markdown-body">
+  {% if rendered is none %}<p>Markdown 组件未安装，当前显示原文。</p><pre>{{ doc.content }}</pre>
+  {% else %}{{ rendered or '暂无正文' }}{% endif %}
+  </article>
+  {% if doc.attachments %}<h3>附件</h3><div class="doc-buttons">
+    {% for att in doc.attachments %}<a class="pm-btn" href="/docs/{{ doc.id }}/attachment/{{ att.id }}">{{ att.name }}</a>{% endfor %}
+  </div>{% endif %}
+</section>
+{% endblock %}

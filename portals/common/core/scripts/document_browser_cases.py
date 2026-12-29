@@ -1,0 +1,151 @@
+"""Two independent sessions on a disposable portal for document access and navigation."""
+from urllib.parse import urlsplit
+
+from platform_admin_cases import post
+from report_browser_cases import check_widths
+
+
+def check_documents(page, peer, base, out, username):
+    from repositories.admin.projects_repo import upsert_project
+
+    pid = "docqa"
+    upsert_project(pid, {"created_by": "林遥", "name": "文档项目", "viewers": [username]})
+    peer.set_default_timeout(5000)
+    path = "/admin/projects/docqa/docs?env_key=development"
+    assert page.goto(base + path).ok
+    page.locator('a[href^="/docs?project_id"]').click()
+    assert "from_project=docqa" in page.url and "env_key=development" in page.url
+    assert peer.request.get(base + "/docs?project_id=teamqa").status == 403
+    assert page.request.get(base + "/docs?project_id=missing").status == 404
+    assert page.request.get(base + "/docs/client_bootstrap_contract").ok
+    page.get_by_text("【故障排查 Runbook】模板").click()
+    assert "故障标题" in page.input_value("textarea")
+    title = "QA-public-001"
+    page.fill('[name=title]', title)
+    page.fill("textarea", "# 发布步骤\n<script>window.unsafeDoc = 1</script>")
+    upload = {"name": "手册.txt", "mimeType": "text/plain", "buffer": b"version1"}
+    page.wait_for_selector("#docAttInput:enabled")
+    page.set_input_files("#docAttInput", upload)
+    check_widths(page)
+    with page.expect_response("**/docs/upload") as sent:
+        page.click("#docForm button[type=submit]")
+
+    assert sent.value.ok, sent.value.status
+    article = page.locator(".knowledge article")
+    article.locator("h1").wait_for()
+    assert not page.evaluate("window.unsafeDoc")
+    url = urlsplit(page.url).path
+    doc = base + url
+    link = page.get_by_text("手册.txt")
+    attachment = base + link.get_attribute("href")
+    with page.expect_download() as file:
+        link.click()
+    assert file.value.path().read_bytes() == b"version1"
+    post(page, "/docs", dict(title="QA-public-global", pinned=True))
+    post(page, "/docs", dict(title="伪造附件", attachments=[dict(id="no-such-file")]), 409)
+    for i in range(20):
+        post(page, "/docs", dict(title=f"QA-public-{i+2:03d}", project_id=pid, pinned=i == 0))
+    page.get_by_text("返回列表").click()
+    page.fill("#docSearch", "QA-public")
+    with page.expect_navigation():
+        page.press("#docSearch", "Enter")
+    values = page.locator(".knowledge .pm-kpi-value-row strong").all_text_contents()
+    assert values == ["21", "21", "21", "1"], (values, page.url)
+    assert "QA-public-002" in page.locator("#page tbody tr").first.inner_text()
+    page.locator("[data-pager=page] a").click()
+    page.get_by_text(title).wait_for()
+    assert page.locator("#page tbody tr").count() == 1
+    check_widths(page)
+    page.screenshot(path=out / "docs-page2.png")
+    page.get_by_text(title).click()
+    page.locator(".knowledge").get_by_text("编辑", exact=True).click()
+    page.set_input_files("#docAttInput", dict(upload, name="取消.txt"))
+    page.get_by_text("取消", exact=True).click()
+    assert "取消.txt" not in page.locator(".knowledge").inner_text()
+    page.get_by_text("返回列表").click()
+    assert "page=2" in page.url and "q=QA-public" in page.url
+    page.get_by_text(title).click()
+    page.get_by_text("返回项目文档").click()
+    assert page.url == base + path
+    print("document template, Markdown, upload, query, page 2, cancel, project return", flush=True)
+
+    def visible(allowed):
+        for entry in (path, "/api/admin/search?q=QA-public-001", "/api/projects/docqa/activities?kind=doc",
+                      "/docs?project_id=docqa"):
+            result = peer.request.get(base + entry)
+            body = str(result.json()["results"]["docs"]) if entry.startswith("/api/admin/search") else result.text()
+            assert result.ok and (title in body) == allowed, (entry, result.status, allowed)
+        for entry in (doc, attachment):
+            assert peer.request.get(entry).status == (200 if allowed else 403)
+
+    visible(False)
+    page.goto(doc + "/permissions")
+    check_widths(page)
+
+    def grant(role):
+        page.fill('#permForm [name=user]', username)
+        page.select_option("#permForm select", role)
+        with page.expect_navigation():
+            page.click("#permForm button")
+        page.wait_for_selector("[data-revoke]")
+
+    grant("viewer")
+    visible(True)
+    peer.goto(doc)
+    assert peer.locator('.knowledge a[href$="/edit"]').count() == 0
+    assert peer.request.get(doc + "/edit").status == 403
+    headers = {"X-CSRFToken": peer.locator('meta[name=csrf-token]').first.get_attribute("content")}
+    assert peer.request.put(doc, headers=headers, data={"title": "拒绝"}).status == 403
+    grant("editor")
+    peer.goto(doc + "/edit")
+    assert peer.is_disabled("#docForm [name=project_id]")
+    assert peer.request.put(doc, headers=headers, data={"project_id": ""}).status == 403
+    assert peer.request.get(doc + "/permissions").status == 403
+    peer.fill("textarea", "冲突保留")
+    grant("editor")
+    with peer.expect_response(doc) as conflict:
+        peer.click("#docForm button[type=submit]")
+    assert conflict.value.status == 409
+    peer.locator("#docError").wait_for()
+    assert peer.input_value("textarea") == "冲突保留"
+    peer.reload()
+    peer.fill("textarea", "")
+    peer.set_input_files("#docAttInput", dict(upload, name="重试.txt"))
+    peer.route(doc, lambda route: route.abort(), times=1)
+    peer.click("#docForm button[type=submit]")
+    peer.locator("#docError").wait_for()
+    assert "重试.txt" not in page.request.get(doc).text()
+    peer.click("#docForm button[type=submit]")
+    peer.locator(".knowledge article").get_by_text("暂无正文").wait_for()
+    assert peer.get_by_text("重试.txt").count() == 1
+    check_widths(peer)
+    peer.goto(doc + "/edit")
+    page.reload()
+    grant("viewer")
+    with peer.expect_response(doc) as downgraded:
+        peer.click("#docForm button[type=submit]")
+    assert downgraded.value.status == 403 and peer.request.get(doc).status == 200
+    grant("editor")
+    peer.reload()
+    page.reload()
+    page.click("[data-revoke]")
+    page.locator(".p7-confirm").get_by_text("取消").click()
+    visible(True)
+    page.click("[data-revoke]")
+    with page.expect_navigation():
+        page.click(".p7-confirm [data-tone=danger]")
+    visible(False)
+    with peer.expect_response(doc) as refused:
+        peer.click("#docForm button[type=submit]")
+    assert refused.value.status == 403
+    peer.locator("#docError").wait_for()
+    peer.screenshot(path=out / "docs-revoked.png")
+    assert peer.request.get(doc + "/edit").status == 403
+    page.goto(doc)
+    page.click("[data-delete]")
+    page.click(".p7-confirm [data-tone=danger]")
+    page.wait_for_url(base + "/docs")
+    assert page.request.get(doc).status == page.request.get(attachment).status == 404
+    print("document read/edit/revoke, conflict, retry, search, project, feed, attachment, delete", flush=True)
+    upsert_project(pid, {"created_by": "林遥", "name": "文档项目"})
+    peer.set_default_timeout(30000)

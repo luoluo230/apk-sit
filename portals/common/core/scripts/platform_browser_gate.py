@@ -20,7 +20,6 @@ USER = "platformqa"
 def check_account(page, base, password, out):
     page.goto(base + "/admin/members")
     assert page.url.endswith("/admin/users")
-    page.on("dialog", lambda dialog: dialog.accept())
     page.locator('button[onclick*="addUserForm"]').first.click()
     page.fill("#newUsername", USER)
     page.fill("#newPassword", password)
@@ -397,6 +396,7 @@ def main(out):
         password = secrets.token_urlsafe()
         app, db = isolated_site(Path(root), password)
         from config import Config
+        Config.DOCS_ATTACHMENTS_DIR = str(Path(root) / "attachments")
         Config.WORKSPACE_BASE_DIR = str(Path(root) / "workspaces")
         server = make_server("127.0.0.1", 0, app, threaded=True)
         base = f"http://127.0.0.1:{server.server_port}"
@@ -410,6 +410,10 @@ def main(out):
             replacement = check_account(page, base, password, out)
             peer = browser.new_page()
             check_members(page, peer, base, replacement, out)
+            from document_browser_cases import check_documents
+            check_documents(page, peer, base, out, USER)
+            if "--documents" in sys.argv:
+                return
             from report_browser_cases import check_reports
             check_reports(page, peer, base, out, USER)
             if "--knowledge" in sys.argv:

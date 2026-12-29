@@ -1,0 +1,21 @@
+{% extends "knowledge/base.html" %}
+{% block actions %}<a class="pm-btn" href="{{ detail }}">返回详情</a>{% endblock %}
+{% block body %}
+<section class="studio-config-panel">
+  <h2>{{ doc.title }}</h2>
+  <p>创建者 {{ doc.created_by }} · 仅创建者可修改权限。单独授权的用户可直接访问此文档。</p>
+  <form id="permForm" class="pm-filter-bar" data-version="{{ doc.updated_at }}">
+    <input name="user" required placeholder="用户名" aria-label="用户名">
+    <select name="role" aria-label="权限"><option value="viewer">只读</option><option value="editor">编辑</option></select>
+    <button class="pm-btn pm-btn--primary" type="submit" disabled>保存权限</button>
+  </form>
+  {% for role, label in [('editors','编辑'), ('viewers','只读')] %}
+  <h3>{{ label }}</h3>
+  <div class="doc-buttons">
+    {% for name in (doc.permissions or {}).get(role, []) %}
+    <button class="pm-btn pm-btn--danger" data-revoke="{{ name }}">移除 {{ name }}</button>
+    {% else %}<span>尚未授权</span>{% endfor %}
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+.knowledge { min-width: 0; overflow-wrap: anywhere; }
+.knowledge [hidden] { display: none !important; }
+.knowledge .pm-kpi-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.knowledge .doc-buttons, .knowledge .pm-page-head-actions, .knowledge .pm-filter-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.knowledge .studio-config-panel { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); }
+.knowledge .studio-config-panel h2, .knowledge .studio-config-panel p { margin: 0; }
+.knowledge .studio-form-field, .knowledge .pm-page-head-copy { min-width: 0; }
+.knowledge .studio-form-field :is(input,select,textarea), .knowledge .pm-filter-bar > :is(input,select) {
+  min-width: 0; max-width: 100%; padding: 8px 12px; border: 1px solid var(--color-border,#d9dfe8);
+  border-radius: 6px; font: inherit; background: white; color: inherit;
+}
+.knowledge .studio-form-field textarea { resize: vertical; line-height: 1.6; }
+.knowledge .studio-form-field select:disabled { color: var(--color-muted); background: #f4f6fa; }
+.knowledge .pm-filter-search #docSearch { border: 0; box-shadow: none; background: transparent; }
+.knowledge .pm-filter-search:focus-within { outline: 2px solid #1677ff; }
+.knowledge .pm-table-panel, .knowledge article, .knowledge pre { overflow-x: auto; }
+.knowledge .pm-table { min-width: 830px; }
+.knowledge .pm-table td:first-child { max-width: 28em; white-space: normal; }
+.knowledge .pm-table .doc-buttons { flex-wrap: nowrap; }
+.knowledge .doc-buttons :is(.pm-btn,.pm-tag) { white-space: normal; height: auto; min-height: 32px; }
+.knowledge article { line-height: 1.7; }
+.knowledge article img { max-width: 100%; }
+.knowledge .pm-btn--danger { color: #cf1322; border-color: #ffccc7; background: #fff; }
+.knowledge .pm-btn--danger:hover { background: #fff2f0; }
+@media (max-width: 900px) {
+  .knowledge .pm-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .knowledge .pm-page-head { flex-wrap: wrap; gap: 12px; }
+  .knowledge .studio-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
