@@ -71,14 +71,6 @@ def _should_use_cached_service_state(services: List[Dict[str, Any]], force_live:
     return _service_runtime_cache_fresh(services)
 
 
-def _embedded_process_gateway_up(host: str = DEFAULT_LOOPBACK, timeout: float = 0.15) -> bool:
-    probe_host = str(host or DEFAULT_LOOPBACK).strip() or DEFAULT_LOOPBACK
-    return bool(
-        _probe_tcp_open(probe_host, _RUNTIME_GATEWAY_PROBE_PORT, timeout=timeout)
-        or _probe_tcp_open(probe_host, _RUNTIME_OPS_PROBE_PORT, timeout=timeout)
-    )
-
-
 def _daemon_log_path(node_id: str) -> str:
     safe = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(node_id or "daemon").strip()) or "daemon"
     log_dir = os.path.join(DATA_DIR, "logs", "daemons")
@@ -101,7 +93,7 @@ def _is_gameserver_process_service_id(service_id: str) -> bool:
 
 def _gameserver_service_port(service_id: str, node: Optional[Dict[str, Any]] = None) -> int:
     if isinstance(node, dict):
-        port = int(node.get("port") or node.get("remote_game_server_port") or 0)
+        port = int(node.get("service_port") or node.get("port") or node.get("remote_game_server_port") or 0)
         if port > 0:
             return port
     return int(_GAMESERVER_DEFAULT_PORTS.get(str(service_id or "").strip().lower(), 0))

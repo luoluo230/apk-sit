@@ -193,7 +193,7 @@
     if (state.agentsTickTimer) clearInterval(state.agentsTickTimer);
     let pending = false;
     state.agentsTickTimer = setInterval(async () => {
-      if (pending) return;
+      if (pending || runtimePoll || state.runtimeAwaitLive) return;
       pending = true;
       try {
         await refreshAgentsIfNeeded(state.runtimeStopping || state.runtimeStarting);

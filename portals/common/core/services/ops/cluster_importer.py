@@ -234,6 +234,8 @@ def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
                     "project_id": pid,
                     "display_name": str(srv.get("DisplayName") or srv_id),
                     "service_type": role,
+                    "cluster_relay_port": (srv.get("Metadata") or {}).get("ClusterRelayPort"),
+                    "ws_path": (srv.get("Metadata") or {}).get("WebSocketPath"),
                     "service_port": port,
                     "remote_game_server_port": port,
                     "status": "UNKNOWN",

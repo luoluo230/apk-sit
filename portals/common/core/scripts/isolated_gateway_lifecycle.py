@@ -62,7 +62,10 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster):
                           [(a, v.get("project_id"), v.get("stale")) for a, v in registry.items()],
                           [(n.get("id"), n.get("env"), n.get("project_id")) for n in graph], flush=True)
                 assert active["active"] == expected, active
-                assert probe({"gateway": cluster["gateway"]})["gateway_ws"] == expected
+                if probe({"gateway": cluster["gateway"]})["gateway_ws"] != expected:
+                    from services.ops import runtime_orchestrator as runtime
+                    port, path = cluster["gateway"]
+                    raise AssertionError((action, "gateway_ws", runtime._ws_handshake_probe("127.0.0.1", port, path)))
                 assert bool(owned.owned_pid(service_id, scope)) == expected
                 return
         raise AssertionError((run_id, (_find_runtime_run(run_id) or {}).get("status"), read))
@@ -76,7 +79,17 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster):
         assert mode.value.ok
         toggle("start")
         page.locator("#runtimeSuccessCount").get_by_text("1", exact=True).wait_for()
+        page.locator("#runtimeStatusPill").filter(has_text="运行中").wait_for(timeout=15000)
+        page.locator(".node-status-line").filter(has_text="运行中").wait_for()
+        agent_url = "**/api/ops-platform/agents?*"
+        page.route(agent_url, lambda route: route.abort())
+        page.locator("#runtimeStatusPill").filter(has_text="探活中断").wait_for()
+        page.unroute(agent_url)
+        page.locator("#runtimeStatusPill").filter(has_text="运行中").wait_for()
+        assert probe({"gateway": cluster["gateway"]})["gateway_ws"]
+        print("Gateway UI running, interrupted, recovered PASS", flush=True)
         toggle("stop")
+        page.locator("#runtimeStatusPill").filter(has_text="已停止").wait_for(timeout=15000)
         print("Portal-owned Gateway lifecycle PASS", flush=True)
         verify_import(page, base, pid, env, tid, service_id)
     finally:

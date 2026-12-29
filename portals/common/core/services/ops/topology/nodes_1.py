@@ -12,7 +12,8 @@ def _normalize_node(payload: Dict[str, Any]) -> Dict[str, Any]:
         "id": node_id,
         "name": str(payload.get("name") or node_id).strip(),
         "base_url": str(payload.get("base_url") or "").strip(),
-        "ops_base_url": fallback_ops_base,
+        "ops_base_url": (str(payload.get("ops_base_url") or "").strip()
+                         if payload.get("topology_id") else fallback_ops_base),
         "ops_read_key": str(payload.get("ops_read_key") or "").strip(),
         "ops_write_key": str(payload.get("ops_write_key") or "").strip(),
         "ops_actor": str(payload.get("ops_actor") or "").strip(),

@@ -145,7 +145,7 @@
     };
     const body = icons[key] || icons.business;
     if (tile) {
-      return '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + "</svg>";
+      return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">' + body + "</svg>";
     }
     const strokeAttrs = 'fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"';
     return '<svg viewBox="0 0 24 24" ' + strokeAttrs + ' aria-hidden="true">' + body + "</svg>";
@@ -262,20 +262,21 @@
   function serviceRuntimeStatusForNode(ag, nodeId) {
     if (!ag || !nodeId) return null;
     const services = Array.isArray(ag.services) ? ag.services : [];
+    const bound = String(state.serviceBindings?.[nodeId] || "");
     const svc = services.find((s) => {
       const sid = String((s && s.service_id) || "");
       const nid = String((s && s.node_id) || "");
       const target = String(nodeId || "");
-      return sid === target || nid === target;
+      return bound ? (sid || nid) === bound : sid === target || nid === target;
     });
-    if (!svc) return null;
+    if (!svc) return bound ? {text: "服务缺失", cls: "err"} : null;
     const probe = String(svc.probe_status || "").toUpperCase();
     const st = String(svc.run_state || svc.status || "").toUpperCase();
-    if (probe === "FAIL" || st === "STOPPED" || st === "OFFLINE" || st === "FAILED") {
-      return { text: "已停止", cls: "err" };
-    }
     if (st === "STARTING" || st === "STOPPING" || st === "RESTARTING") {
       return { text: st === "STOPPING" ? "停止中" : "启动中", cls: "warn" };
+    }
+    if (probe === "FAIL" || st === "STOPPED" || st === "OFFLINE" || st === "FAILED") {
+      return { text: "已停止", cls: "err" };
     }
     if (probe === "PASS") {
       return { text: "运行中", cls: "ok" };
@@ -310,17 +311,8 @@
 
   function resolveAgentForNode(n) {
     const aid = String((state.nodeBindings || {})[String((n && n.id) || "")] || "");
-    if (aid) {
-      return (state.agents || []).find((x) => String(x.agent_id || "") === aid) || null;
-    }
-    for (const ag of (state.agents || [])) {
-      if (!ag || ag.stale) continue;
-      const services = Array.isArray(ag.services) ? ag.services : [];
-      if (services.some((s) => String((s && s.node_id) || (s && s.service_id) || "") === String((n && n.id) || ""))) {
-        return ag;
-      }
-    }
-    return null;
+    if (!aid) return null;
+    return (state.agents || []).find((x) => !x.stale && String(x.agent_id || "") === aid) || null;
   }
 
   function isRuntimeVizMode() {

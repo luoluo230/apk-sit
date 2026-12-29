@@ -7,6 +7,7 @@ Routes keep permission checks. The graph change itself lives here.
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from typing import Any, Dict, Tuple
 
 from models.data import log_audit
@@ -23,6 +24,38 @@ def _topology_view(saved: Dict[str, Any], registry: Dict[str, Any]) -> Dict[str,
         },
         "registry": saved.get("registry") if isinstance(saved.get("registry"), dict) else registry,
     }
+
+
+def _link_preset(nodes, edges, added):
+    """Use only free ports on the current graph, just like manual connections."""
+    used = Counter()
+    for edge in edges:
+        used[edge["from"], "out", edge.get("from_port") or "out-1"] += 1
+        used[edge["to"], "in", edge.get("to_port") or "in-1"] += 1
+
+    def available(node, side):
+        ports = node.get("ui", {}).get("ports", {}).get(side, [])
+        for port in ports:
+            key = node["id"], side, port["id"]
+            if used[key] < int(port.get("max_links") or 1):
+                return key
+        return None
+
+    for other in nodes:
+        for source, target in ((other, added), (added, other)):
+            output = available(source, "out")
+            entry = available(target, "in")
+            if not output or not entry or not topo._can_link_nodes(source, target):
+                continue
+            edges.append({
+                "id": f"edge-{uuid.uuid4().hex[:10]}",
+                "from": source["id"], "to": target["id"],
+                "from_port": output[2], "to_port": entry[2],
+                "type": "depends_on", "note": "preset-auto",
+            })
+            used[output] += 1
+            used[entry] += 1
+            break
 
 
 def add_node_from_preset(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
@@ -54,10 +87,19 @@ def add_node_from_preset(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     if not daemon_stop_cmd and preset_id:
         daemon_stop_cmd = str(topo._contract_daemon_defaults(preset_id, default_port).get("StopCommand") or "").strip()
 
+    if not project_id:
+        return {"ok": False, "error": "project_required", "message": "请先选择项目"}, 400
+    graph = topo._load_topology_scoped(project_id, env_key, topology_id)
+    registry = graph["registry"]
+    topology_id = registry["topology_id"]
+    topo_nodes = graph.get("nodes") or []
+    topo_edges = graph.get("edges") or []
     rows = topo._load_nodes()
     new_id = str(payload.get("id") or "").strip() or f"{preset_id}-{uuid.uuid4().hex[:6]}"
-    if any(str(x.get("id") or "") == new_id for x in rows):
+    if any(x.get("id") == new_id for x in rows + topo_nodes):
         return {"ok": False, "error": "node_id_exists", "message": f"节点ID已存在: {new_id}"}, 409
+    if any(str(x.get("server_id") or x["id"]).casefold() == (server_id or new_id).casefold() for x in topo_nodes):
+        return {"ok": False, "error": "server_id_exists", "message": "当前拓扑已存在该服务 ID"}, 409
 
     node = topo._normalize_node(
         {
@@ -71,6 +113,7 @@ def add_node_from_preset(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
             "ops_role": str(payload.get("ops_role") or "SuperAdmin").strip(),
             "server_id": server_id or new_id,
             "project_id": project_id,
+            "topology_id": topology_id,
             "owner": owner,
             "role": str(preset.get("role") or "business"),
             "node_category": str(preset.get("category") or ""),
@@ -88,90 +131,40 @@ def add_node_from_preset(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
             "tags": [str(preset.get("category") or ""), str(preset.get("role") or "")],
         }
     )
-    rows.append(node)
-    topo._save_nodes(rows)
-    runtime._set_daemon_state(new_id, {"status": "ADDED", "last_action": "create", "last_error": "", "pid": 0})
-
-    ctx = topo._resolve_topology_context(project_id, env_key, topology_id)
-    registry = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
-    graph = topo._load_topology_scoped(project_id, env_key, topology_id)
-    topo_nodes = graph.get("nodes") if isinstance(graph.get("nodes"), list) else []
-    topo_edges = graph.get("edges") if isinstance(graph.get("edges"), list) else []
     node_kind = topo._infer_node_kind(str(node.get("role") or "business"), str(preset.get("kind") or ""))
-    if not any(isinstance(n, dict) and str(n.get("id") or "") == new_id for n in topo_nodes):
-        x = float(payload.get("x") or 20)
-        y = float(payload.get("y") or 20)
-        remote_ui = {"port": default_port} if default_port > 0 else {}
-        network_ui = {"endpoints": [f"127.0.0.1:{default_port}"]} if default_port > 0 else {}
-        topo_nodes.append(
-            {
-                "id": new_id,
-                "name": node.get("name") or new_id,
-                "server_id": node.get("server_id") or new_id,
-                "preset_id": preset_id,
-                "role": node.get("role") or "business",
-                "kind": node_kind,
-                "desc": node.get("description") or "",
-                "bizStatus": node.get("biz_status") or "normal",
-                "owner": node.get("owner") or "",
-                "daemon_profile": str(preset.get("daemon_profile") or ""),
-                "daemon_start_cmd": daemon_start_cmd,
-                "daemon_stop_cmd": daemon_stop_cmd,
-                "daemon_port": default_port,
-                "x": x,
-                "y": y,
-                "ui": {
-                    "x": x,
-                    "y": y,
-                    "w": 220,
-                    "h": 90,
-                    "color": "#0f172a",
-                    "ports": topo._normalize_ports(node_kind, (preset.get("default_ports") if isinstance(preset, dict) else None)),
-                    "remote": remote_ui,
-                    "network": network_ui,
-                },
-            }
-        )
-    for exist in topo_nodes:
-        if not isinstance(exist, dict):
-            continue
-        eid = str(exist.get("id") or "")
-        if not eid or eid == new_id:
-            continue
-        src = topo._resolve_node(node_id=eid) or {}
-        if not src:
-            continue
-        if topo._can_link_nodes(src, node):
-            exists = any(
-                isinstance(e, dict) and str(e.get("from") or "") == eid and str(e.get("to") or "") == new_id
-                for e in topo_edges
-            )
-            if not exists:
-                topo_edges.append({
-                    "id": f"edge-{uuid.uuid4().hex[:10]}",
-                    "from": eid,
-                    "to": new_id,
-                    "from_port": "out-1",
-                    "to_port": "in-1",
-                    "type": "depends_on",
-                    "note": "preset-auto",
-                })
-        if topo._can_link_nodes(node, src):
-            exists = any(
-                isinstance(e, dict) and str(e.get("from") or "") == new_id and str(e.get("to") or "") == eid
-                for e in topo_edges
-            )
-            if not exists:
-                topo_edges.append({
-                    "id": f"edge-{uuid.uuid4().hex[:10]}",
-                    "from": new_id,
-                    "to": eid,
-                    "from_port": "out-1",
-                    "to_port": "in-1",
-                    "type": "depends_on",
-                    "note": "preset-auto",
-                })
-    graph["nodes"] = topo_nodes
+    x = float(payload.get("x") or 20)
+    y = float(payload.get("y") or 20)
+    remote_ui = {"port": default_port} if default_port > 0 else {}
+    network_ui = {"endpoints": [f"127.0.0.1:{default_port}"]} if default_port > 0 else {}
+    added = {
+        "id": new_id,
+        "name": node.get("name") or new_id,
+        "server_id": node.get("server_id") or new_id,
+        "preset_id": preset_id,
+        "role": node.get("role") or "business",
+        "kind": node_kind,
+        "desc": node.get("description") or "",
+        "bizStatus": node.get("biz_status") or "normal",
+        "owner": node.get("owner") or "",
+        "daemon_profile": str(preset.get("daemon_profile") or ""),
+        "daemon_start_cmd": daemon_start_cmd,
+        "daemon_stop_cmd": daemon_stop_cmd,
+        "daemon_port": default_port,
+        "x": x,
+        "y": y,
+        "ui": {
+            "x": x,
+            "y": y,
+            "w": 220,
+            "h": 90,
+            "color": "#0f172a",
+            "ports": topo._normalize_ports(node_kind, (preset.get("default_ports") if isinstance(preset, dict) else None)),
+            "remote": remote_ui,
+            "network": network_ui,
+        },
+    }
+    _link_preset(topo_nodes, topo_edges, added)
+    graph["nodes"] = topo_nodes + [added]
     graph["edges"] = topo_edges
     saved = topo._save_topology_scoped(
         str(registry.get("project_id") or project_id or ""),
@@ -179,6 +172,8 @@ def add_node_from_preset(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
         str(registry.get("topology_id") or topology_id or ""),
         graph,
     )
+    topo._save_nodes(rows + [node])
+    runtime._set_daemon_state(new_id, {"status": "ADDED", "last_action": "create", "last_error": "", "pid": 0})
     log_audit("ops_platform_node_add_from_preset", f"node={new_id}; preset={preset_id}")
     body = {"ok": True, "message": "Node added", "node": node}
     body.update(_topology_view(saved, registry))

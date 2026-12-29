@@ -56,6 +56,7 @@ def check_links(page, base, out):
     with page.expect_response(lambda r: "/topology?" in r.url) as first:
         page.goto(old_url)
     assert first.value.json()["topology_id"] == "old-qa"
+    node_rows = registry._load_nodes()
     page.locator("#nodeLayer > *").first.wait_for()
     jobs = _load_agent_jobs()
     audit = get_audit_log_from_db(action_filter="ops_platform_topology_save")
@@ -98,6 +99,7 @@ def check_links(page, base, out):
         for route, body in [
             ("topology/save", {"topology": default["topology"]}),
             ("topology/node/update", {"node_id": "gateway"}),
+            ("node/add-from-preset", {"preset_id": "gateway_http"}),
             ("runtime/flow-control", {"op": "start"}),
             ("runtime/flow-control", {"op": "stop"}),
             ("actions/execute", {"action_type": "health_check", "node_id": "gateway"}),
@@ -110,6 +112,7 @@ def check_links(page, base, out):
     after = page.request.get(api + "topology", params=SCOPE).json()
     assert after["topology"] == default["topology"]
     assert jobs == _load_agent_jobs()
+    assert registry._load_nodes() == node_rows
     assert audit == get_audit_log_from_db(action_filter="ops_platform_topology_save")
     history.clear()
     page.goto(old_url)
@@ -173,6 +176,11 @@ def check_canvas(page, out):
     page.locator("#zoomLockBtn").click()
     assert page.locator("#zoomInBtn").is_disabled()
     page.locator("#zoomLockBtn").click()
+    scene = page.locator("#scene")
+    transform = scene.evaluate("el => el.style.transform")
+    page.locator("#topologyMiniMap").click(position={"x": 12, "y": 15})
+    assert scene.evaluate("el => el.style.transform") != transform
+    page.locator("#canvasQuickFocus").click()
     card = page.locator("[data-graph-node]").first
     node_id = card.get_attribute("data-graph-node")
     old_pos = card.evaluate("el=>[el.style.left,el.style.top]")
@@ -189,6 +197,7 @@ def check_canvas(page, out):
     page.locator("#canvasQuickRedo").click()
     assert card.evaluate("el=>[el.style.left,el.style.top]") == new_pos
     page.locator("#btnValidateTopology").click()
+    check_log_tools(page)
     page.locator("#btnClearModeLogs").click()
     assert not page.locator("#modeLog").inner_text().strip()
     with page.expect_response(lambda r: r.url.endswith("/topology/save")) as saved:
@@ -197,6 +206,10 @@ def check_canvas(page, out):
     assert saved.value.ok and saved.value.json()["registry"]["topology_id"] == "default-qa"
     assert saved.value.json()["sync"]["ok"] is False
     page.locator("#modeLog .warn").filter(has_text="拓扑已保存，服务器未同步").first.wait_for()
+    from models.db import get_audit_log_from_db
+    audit = get_audit_log_from_db(action_filter="ops_platform_topology_save")
+    page.locator("#btnClearModeLogs").click()
+    assert audit and get_audit_log_from_db(action_filter="ops_platform_topology_save") == audit
     page.reload()
     page.locator("#nodeLayer > *").first.wait_for()
     actual = page.locator(f'[data-graph-node="{node_id}"]').evaluate("el=>[el.style.left,el.style.top]")
@@ -221,6 +234,35 @@ def check_canvas(page, out):
     names = page.locator("#presetQuickBar .quick-name")
     assert names.count() and names.evaluate_all("items => items.every(el => el.scrollWidth <= el.clientWidth)")
     page.screenshot(path=out / "nodes.png")
+    assert page.locator("#runtimeNodeCount").inner_text() == "（6）"
+    assert page.locator(".preset-group-grid").count() == 4
+    for width in (1440, 1280, 1024, 768, 390, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.wait_for_timeout(150)
+        metrics = page.locator('[data-left-panel="nodes"]').evaluate(
+            "el => [el.clientWidth, el.scrollWidth, document.documentElement.scrollWidth]")
+        print("node library", width, metrics, flush=True)
+        assert metrics[1] <= metrics[0] and metrics[2] <= width
+        if width == 1024:
+            assert metrics[0] >= 280
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator('[data-category="业务服务"]').click()
+    assert page.locator(".preset-tile").count() == 3
+    page.locator(".preset-group-hd").click()
+    assert page.locator(".preset-tile").count() == 0
+    page.locator(".preset-group-hd").click()
+    page.locator("#presetSearch").fill("Ops")
+    assert page.locator(".preset-tile").count() == 1
+    page.locator("#presetSearch").fill("")
+    page.locator('[data-category=""]').first.click()
+    row = page.locator("[data-node-open]").nth(1)
+    second = row.get_attribute("data-node-open")
+    row.click()
+    assert page.input_value("#insNodeId") == second
+    page.locator("[data-node-probe]").nth(1).click()
+    page.locator("#nodeLogModalBody").filter(has_text=second).wait_for()
+    page.locator("#btnCloseNodeLogModal").click()
+    print("Template group, search, open and probe PASS", flush=True)
     page.locator('[data-topology-left-tab="mode"]').click()
     with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
         page.locator('[data-mode-value="run"]').click()
@@ -271,11 +313,43 @@ def check_canvas(page, out):
     fresh = page.request.get(page.url.split("/admin/")[0] + API + "topology",
                              params={**SCOPE, "topology_id": new_id})
     assert fresh.ok and fresh.json()["topology"]["nodes"] == []
+    page.locator('[data-topology-left-tab="nodes"]').click()
+    with page.expect_response(lambda r: r.url.endswith("/node/add-from-preset")) as add:
+        page.locator('.preset-tile[data-preset-id="gateway_http"] .preset-tile-add').click()
+    assert add.value.ok, add.value.text()[:200]
+    added = add.value.json()["node"]["id"]
+    assert add.value.json()["node"]["topology_id"] == new_id
+    assert not add.value.json()["node"]["ops_base_url"]
+    page.locator("#modeLog").get_by_text("新增节点成功: " + added, exact=False).first.wait_for()
+    page.reload()
+    page.locator("[data-graph-node]").first.wait_for()
+    assert page.locator("[data-graph-node]").count() == 1
+    assert page.locator("[data-graph-node]").first.get_attribute("data-graph-node") == added
+    print("Empty diagram -> add preset -> save -> reload PASS", flush=True)
     selector.select_option("default-qa")
     page.wait_for_url("**/*topology_id=default-qa")
     page.locator("#nodeLayer > *").first.wait_for()
     assert selector.input_value() == "default-qa"
     assert not overflow, overflow
+
+
+def check_log_tools(page):
+    page.locator("#btnValidateTopology").evaluate("btn => { for(let i=0; i<52; i++) btn.click() }")
+    assert page.locator("#modeLog .mode-log-line").count() > 50
+    page.locator("#btnLogSettings").click()
+    page.select_option("#logLimit", "50")
+    assert page.locator("#modeLog .mode-log-line").count() == 50
+    page.keyboard.press("Escape")
+    assert page.locator("#logSettings").is_hidden()
+    page.locator("#btnLogFullscreen").click()
+    assert page.locator(".topology-log-card.is-fullscreen").is_visible()
+    with page.expect_download() as download:
+        page.locator("#btnExportLogs").click()
+    assert download.value.path().read_text(encoding="utf-8") == page.locator("#modeLog").inner_text()
+    page.keyboard.press("Escape")
+    assert page.locator(".topology-log-card.is-fullscreen").count() == 0
+    assert page.locator("#btnLogFullscreen svg").is_visible()
+    print("Minimap, retention, fullscreen and exported log content PASS", flush=True)
 
 
 def check_sample(page, base, out):
@@ -350,6 +424,8 @@ def check_access(browser, base, password):
         assert write.status == (200 if name == "editor" else 403)
         if name != "editor":
             assert tab.request.post(base + API + "cluster/sync", data=scope).status == 403
+            assert tab.request.post(base + API + "node/add-from-preset",
+                                    data={**scope, "preset_id": "gateway_http"}).status == 403
         tab.close()
 
 

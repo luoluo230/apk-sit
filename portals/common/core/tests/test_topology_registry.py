@@ -8,6 +8,50 @@ from unittest.mock import patch
 
 
 class TopologyRegistryTests(unittest.TestCase):
+    def test_agent_polling_shares_only_fresh_matching_handshakes(self):
+        from services.ops import gateway_samples
+        from unittest.mock import Mock
+        handshake = Mock(side_effect=[(True, ""), (False, ""), (False, "")])
+        with patch.object(gateway_samples, "_observations", {}), \
+             patch.object(gateway_samples, "monotonic", return_value=10) as clock:
+            read = lambda port: gateway_samples.sample("local", port, "/ws/", 1, handshake)
+            self.assertTrue(read(8101))
+            self.assertTrue(read(8101))
+            self.assertFalse(read(8102))
+            clock.return_value = 12
+            self.assertFalse(read(8101))
+        self.assertEqual(handshake.call_count, 3)
+
+    def test_gateway_and_relay_probe_their_own_endpoints(self):
+        from services.ops import runtime_orchestrator as ops
+        from services.ops import gateway_samples
+
+        with patch.object(gateway_samples, "_observations", {}), \
+             patch.object(ops, "_ws_handshake_probe", return_value=(False, "refused")) as ws, \
+             patch.object(ops, "_probe_tcp_open", return_value=False) as tcp:
+            status = ops._resolve_service_runtime_state
+            gateway = dict(service_id="gateway-cn-1", service_port=42003, ws_path="/edge/")
+            self.assertEqual(status(gateway, host="localhost", fast_probe=True)["probe_status"], "FAIL")
+            ws.assert_called_once_with("localhost", 42003, path="/edge/", timeout_sec=0.8)
+            tcp.assert_not_called()
+            auth = dict(service_id="auth-cn-1", cluster_relay_port=42102)
+            self.assertEqual(status(auth, cluster_status={"auth-cn-1": "ONLINE"})["probe_status"], "FAIL")
+            tcp.assert_called_once_with("127.0.0.1", 42102, timeout=0.8)
+            self.assertEqual(status(dict(auth, cluster_relay_port="invalid"))["probe_status"], "FAIL")
+            self.assertEqual(tcp.call_count, 1)
+
+    def test_preset_uses_free_ports_only(self):
+        from services.ops import topology_graph as graph
+
+        source = {"id": "gateway", "ui": {"ports": {"out": [{"id": "busy"}, {"id": "free"}]}}}
+        target = {"id": "game", "ui": {"ports": {"in": [{"id": "in-2"}]}}}
+        edges = [{"from": "gateway", "from_port": "busy", "to": "other"}]
+        with patch.object(graph.topo, "_can_link_nodes", return_value=True):
+            graph._link_preset([source], edges, target)
+            graph._link_preset([source], edges, dict(target, id="game2"))
+        self.assertEqual(len(edges), 2)
+        self.assertEqual((edges[1]["from_port"], edges[1]["to_port"]), ("free", "in-2"))
+
     def test_foreign_agent_cannot_be_claimed_or_updated(self):
         from services.ops import agent_registry as agents, topology_registry as registry
 

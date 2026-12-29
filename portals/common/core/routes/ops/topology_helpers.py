@@ -25,6 +25,7 @@ def check_topology_access():
                           "/api/ops-platform/topology-bindings")) or path in {
         "/api/ops-platform/topology", "/api/ops-platform/runtime/active", "/api/ops-platform/runtime/flow-control",
         "/api/ops-platform/agents", "/api/ops-platform/agents/stream", "/api/ops-platform/cluster/sync",
+        "/api/ops-platform/node/add-from-preset",
         "/api/ops-platform/services", "/api/ops-platform/overview",
         "/api/ops-platform/flow-smoke", "/api/ops-platform/stress-test", "/api/ops-platform/actions/execute",
         "/api/ops-platform/actions/validate", "/api/ops-platform/actions/approval",

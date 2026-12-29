@@ -178,14 +178,16 @@
     const nodes = (state.topology.nodes || []).filter((n) => !(n.ui || {}).list_only);
     const healthy = healthyRunningNodeIdSet();
     if (!healthy.size) {
-      if (state.flowViz.mode === "run" || state.runtimeSteady) {
+      if (state.flowViz.mode === "run" || state.runtimeSteady || state.agentsUnavailable) {
         clearFlowViz(true, "reconcile-all-stopped");
         state.runtimeSteady = false;
         state.runtimePartialRecovery = false;
-        if ($("runtimeStatusPill")) {
-          $("runtimeStatusPill").textContent = "已停止";
-          $("runtimeStatusPill").className = "state-pill state-muted";
-        }
+      }
+      if ($("runtimeStatusPill")) {
+        const pending = state.runtimeStarting || state.runtimeAwaitLive;
+        const interrupted = state.agentsUnavailable;
+        $("runtimeStatusPill").textContent = interrupted ? "探活中断" : pending ? "等待探活" : "已停止";
+        $("runtimeStatusPill").className = "state-pill " + (interrupted || pending ? "state-warn" : "state-muted");
       }
       return;
     }
@@ -322,18 +324,7 @@
   }
 
   function logMode(message, level) {
-    const box = $("modeLog");
-    if (!box) return;
-    const t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-    const levelText = level === "error" ? "失败" : (level === "warn" ? "提示" : "信息");
-    const line = document.createElement("div");
-    line.className = "mode-log-line " + (level === "error" ? "error" : (level === "warn" ? "warn" : "info"));
-    line.innerHTML = '<span class="mode-log-icon" aria-hidden="true"></span>'
-      + '<span class="mode-log-time">' + esc(t) + '</span>'
-      + ' <span class="mode-log-level">【' + levelText + '】</span>'
-      + esc(message);
-    box.prepend(line);
-    while (box.childNodes.length > 500) box.removeChild(box.lastChild);
+    appendWorkbenchLog($("modeLog"), message, level);
   }
 
   function appendJsonDetail(title, obj) {
@@ -352,7 +343,7 @@
     wrap.appendChild(sm);
     wrap.appendChild(pre);
     box.prepend(wrap);
-    while (box.childNodes.length > 120) box.removeChild(box.lastChild);
+    trimLog(box);
   }
 
   function testLogHeader(title, detail) {

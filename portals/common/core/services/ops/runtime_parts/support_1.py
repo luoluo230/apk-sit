@@ -72,6 +72,14 @@ def _is_embedded_cluster_service(service: Dict[str, Any]) -> bool:
     return role in ("auth", "business") and ("auth" in sid or "game" in sid)
 
 
+def _service_probe_port(value: Any) -> int:
+    try:
+        port = int(value or 0)
+    except (ValueError, TypeError, OverflowError):
+        return 0
+    return port if 0 < port <= 65535 else 0
+
+
 def _resolve_service_runtime_state(
     service: Dict[str, Any],
     host: str = "127.0.0.1",
@@ -79,97 +87,40 @@ def _resolve_service_runtime_state(
     probe_timeout: float = 0.8,
     fast_probe: bool = False,
 ) -> Dict[str, Any]:
-    """统一服务级运行态：embedded 模块走 cluster 状态，其余走 TCP + cluster 兜底。"""
+    """Probe the service endpoint itself, including the relay for embedded modules."""
     svc = dict(service) if isinstance(service, dict) else {}
     sid = str(svc.get("service_id") or svc.get("node_id") or "").strip()
-    prior_run = str(svc.get("run_state") or svc.get("status") or "").strip().upper()
-    port = int(svc.get("service_port") or svc.get("remote_game_server_port") or 0)
+    port = _service_probe_port(svc.get("service_port") or svc.get("remote_game_server_port"))
     timeout = max(0.08, min(float(probe_timeout or 0.8), 2.0)) if fast_probe else max(0.2, min(float(probe_timeout or 0.8), 2.0))
 
-    if _service_starting_grace_active(svc):
-        if port > 0 and _probe_tcp_open(host, port, timeout=0.12 if fast_probe else 0.25):
-            svc["probe_status"] = "PASS"
-            svc["status"] = "RUNNING"
-            svc["run_state"] = "RUNNING"
-            svc["probe_method"] = "grace-fast-tcp"
-            svc["probe_host"] = str(host or "127.0.0.1").strip()
-            return svc
-        svc["probe_status"] = "FAIL"
-        svc["status"] = "STARTING"
-        svc["run_state"] = "STARTING"
-        svc["probe_method"] = "starting-grace"
-        svc["probe_host"] = str(host or "127.0.0.1").strip()
-        return svc
     sid_lower = sid.lower()
     cs_map = cluster_status if isinstance(cluster_status, dict) else {}
     cs = str(cs_map.get(sid) or "").strip().upper()
-    embedded = _is_embedded_cluster_service(svc)
-    probe_method = "tcp"
+    role = str(svc.get("service_type") or svc.get("role") or "").lower()
     open_ok = False
+    probe_method = "tcp"
 
-    if embedded:
-        probe_method = "cluster-embedded"
-        gw_ops_up = _embedded_process_gateway_up(host, timeout=timeout)
-        if cs and _cluster_state_is_online(cs):
-            open_ok = True
-        elif cs and not _cluster_state_is_online(cs):
-            if gw_ops_up:
-                open_ok = True
-                probe_method = "cluster-embedded-process-up"
-            else:
-                open_ok = False
-                probe_method = "cluster-embedded-offline"
-        elif gw_ops_up:
-            open_ok = True
-            probe_method = "cluster-process-up-fast" if fast_probe else "cluster-process-up"
-        else:
-            open_ok = False
-            probe_method = "cluster-embedded-offline"
-        if open_ok:
-            svc["probe_status"] = "PASS"
-            svc["status"] = "RUNNING"
-            svc["run_state"] = "RUNNING"
-        else:
-            svc["probe_status"] = "FAIL"
-            if prior_run == "STARTING":
-                svc["status"] = "STARTING"
-                svc["run_state"] = "STARTING"
-            else:
-                svc["status"] = "STOPPED"
-                svc["run_state"] = "STOPPED"
-        svc["probe_method"] = probe_method
-        svc["probe_host"] = str(host or "127.0.0.1").strip()
-        if cs:
-            svc["cluster_state"] = cs
-        return svc
+    if role == "gateway" or sid_lower == "gateway-cn-1":
+        probe_method = "websocket"
+        if 0 < port <= 65535:
+            from services.ops.gateway_samples import sample
+            open_ok = sample(host, port, str(svc.get("ws_path") or "/ws/"),
+                             max(timeout, 0.6), _ws_handshake_probe)
+    elif _is_embedded_cluster_service(svc):
+        probe_method = "cluster-relay"
+        relay = _service_probe_port(svc.get("cluster_relay_port"))
+        if 0 < relay <= 65535:
+            open_ok = _probe_tcp_open(host, relay, timeout=timeout)
+        elif cs:
+            open_ok = _cluster_state_is_online(cs)
+            probe_method = "cluster-embedded"
     elif sid_lower in _GAMESERVER_PROCESS_SERVICE_IDS:
-        tcp_port = _gameserver_tcp_probe_port(sid_lower)
-        if tcp_port > 0:
-            open_ok = _gameserver_service_live(sid_lower, fast=fast_probe)
-            probe_method = "gameserver-tcp-fast" if fast_probe else "gameserver-tcp"
-        elif fast_probe:
-            gw_live = _probe_tcp_open(host, 15050, timeout=timeout)
-            ops_live = _probe_tcp_open(host, 5504, timeout=timeout)
-            open_ok = bool(gw_live or ops_live)
-            probe_method = "gameserver-process-fast"
+        if port:
+            open_ok = _probe_tcp_open(host, port, timeout=timeout)
+            probe_method = "gameserver-tcp"
         else:
-            open_ok = _is_gameserver_process_alive(sid_lower)
-            probe_method = "gameserver-process"
-        if open_ok:
-            svc["probe_status"] = "PASS"
-            svc["status"] = "RUNNING"
-            svc["run_state"] = "RUNNING"
-        else:
-            svc["probe_status"] = "FAIL"
-            if prior_run == "STARTING":
-                svc["status"] = "STARTING"
-                svc["run_state"] = "STARTING"
-            else:
-                svc["status"] = "STOPPED"
-                svc["run_state"] = "STOPPED"
-        svc["probe_method"] = probe_method
-        svc["probe_host"] = str(host or "127.0.0.1").strip()
-        return svc
+            open_ok = _cluster_state_is_online(cs) if cs else False
+            probe_method = "cluster-state"
     elif _is_daemon_infra_service(svc):
         probe_method = "redis_ping" if "redis" in sid or str(svc.get("service_type") or "").lower() == "cache" else "mongo_ping"
         if port > 0:
@@ -187,28 +138,9 @@ def _resolve_service_runtime_state(
         svc["probe_status"] = "PASS"
         svc["status"] = "RUNNING"
         svc["run_state"] = "RUNNING"
-    elif embedded and not cs:
-        # GameServer 进程内模块：Gateway/Ops 均不可达时与 Gateway 行一致显示已停止
-        gw_live = _probe_tcp_open(host, 15050, timeout=timeout)
-        ops_live = _probe_tcp_open(host, 5504, timeout=timeout)
-        if not gw_live and not ops_live:
-            svc["probe_status"] = "FAIL"
-            svc["status"] = "STOPPED"
-            svc["run_state"] = "STOPPED"
-            probe_method = "cluster-embedded-offline"
-        elif gw_live or ops_live:
-            svc["probe_status"] = "PASS"
-            svc["status"] = "RUNNING"
-            svc["run_state"] = "RUNNING"
-            probe_method = "cluster-process-up"
-        else:
-            svc["probe_status"] = "FAIL"
-            svc["status"] = "STOPPED"
-            svc["run_state"] = "STOPPED"
-            probe_method = "cluster-embedded-deferred"
     else:
         svc["probe_status"] = "FAIL"
-        if prior_run == "STARTING" or _service_starting_grace_active(svc):
+        if _service_starting_grace_active(svc):
             svc["status"] = "STARTING"
             svc["run_state"] = "STARTING"
         else:

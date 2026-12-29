@@ -95,12 +95,10 @@
 
     const presetSearchEl = $("presetSearch");
     if (presetSearchEl) presetSearchEl.oninput = renderPresets;
-    if ($("presetCategoryFilter")) $("presetCategoryFilter").onchange = renderPresets;
     document.querySelectorAll("#presetCategoryChips .topology-chip").forEach((chip) => {
       chip.onclick = () => {
         document.querySelectorAll("#presetCategoryChips .topology-chip").forEach((c) => c.classList.remove("active"));
         chip.classList.add("active");
-        if ($("presetCategoryFilter")) $("presetCategoryFilter").value = chip.getAttribute("data-category") || "";
         renderPresets();
       };
     });

@@ -63,7 +63,9 @@
       PRESET_GROUP_ORDER.filter((g) => grouped[g] && grouped[g].length).forEach((g) => {
         const sec = document.createElement("div");
         sec.className = "structured-add-group";
-        const hd = document.createElement("div");
+        const hd = document.createElement("button");
+      hd.type = "button";
+      hd.setAttribute("aria-expanded", String(!collapsed));
         hd.className = "structured-add-group-hd";
         hd.innerHTML = '<span class="structured-add-group-title">' + esc(g) + '</span>'
           + '<span class="structured-add-group-count">' + grouped[g].length + "</span>";
@@ -135,7 +137,7 @@
   function presetGroup(p) {
     const r = String((typeof p === "string" ? p : (p && p.role)) || "").toLowerCase();
     if (["gateway", "edge", "transport", "tcp"].includes(r)) return "网关与入口";
-    if (["auth", "business", "admin", "analytics"].includes(r)) return "业务服务";
+    if (["auth", "business", "game", "admin", "ops", "analytics"].includes(r)) return "业务服务";
     if (["database", "cache", "search"].includes(r)) return "运维基础";
     if (["mq", "pressure", "scheduler"].includes(r)) return "中间件";
     return "其他";
@@ -150,7 +152,7 @@
     if (role === "auth" || pid.includes("auth")) return "Auth";
     if (role === "business") return "Game";
     if (role === "admin" || pid.includes("ops")) return "Ops";
-    if (role === "transport" || pid.includes("tcp")) return "TCP";
+    if (role === "transport" || pid.includes("tcp")) return "TCP Transport";
     if (role === "database") return pid.includes("mongo") ? "Mongo DB" : "DB";
     if (role === "cache") return "Cache";
     if (role === "mq") return "MQ";
@@ -166,21 +168,13 @@
   function renderPresets() {
     const box = $("presetList");
     const quickBar = $("presetQuickBar");
-    const categorySelect = $("presetCategoryFilter");
     const kw = String($("presetSearch").value || "").toLowerCase().trim();
-    if (categorySelect && !categorySelect.dataset.ready) {
-      categorySelect.innerHTML = '<option value="">全部分类</option>'
-        + ["网关与入口", "业务服务", "运维基础", "中间件", "其他"].map((g) => '<option value="' + esc(g) + '">' + esc(g) + "</option>").join("");
-      categorySelect.dataset.ready = "1";
-    }
-    let category = categorySelect ? String(categorySelect.value || "") : "";
-    const activeChip = document.querySelector("#presetCategoryChips .topology-chip.active");
-    if (activeChip) category = String(activeChip.getAttribute("data-category") || "");
+    const category = document.querySelector("#presetCategoryChips .active")?.dataset.category || "";
     box.innerHTML = "";
     if (quickBar) quickBar.innerHTML = "";
     const rows = (state.presets || []).filter((p) => {
       const group = presetGroup(p);
-      const hay = (String(p.name || "") + " " + String(p.role || "") + " " + String(p.preset_id || "")).toLowerCase();
+      const hay = (presetTileLabel(p) + " " + String(p.name || "") + " " + String(p.role || "") + " " + String(p.preset_id || "")).toLowerCase();
       return (!kw || hay.includes(kw)) && (!category || group === category);
     });
 
@@ -194,17 +188,25 @@
         { label: "DB", match: (p) => String(p.preset_id || "").toLowerCase() === "mongo_db" || String(p.name || "").toLowerCase().includes("mongo") },
       ];
       quickPick.forEach(({ label, match }) => {
-        const hit = (state.presets || []).find(match);
+        const hit = rows.find(match);
         if (!hit || !row) return;
         const card = document.createElement("button");
         card.type = "button";
         card.className = "topology-quick-card" + (state.activePresetId === hit.preset_id ? " active" : "");
         card.innerHTML = '<span class="quick-ico" style="--ico-accent:' + esc(iconAccent(hit)) + '">' + presetIcon(hit.role, { tile: true }) + '</span>'
-          + '<span class="quick-text"><span class="quick-name">' + esc(label) + '</span></span>';
-        card.onclick = () => { state.activePresetId = hit.preset_id; renderPresets(); };
-        card.ondblclick = async (ev) => { ev.preventDefault(); state.activePresetId = hit.preset_id; await addPresetAt(centerWorld()); };
+          + '<span class="quick-text"><span class="quick-name">' + esc(label) + '</span>'
+          + '<span class="quick-desc">' + esc(roleLabel(hit.role)) + '</span></span>';
+        card.draggable = true;
+        card.ondragstart = (e) => e.dataTransfer.setData("text/plain", hit.preset_id);
+        card.onclick = () => {
+          state.activePresetId = hit.preset_id;
+          quickBar.querySelectorAll(".topology-quick-card").forEach((item) => item.classList.toggle("active", item === card));
+          box.querySelectorAll(".preset-tile").forEach((item) => item.classList.toggle("active", item.dataset.presetId === hit.preset_id));
+        };
+        card.ondblclick = async (ev) => { ev.preventDefault(); await addPresetAt(centerWorld()); };
         row.appendChild(card);
       });
+      quickBar.hidden = !row.childElementCount;
     }
 
     if (!rows.length) { box.innerHTML = '<div class="preset-empty">没有匹配模板</div>'; return; }
@@ -230,6 +232,8 @@
           const card = document.createElement("div");
           card.className = "preset-tile" + (state.activePresetId === p.preset_id ? " active" : "");
           card.draggable = true;
+          card.dataset.presetId = p.preset_id;
+          card.title = presetTileLabel(p) + " · " + roleLabel(p.role);
           const accent = iconAccent(p);
           card.innerHTML = '<button type="button" class="preset-tile-add" title="添加到画布">+</button>'
             + '<div class="preset-tile-main">'
@@ -253,7 +257,7 @@
   }
 
   async function addPresetAt(worldPos) {
-    if (isTestMode()) { toast("测试模式禁止新增节点", "warn"); return; }
+    if (state.readOnly || !isEditMode()) { toast("仅可在有编辑权限的编辑模式新增节点", "warn"); return; }
     const p = (state.presets || []).find((x) => x.preset_id === state.activePresetId);
     if (!p) return;
     const d = await OpsApi.addNodeFromPreset(Object.assign(currentScope(), {
@@ -370,4 +374,3 @@
       pill.className = "state-pill state-ok" + (showOnline ? "" : " is-hidden");
     });
   }
-

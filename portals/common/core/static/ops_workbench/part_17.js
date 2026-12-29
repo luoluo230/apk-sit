@@ -10,18 +10,34 @@
       };
     }
     if ($("btnExportLogs")) $("btnExportLogs").onclick = exportCurrentLogs;
-    if ($("btnLogSettings")) {
-      $("btnLogSettings").onclick = () => toast("日志保留最近 300 条，可在清空日志后重新采集", "ok");
-    }
-    if ($("btnLogFullscreen")) {
-      $("btnLogFullscreen").onclick = () => {
-        const card = document.querySelector(".topology-log-card");
-        if (card) {
-          card.classList.toggle("is-fullscreen");
-          $("btnLogFullscreen").textContent = card.classList.contains("is-fullscreen") ? "退出全屏" : "全屏";
-        }
-      };
-    }
+    const settings = $("logSettings");
+    const trigger = $("btnLogSettings");
+    trigger.setAttribute("aria-controls", settings.id);
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.onclick = () => {
+      settings.hidden = !settings.hidden;
+      trigger.setAttribute("aria-expanded", String(!settings.hidden));
+      if (!settings.hidden) $("logLimit").focus();
+      else trigger.focus();
+    };
+    $("logLimit").onchange = () => {
+      ["modeLog", "modeLogDetails", "deploymentLogMirror"].forEach(id => trimLog($(id)));
+    };
+    const fullscreen = $("btnLogFullscreen");
+    const logCard = fullscreen.closest(".topology-log-card");
+    fullscreen.onclick = () => {
+      const active = logCard.classList.toggle("is-fullscreen");
+      fullscreen.title = active ? "退出全屏" : "全屏";
+      fullscreen.setAttribute("aria-pressed", String(active));
+      fullscreen.querySelector("path").setAttribute("d", active
+        ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"
+        : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5");
+    };
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (!settings.hidden) trigger.click();
+      else if (logCard.classList.contains("is-fullscreen")) fullscreen.click();
+    });
     if ($("zoomResetBtn")) $("zoomResetBtn").onclick = () => {
       fitGraphToViewport();
       renderScene();
@@ -31,6 +47,7 @@
     bindLayoutSpacingControls();
     if ($("btnValidateTopology")) $("btnValidateTopology").onclick = () => {
       const result = validateTopologyLocal();
+      logMode(result.ok ? "拓扑校验通过" : "拓扑校验发现问题", result.ok ? "info" : "warn");
       if (result.ok) {
         toast("拓扑校验通过", "ok");
       } else {

@@ -288,8 +288,17 @@
     });
   }
 
+  function trimLog(box) {
+    const defaults = {modeLog: 500, modeLogDetails: 120, deploymentLogMirror: 300};
+    const limit = Number($("logLimit").value) || defaults[box.id];
+    while (box.childElementCount > limit) box.lastElementChild.remove();
+  }
+
   function logDeployment(message, level) {
-    const box = $("deploymentLogMirror");
+    appendWorkbenchLog($("deploymentLogMirror"), message, level);
+  }
+
+  function appendWorkbenchLog(box, message, level) {
     if (!box) return;
     const t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
     const levelText = level === "error" ? "失败" : (level === "warn" ? "提示" : "信息");
@@ -300,7 +309,7 @@
       + ' <span class="mode-log-level">【' + levelText + '】</span>'
       + esc(message);
     box.prepend(line);
-    while (box.childNodes.length > 300) box.removeChild(box.lastChild);
+    trimLog(box);
   }
 
   function setInspectorEmpty(empty) {

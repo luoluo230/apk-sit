@@ -716,7 +716,7 @@
 }
 
 .ops-topology-app[data-left-tab="nodes"] .topology-main-grid {
-  grid-template-columns: clamp(248px, 24%, 336px) minmax(0, 1fr) clamp(250px, 25%, 354px);
+  grid-template-columns: clamp(302px, 25%, 366px) minmax(0, 1fr) clamp(250px, 25%, 354px);
 }
 
 .ops-topology-app[data-left-tab="mode"] .topology-main-grid {
@@ -1576,7 +1576,7 @@
 /* ── center panel: canvas ── */
 .ops-topology-app .topology-center-panel {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(160px, 22%);
+  grid-template-rows: minmax(0, 1fr) minmax(160px, 29%);
   min-width: 0;
   border-right: 1px solid var(--tw-border);
   background: var(--tw-surface);
@@ -2315,6 +2315,7 @@
 
 /* ── log panel ── */
 .ops-topology-app .topology-log-card {
+  container-type: inline-size;
   border-top: 1px solid var(--tw-border);
   padding: 0;
   background: #fafafa;
@@ -2332,6 +2333,25 @@
   box-shadow: var(--tw-shadow-lg);
   background: var(--tw-surface);
 }
+
+.ops-topology-app #logSettings:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--tw-sub);
+  background: var(--tw-surface-soft);
+}
+.ops-topology-app #logSettings select {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: white;
+  border: 1px solid var(--tw-border);
+  color: var(--tw-text);
+}
+.ops-topology-app #btnLogSettings[aria-expanded="true"] { color: var(--tw-primary); }
 
 .ops-topology-app .topology-log-head {
   flex-wrap: wrap;
@@ -2387,6 +2407,14 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+@container (max-width: 660px) {
+  .ops-topology-app .topology-log-head { padding: 6px 8px; gap: 4px; }
+  .ops-topology-app .topology-log-tabs { gap: 10px; }
+  .ops-topology-app .topology-log-tab,
+  .ops-topology-app .topology-log-actions .btn.btn-ghost { font-size: 12px; }
+  .ops-topology-app .topology-log-actions .btn.btn-ghost { padding: 0 4px; min-width: 24px; }
 }
 
 .ops-topology-app .topology-log-pane {
@@ -2955,16 +2983,112 @@
 }
 
 .ops-topology-app .topology-left-pane[data-left-panel="nodes"] {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow: hidden;
+  gap: 0;
+  overflow-y: auto;
+  container-type: inline-size;
 }
 
+.ops-topology-app [data-left-panel="nodes"] > * { flex: none; }
+.ops-topology-app [data-left-panel="nodes"] .topology-section-title {
+  margin: 6px 0 4px;
+  font-size: 13px;
+}
+.ops-topology-app [data-left-panel="nodes"] .topology-section-title small {
+  color: var(--tw-muted);
+  font-weight: 400;
+  font-size: 10px;
+}
+.ops-topology-app .topology-chip-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  margin: 6px 0;
+}
+.ops-topology-app .topology-chip {
+  height: 22px;
+  font-size: 11px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--tw-surface-soft);
+}
+.ops-topology-app .topology-quick-templates { margin: 0; }
+.ops-topology-app .topology-quick-templates[hidden] { display: none; }
+.ops-topology-app .topology-quick-card { align-items: start; padding: 5px; }
+.ops-topology-app .topology-quick-card .quick-ico { width: 21px; height: 21px; }
+.ops-topology-app .topology-quick-card .quick-text { text-align: left; }
+.ops-topology-app .topology-quick-card .quick-desc {
+  display: block;
+  font-size: 10px;
+  color: var(--tw-sub);
+  margin-top: 2px;
+}
+.ops-topology-app .topology-quick-card:hover,
+.ops-topology-app .preset-tile:focus-within { border-color: var(--tw-primary); }
 .ops-topology-app .topology-left-pane[data-left-panel="nodes"] .topology-preset-list {
-  flex: 1;
-  min-height: 100px;
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+}
+.ops-topology-app .preset-group { margin: 0; }
+.ops-topology-app .preset-group-hd {
+  width: 100%;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 1px;
+  min-height: 22px;
+}
+.ops-topology-app .preset-group-grid { gap: 4px; padding: 0 0 2px; }
+.ops-topology-app .preset-tile { min-height: 36px; }
+.ops-topology-app .preset-tile-main { gap: 3px; padding: 3px; }
+.ops-topology-app .preset-tile-ico { height: 18px; width: 18px; border-radius: 4px; }
+.ops-topology-app .preset-tile-ico svg { width: 16px; height: 16px; }
+.ops-topology-app .preset-tile-add:focus-visible { opacity: 1; }
+.ops-topology-app .topology-node-table-wrap { max-height: none; overflow: visible; border: 0; }
+.ops-topology-app .topology-node-table { font-size: 11px; table-layout: fixed; }
+.ops-topology-app .topology-node-table :is(td, th) {
+  height: 27px;
+  padding: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ops-topology-app .topology-node-table th:first-child { width: 30%; }
+.ops-topology-app .topology-node-table th:nth-child(2) { width: 21%; }
+.ops-topology-app .topology-node-table th:last-child { width: 32px; }
+.ops-topology-app .topology-node-table .state-pill {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+}
+.ops-topology-app .topology-node-table button {
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  min-height: 22px;
+}
+.ops-topology-app .topology-node-table .node-row-name {
+  max-width: 100%;
+  gap: 2px;
+}
+.ops-topology-app .node-row-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ops-topology-app .topology-node-table .node-row-ico,
+.ops-topology-app .topology-node-table .node-row-ico svg { width: 13px; height: 13px; }
+.ops-topology-app .topology-node-table button:hover,
+.ops-topology-app .topology-node-table .node-row-probe { color: var(--tw-primary); }
+
+@container (max-width: 270px) {
+  .ops-topology-app .topology-chip-row { grid-template-columns: repeat(3, 1fr); }
+  .ops-topology-app .preset-group-grid[data-group] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ops-topology-app .topology-node-table-wrap { overflow-x: auto; }
+  .ops-topology-app .topology-node-table { min-width: 278px; }
 }
 
 /* ── runtime card (test/run mode) ── */
@@ -3759,6 +3883,9 @@
     grid-template-rows: 590px auto;
     height: auto;
   }
+  .ops-topology-app[data-left-tab="nodes"] .topology-main-grid {
+    grid-template-columns: 290px minmax(0, 1fr);
+  }
 
   .ops-topology-app .topology-right-panel {
     grid-column: 1 / -1;
@@ -3777,6 +3904,9 @@
   .ops-topology-app[data-left-tab] .topology-main-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 270px 600px auto;
+  }
+  .ops-topology-app[data-left-tab="nodes"] .topology-main-grid {
+    grid-template-rows: 390px 600px auto;
   }
 
   .ops-topology-app .topology-center-panel {

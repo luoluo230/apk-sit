@@ -1,6 +1,6 @@
   const ROLE_OPTIONS = ["gateway", "auth", "business", "pressure", "database", "cache", "mq", "search", "scheduler", "admin", "edge", "transport", "analytics"];
   const STATUS_OPTIONS = ["normal", "observe", "degraded", "error", "offline"];
-  const STATUS_LABELS = { normal: "运行中", observe: "观察中", degraded: "降级中", error: "异常", offline: "离线" };
+  const STATUS_LABELS = { normal: "正常", observe: "观察中", degraded: "降级中", error: "异常", offline: "离线" };
   const DEFAULT_NODE_SEED_COLOR = "#0f172a";
   const ROLE_LABELS = {
     gateway: "网关服务",
@@ -13,6 +13,7 @@
     search: "检索服务",
     scheduler: "调度服务",
     admin: "运维服务",
+    ops: "运维服务",
     edge: "边缘节点",
     transport: "传输服务",
     tcp: "TCP 传输",

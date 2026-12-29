@@ -163,27 +163,27 @@
     const body = $("runtimeNodeList");
     if (!body) return;
     const nodes = state.topology.nodes || [];
+    $("runtimeNodeCount").textContent = "（" + nodes.length + "）";
     if (!nodes.length) {
       body.innerHTML = '<tr><td colspan="5" class="topology-table-empty">暂无节点</td></tr>';
       return;
     }
     body.innerHTML = nodes.map((n) => {
-      const aid = String((state.nodeBindings || {})[n.id] || "");
+      const ag = resolveAgentForNode(n);
+      const aid = String((state.nodeBindings || {})[n.id] || ag?.agent_id || "");
       const sid = String((state.serviceBindings || {})[n.id] || "");
       const bindLabel = sid || aid ? "已绑定" : "未绑定";
       const bindCls = sid || aid ? "state-ok" : "state-warn";
-      const ag = state.agents.find((x) => String(x.agent_id || "") === aid) || null;
       const runtimeStatus = nodeRuntimeStatus(n, ag, aid);
       const stLabel = runtimeStatus.text;
       const stCls = runtimeStatus.cls === "ok" ? "state-ok" : (runtimeStatus.cls === "err" ? "state-err" : "state-warn");
       return '<tr data-node-row="' + esc(n.id) + '">'
-        + '<td><span class="node-row-name"><span class="node-row-ico" style="--ico-accent:' + esc(iconAccent(n)) + '">' + roleBadge(n) + '</span>' + esc(nodeDisplayTitle(n)) + '</span></td>'
-        + '<td>' + esc(roleLabel(n.role)) + '</td>'
+        + '<td><button type="button" class="node-row-name" data-node-open="' + esc(n.id) + '" title="打开 ' + esc(n.id) + '"><span class="node-row-ico" style="--ico-accent:' + esc(iconAccent(n)) + '">' + roleBadge(n) + '</span>' + '<span>' + esc(n.id) + '</span></button></td>'
+        + '<td title="' + esc(roleLabel(n.role)) + '">' + esc(presetTileLabel(n)) + '</td>'
         + '<td><span class="state-pill ' + bindCls + '">' + esc(bindLabel) + '</span></td>'
         + '<td><span class="state-pill ' + stCls + '">' + esc(stLabel) + '</span></td>'
         + '<td class="topology-node-row-actions">'
-        + '<button type="button" class="btn linkish" data-node-open="' + esc(n.id) + '">打开</button>'
-        + '<button type="button" class="btn linkish" data-node-probe="' + esc(n.id) + '">探测</button>'
+        + '<button type="button" class="node-row-probe" title="探测节点" data-node-probe="' + esc(n.id) + '">探测</button>'
         + '</td>'
         + '</tr>';
     }).join("");
@@ -191,6 +191,7 @@
       btn.onclick = () => openNodeEditor(btn.getAttribute("data-node-open"));
     });
     body.querySelectorAll("[data-node-probe]").forEach((btn) => {
+      btn.disabled = state.readOnly;
       btn.onclick = async () => {
         openNodeEditor(btn.getAttribute("data-node-probe"));
         if ($("btnProbeNode")) $("btnProbeNode").click();
