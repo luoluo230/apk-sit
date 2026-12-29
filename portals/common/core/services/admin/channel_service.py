@@ -33,7 +33,11 @@ def create_channel(data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     cid = (data.get("id") or "").strip()
     name = (data.get("name") or "").strip()
     desc = (data.get("description") or "").strip()
-    order = int(data.get("order") or 0)
+    order = data.get("order")
+    if order is not None:
+        if not re.fullmatch(r"-?[0-9]{1,9}", str(order)):
+            return attach_legacy_error(fail("排序需为九位以内整数", code="validation_error", legacy={"error": "排序需为九位以内整数"})), 400
+        order = int(order)
     apk_subdir = (data.get("apk_subdir") or "").strip()
     build_param = (data.get("build_param") or "").strip()
 
@@ -42,21 +46,16 @@ def create_channel(data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     if not re.match(r"^[a-zA-Z0-9_-]+$", cid):
         return attach_legacy_error(fail("渠道 ID 只能包含字母、数字、下划线和中划线", code="validation_error", legacy={"error": "渠道 ID 只能包含字母、数字、下划线和中划线"})), 400
 
-    existing_ids = {(c.get("id") or "").strip() for c in channels_repo.list_channels()}
-    if cid in existing_ids:
-        return attach_legacy_error(fail("渠道 ID 已存在", code="conflict", legacy={"error": "渠道 ID 已存在"})), 409
-
     ch = {
         "id": cid,
         "name": name,
         "description": desc,
-        "order": order,
+        "order": order or 0,
         "apk_subdir": apk_subdir,
         "build_param": build_param,
     }
-    rows = channels_repo.list_channels()
-    rows.append(ch)
-    channels_repo.save()
+    if not channels_repo.create(ch):
+        return attach_legacy_error(fail("渠道 ID 已存在", code="conflict", legacy={"error": "渠道 ID 已存在"})), 409
     channels_repo.audit("channel_create", cid)
     return ok({"channel": ch}, legacy={"ok": True, "channel": ch}), 200
 
@@ -69,37 +68,25 @@ def update_channel(data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     name = (data.get("name") or "").strip()
     desc = (data.get("description") or "").strip()
     order = data.get("order")
-    updated = None
-
-    rows = channels_repo.list_channels()
-    for ch in rows:
-        if (ch.get("id") or "").strip() == cid:
-            if name:
-                ch["name"] = name
-            ch["description"] = desc
-            if order is not None:
-                try:
-                    ch["order"] = int(order)
-                except (TypeError, ValueError):
-                    ch["order"] = ch.get("order", 0)
-            if "apk_subdir" in data:
-                ch["apk_subdir"] = (data.get("apk_subdir") or "").strip()
-            if "build_param" in data:
-                ch["build_param"] = (data.get("build_param") or "").strip()
-            updated = {
-                "id": cid,
-                "name": ch.get("name", cid),
-                "description": ch.get("description", ""),
-                "order": ch.get("order", 0),
-                "apk_subdir": ch.get("apk_subdir", ""),
-                "build_param": ch.get("build_param", ""),
-            }
-            break
-
-    if not updated:
+    if order is not None:
+        if not re.fullmatch(r"-?[0-9]{1,9}", str(order)):
+            return attach_legacy_error(fail("排序需为九位以内整数", code="validation_error", legacy={"error": "排序需为九位以内整数"})), 400
+        order = int(order)
+    current = channels_repo.get(cid)
+    if current:
+        current["description"] = desc
+        if name:
+            current["name"] = name
+        if order is not None:
+            current["order"] = order
+        for key in ("apk_subdir", "build_param"):
+            if key in data:
+                current[key] = (data.get(key) or "").strip()
+    if not current or not channels_repo.update(current):
         return attach_legacy_error(fail("渠道不存在", code="not_found", legacy={"error": "渠道不存在"})), 404
+    updated = {key: current.get(key, "") for key in ("id", "name", "description", "apk_subdir", "build_param")}
+    updated["order"] = current.get("order", 0)
 
-    channels_repo.save()
     channels_repo.audit("channel_update", cid)
     return ok({"channel": updated}, legacy={"ok": True, "channel": updated}), 200
 
@@ -114,12 +101,8 @@ def delete_channel(channel_id: str) -> Tuple[Dict[str, Any], int]:
         msg = "已有版本使用该渠道，无法删除（涉及项目：%s）" % ", ".join(sorted(set(used_in)))
         return attach_legacy_error(fail(msg, code="conflict", legacy={"error": msg})), 409
 
-    rows = channels_repo.list_channels()
-    before = len(rows)
-    rows[:] = [c for c in rows if (c.get("id") or "").strip() != cid]
-    if len(rows) == before:
+    if not channels_repo.delete(cid):
         return attach_legacy_error(fail("渠道不存在", code="not_found", legacy={"error": "渠道不存在"})), 404
 
-    channels_repo.save()
     channels_repo.audit("channel_delete", cid)
     return ok({}, legacy={"ok": True}), 200

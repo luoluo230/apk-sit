@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from models.data import log_audit, save_channels
+from models.data import log_audit
+from repositories.registry.channel_repo import get_channel_repository
 from repositories.registry.accessors import list_all_project_versions
 from repositories.registry.accessors import list_channels as _registry_list_channels
 from repositories.registry.accessors import replace_all_channels
@@ -14,8 +15,20 @@ def list_channels() -> List[Dict[str, Any]]:
     return _registry_list_channels()
 
 
-def save() -> None:
-    save_channels()
+def get(channel_id: str) -> Dict[str, Any] | None:
+    return get_channel_repository().get(channel_id)
+
+
+def create(payload: Dict[str, Any]) -> bool:
+    return get_channel_repository().create(payload["id"], payload)
+
+
+def update(payload: Dict[str, Any]) -> bool:
+    return get_channel_repository().update(payload["id"], payload)
+
+
+def delete(channel_id: str) -> bool:
+    return get_channel_repository().delete(channel_id)
 
 
 def audit(action: str, target: str) -> None:

@@ -97,3 +97,13 @@ dialog#plCsv { background:white; width:min(720px,94vw) }
 #plCsv textarea, #plCsv input { width:100%; box-sizing:border-box; padding:10px; font:14px/22px var(--font-family); border:1px solid var(--color-line); border-radius:8px }
 #plCsvReport { white-space:pre-wrap; overflow-wrap:anywhere; margin-block:12px }
 #plCsvReport.is-error { color:var(--color-danger) }
+
+#channelFeedback{font-size:14px;line-height:20px;margin:8px 0;color:#14643e;overflow-wrap:anywhere}
+#channelFeedback[data-tone=error],#channelManageModal .channel-delete-btn{color:#ae2336}
+#channelManageModal [hidden]{display:none}
+#channelManageModal .channel-table-scroll{overflow-x:auto}
+#channelManageModal .p01-mini-table button{color:#184ca8;background:white;border:0;cursor:pointer;min-height:32px}
+#channelManageModal .p01-mini-table button.channel-delete-btn{color:#ae2336}
+#channelManageModal .p01-mini-table button:hover{text-decoration:underline}
+#channelManageModal .p01-mini-table button:disabled{opacity:.6;cursor:wait}
+@media(max-width:768px){#channelManageModal button{min-width:44px;min-height:44px}#channelManageModal .p01-mini-table button{min-height:44px}}

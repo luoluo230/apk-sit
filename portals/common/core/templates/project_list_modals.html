@@ -105,6 +105,9 @@
           <div class="p01-field"><label>构建参数（可选）</label><input type="text" id="channelFormBuildParam" placeholder="如 CHANNEL=dev"></div>
         </div>
         <div class="p01-field"><label>说明（可选）</label><textarea id="channelFormDesc" rows="2" placeholder="渠道用途说明"></textarea></div>
+        <div id="channelFeedback" role="status" aria-live="polite" hidden>
+          <span></span> <button type="button" class="pm-btn" id="channelReload" hidden>重新读取</button>
+        </div>
         <div class="p01-form-actions-inline">
           <button type="button" class="pm-btn" id="btnResetChannelForm">重置</button>
           <button type="button" class="pm-btn pm-btn--primary" id="btnSubmitChannelForm">保存渠道</button>
@@ -112,10 +115,10 @@
         <input type="hidden" id="channelFormEditingId" value="">
       </div>
       <h4 class="p01-subheading">已有渠道</h4>
-      <table class="p01-mini-table">
+      <div class="channel-table-scroll"><table class="p01-mini-table">
         <thead><tr><th>ID</th><th>名称</th><th>APK 子目录</th><th>构建参数</th><th>操作</th></tr></thead>
         <tbody id="channelTableBody"></tbody>
-      </table>
+      </table></div>
       <p id="channelEmptyTip" class="p01-hint p01-center is-hidden">暂无渠道，可在上方添加。</p>
     </div>
   </div>

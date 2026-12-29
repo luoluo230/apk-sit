@@ -154,11 +154,56 @@ def exercise(page, base, password):
     page.keyboard.press("Escape")
     assert page.evaluate("document.activeElement.matches('[data-page-help-open]')")
     check_components(page)
+    check_channels(page, base)
     check_projects(page, base, ids)
     check_pipeline(page, base)
     check_split_assets(page, base)
-    assert not failures, failures
+    assert not failures, sorted(set(failures))
     return results
+
+
+def check_channels(page, base):
+    from repositories.registry.accessors import get_channel
+
+    page.locator("#p01New").click()
+    page.locator("#p01Channels").click()
+    modal = page.locator("#channelManageModal")
+    modal.locator("#btnSubmitChannelForm:enabled").click()
+    assert page.evaluate("document.activeElement.id") == "channelFormId"
+    modal.locator("#channelFormId").fill("1001")
+    modal.locator("#channelFormName").fill("渠道验证")
+    save = modal.locator("#btnSubmitChannelForm")
+    save.click()
+    modal.get_by_text("渠道 ID 已存在", exact=False).wait_for()
+    assert "请求编号" in modal.locator("#channelFeedback").inner_text()
+    modal.locator("#channelFormId").fill("qa_channel")
+    page.route("**/admin/channels/create", lambda route: route.abort(), times=1)
+    save.click()
+    modal.get_by_text("操作结果未知", exact=False).wait_for()
+    assert get_channel("qa_channel") is None
+    modal.locator("#channelReload").click()
+    modal.locator("#btnSubmitChannelForm:enabled").wait_for()
+    assert modal.locator("#channelFormName").input_value() == "渠道验证"
+    save.evaluate("btn => { btn.click(); btn.click(); }")
+    row = modal.locator("tr").filter(has_text="qa_channel")
+    row.wait_for()
+    assert get_channel("qa_channel")["name"] == "渠道验证"
+    row.locator(".channel-edit-btn").click()
+    modal.locator("#channelFormName").fill("渠道复验")
+    save.click()
+    row.get_by_text("渠道复验").wait_for()
+    assert get_channel("qa_channel")["name"] == "渠道复验"
+    remove = row.locator(".channel-delete-btn")
+    remove.click()
+    page.locator("dialog.p7-confirm").wait_for()
+    page.keyboard.press("Escape")
+    assert remove.evaluate("button => document.activeElement === button")
+    remove.click()
+    page.locator("dialog.p7-confirm").get_by_role("button", name="删除").click()
+    row.wait_for(state="detached")
+    assert get_channel("qa_channel") is None and get_channel("1001")
+    assert page.request.get(base + "/admin/channels").ok
+    modal.locator("[data-close-modal]").click()
 
 
 def check_split_assets(page, base):
@@ -345,8 +390,18 @@ def check_pipeline(page, base):
     page.locator('#vwDialog [type="submit"]').click()
     page.locator('#vwDialog [name="owner"]').fill("林遥")
     page.locator('#vwDialog [name="reason"]').fill("验证发版信息保存")
-    page.locator('#vwDialog [type="submit"]').click()
-    page.locator(".vw-release").wait_for()
+    with page.expect_response(lambda r: r.request.method == "PATCH" and "/release-orders/" in r.url,
+                              timeout=30000) as changed:
+        page.locator('#vwDialog [type="submit"]').click()
+    assert changed.value.ok, changed.value.status
+    try:
+        page.locator(".vw-release").wait_for(timeout=30000)
+    except Exception:
+        if OUT:
+            page.screenshot(path=OUT / "release-save-error.png")
+        for selector in ("#vwDialog [role=alert]", ".p7-notice", "#versionGroups"):
+            print(selector, page.locator(selector).all_inner_texts()[:2])
+        raise
     check_pipeline_states(page, base)
 
 

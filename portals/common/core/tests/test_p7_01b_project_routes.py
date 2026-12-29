@@ -283,3 +283,23 @@ def test_project_icon_upload_roundtrip(login, tmp_path, monkeypatch):
     with login("manager").get(url) as saved:
         assert saved.status_code == 200
         assert saved.data == content
+
+
+def test_channel_crud_roundtrip(login):
+    client = login("manager")
+    base = "/admin/channels"
+    payload = {"id": "review_x", "name": "Review", "order": 11}
+
+    def read():
+        return {row["id"]: row for row in client.get(base).get_json()["channels"]}
+
+    original = read()
+    assert client.post(base + "/create", json={**payload, "order": "0.5"}).status_code == 400
+    assert client.post(base + "/create", json=payload).status_code == 200
+    assert read()["review_x"]["name"] == "Review"
+    assert client.post(base + "/create", json=payload).status_code == 409
+    assert client.post(base + "/update", json={**payload, "name": "Updated"}).status_code == 200
+    assert read()["review_x"]["name"] == "Updated"
+    assert client.delete(base + "/delete/review_x").status_code == 200
+    assert client.delete(base + "/delete/review_x").status_code == 404
+    assert read() == original

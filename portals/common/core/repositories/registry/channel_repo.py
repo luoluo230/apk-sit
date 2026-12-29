@@ -72,14 +72,33 @@ class ChannelRepository:
             )
         self._mirror_all()
 
-    def delete(self, channel_id: str) -> None:
-        cid = str(channel_id or '').strip()
-        if not cid:
-            return
+    def create(self, channel_id: str, payload: Dict[str, Any]) -> bool:
+        return self._change(
+            "INSERT INTO channels (channel_id, payload, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(channel_id) DO NOTHING RETURNING channel_id",
+            (channel_id, json.dumps(payload, ensure_ascii=False), datetime.now().isoformat()),
+        )
+
+    def update(self, channel_id: str, payload: Dict[str, Any]) -> bool:
+        return self._change(
+            "UPDATE channels SET payload=?, updated_at=? WHERE channel_id=? RETURNING channel_id",
+            (json.dumps(payload, ensure_ascii=False), datetime.now().isoformat(), channel_id),
+        )
+
+    def _change(self, sql: str, args: tuple) -> bool:
         init_db()
         with get_cursor() as cur:
-            cur.execute('DELETE FROM channels WHERE channel_id=?', (cid,))
+            row = cur.execute(sql, args).fetchone()
+        if row is None:
+            return False
         self._mirror_all()
+        return True
+
+    def delete(self, channel_id: str) -> bool:
+        cid = str(channel_id or '').strip()
+        if not cid:
+            return False
+        return self._change("DELETE FROM channels WHERE channel_id=? RETURNING channel_id", (cid,))
 
     def replace_all(self, channels: List[Dict[str, Any]]) -> None:
         now = datetime.now().isoformat()

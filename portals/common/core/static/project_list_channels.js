@@ -52,81 +52,101 @@
         .join("");
     }
 
-    function load() {
-      fetch("/admin/channels", { credentials: "same-origin" })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          cache = d.channels || [];
-          renderTable();
-        })
-        .catch(function () {
-          cache = [];
-          renderTable();
-        });
+    const feedback = el("channelFeedback");
+    const reload = el("channelReload");
+    let busy = false;
+
+    function show(text, error = false, retry = false) {
+      feedback.hidden = !text;
+      feedback.dataset.tone = error ? "error" : "status";
+      feedback.querySelector("span").textContent = text;
+      reload.hidden = !retry;
+      if (text) feedback.scrollIntoView({block: "nearest"});
+    }
+
+    function lock(value) {
+      busy = value;
+      el("channelManageModal").querySelectorAll("input,textarea,button:not([data-close-modal])")
+        .forEach(node => { node.disabled = value; });
+      el("channelFormId").disabled = value || Boolean(el("channelFormEditingId").value);
+    }
+
+    async function read(success = "") {
+      try {
+        const result = await PortalUI.request("/admin/channels", {cache: "no-store"});
+        if (!Array.isArray(result.channels)) throw new Error("渠道列表响应无效");
+        cache = result.channels;
+        ctx.ALL_CHANNELS.splice(0, ctx.ALL_CHANNELS.length, ...cache);
+        renderTable();
+        show(success);
+      } catch (error) {
+        el("channelTableBody").replaceChildren();
+        el("channelEmptyTip").classList.add("is-hidden");
+        show([success, error.message].filter(Boolean).join("。"), true, true);
+      }
+    }
+
+    async function load() {
+      if (busy) return;
+      lock(true);
+      show("正在读取渠道…");
+      try { await read(); } finally { lock(false); }
+    }
+
+    async function write(url, options, success, clear) {
+      if (busy) return;
+      lock(true);
+      show("正在提交…");
+      try {
+        await PortalUI.request(url, options);
+        if (clear) resetForm();
+        await read(success);
+      } catch (error) {
+        show(error.message, true, true);
+        if (error.status === 409 && options.method === "POST" && !el("channelFormEditingId").value) {
+          lock(false);
+          el("channelFormId").focus();
+        }
+      } finally {
+        lock(false);
+      }
     }
 
     function submit() {
-      var editingId = el("channelFormEditingId").value || "";
-      var id = el("channelFormId").value.trim();
-      var name = el("channelFormName").value.trim();
-      var order = el("channelFormOrder").value;
-      var desc = el("channelFormDesc").value.trim();
-      var apkSubdir = String((el("channelFormApkSubdir") || {}).value || "").trim();
-      var buildParam = String((el("channelFormBuildParam") || {}).value || "").trim();
-      if (!id || !name) {
-        alert("请填写渠道 ID 和名称");
+      const value = key => el("channelForm" + key).value.trim();
+      const data = {id: value("Id"), name: value("Name"), order: value("Order") || "0",
+        description: value("Desc"), apk_subdir: value("ApkSubdir"), build_param: value("BuildParam")};
+      const invalid = !/^[A-Za-z0-9_-]+$/.test(data.id) ? ["Id", "渠道 ID 只能包含字母、数字、下划线和中划线"]
+        : !data.name ? ["Name", "请填写渠道名称"]
+        : el("channelFormOrder").validity.badInput || !/^-?[0-9]{1,9}$/.test(data.order) ? ["Order", "排序需为九位以内整数"] : null;
+      if (invalid) {
+        show(invalid[1], true);
+        el("channelForm" + invalid[0]).focus();
         return;
       }
-      var payload = {
-        id: id,
-        name: name,
-        order: order,
-        description: desc,
-        apk_subdir: apkSubdir,
-        build_param: buildParam
-      };
-      var url = editingId ? "/admin/channels/update" : "/admin/channels/create";
-      fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        credentials: "same-origin"
-      })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (d.error) {
-            alert(d.error);
-            return;
-          }
-          resetForm();
-          load();
-        });
+      const action = value("EditingId") ? "update" : "create";
+      return write("/admin/channels/" + action, {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data)}, "已保存渠道 " + data.name, true);
     }
 
-    function remove(id) {
-      if (!id) return;
-      if (!confirm("确定删除渠道 " + id + "？")) return;
-      fetch("/admin/channels/delete/" + encodeURIComponent(id), {
-        method: "DELETE",
-        credentials: "same-origin"
-      })
-        .then(function (r) { return r.text(); })
-        .then(function (text) {
-          var d = JSON.parse(text || "{}");
-          if (d.error) alert(d.error);
-          else load();
-        })
-        .catch(function () {
-          alert("删除失败");
-        });
+    async function remove(id) {
+      const channel = cache.find(item => item.id === id);
+      if (busy || !channel) return;
+      const confirmed = await PortalUI.confirmAction({title: "删除渠道", action: "删除",
+        message: "删除后所有项目将无法选择此渠道。需要恢复时，请按原 ID 和配置重新创建。",
+        details: {"渠道 ID": id, "渠道名称": channel.name, "范围": "全部项目"}});
+      if (confirmed) await write("/admin/channels/delete/" + encodeURIComponent(id), {method: "DELETE"},
+        "已删除渠道 " + channel.name, el("channelFormEditingId").value === id);
     }
 
     function handleClick(e) {
+      if (busy) return false;
       var channelEdit = e.target.closest(".channel-edit-btn");
       if (channelEdit) {
         var cid = channelEdit.getAttribute("data-channel-id");
         var ch = cache.find(function (c) { return c.id === cid; });
         if (!ch) return true;
+        show("");
         el("channelFormEditingId").value = ch.id || "";
         el("channelFormId").value = ch.id || "";
         el("channelFormId").disabled = true;
@@ -146,7 +166,8 @@
     }
 
     function bind() {
-      if (el("btnResetChannelForm")) el("btnResetChannelForm").onclick = resetForm;
+      reload.onclick = load;
+      el("btnResetChannelForm").onclick = () => { resetForm(); show(""); };
       if (el("btnSubmitChannelForm")) el("btnSubmitChannelForm").onclick = submit;
     }
 
