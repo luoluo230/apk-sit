@@ -1,4 +1,11 @@
 {% extends "knowledge/base.html" %}
+{% block actions %}
+  {% if not doc.id and not doc.content %}
+    {% for key, label in [('product_module','产品说明'), ('faq','常见问题')] %}
+    <a class="pm-btn" href="/docs/new{{ suffix ~ '&' if suffix else '?' }}template={{ key }}" target="_blank" rel="noopener" title="在新标签页打开模板">{{ label }}</a>
+    {% endfor %}
+  {% endif %}
+{% endblock %}
 {% block body %}
 <form class="studio-config-panel" id="docForm" data-id="{{ doc.id }}" data-version="{{ doc.updated_at }}">
   <div class="studio-form-grid">

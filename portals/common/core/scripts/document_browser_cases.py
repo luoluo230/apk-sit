@@ -18,6 +18,7 @@ def check_documents(page, peer, base, out, username):
     assert peer.request.get(base + "/docs?project_id=teamqa").status == 403
     assert page.request.get(base + "/docs?project_id=missing").status == 404
     assert page.request.get(base + "/docs/client_bootstrap_contract").ok
+    check_templates(page, base, out, pid)
     page.get_by_text("运维手册", exact=True).filter(visible=True).click()
     assert "故障标题" in page.input_value("textarea")
     title = "QA-public-001"
@@ -169,3 +170,42 @@ def check_documents(page, peer, base, out, username):
     print("document read/edit/revoke, conflict, retry, search, project, feed, attachment, delete", flush=True)
     upsert_project(pid, {"created_by": "林遥", "name": "文档项目"})
     peer.set_default_timeout(30000)
+
+
+
+def check_templates(page, base, out, pid):
+    origin = page.url
+    buttons = page.locator(".doc-templates a")
+    assert buttons.all_inner_texts() == ["产品需求", "发布流程", "运维手册", "接口文档"]
+    for name, marker, category in (("产品需求", "验收条件", "product"), ("接口文档", "请求方法与路径", "api")):
+        page.get_by_role("link", name=name, exact=True).click()
+        assert marker in page.input_value("textarea") and page.input_value("[name=category]") == category
+        assert page.input_value("#docForm [name=project_id]") == pid and "env_key=development" in page.url
+        page.fill("[name=title]", "隔离验证" + name)
+        with page.expect_response(base + "/docs") as created:
+            page.click("#docForm button[type=submit]")
+        assert created.value.ok
+        page.locator(".knowledge article").get_by_text(marker, exact=True).wait_for()
+        page.reload()
+        page.locator(".knowledge article").get_by_text(marker, exact=True).wait_for()
+        page.goto(origin)
+        page.select_option("#docCatFilter", category)
+        with page.expect_navigation(wait_until="domcontentloaded"):
+            page.locator(".record-filter button").click()
+        assert "category=" + category in page.url
+        titles = page.locator("#page tbody tr td:first-child a").all_inner_texts()
+        assert titles == ["隔离验证" + name], (page.url, titles, page.locator("#page tbody").inner_text()[:185])
+        page.goto(origin)
+    page.get_by_role("link", name="新建文档", exact=True).click()
+    check_widths(page)
+    page.fill("textarea", "未提交内容")
+    for label, marker in (("产品说明", "核心功能"), ("常见问题", "问题一句话描述")):
+        with page.expect_popup() as opened:
+            page.get_by_role("link", name=label, exact=True).click()
+        template = opened.value
+        assert marker in template.input_value("textarea") and template.input_value("#docForm [name=project_id]") == pid
+        template.close()
+        assert page.input_value("textarea") == "未提交内容"
+    page.goto(origin)
+    page.screenshot(path=out / "doc-templates.png")
+    print("Product requirement and interface save/reload, legacy template draft isolation PASS", flush=True)

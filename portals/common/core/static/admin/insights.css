@@ -26,6 +26,7 @@
 .doc-index .doc-templates {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:20px 24px}
 .doc-index .doc-controls {display:flex;gap:18px;justify-content:flex-end}
 .doc-index .doc-controls .pm-btn {height:auto;min-height:32px;padding:0;margin:0;border:0;background:none;box-shadow:none;font:inherit;font-weight:bold;cursor:pointer}
+.doc-index .doc-controls a.pm-btn { color:#2059d3; }
 .doc-index .doc-controls [data-delete] {color:#c9323f}
 .doc-index .doc-controls [data-delete]:hover {text-decoration:underline}
 @media(max-width:1220px) {
@@ -95,4 +96,12 @@
   .analytics-filter input[type=date] {flex:1}
   .analytics-page h1 {width:100%}
   .analytics-page .distribution {padding:16px}
+}
+
+@media (forced-colors: none) {
+  .doc-index .record-filter select {
+    appearance: none;
+    padding-right: 35px;
+    background: #fff url(../project_ui/svg/global_chevron_down.svg) right 14px center / 17px no-repeat;
+  }
 }
