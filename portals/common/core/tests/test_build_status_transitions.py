@@ -96,6 +96,31 @@ class SyncReleaseOrderBuildStatusTests(unittest.TestCase):
                 self.assertEqual(result["log"], "Custom")
                 self.assertIn("/job/Custom/1/", result["console_url"])
 
+    def test_jenkins_start_and_end_times_match_in_list_and_detail(self):
+        from datetime import datetime
+        from pathlib import Path
+        import tempfile
+        from services import build_history_service as history
+
+        with tempfile.TemporaryDirectory() as folder, \
+             mock.patch.object(history.jm, "get_instance_by_id", return_value={"jenkins_home": folder, "port": 18753}), \
+             mock.patch.object(history.jm, "resolve_jenkins_home", return_value=folder):
+            work = Path(folder, "jobs", "Custom", "builds", "9")
+            work.mkdir(parents=True)
+            xml = work / "build.xml"
+            xml.write_text("<build><timestamp>1798532530000</timestamp><startTime>1798532541967</startTime>"
+                           "<duration>40029</duration><result>SUCCESS</result></build>")
+            record = {"instance_id": "test", "jenkins_job": "Custom", "build_number": 9}
+            for detail in (False, True):
+                row = history._resolve_build_status(record, detail_mode=detail)
+                self.assertEqual(row["started_at"], str(datetime.fromtimestamp(1798532541)))
+                self.assertEqual(row["ended_at"], str(datetime.fromtimestamp(1798532581)))
+                self.assertEqual(row["duration_seconds"], 40.029)
+            for body in ("<duration>0</duration>", "<result>SUCCESS</result>",
+                         "<duration>-1</duration><result>FAILURE</result>"):
+                xml.write_text("<build><timestamp>1798532541965</timestamp>" + body + "</build>")
+                self.assertNotIn("ended_at", history._load_local_build_meta(str(work.parents[0]), 9))
+
     def test_strict_status_never_guesses_from_folder(self):
         import tempfile
         from services import jenkins

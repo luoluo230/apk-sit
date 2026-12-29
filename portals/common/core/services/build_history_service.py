@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import re
 from urllib.parse import quote
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
@@ -224,6 +223,9 @@ def _recent_status_map_for_instance(instance_id: str, cache: dict, job: str) -> 
     return items
 
 
+_TERMINAL_RESULTS = {"SUCCESS", "FAILURE", "UNSTABLE", "ABORTED", "NOT_BUILT"}
+
+
 def _load_local_build_meta(builds_dir: str, build_number: int) -> Dict[str, Any]:
     if not builds_dir:
         return {}
@@ -239,19 +241,27 @@ def _load_local_build_meta(builds_dir: str, build_number: int) -> Dict[str, Any]
         result_el = root.find("result")
         if result_el is not None and result_el.text:
             info["result"] = result_el.text.strip().upper()
-        ts_el = root.find("timestamp")
-        if ts_el is not None and ts_el.text:
+        # Jenkins timestamp can precede execution. startTime and duration are in milliseconds.
+        start_ms = None
+        for tag in ("startTime", "timestamp"):
             try:
-                info["ended_at"] = datetime.fromtimestamp(int(ts_el.text) / 1000).strftime("%Y-%m-%d %H:%M:%S")
-            except Exception:
-                pass
-        duration_el = root.find("duration")
-        if duration_el is not None and duration_el.text:
+                value = int(root.findtext(tag) or 0)
+                if value > 0:
+                    info["started_at"] = datetime.fromtimestamp(value / 1000).strftime("%Y-%m-%d %H:%M:%S")
+                    start_ms = value
+                    break
+            except (ValueError, OverflowError, OSError):
+                continue
+        if info.get("result") in _TERMINAL_RESULTS:
             try:
-                duration_seconds = int(duration_el.text) / 1000
-                info["duration"] = f"{duration_seconds:.1f}s"
-                info["duration_seconds"] = duration_seconds
-            except Exception:
+                duration_ms = int(root.findtext("duration") or "-1")
+                if duration_ms >= 0:
+                    info["duration_seconds"] = duration_ms / 1000
+                    info["duration"] = f"{duration_ms / 1000:.1f}s"
+                    if start_ms is not None:
+                        end = datetime.fromtimestamp((start_ms + duration_ms) / 1000)
+                        info["ended_at"] = end.strftime("%Y-%m-%d %H:%M:%S")
+            except (ValueError, OverflowError, OSError):
                 pass
     except Exception:
         return {}
@@ -311,7 +321,7 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     local_meta = _load_local_build_meta(bdir, bn)
     instance = jm.get_instance_by_id(iid) or {}
     item["instance_name"] = str(instance.get("name") or iid)
-    finished = local_meta.get("result") in {"SUCCESS", "FAILURE", "UNSTABLE", "ABORTED", "NOT_BUILT"}
+    finished = local_meta.get("result") in _TERMINAL_RESULTS
     recent_status = {} if finished else _recent_status_map_for_instance(iid, recent_cache, job).get(bn) or {}
     status = str(local_meta.get("result") or recent_status.get("result") or "").strip().upper()
     is_building = bool(recent_status.get("building"))
@@ -322,22 +332,13 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     item["building"] = is_building
     if not is_building and status not in ("BUILDING", "QUEUED", "UNKNOWN", ""):
         item["result"] = status
+    item["started_at"] = local_meta.get("started_at") or item["started_at"]
     item["ended_at"] = str(local_meta.get("ended_at") or "")
     item["duration"] = str(local_meta.get("duration") or "")
     item["duration_seconds"] = local_meta.get("duration_seconds")
     detail = {}
     if detail_mode:
         detail = jenkins_svc.get_build_detail(bn, base_url=iurl, builds_dir=bdir) or {}
-        if detail.get("timestamp"):
-            item["ended_at"] = detail.get("timestamp") or item["ended_at"]
-        if detail.get("duration"):
-            item["duration"] = detail.get("duration") or item["duration"]
-            m = re.match(r"^([\d.]+)s$", item["duration"])
-            if m:
-                try:
-                    item["duration_seconds"] = float(m.group(1))
-                except Exception:
-                    pass
     if is_building:
         item["status_label"] = "构建中"
     elif status == "SUCCESS":
