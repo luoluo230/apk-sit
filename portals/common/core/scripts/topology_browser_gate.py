@@ -265,25 +265,7 @@ def check_node_toolbar(page):
     print("Zoom center, lock, grid toggle, collision rejection, snap, undo, redo and saved positions PASS", flush=True)
 
 
-def check_canvas(page, out):
-    page.locator("#nodeLayer > *").first.wait_for()
-    selector = page.locator("#topologySelector")
-    assert selector.is_visible() and selector.input_value() == "default-qa"
-    assert "测试环境拓扑" not in selector.inner_text()
-    page.wait_for_timeout(450)
-    print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
-    script = page.evaluate("""() => performance.getEntriesByType('resource').find(
-        item => new URL(item.name).pathname === '/ops-assets/workbench.js'
-            && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-diagram-v22")
-    print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
-    for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
-        assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-diagram-v22'))""", asset), asset
-    assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
-        '[data-graph-node="ops-01"]').bounding_box()["y"]
-    assert page.locator("#edgeSvg .edge-remove").count() == 0
-    capture_workspace(page, out, "tools")
+def check_incoming_paths(page):
     entries = page.evaluate("""() => {
       const game = document.querySelector('[data-graph-node="game-01"]').getBoundingClientRect();
       const entries = [];
@@ -298,6 +280,28 @@ def check_canvas(page, out):
     }""")
     assert entries == ["bottom", "top"], entries
     print("Separated incoming links with matching hit paths", entries, flush=True)
+
+
+def check_canvas(page, out):
+    page.locator("#nodeLayer > *").first.wait_for()
+    selector = page.locator("#topologySelector")
+    assert selector.is_visible() and selector.input_value() == "default-qa"
+    assert "测试环境拓扑" not in selector.inner_text()
+    page.wait_for_timeout(450)
+    print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
+    script = page.evaluate("""() => performance.getEntriesByType('resource').find(
+        item => new URL(item.name).pathname === '/ops-assets/workbench.js'
+            && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-diagram-v23")
+    print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
+    for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
+        assert page.evaluate("""name => performance.getEntriesByType('resource').some(
+          entry => entry.name.includes(name+'?v=20261230-diagram-v23'))""", asset), asset
+    assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
+        '[data-graph-node="ops-01"]').bounding_box()["y"]
+    assert page.locator("#edgeSvg .edge-remove").count() == 0
+    capture_workspace(page, out, "tools")
+    check_incoming_paths(page)
     page.click("#spacingToggle")
     assert page.is_visible("#spacingPanel")
     page.keyboard.press("Escape")

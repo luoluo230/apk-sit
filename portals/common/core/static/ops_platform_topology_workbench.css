@@ -1983,13 +1983,13 @@
 }
 
 .ops-topology-app .tw-node .node-shell {
-  padding: 12px 12px 8px;
+  padding: 12px 7px 8px 9px;
 }
 
 .ops-topology-app .tw-node .node-card-head {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 5px;
 }
 
 .ops-topology-app .tw-node .node-badge {
@@ -2029,7 +2029,7 @@
 }
 
 .ops-topology-app .tw-node .node-id-line {
-  margin-left: 30px;
+  margin-left: 27px;
 }
 
 .ops-topology-app .tw-node .node-status-line {
@@ -3685,6 +3685,12 @@
 }
 
 #topologyBlueprintOptions button:hover { border-color: var(--tw-primary); }
+#topologyBlueprintOptions .blueprint-retry {
+  color: #b42318;
+  background: #fff5f5;
+  border-color: #fda29b;
+}
+#topologyBlueprintOptions .blueprint-retry:hover { border-color: #b42318; }
 
 .ops-topology-app ~ .topology-modal .topology-manager-table-wrap {
   overflow: auto;

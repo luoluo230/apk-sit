@@ -25,7 +25,6 @@
       card.style.top = node.ui.y + "px";
       drawEdgePaths();
       drawEdgeLabels();
-      renderMiniMap();
     });
     function finish(ev) {
       if (!drag || drag.id !== ev.pointerId) return;
@@ -42,7 +41,6 @@
         pushHistory();
       }
       redrawGraph();
-      renderMiniMap();
     }
     for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
       shell.addEventListener(event, finish);

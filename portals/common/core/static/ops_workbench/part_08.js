@@ -1,3 +1,5 @@
+  let miniMapPaths = new Path2D();
+
   function renderMiniMap() {
     const canvas = $("topologyMiniMap");
     const shell = $("canvasShell");
@@ -11,7 +13,6 @@
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
     const nodes = (state.topology.nodes || []).filter((n) => !(n.ui || {}).list_only);
-    const edges = state.topology.edges || [];
     if (!nodes.length) return;
     let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
     nodes.forEach((n) => {
@@ -19,7 +20,7 @@
       minX = Math.min(minX, ui.x || 0);
       minY = Math.min(minY, ui.y || 0);
       maxX = Math.max(maxX, (ui.x || 0) + (ui.w || 180));
-      maxY = Math.max(maxY, (ui.y || 0) + (ui.h || 96));
+      maxY = Math.max(maxY, (ui.y || 0) + nodeRenderHeight(n));
     });
     const pad = 24;
     const worldW = Math.max(1, maxX - minX + pad * 2);
@@ -29,36 +30,28 @@
     const offsetY = (h - worldH * scale) / 2;
     ctx.save();
     ctx.translate(offsetX, offsetY);
-    edges.forEach((edge) => {
-      const a = getNode(edge.from);
-      const b = getNode(edge.to);
-      if (!a || !b) return;
-      const au = a.ui || {};
-      const bu = b.ui || {};
-      const ax = ((au.x || 0) - minX + pad) * scale + Math.max(4, (au.w || 180) * scale) / 2;
-      const ay = ((au.y || 0) - minY + pad) * scale + Math.max(3, (au.h || 96) * scale) / 2;
-      const bx = ((bu.x || 0) - minX + pad) * scale + Math.max(4, (bu.w || 180) * scale) / 2;
-      const by = ((bu.y || 0) - minY + pad) * scale + Math.max(3, (bu.h || 96) * scale) / 2;
-      ctx.strokeStyle = "#91d5ff";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
-    });
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.translate(pad - minX, pad - minY);
+    ctx.strokeStyle = "#91bfff";
+    ctx.lineWidth = 1 / scale;
+    ctx.lineJoin = "round";
+    ctx.stroke(miniMapPaths);
+    ctx.restore();
     nodes.forEach((n) => {
       const ui = n.ui || {};
       const x = ((ui.x || 0) - minX + pad) * scale;
       const y = ((ui.y || 0) - minY + pad) * scale;
       const nw = Math.max(6, (ui.w || 180) * scale);
-      const nh = Math.max(4, (ui.h || 96) * scale);
-      ctx.fillStyle = (ROLE_COLOR[String(n.role || "").toLowerCase()] || {}).bg1 || "#ffffff";
+      const nh = Math.max(4, nodeRenderHeight(n) * scale);
+      const palette = nodePalette(n);
+      ctx.fillStyle = palette.bg1 || "#ffffff";
       ctx.fillRect(x, y, nw, nh);
-      ctx.strokeStyle = roleColor(n.role);
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = palette.border;
+      ctx.lineWidth = state.selection.nodes.has(n.id) ? 2 : 1;
       ctx.strokeRect(x + 0.5, y + 0.5, nw - 1, nh - 1);
     });
-    const rect = shell.getBoundingClientRect();
+    const rect = {width: shell.clientWidth, height: shell.clientHeight};
     const v = view();
     const vx = (-v.x / v.zoom - minX + pad) * scale;
     const vy = (-v.y / v.zoom - minY + pad) * scale;
@@ -234,6 +227,7 @@
     if (blueprintFailed) {
       const retry = document.createElement("button");
       retry.type = "button";
+      retry.className = "blueprint-retry";
       retry.textContent = "蓝图加载失败，点击重试";
       retry.onclick = () => {
         $("btnManageBlueprints").focus();

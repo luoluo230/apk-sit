@@ -224,6 +224,7 @@
     if (!svg) return;
     svg.querySelectorAll(":scope > :not(defs)").forEach((el) => el.remove());
     ensureEdgeMarkers();
+    miniMapPaths = new Path2D();
     const liveNodeIds = liveRunningNodeIdSet();
     let visible = 0;
     let skipped = 0;
@@ -231,6 +232,7 @@
       const d = edgePath(edge);
       if (!d) { skipped += 1; return; }
       visible += 1;
+      miniMapPaths.addPath(new Path2D(d));
       const liveFlow = edgeIsLiveRunning(edge, liveNodeIds);
       const pathId = "edge-path-" + String(edge.id || "").replace(/[^a-zA-Z0-9_-]/g, "_");
       const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -301,6 +303,7 @@
         svg.appendChild(del);
       }
     });
+    renderMiniMap();
     const sig = (state.topology.edges || []).map((e) => [e.id, e.from, e.from_port, e.to, e.to_port].join(":")).join("|");
     const drawSig = visible + "/" + skipped + "/" + sig;
     if (state.lastEdgeDrawSig !== drawSig) {

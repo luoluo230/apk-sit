@@ -206,18 +206,26 @@
     const top = Number(target.ui.y);
     const bottom = top + nodeRenderHeight(target);
     const otherY = structuredAnchor(other, "out").y;
-    const fromAbove = ay < top - 28 && otherY > bottom + 28;
-    if (!fromAbove && !(ay > bottom + 28 && otherY < top - 28)) return null;
+    const fromAbove = ay < top && otherY > bottom;
+    if (!fromAbove && !(ay > bottom && otherY < top)) return null;
     const x = Math.round(bx + 4 + Number(target.ui.w || 240) * (fromAbove ? .3 : .2));
     const y = Math.round(fromAbove ? top - 4 : bottom + 4);
+    const lane = fromAbove ? Math.min(ay, top - 36) : Math.max(ay, bottom + 36);
+    const turn = Math.round((ax + bx) / 2);
+    const path = lane === ay ? [{x, y:ay}, {x, y}]
+      : [{x:turn, y:ay}, {x:turn, y:lane}, {x, y:lane}, {x, y}];
+    const points = [{x:ax, y:ay}, ...path];
     for (const n of state.topology.nodes) {
       if (!n.ui || n.ui.list_only || n.id === edge.from || n.id === edge.to) continue;
       const left = Number(n.ui.x) - 12, right = left + Number(n.ui.w || 240) + 24;
       const upper = Number(n.ui.y) - 12, lower = upper + nodeRenderHeight(n) + 24;
-      if (left < x && right > ax && upper < ay && lower > ay) return null;
-      if (left < x && right > x && upper < Math.max(ay, y) && lower > Math.min(ay, y)) return null;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i-1], b = points[i];
+        if (left < Math.max(a.x, b.x) && right > Math.min(a.x, b.x)
+            && upper < Math.max(a.y, b.y) && lower > Math.min(a.y, b.y)) return null;
+      }
     }
-    return {x, y};
+    return path;
   }
 
   function roundedRoute(points) {
@@ -250,7 +258,7 @@
       const entry = verticalEntry(edge, bNode, ax, ay, bx);
       const route = [{x:ax, y:ay}];
       if (entry) {
-        route.push({x:entry.x, y:ay}, entry);
+        route.push(...entry);
       } else {
         if (Math.abs(by - ay) > 2) {
           const vx = bx > ax ? midX : turnX;
@@ -298,11 +306,13 @@
     if (structuredMode() && route.length >= 2) {
       const first = route[0];
       const last = route[route.length - 1];
-      if (route.length === 3 && route[1].x === last.x) {
+      const bend = route[route.length - 2];
+      if (route.length >= 3 && bend.x === last.x) {
         const x = Math.round((first.x + last.x) / 2);
+        const above = bend.y < last.y;
         return {
-          delete: {x, y:first.y + gap + deleteR},
-          label: {x, y:first.y - labelH - 4, h:labelH},
+          delete: {x: Math.round((first.x + last.x - 44) / 2), y:bend.y + (above ? 1 : -1) * (gap + deleteR)},
+          label: {x, y:bend.y - labelH - 4, h:labelH},
         };
       }
       if (last.x > first.x && Math.abs(last.y - first.y) >= 50) {

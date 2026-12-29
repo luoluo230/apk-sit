@@ -150,7 +150,6 @@
       normalizeTopology();
       layoutStructuredGraph();
       redrawGraph();
-      renderMiniMap();
       renderRuntimeNodeList();
       fillTestNodeOptions();
     } catch (_) {}
@@ -225,7 +224,6 @@
     state.topology.meta.layout_locked = true;
     pushHistory();
     redrawGraph();
-    renderMiniMap();
     toast("节点已对齐，请保存拓扑", "ok");
   }
 
