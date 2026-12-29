@@ -84,6 +84,9 @@
   font-weight: 600;
   color: #344054;
 }
+.jm-page .jm-notify-card label[hidden] {
+  display: none !important;
+}
 .jm-page .jm-hint {
   margin-top: 6px;
   font-size: 12px;

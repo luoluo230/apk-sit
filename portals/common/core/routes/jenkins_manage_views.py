@@ -193,6 +193,15 @@ def _jenkins_edit_html(instance_id, inst):
     def _esc(v):
         return html.escape(str(v or ''), quote=True)
 
+    def webhook_field(field_id, name):
+        configured = bool(inst.get(name))
+        label = '已配置，留空保留' if configured else '未配置，输入新地址'
+        checked = '' if configured else ' hidden'
+        return (
+            f'<input type="url" autocomplete="off" id="{field_id}" data-hook="{name}" placeholder="{label}">'
+            f'<label{checked}><input type="checkbox" id="{field_id}Clear"> 清除已保存的地址</label>'
+        )
+
     itype = (inst.get('instance_type') or 'general').strip().lower()
     type_label = '商业热更发布' if itype == 'commercial' else '通用 APK 打包'
     return '''
@@ -221,23 +230,23 @@ def _jenkins_edit_html(instance_id, inst):
     <div class="jm-notify-card">
       <h4>飞书机器人</h4>
       <label class="jm-label" for="editFeishuWebhook">Webhook URL</label>
-      <input type="url" id="editFeishuWebhook" value="''' + _esc(inst.get('feishu_webhook')) + '''" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/xxx">
+      ''' + webhook_field('editFeishuWebhook', 'feishu_webhook') + '''
     </div>
     <div class="jm-notify-card">
       <h4>钉钉机器人</h4>
       <label class="jm-label" for="editDingtalkWebhook">Webhook URL</label>
-      <input type="url" id="editDingtalkWebhook" value="''' + _esc(inst.get('dingtalk_webhook')) + '''" placeholder="https://oapi.dingtalk.com/robot/send?access_token=xxx">
+      ''' + webhook_field('editDingtalkWebhook', 'dingtalk_webhook') + '''
     </div>
     <div class="jm-notify-card">
       <h4>企业微信机器人</h4>
       <label class="jm-label" for="editWecomWebhook">Webhook URL</label>
-      <input type="url" id="editWecomWebhook" value="''' + _esc(inst.get('wecom_webhook')) + '''" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx">
+      ''' + webhook_field('editWecomWebhook', 'wecom_webhook') + '''
     </div>
   </div>
   <p class="jm-hint">Git、APP_NAME、Unity 运行时参数请在「项目管理」中配置，构建时自动注入。</p>
   <div style="margin-top:16px;display:flex;gap:8px;align-items:center">
     <button type="button" id="btnSaveEdit" class="pm-btn pm-btn--primary">保存</button>
-    <span id="editResult" class="jm-hint" role="status">点击「保存」后结果将显示在此处。</span>
+    <span id="editResult" role="status">点击「保存」后结果将显示在此处。</span>
   </div>
 </section>
 <script>
@@ -258,15 +267,34 @@ function doSave(){
   setEditResult('保存中…', false);
   var payload={
     instance_id: instanceId,
-    task_name: (document.getElementById('editTaskName').value||'').trim(),
-    feishu_webhook: (document.getElementById('editFeishuWebhook').value||'').trim(),
-    dingtalk_webhook: (document.getElementById('editDingtalkWebhook').value||'').trim(),
-    wecom_webhook: (document.getElementById('editWecomWebhook').value||'').trim()
+    task_name: (document.getElementById('editTaskName').value||'').trim()
   };
+  var fields = document.querySelectorAll('[data-hook]');
+  for (var field of fields) {
+    var clear = document.getElementById(field.id+'Clear').checked;
+    var value = field.value.trim();
+    if (clear && value) return setEditResult('请在替换和清除之间选择一项',true);
+    if (value && !field.checkValidity()) return setEditResult('请填写有效的通知地址',true);
+    if (clear || value) payload[field.dataset.hook] = clear ? '' : value;
+  }
+  btn.disabled=true;
   fetch('/api/jenkins-manage/update',{method:'POST',headers:_jmHeaders(true),credentials:'same-origin',body:JSON.stringify(payload)})
   .then(function(r){return r.json();})
-  .then(function(d){ if(d&&d.success) setEditResult('已保存',false); else setEditResult((d&&d.error)||'保存失败',true); })
-  .catch(function(){ setEditResult('请求失败',true); });
+  .then(function(d){
+    if(!d || !d.success) return setEditResult((d&&d.error)||'保存失败',true);
+    fields.forEach(function(input){
+      var key = input.dataset.hook;
+      if (!(key in payload)) return;
+      var clear = document.getElementById(input.id+'Clear');
+      clear.checked = false;
+      clear.parentElement.hidden = !payload[key];
+      input.value = '';
+      input.placeholder = payload[key] ? '已配置，留空保留' : '未配置，输入新地址';
+    });
+    setEditResult('已保存',false);
+  })
+  .catch(function(){ setEditResult('请求失败',true); })
+  .finally(function(){btn.disabled=false;});
 }
 var btn=document.getElementById('btnSaveEdit');
 if(btn) btn.onclick=doSave;

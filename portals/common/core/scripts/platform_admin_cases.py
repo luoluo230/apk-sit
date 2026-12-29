@@ -106,4 +106,32 @@ def check_admin_cases(page, peer, base, out, pid, username):
         assert result.ok and "json" in result.headers["content-type"], (path, result.status)
         assert isinstance(result.json(), (list, dict)), path
         print("GET", path, result.status, flush=True)
+    check_platform_readback(page, peer, base, out, pid, username)
     return url
+
+
+def check_platform_readback(page, peer, base, out, pid, username):
+    from urllib.parse import urlencode
+    prefix = f"/admin/projects/{pid}/version-groups/"
+    scope = {"platform": "ios", "env_key": "development", "version_name": "2.1.0"}
+    post(page, prefix + "create", scope)
+    url = base + prefix + "build-config?" + urlencode(scope)
+    with page.expect_response("**/version-groups/platform-config?**") as data:
+        page.goto(url)
+    assert data.value.ok
+    page.click('[data-section-tab="artifact"]')
+    page.fill("#iosTeamIdInput", "TESTTEAM01")
+    with page.expect_response("**/version-groups/platform-config") as update:
+        page.click("#btnSaveBuildConfig")
+    assert update.value.ok
+    member = {"username": username, "previous": "", "role": "viewer"}
+    post(page, "/admin/projects/update", {"id": pid, "member_change": member})
+    peer.goto(url)
+    peer.wait_for_function("document.querySelector('#iosTeamIdInput').value === 'TESTTEAM01'")
+    peer.click('[data-section-tab="artifact"]')
+    assert peer.is_disabled("#iosTeamIdInput") and peer.is_disabled("#btnSaveBuildConfig")
+    peer.screenshot(path=out / "ios-readonly.png")
+    member.update(previous="viewer", role="remove")
+    post(page, "/admin/projects/update", {"id": pid, "member_change": member})
+    assert peer.request.get(url).status == 403
+    print("iOS group write, viewer readback, removal", flush=True)

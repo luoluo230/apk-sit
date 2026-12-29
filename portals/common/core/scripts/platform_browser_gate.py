@@ -398,6 +398,8 @@ def main(out):
             check_build_settings(page, base, out)
             from platform_admin_cases import check_admin_cases
             document = check_admin_cases(page, peer, base, out, PID, USER)
+            from jenkins_isolated_cases import check_jenkins
+            check_jenkins(page, base, Path(root), out)
             if "--matrix" in sys.argv:
                 check_surfaces(page, base, out, document)
         except Exception:

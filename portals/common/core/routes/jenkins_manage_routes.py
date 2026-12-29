@@ -18,7 +18,13 @@ except ImportError:
 
 bp = Blueprint('jenkins_manage_routes', __name__, url_prefix='')
 
-_JM_CSS = '<link rel="stylesheet" href="/static/admin/jenkins_manage.css?v=20261030-jm4">'
+_JM_CSS = '<link rel="stylesheet" href="/static/admin/jenkins_manage.css?v=20261229-jm5">'
+
+
+def _instance_summary(instance):
+    fields = ('id', 'port', 'status', 'instance_type', 'task_name', 'added_at', 'added_by',
+              'started_at', 'started_by', 'reachable', 'health_message', 'pid')
+    return {key: instance[key] for key in fields if key in instance}
 
 
 def _jm_layout(content: str, title: str):
@@ -252,7 +258,7 @@ def api_get_instance():
     instances = jm.list_instances()
     for i in instances:
         if i.get('id') == instance_id:
-            return jsonify({'success': True, 'instance': i})
+            return jsonify({'success': True, 'instance': _instance_summary(i)})
     return jsonify({'success': False, 'error': '未找到该实例'}), 404
 
 
@@ -319,20 +325,7 @@ def instance_log_page():
         return _instance_error('Jenkins 运行日志', '未找到该实例，请重新选择。')
     jenkins_home = jm.resolve_jenkins_home(inst)
     if not jenkins_home or not os.path.isdir(jenkins_home):
-        return _jm_layout(
-            '<p role="alert" style="color:#cf1322">实例目录不存在：%s</p>' % html.escape(jenkins_home or '(空)'),
-            'Jenkins 运行日志',
-        )
-    jm.refresh_instance_env_and_scripts(instance_id)
-    scripts_dir = os.path.join(jenkins_home, 'scripts')
-    if os.path.isdir(scripts_dir):
-        for name in ('jenkins_send_notify.sh',):
-            p = os.path.join(scripts_dir, name)
-            if os.path.isfile(p):
-                try:
-                    os.chmod(p, 0o755)
-                except Exception:
-                    pass
+        return _instance_error('Jenkins 运行日志', '实例目录不存在，请检查实例配置。')
     log_path = os.path.join(jenkins_home, 'logs', 'jenkins.log')
     if not os.path.isfile(log_path):
         return _jm_layout(
@@ -345,11 +338,11 @@ def instance_log_page():
     try:
         with open(log_path, 'r', encoding='utf-8', errors='replace') as f:
             content = f.read()
-    except Exception as e:
-        return _jm_layout(
-            '<p role="alert" style="color:#cf1322">读取失败，%s</p>' % html.escape(str(e)),
-            'Jenkins 运行日志',
-        )
+    except OSError:
+        return _instance_error('Jenkins 运行日志', '无法读取运行日志，请检查目录及读取权限。')
+    for key in ('feishu_webhook', 'dingtalk_webhook', 'wecom_webhook'):
+        if inst.get(key):
+            content = content.replace(inst[key], '[通知地址已隐藏]')
     max_chars = 512 * 1024
     truncated = False
     if len(content) > max_chars:
@@ -386,7 +379,7 @@ def instance_log_page():
 def api_list_instances():
     """实例列表：Jenkins 管理页与构建页共用；仅开构建管理权限也可拉取已启动的实例以选择打包。"""
     instances = jm.list_instances()
-    return jsonify({'instances': instances})
+    return jsonify({'instances': [_instance_summary(i) for i in instances]})
 
 
 @bp.route('/api/jenkins-manage/list-available')
@@ -447,7 +440,7 @@ def api_list_available_instances():
             row['health_message'] = '强制包含（健康检查未通过）'
             available.append(row)
             seen.add(iid)
-    return jsonify({'instances': available})
+    return jsonify({'instances': [_instance_summary(i) for i in available]})
 
 
 @bp.route('/api/jenkins-manage/env-check')
