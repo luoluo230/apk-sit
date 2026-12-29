@@ -16,28 +16,38 @@
 .p7-shell .ops-shell-brand span { display: none; }
 .p7-shell .ops-shell-brand strong { font-size: 21px; }
 .p7-shell .ops-shell-nav-tree { padding: 16px; }
-.p7-shell .ops-shell-nav-group { border: 0; padding: 0 0 16px; }
-.p7-shell .ops-shell-nav-group-toggle { height: 36px; }
+.p7-shell .ops-shell-nav-group { border: 0; padding: 0 0 12px; }
+.p7-shell .ops-shell-nav-group-toggle { height: 33px; }
 .p7-shell .ops-shell-nav-group-toggle b { color: var(--color-muted); font-weight: 400; font-size: 13px; }
 .p7-shell .ops-shell-nav-group-toggle:not(:hover,:focus-visible,[aria-expanded=false]) .ops-shell-nav-chevron { visibility: hidden; }
 .p7-shell .ops-shell-nav-group a { height: 42px; margin-block: 4px; gap: 12px; border-radius: var(--radius-sm); font-size: 16px; color: #354663; }
 .p7-shell .ops-shell-nav-group a.active { background: var(--color-primary-weak); color: var(--color-primary); }
+.p7-shell .ops-shell-nav-group a:not(.active,:hover,:focus-visible) img {
+  filter: brightness(0) saturate(100%) invert(28%) sepia(13%) saturate(1211%) hue-rotate(178deg) brightness(95%);
+}
 .p7-shell .ops-shell-nav-group a.active span { font-weight: 700; }
 .p7-shell .ops-shell-nav-group a img { width: 23px; height: 23px; }
 .p7-shell .ops-shell-nav-group a small { margin-left: auto; min-width: 22px; line-height: 22px; text-align: center; border-radius: 20px; background: var(--color-primary-weak); color: var(--color-primary); }
 .p7-shell .ops-shell-breadcrumb { font-size: 14px; color: var(--color-muted); overflow: hidden; gap: 14px; padding: 4px; min-width: 0; }
+.p7-shell .ops-shell-menu-button { margin-right: 10px; padding: 2px; }
+.p7-shell .ops-shell-menu-button img { width: 24px; height: 24px; }
 .p7-shell .ops-shell-breadcrumb a { color: inherit; display: inline-flex; align-items: center; gap: 8px; }
 .p7-shell .ops-shell-breadcrumb a:hover { color: var(--color-primary); }
 .p7-shell .ops-shell-breadcrumb > * { flex-shrink: 0; }
 .p7-shell .ops-shell-breadcrumb strong { flex-shrink: 1; text-overflow: ellipsis; overflow: hidden; }
 .p7-shell .ops-shell-search { width: 248px; height: 36px; background: var(--color-bg); font-size: 14px; }
 .ops-shell-search kbd { padding-inline: 7px; border: 1px solid var(--color-line); border-radius: 5px; background: white; color: var(--color-muted); }
+.p7-shell .ops-shell-search input { font: inherit; }
+@media (min-width: 1281px) {
+  .p7-shell .ops-shell-search-wrap { margin-right: 7px; }
+  .p7-shell .ops-profile-chevron { width: 18px; }
+}
 .p7-shell .ops-shell-icon-button { border-color: transparent; cursor: pointer; }
 .p7-shell .ops-shell-icon-button img { width: 24px; height: 24px; }
 .p7-shell .ops-shell-icon-button span { min-width: 10px; height: 10px; font-size: 0; right: 3px; top: 3px; border: 1px solid white; background: var(--color-danger); }
 .p7-shell .ops-shell-icon-button:hover { background: var(--color-primary-weak); }
 .p7-shell .ops-shell-content { padding: var(--page-inset); }
-.p7-shell .ops-shell-profile { font-size: 14px; border-left: 1px solid var(--color-line); padding-inline: 24px 8px; font-weight: 600; }
+.p7-shell .ops-shell-profile { font-size: 14px; border-left: 1px solid var(--color-line); padding-inline: 20px 8px; gap: 12px; font-weight: 600; }
 .p7-shell .ops-shell-profile span:nth-child(2), .p7-shell .ops-context-trigger span { max-width: 10em; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .p7-shell .ops-shell-avatar { width: 34px; height: 34px; color: var(--color-primary); background: #dce9ff; }
 .p7-shell .ops-shell-app.sidebar-collapsed .ops-shell-brand { padding-inline: 16px; }
@@ -45,7 +55,7 @@
 .p7-shell .sidebar-collapsed :is(.workspace-switch, .workspace-help span, .ops-shell-nav-group a small) { display: none; }
 .workspace-switch { position: relative; margin: 24px 16px 0; }
 .workspace-switch summary, .workspace-help { display: flex; align-items: center; gap: 12px; font-size: 15px; cursor: pointer; color: var(--color-text); }
-.workspace-switch summary { padding-inline: 12px; height: 52px; background: #f6f8fc; border: 1px solid var(--color-line); border-radius: 9px; }
+.workspace-switch summary { padding-inline: 11px; gap: 11px; height: 52px; background: #f6f8fc; border: 1px solid var(--color-line); border-radius: 9px; }
 .workspace-switch summary::-webkit-details-marker { display: none; }
 .workspace-switch summary b { width: 32px; line-height: 32px; text-align: center; background: #dde9ff; border-radius: 8px; color: var(--color-primary); }
 .workspace-switch summary strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -53,8 +63,8 @@
 .workspace-switch nav { position: absolute; left: 0; right: 0; top: calc(100% + 4px); max-height: calc(100dvh - 172px); overflow: auto; display: grid; z-index: 2; background: white; border: 1px solid var(--color-line); border-radius: 12px; padding: 8px; box-shadow: var(--shadow-md); }
 .workspace-switch a { text-decoration: none; color: var(--color-text); font-size: 14px; padding: 10px; border-radius: 8px; }
 .workspace-switch a:hover, .workspace-help:hover { background: var(--color-primary-weak); color: var(--color-primary); }
-.workspace-help { margin: 0 16px; padding: 0 12px; height: 72px; border: 0; border-top: 1px solid var(--color-line); background: white; flex: none; }
-.workspace-help img { width: 23px; }
+.workspace-help { font-size: 14px; margin: 0 24px; padding: 0 4px; height: 72px; padding-bottom: 8px; border: 0; border-top: 1px solid var(--color-line); background: white; flex: none; }
+.workspace-help img { width: 23px; filter: grayscale(1); }
 .workspace-help span { display: flex; flex: 1; justify-content: space-between; }
 .workspace-help span::after { content: "›"; }
 .sidebar-collapsed .workspace-help { padding: 0; justify-content: center; }
@@ -115,6 +125,7 @@
 .p7-confirm footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
 @media (max-width: 1280px) {
   .p7-shell { --page-inset: 20px; }
+  .p7-shell .ops-shell-menu-button { margin-right: 0; }
   .p7-shell .ops-shell-topbar { gap: 8px; padding-inline: 16px; }
   .p7-shell .ops-context-trigger { min-width: 0; max-width: 170px; }
 }

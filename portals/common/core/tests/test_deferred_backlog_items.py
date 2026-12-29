@@ -146,7 +146,7 @@ class TestOpenApiSchemaCoverage(unittest.TestCase):
         env = os.environ.copy()
         env.pop("BAAS_STANDALONE", None)
         env.pop("PORTAL_SERVER_FRAMEWORKS", None)
-        env.setdefault("APP_PORTAL_MODE", "admin")
+        env["APP_PORTAL_MODE"] = "all"  # The repository example must not change the admin schema.
         proc = subprocess.run([sys.executable, script, "--check"], cwd=root, capture_output=True, text=True, env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         payload = json.loads(proc.stdout.strip())

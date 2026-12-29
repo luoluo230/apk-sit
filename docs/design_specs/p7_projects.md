@@ -30,12 +30,12 @@
 
 ## 2026-12-29 浏览器复核 · PARTIAL
 
-基线 9db54cc6，资源 20261229-p703-projects-2。运行 scripts/workstation_browser_gate.py 并传入输出目录，真实 Flask、临时 SQLite、Chrome。列表从 /api/admin/projects/cards 加载，CSV 使用 /admin/projects/import-csv，建项使用 /api/admin/projects/onboard，构建另调版本 quick-build。
+基线 9db54cc6，资源 20261229-p7.3。运行 scripts/workstation_browser_gate.py 并传入输出目录，真实 Flask、临时 SQLite、Chrome。列表从 /api/admin/projects/cards 加载，CSV 使用 /admin/projects/import-csv，建项使用 /api/admin/projects/onboard，构建另调版本 quick-build。
 
 |屏|对照结果|未通过项|
 |---|---|---|
-|列表|1440 下 x264、y224、368×280。六档顶栏 64、页面溢出 0，切表格再切卡片通过|仍需六项目同数据对照、导航图标及字形调整|
-|无匹配|面板与插画、清除筛选和恢复通过|原生选择箭头、公共壳与稿有差异|
+|列表|1440 下 x264、y224、368×280。六档顶栏 64、页面溢出 0，切表格再切卡片通过|隔离库六条发布单对照，状态、负责人、文案、品牌、未读数一致。图像裁切、字形及细线仍有差异|
+|无匹配|面板与插画、清除筛选和恢复通过|下拉箭头已统一，公共壳字形与稿有差异|
 |游戏信息|双栏、图标、项目预览、重复 ID 409 定位通过|上传与只读权限待验，字体渲染差异|
 |服务方案|双模式、S 档、返回修改保留值通过|隔离库默认开发环境，需测试环境对照|
 |构建配置|无节点下可只建项目，构建按钮禁用|在线任务及失败重试需授权节点|

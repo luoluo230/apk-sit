@@ -103,7 +103,11 @@
     const {timeout = 30000, ...init} = options;
     const controller = new AbortController();
     const abort = () => controller.abort();
-    const timer = setTimeout(abort, timeout);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      abort();
+    }, timeout);
     if (init.signal?.aborted) abort();
     init.signal?.addEventListener("abort", abort, {once: true});
     const write = !/^(GET|HEAD)$/i.test(init.method || "GET");
@@ -123,8 +127,13 @@
       return result;
     } catch (err) {
       if (init.signal?.aborted || err.status) throw err;
-      if (response?.redirected || response?.status === 401) throw new Error("登录已过期，请重新登录");
-      if (response?.status === 403) throw new Error("无操作权限，请联系项目负责人");
+      const requestId = response?.headers.get("X-Request-ID");
+      const reason = response?.redirected || response?.status === 401 ? "登录已过期，请重新登录"
+        : response?.status === 403 ? "无操作权限，请联系项目负责人"
+        : timedOut ? (write ? "请求超时，操作结果未知，请先刷新核实，避免重复提交" : "请求超时，请重试")
+        : "";
+      if (reason) throw Object.assign(new Error(requestId ? `${reason} · 请求编号 ${requestId}` : reason),
+        {status: response?.status, timedOut});
       throw new Error(write ? "操作结果未知，请先刷新核实，避免重复提交" : "连接失败，请检查网络后重试");
     } finally {
       clearTimeout(timer);

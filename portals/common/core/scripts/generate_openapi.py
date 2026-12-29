@@ -55,7 +55,9 @@ def _operation(method: str, endpoint: str, rule: str) -> dict:
 
 
 def collect_paths() -> dict:
-    os.environ.setdefault("APP_PORTAL_MODE", "admin")
+    # The committed document describes the admin deployment with both
+    # frameworks, even when the invoking workspace serves a combined site.
+    os.environ.update(APP_PORTAL_MODE="admin", PORTAL_SERVER_FRAMEWORKS="all", BAAS_STANDALONE="0")
     if ROOT not in sys.path:
         sys.path.insert(0, ROOT)
     from app_new import app

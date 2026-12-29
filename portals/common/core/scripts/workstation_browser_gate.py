@@ -42,14 +42,62 @@ def isolated_site(root, password):
     db.init_db()
     from app_new import app
     from repositories.admin.users_repo import upsert_user
-    from repositories.admin.projects_repo import upsert_project
-
     from repositories.registry.accessors import save_channel
 
     save_channel("1001", {"id": "1001", "name": "官方渠道", "apk_subdir": "official", "order": 1})
     upsert_user("林遥", {"role": "admin", "password": hashlib.sha256(password.encode()).hexdigest()})
-    upsert_project("cloudcape", {"name": "云岬来信", "server_mode": "topology", "created_by": "林遥"})
+    from data.notifications import add_notification
+    from services.company_profile import COMPANY_PROFILE_FILE
+    from utils import save_json
+
+    assert Path(COMPANY_PROFILE_FILE).parent == root
+    save_json(COMPANY_PROFILE_FILE, {"company_name": "岚屿工作室"})
+    for n in range(3):
+        add_notification("林遥", "project", f"样板项目更新 {n + 1}")
     return app, db
+
+
+def seed_project_screen():
+    """Populate only the disposable browser database, including real order projections."""
+    from datetime import datetime, timedelta
+    from models.db import get_cursor
+    from repositories.admin.projects_repo import upsert_project
+
+    today = datetime.now()
+    rows = [
+        ("cloudcape", "云岬来信", "published", "2.4.0", "ios", "林遥", 0, "14:32"),
+        ("starpost", "星轨邮局", "artifacts_ready", "1.6.1", "", "方霁", 0, "12:05"),
+        ("pineyard", "松风小筑", "draft", "0.9.3", "windows", "顾禾", 0, "09:21"),
+        ("nightbay", "夜航观测站", "build_failed", "1.3.0", "ios", "林遥", 1, "18:16"),
+        ("sunsetmarket", "落日集市", "ready", "1.0.0", "", "沈雨", 1, "15:48"),
+        ("frosttrail", "极地巡游", "published", "3.1.2", "ios", "周予", 4, "10:00"),
+    ]
+    for index, (pid, name, status, version, extra, owner, days, clock) in enumerate(rows):
+        stamp = (today - timedelta(days=days)).strftime("%Y-%m-%dT") + clock + ":00"
+        upsert_project(pid, {
+            "name": name, "server_mode": "topology", "created_by": owner, "owner": owner,
+            "order": index + 1, "updated_at": stamp, "platforms": ["android"] + ([extra] if extra else []),
+        })
+        with get_cursor() as cur:
+            cur.execute(
+                "INSERT INTO release_orders (release_order_id,project_id,env_key,channel_id,platform,"
+                "version_id,version_name,version_code,status,created_at,updated_at) "
+                "VALUES (?,?,?,'1001','android',?,?,'1',?,?,?)",
+                ("sample-" + pid, pid, "production" if status == "published" else "testing",
+                 pid + "::1", version, status, stamp, stamp),
+            )
+    return [row[0] for row in rows]
+
+
+def clear_project_screen(ids):
+    from models.db import get_cursor
+    from repositories.admin.projects_repo import delete_project
+
+    for pid in ids:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM release_orders WHERE release_order_id=?", ("sample-" + pid,))
+        if pid != "cloudcape":
+            delete_project(pid)
 
 
 def exercise(page, base, password):
@@ -65,7 +113,12 @@ def exercise(page, base, password):
         page.locator('[name="password"]').press("Enter")
     assert response.value.status in (302, 303)
     page.wait_for_load_state("load")
+    ids = seed_project_screen()
     assert page.goto(base + "/admin/projects").ok
+    page.locator(".pl-card").nth(5).wait_for()
+    assert page.locator(".workspace-switch strong").inner_text() == "岚屿工作室"
+    assert page.locator(".ops-shell-nav-group small").inner_text() == "3"
+    page.mouse.move(0, 0)
     page.wait_for_selector("body.p7-shell")
     assert page.locator('script[src*="feedback.js"]').count() == 1
     for code in page.locator("script:not([src]):not([type='application/json'])").all_text_contents():
@@ -100,15 +153,21 @@ def exercise(page, base, password):
     page.keyboard.press("Escape")
     assert page.evaluate("document.activeElement.matches('[data-page-help-open]')")
     check_components(page)
-    check_projects(page, base)
+    check_projects(page, base, ids)
     check_pipeline(page, base)
     assert not failures, failures
     return results
 
 
-def check_projects(page, base):
+def check_projects(page, base, ids):
     page.locator(".pl-card").first.wait_for()
     assert not page.locator("#plCsv").is_visible()
+    badges = page.locator(".pl-card .pl-badge").all_text_contents()
+    assert badges == ["已上线", "验收中", "开发中", "打包失败", "待上线", "已上线"], badges
+    if OUT:
+        page.mouse.move(0, 0)
+        page.evaluate("document.activeElement.blur()")
+        page.screenshot(path=OUT / "01-projects.png")
     page.locator("#p01Search").fill("未命名新作")
     page.locator("#p01Search").blur()
     page.get_by_text("没有匹配的项目", exact=True).wait_for()
@@ -118,6 +177,9 @@ def check_projects(page, base):
     page.locator("[data-view=table]").click()
     page.locator("#p01TableBody a").first.wait_for()
     page.locator("[data-view=card]").click()
+    clear_project_screen(ids)
+    page.reload()
+    page.locator(".pl-card").first.wait_for()
     page.locator("#p01New").click()
     page.locator("#p01QuickImport").click()
     csv = ("project_id,name,server_mode,capacity_tier,default_env,channels\n"
@@ -294,6 +356,19 @@ def check_components(page):
     assert confirm.is_enabled()
     page.keyboard.press("Escape")
     assert page.evaluate("pendingConfirmation") is None
+    stalled = []
+    page.route("**/health", lambda route: stalled.append(route))
+    try:
+        for method in ("GET", "POST"):
+            error = page.evaluate("""method => PortalUI.request('/health', {method, timeout: 100})
+                .catch(e => ({message:e.message, timedOut:e.timedOut}))""", method)
+            assert error["timedOut"] and "超时" in error["message"]
+            assert ("结果未知" in error["message"]) == (method == "POST")
+        assert len(stalled) == 2
+    finally:
+        page.unroute("**/health")
+        for route in stalled:
+            route.abort()
     page.context.set_offline(True)
     try:
         for method, text in (("GET", "重试"), ("POST", "结果未知")):

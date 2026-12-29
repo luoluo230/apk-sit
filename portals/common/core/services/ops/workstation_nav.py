@@ -26,6 +26,8 @@ def workstation_context(project, env, page, path):
         for group in groups for item in group["items"]
         if item["id"] not in MODULES or can_access_module(MODULES[item["id"]])
     }
+    if "jenkins" in items:
+        items["jenkins"]["icon"] = "nav_agent_server"
     sections = []
 
     def section(title, keys):

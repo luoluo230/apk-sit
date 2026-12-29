@@ -38,18 +38,18 @@
 | ID | 范围 | 状态 | 实证 / 解除条件 |
 |---|---|---|---|
 | P7-00 | 基线、问题映射、依赖 | DONE | [四入口台账](../../design_specs/p7_surface_inventory.md)，`py -3 tools/p7_inventory.py`，942 注册规则、165 页面或跳转候选；用户及性能实测归 06A |
-| P7-01A | 建项三入口后端 | DONE | `13323d1b`，`test_project_onboarding.py` 六组合、预检、失败补偿和重试；旧向导前端仍未传模式，接入和真实首包归 04A，不能沿用旧 E2E 结论 |
+| P7-01A | 建项三入口后端 | DONE | `13323d1b` 六组合、预检、失败补偿和重试。前端 `db6fae03` 已传模式，Chrome 验证向导双模式写入与 CSV 部分成功重试。真实首包归 04A |
 | P7-01B | 角色与环境路由 | DONE | `65b88c2d`，`test_p7_01b_project_routes.py` 四角色、双模式、双环境及拒绝写入；外部网关写入需 `GAME_OPS_SERVICE_ID` 明确绑定，真实执行归 04C |
-| P7-01C | CI | BLOCKED | `4ac18d83` 干净工作树 `py -3 portals/common/core/scripts/project_regression.py` 78 PASS（含原 41）；独立 PG17 `test_project_storage_contract.py` 2 PASS。无 Docker 时 compose 返回 2。缺 gh 及仓库管理侧证明，需远端工作流记录、必需状态检查和失败阻断证据；集成 runner 需 `release-integration`、`MACLIENT_ROOT`、`RELEASE_GATE_BASE_URL`、`UNITY_PATH` |
-| P7-02 | 全站样板 | PARTIAL | [四组 15 屏及规范](../../design_specs/p7_design_system.md)；产品确认前不改业务 UI |
-| P7-03 | 组件与反馈 | PARTIAL | 双壳和玩家端实测、异常恢复、危险动作确认 |
-| P7-04A | 工作台和首包 | PARTIAL | 需构建负责人提供授权测试工程和在线节点，验证成功、失败和恢复 |
-| P7-04B | 发版主轨 | PARTIAL | P6-01-W2/W3、测试环境实际审批、灰度、验证与回退 |
-| P7-04C | 运营与运维 | PARTIAL | 双模式、独立 BaaS、拓扑全主态，含 OPEN-2026-11-24-01 |
+| P7-01C | CI | PARTIAL | [远端记录](https://github.com/luoluo230/apk-sit/actions/runs/52452124344) 快速回归通过，Web 仅 OpenAPI 环境差异失败。修正后本地快速回归 104 项。PG17 独立契约曾通过 2 项。需新提交远端通过及仓库必需状态、失败阻断证明。外部任务另需 release-integration、MACLIENT_ROOT、RELEASE_GATE_BASE_URL、UNITY_PATH、RELEASE_EVIDENCE_ROOT |
+| P7-02 | 全站样板 | DONE | [四组 15 屏及规范](../../design_specs/p7_design_system.md) 记录产品于 2026-12-28 确认 `88239317`。批准范围限设计基准，浏览器验收归 03 |
+| P7-03 | 组件与反馈 | PARTIAL | [项目](../../design_specs/p7_projects.md)、[发布](../../design_specs/p7_pipeline.md)、[GM](../../design_specs/p7_gm.md)、[下载](../../design_specs/p7_mobile.md) 有浏览器记录。待逐屏消除字形、图标、业务主态差异并覆盖异常矩阵，暂不批量迁移 |
+| P7-04A | 工作台和首包 | PARTIAL | 隔离 SQLite 实建及重复 ID 恢复已验证。工作台迁移及在线首包仍需 03 验收、授权测试工程和节点 |
+| P7-04B | 发版主轨 | PARTIAL | `36401bf8` 验证版本组、版本、计划、验收写回。P6-01-W2/W3、全深链、真实审批、灰度、验证与回退待验 |
+| P7-04C | 运营与运维 | PARTIAL | `c49281d` 集成与独立 GM 暂停、恢复、审计及跨服务隔离。待补拓扑、Agent、角色及 OPEN-2026-11-24-01 |
 | P7-04D | 管理与编辑器 | PARTIAL | 非菜单页、弹层、权限、保存回显 |
-| P7-04E | 玩家门户与公共页 | PARTIAL | 移动下载、论坛、跨门户跳转、双布局与错误页 |
+| P7-04E | 玩家门户与公共页 | PARTIAL | `e24f638b` 合站及分站下载、失败恢复与计数。仍需论坛、跨门户、双布局、错误页及真机安装 |
 | P7-05A | 应用与数据边界 | PARTIAL | 独立工厂、双库契约与恢复演练。本机有 PG17，未授权使用现有库 |
-| P7-05B | 维护热点 | PARTIAL | 拆分回归、可重建验证；移出实例数据须另获授权 |
+| P7-05B | 维护热点 | PARTIAL | `cac94ddb` 发布模块 9 处拆分，原行数门槛通过。其他热点、可重建验证和恢复手册待补，移出实例数据须另获授权 |
 | P7-06A | 视觉与用户验收 | PARTIAL | QA 逐屏实测；产品需组织新用户、发布、运营各 ≥5 人，记录前后成功率、耗时、求助、误操作，不能由开发代签 |
 | P7-06B | 生产验收 | BLOCKED | 见 [运维队列](OPS_SIGN_OFF_QUEUE.md) Wave A、C-P1-2、多端真发四项及 GAP-P4-02-C-LOAD-SM/L-LOAD。需运维签字、客户端与打包负责人提供真机和发布记录、批准的多副本及 L 规模集群；未接入预约系统，未执行生产发布 |
 
