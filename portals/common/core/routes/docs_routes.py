@@ -29,7 +29,7 @@ def _private(response):
 def _invalid(exc):
     if request.method in ("GET", "HEAD"):
         return render_template("knowledge/error.html", message=str(exc)), exc.status
-    return jsonify(error=str(exc)), exc.status
+    return jsonify(ok=False, error=str(exc)), exc.status
 
 
 def _scope():

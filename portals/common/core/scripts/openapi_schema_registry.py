@@ -382,6 +382,19 @@ def enrich_operation(method: str, endpoint: str, rule: str, op: Dict[str, Any]) 
     }
     if not path.startswith("/api/"):
         op["responses"]["200"] = _json_response("HtmlPageResponse", "OK")
+    if path == "/docs/client_bootstrap_contract":
+        op["responses"]["200"] = {"description": "Bootstrap contract",
+                                  "content": {"text/markdown": {"schema": {"type": "string"}}}}
+    elif path.startswith("/docs/") and "/attachment/" in path:
+        op["responses"]["200"] = _json_response("BinaryResponse")
+    elif (path == "/docs" or path.startswith("/docs/")) and method != "GET":
+        op["responses"]["200"] = _json_response("ApiOkEmpty")
+        op["responses"]["409"] = _json_response("ApiError", "Document changed")
+        if path == "/docs/upload":
+            op["requestBody"] = {"required": True, "content": {"multipart/form-data": {"schema": {
+                "type": "object", "required": ["file"],
+                "properties": {"file": {"type": "string", "format": "binary"}, "doc_id": {"type": "string"}}
+            }}}}
     tags = op.setdefault("tags", [])
     if path.startswith("/api/public/"):
         tags.append("public")
