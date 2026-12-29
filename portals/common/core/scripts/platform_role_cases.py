@@ -149,6 +149,37 @@ def run_role_matrix(browser, base, password, out):
         page.close()
 
 
+def check_platform_header(page):
+    menu = page.locator(".ops-shell-menu-button")
+    sidebar = page.locator("#workspace-navigation")
+    help_button = sidebar.locator(".workspace-help")
+    assert sidebar.bounding_box()["width"] == 232
+    assert page.locator(".ops-shell-search").bounding_box()["width"] == 255
+    assert page.locator(".ops-shell-breadcrumb b").all_inner_texts() == ["/", "›"]
+    images = page.locator(".ops-shell-topbar img, .workspace-help img")
+    assert images.count() >= 6
+    images.evaluate_all("items => Promise.all(items.map(item => item.decode()))")
+    menu.click()
+    assert sidebar.bounding_box()["width"] == 64
+    assert help_button.bounding_box()["width"] >= 44
+    assert not help_button.locator(".help-next").is_visible()
+    help_button.click()
+    page.locator("#uiPageHelpBackdrop[open]").wait_for()
+    page.keyboard.press("Escape")
+    assert help_button.evaluate("e => e === document.activeElement")
+    menu.click()
+    page.keyboard.press("/")
+    assert page.evaluate("document.activeElement.matches('[data-shell-search]')")
+    page.keyboard.press("Escape")
+    page.set_viewport_size(dict(width=375, height=900))
+    menu.click()
+    sidebar.locator(".help-next").wait_for()
+    page.keyboard.press("Escape")
+    assert not sidebar.is_visible() and menu.evaluate("e => e === document.activeElement")
+    page.set_viewport_size(dict(width=1440, height=900))
+    sidebar.wait_for()
+
+
 def check_sidebar(page, base, actor, prefix):
     from repositories.admin.users_repo import upsert_user
 
@@ -181,6 +212,7 @@ def check_sidebar(page, base, actor, prefix):
         authorized[2:2] = ["/admin/notifications", "/admin/users", "/admin/approval",
                            "/admin/audit-log", "/admin/settings"]
         authorized.insert(-1, "/dashboard")
+        check_platform_header(page)
         page.click(".workspace-help")
         page.click(".ui-page-help-close")
         page.click('[data-nav-group="平台管理"] button')

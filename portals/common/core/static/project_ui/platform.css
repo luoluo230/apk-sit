@@ -22,7 +22,7 @@
 .p7-shell .ops-shell-nav-group-toggle:not(:hover,:focus-visible,[aria-expanded=false]) .ops-shell-nav-chevron { visibility: hidden; }
 .p7-shell .ops-shell-nav-group a { height: 42px; margin-block: 4px; gap: 12px; border-radius: var(--radius-sm); font-size: 16px; color: #354663; }
 .p7-shell .ops-shell-nav-group a.active { background: var(--color-primary-weak); color: var(--color-primary); }
-.p7-shell .ops-shell-nav-group a:not(.active,:hover,:focus-visible) img {
+.p7-shell:not(.p7-platform) .ops-shell-nav-group a:not(.active,:hover,:focus-visible) img {
   filter: brightness(0) saturate(100%) invert(28%) sepia(13%) saturate(1211%) hue-rotate(178deg) brightness(95%);
 }
 .p7-shell .ops-shell-nav-group a.active span { font-weight: 700; }
@@ -199,6 +199,16 @@
 /* Management and operations workspaces, with the project/environment picker retained. */
 .p7-platform { font-size: 14px; line-height: 22px; color: #17243d; }
 .p7-platform .ops-shell-app { background: #f4f6fa; }
+.p7-platform :is(.ops-shell-nav, .ops-shell-topbar, .workspace-switch summary) { border-color: #dce4f0; }
+.p7-platform .workspace-switch summary { color: #17243d; }
+.p7-platform .workspace-switch summary b { background: #e1ebff; color: #2059d3; }
+.p7-platform .ops-shell-avatar { background: #eaf1ff; color: #2059d3; }
+.p7-platform .workspace-switch summary strong { margin-inline-start: -1px; padding-inline-start: 1px; }
+.p7-platform .workspace-switch summary img { width: 20px; }
+.p7-platform .workspace-help img { width: 20px; filter: none; }
+.p7-platform .workspace-help span::after { content: none; }
+.p7-platform .sidebar-collapsed .workspace-help { margin-inline: 8px; }
+.p7-platform .sidebar-collapsed .help-next { display: none; }
 .p7-platform .ops-shell-brand { border-bottom: 0; color: #17243d; }
 .p7-platform .ops-shell-brand strong { font-size: 23px; }
 .p7-platform .workspace-switch summary { gap: 12px; padding: 0 12px; background: #f5f7fb; border-radius: 8px; font-size: 16px; }
@@ -210,19 +220,55 @@
 .p7-platform .ops-shell-app:not(.sidebar-collapsed) .ops-shell-nav-group a { padding-inline: 14px; }
 @media (min-width: 981px) {
   .p7-platform .ops-shell-nav-tree { padding-block: 16px 0; }
-  .p7-platform .ops-shell-nav-group { padding-bottom: 12px; }
-  .p7-platform .ops-shell-nav-group-toggle { height: 29px; }
+  .p7-platform .ops-shell-nav-group { padding-bottom: 13px; }
+  .p7-platform .ops-shell-app:not(.sidebar-collapsed) .workspace-help {
+    height: 42px;
+    margin: 0 17px 19px 16px;
+    padding: 12px 14px 0;
+    border-color: #dce4f0;
+    border-radius: 8px;
+    font-size: 16px;
+    color: #374c6d;
+  }
+  .p7-platform .ops-shell-nav-group-toggle { height: 29px; padding-block: 5px 0; }
   .p7-platform .ops-shell-content { padding-top: 28px; }
 }
 @media (min-width: 1281px) {
   .p7-platform .ops-shell-topbar { padding-inline: 32px; }
+  .p7-platform .ops-shell-breadcrumb { padding: 4px 0; }
+  .p7-platform .ops-shell-breadcrumb :focus-visible { outline-offset: -2px; }
+  .p7-platform .ops-shell-breadcrumb b { font-weight: 400; color: #526481; }
+  .p7-platform .ops-shell-breadcrumb b:last-of-type { font-style: italic; color: #8695af; }
+  .p7-platform .ops-shell-breadcrumb b:first-of-type:not(:last-of-type)::before { content: " "; white-space: pre; }
+  .p7-platform .ops-shell-breadcrumb span { margin-inline: -.125px .125px; }
+  .p7-platform .ops-shell-breadcrumb strong { color: #17243d; }
+  .p7-platform .ops-shell-menu-button { display: grid; place-items: center; padding: 0; margin-right: 2px; }
+  .p7-platform .ops-shell-menu-button img { width: 20px; height: 20px; justify-self: start; }
+  .p7-platform .ops-shell-top-actions { gap: 8px; }
+  .p7-platform .ops-shell-search-wrap { margin-right: 8px; }
+  .p7-platform .ops-shell-search {
+    width: 255px;
+    padding-inline: 14px;
+    border-color: #e0e6f0;
+    border-radius: 8px;
+    background: #f4f6fa;
+    color: #637592;
+  }
+  .p7-platform .ops-shell-search img { width: 17px; }
+  .p7-platform .ops-shell-search input { padding: 0; }
+  .p7-platform .ops-shell-search input::placeholder { color: #637592; }
+  .p7-platform .ops-shell-search kbd { padding-inline: 6px; border-radius: 4px; color: inherit; border-color: #ced8ea; }
+  .p7-platform .ops-shell-icon-button { width: 36px; height: 36px; }
+  .p7-platform .ops-shell-icon-button img, .p7-platform .ops-profile-chevron { width: 20px; height: 20px; }
+  .p7-platform .ops-shell-profile { padding-inline: 8px 0; border: 0; font-weight: 700; color: #17243d; }
+  .p7-platform .ops-shell-avatar { width: 32px; height: 32px; }
+  .p7-platform .ops-profile-chevron { margin-left: 12px; }
 }
 
 .p7-platform .pm-page-head-actions { min-width: 0; max-width: 100%; flex-shrink: 1; }
 .p7-platform :is(.record-page, .account-directory, .team-tasks) { margin: 0; }
 .p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-shell-breadcrumb { gap: 8px; }
 @media (min-width: 1281px) and (max-width: 1540px) {
-  .p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-shell-top-actions { gap: 8px; }
   .p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-shell-search { width: 210px; }
   .p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-env-switch > span { display: none; }
   .p7-platform .ops-shell-breadcrumb a:nth-of-type(2) { min-width: 0; max-width: 7em; overflow: hidden; }

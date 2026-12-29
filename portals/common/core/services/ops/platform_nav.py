@@ -27,10 +27,14 @@ STUDIO_ITEMS = (
 )
 
 
-@lru_cache(maxsize=48)
-def nav_icon_src(icon):
+ICON_COLORS = {"nav": b"#374c6d", "active": b"#2059d3", "text": b"#17243d", "search": b"#637592"}
+HEADER_ICONS = {"global_menu", "global_help", "global_bell", "global_search", "global_chevron_down", "action_next"}
+
+
+@lru_cache(maxsize=80)
+def nav_icon_src(icon, tone=""):
     """Inline only the packaged sidebar glyphs, without changing the image element."""
-    if not re.fullmatch(r"nav_[a-z0-9_]+", icon):
+    if icon not in HEADER_ICONS and not re.fullmatch(r"nav_[a-z0-9_]+", icon):
         return ""
     path = Path(__file__).resolve().parents[2] / "static" / "project_ui" / "svg" / (icon + ".svg")
     try:
@@ -40,6 +44,8 @@ def nav_icon_src(icon):
         return ""
     if not data or len(data) > 2048:
         return ""
+    if tone in ICON_COLORS:
+        data = re.sub(rb'stroke="#[a-fA-F0-9]+"', b'stroke="' + ICON_COLORS[tone] + b'"', data)
     return "data:image/svg+xml;base64," + b64encode(data).decode("ascii")
 
 

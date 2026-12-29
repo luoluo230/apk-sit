@@ -1,5 +1,6 @@
-{% macro nav_src(name) -%}
-  {{ (nav_icon_src(name) if platform_nav or active_page == 'project-docs' else '') or '/static/project_ui/svg/' ~ name ~ '.svg' }}
+{% macro nav_src(name, tone="nav") -%}
+  {% set embed = platform_nav or active_page == 'project-docs' -%}
+  {{ (nav_icon_src(name, tone if platform_nav else '') if embed else '') or '/static/project_ui/svg/' ~ name ~ '.svg' }}
 {%- endmacro %}
 <aside class="ops-shell-nav" id="workspace-navigation">
   <a class="ops-shell-brand" href="/admin" aria-label="Dev Portal 工作台">
@@ -8,7 +9,7 @@
   </a>
   {% if workstation %}
   <details class="workspace-switch">
-    <summary><b>{{ workspace_name[:1] }}</b><strong>{{ workspace_name }}</strong><img src="/static/project_ui/svg/global_chevron_down.svg" alt=""></summary>
+    <summary><b>{{ workspace_name[:1] }}</b><strong>{{ workspace_name }}</strong><img src="{{ nav_src('global_chevron_down', 'text') }}" alt=""></summary>
     <nav aria-label="工作室与项目工具">
       <a href="/admin">工作台</a>
       {% for item in workspace_more %}<a href="{{ item.href }}">{{ item.label }}</a>{% endfor %}
@@ -27,7 +28,7 @@
       <div class="ops-shell-nav-group-body">
       {% for item in group["items"] %}
       <a {% if item.active %}class="active" aria-current="page"{% endif %} href="{{ item.href }}" title="{{ item.label }}" aria-label="{{ item.label }}">
-        <img src="{{ nav_src(item.icon) }}" alt=""><span>{{ item.label }}</span>
+        <img src="{{ nav_src(item.icon, 'active' if item.active else 'nav') }}" alt=""><span>{{ item.label }}</span>
         {% if workstation and item.id == "message-center" and unread_notification_count %}<small>{{ unread_notification_count }}</small>{% endif %}
       </a>
       {% endfor %}
@@ -36,7 +37,7 @@
     {% endfor %}
   </nav>
   {% if workstation %}
-  <button class="workspace-help" type="button" data-page-help-open aria-label="帮助文档"><img src="{{ nav_src('nav_doc') }}" alt=""><span>帮助文档</span></button>
+  <button class="workspace-help" type="button" data-page-help-open aria-label="帮助文档"><img src="{{ nav_src('nav_docs' if platform_nav else 'nav_doc') }}" alt=""><span>帮助文档</span>{% if platform_nav %}<img class="help-next" src="{{ nav_src('action_next') }}" alt="">{% endif %}</button>
   {% else %}
   <button class="ops-shell-collapse-btn" type="button" aria-label="切换导航"><img src="{{ nav_src('nav_collapse') }}" alt=""><b>收起菜单</b></button>
   {% endif %}

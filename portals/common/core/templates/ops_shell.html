@@ -16,11 +16,14 @@
   {% include '_ops_sidebar.html' %}
   <main class="ops-shell-main">
     <header class="ops-shell-topbar">
+      {% macro header_src(icon, tone='text') -%}
+        {{ (nav_icon_src(icon, tone) if platform_nav else '') or '/static/project_ui/svg/' ~ icon ~ '.svg' }}
+      {%- endmacro %}
       <nav class="ops-shell-breadcrumb" aria-label="当前位置">
-        <button class="ops-shell-menu-button" type="button" aria-label="收起或展开导航"><img src="/static/project_ui/svg/global_menu.svg" alt=""></button>
+        <button class="ops-shell-menu-button" type="button" aria-label="收起或展开导航"><img src="{{ header_src('global_menu') }}" alt=""></button>
         {% set wizard = request.path == '/admin/projects/new/wizard' %}
         {% for crumb in platform_crumbs or shell_breadcrumb(project_id if workstation else nav_project, project_name, active_page, env_key) %}
-        {% if not loop.first %}<b aria-hidden="true">›</b>{% endif %}
+        {% if not loop.first %}<b aria-hidden="true">{{ '/' if platform_nav and not loop.last else '›' }}</b>{% endif %}
         {% set label = {'发版工作台': '项目交付', 'GM': 'GM 管理', '功能配置': '休闲服务'}.get(crumb.label, crumb.label) if workstation else crumb.label %}
         {% if crumb.href and not loop.last %}<a href="{{ crumb.href }}">{{ label }}</a>{% elif loop.last and wizard %}<a href="/admin/projects">{{ label }}</a><b>›</b><strong>新建项目</strong>{% elif loop.last %}<strong>{{ label }}</strong>{% else %}<span>{{ label }}</span>{% endif %}
         {% endfor %}
@@ -32,7 +35,7 @@
           <button class="ops-context-trigger" type="button" data-context-trigger aria-expanded="false">
             <img src="/static/project_ui/svg/nav_project_overview.svg" alt="">
             <span>{{ project_name or project_id or '选择项目' }}</span>
-            <img class="ops-context-chevron" src="/static/project_ui/svg/global_chevron_down.svg" alt="">
+            <img class="ops-context-chevron" src="{{ header_src('global_chevron_down') }}" alt="">
           </button>
           <div class="ops-context-menu" data-context-menu hidden>
             <div class="ops-context-menu-head"><strong>切换项目</strong><span>重新选择交付范围</span></div>
@@ -50,14 +53,14 @@
         {% endif %}
         <div class="ops-shell-search-wrap">
         <label class="ops-shell-search">
-          <img src="/static/project_ui/svg/global_search.svg" alt="">
+          <img src="{{ header_src('global_search', 'search') }}" alt="">
           <input type="search" data-shell-search placeholder="搜索项目、版本或任务" aria-label="全站搜索" aria-keyshortcuts="/" autocomplete="off"><kbd>/</kbd>
         </label>
         <div class="ops-shell-search-dropdown" data-shell-search-dropdown hidden></div>
         </div>
-        <button type="button" class="ops-shell-icon-button" data-page-help-open title="本页帮助" aria-label="本页帮助"><img src="/static/project_ui/svg/global_help.svg" alt=""></button>
-        {% if show_notifications %}<a class="ops-shell-icon-button" href="/admin/notifications" aria-label="消息中心，{{ unread_notification_count }} 条未读"><img src="/static/project_ui/svg/global_bell.svg" alt="">{% if unread_notification_count %}<span>{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
-        <a class="ops-shell-profile" href="/profile"><span class="ops-shell-avatar">{{ avatar_text }}</span><span>{{ user_name or '管理员' }}</span><img class="ops-profile-chevron" src="/static/project_ui/svg/global_chevron_down.svg" alt=""></a>
+        <button type="button" class="ops-shell-icon-button" data-page-help-open title="本页帮助" aria-label="本页帮助"><img src="{{ header_src('global_help') }}" alt=""></button>
+        {% if show_notifications %}<a class="ops-shell-icon-button" href="/admin/notifications" aria-label="消息中心，{{ unread_notification_count }} 条未读"><img src="{{ header_src('global_bell') }}" alt="">{% if unread_notification_count %}<span>{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
+        <a class="ops-shell-profile" href="/profile"><span class="ops-shell-avatar">{{ avatar_text }}</span><span>{{ user_name or '管理员' }}</span><img class="ops-profile-chevron" src="{{ header_src('global_chevron_down') }}" alt=""></a>
       </div>
     </header>
     <section class="ops-shell-content">{{ content|safe }}</section>
