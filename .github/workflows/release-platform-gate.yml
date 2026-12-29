@@ -56,6 +56,19 @@ jobs:
       - run: python -X utf8 scripts/mobile_browser_gate.py "$env:RUNNER_TEMP/ui/combined" all
       - name: Compare Chrome samples against approval and check regional drift
         run: python -X utf8 scripts/p7_visual_review.py "$env:RUNNER_TEMP/ui"
+      # Disposable test state only. Keep account and operations captures out of browser-samples.
+      - name: Validate stale action links and approval feedback
+        run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/actions" --actions
+      - name: Check topology templates, copies and pagination
+        run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/manager" --manager
+      - name: Check scoped diagnostics, alert isolation and CSV
+        run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/diagnostics" --diagnostics
+      - name: Check five roles, navigation and permission revocation
+        run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/roles" --roles
+      - name: Check task retry, attachment access, bulk actions and messages
+        run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/tasks" --task-controls
+      - name: Check developer editor and both homepage layouts
+        run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/editor" --editor-home
       - uses: actions/upload-artifact@v4
         if: always()
         with:
