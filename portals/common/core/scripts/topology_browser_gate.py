@@ -106,6 +106,9 @@ def check_links(page, base, out):
 
 def check_canvas(page, out):
     page.locator("#nodeLayer > *").first.wait_for()
+    selector = page.locator("#topologySelector")
+    assert selector.is_visible() and selector.input_value() == "default-qa"
+    assert "测试环境拓扑" not in selector.inner_text()
     page.wait_for_timeout(450)
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     page.screenshot(path=out / "tools.png")
@@ -180,6 +183,8 @@ def check_canvas(page, out):
     assert page.locator("#insNodeId").input_value() == node_id
     page.locator('[data-topology-left-tab="nodes"]').click()
     page.wait_for_timeout(250)
+    names = page.locator("#presetQuickBar .quick-name")
+    assert names.count() and names.evaluate_all("items => items.every(el => el.scrollWidth <= el.clientWidth)")
     page.screenshot(path=out / "nodes.png")
     page.locator('[data-topology-left-tab="mode"]').click()
     with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
@@ -213,6 +218,11 @@ def check_canvas(page, out):
     new_id = created.value.json()["topology_id"]
     page.wait_for_url("**/*topology_id=" + new_id)
     assert page.locator(".ops-topology-app").get_attribute("data-topology-id") == new_id
+    page.locator("#nodeLayer").wait_for(state="attached")
+    selector.select_option("default-qa")
+    page.wait_for_url("**/*topology_id=default-qa")
+    page.locator("#nodeLayer > *").first.wait_for()
+    assert selector.input_value() == "default-qa"
     assert not overflow, overflow
 
 

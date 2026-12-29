@@ -28,7 +28,8 @@
     </section>
 
     <section class="topology-canvas-toolbar topology-canvas-toolbar--solo">
-        <a class="btn" href="/admin/projects/{{ project_id }}/ops?env_key={{ env_key }}">返回总览</a>
+        <span class="topology-rule-note"><span aria-hidden="true">i</span> 规则提示：编辑模式下，点击节点右侧的「+」连接下游节点。</span>
+      <a class="btn" href="/admin/projects/{{ project_id }}/ops?env_key={{ env_key }}">返回总览</a>
         <button id="toolUndo" class="btn tw-hidden" type="button">撤销</button>
         <button id="toolRedo" class="btn tw-hidden" type="button">重做</button>
         <button id="toolReset" class="btn tw-hidden" type="button">重置视图</button>
@@ -240,9 +241,9 @@
                   <label class="topology-field" data-layout="nodes"><span>节点 ID</span><input id="insNodeId" class="inp" readonly></label>
                   <label class="topology-field" data-field="status"><span>状态</span><select id="insNodeBizStatus" class="sel"></select></label>
                   <label class="topology-field" data-layout="nodes"><span>所属分组</span><input id="insNodeOwner" class="inp" placeholder="游戏服务"></label>
+                <label class="topology-field" data-layout="tools"><span>语义类型</span><input id="insNodeKindDisplay" class="inp" readonly placeholder="game"></label>
                   <label class="topology-field" data-field="color"><span>颜色</span><div class="topology-color-field"><label class="topology-color-picker-wrap" title="打开调色板"><input id="insNodeColorPicker" class="topology-color-picker-input" type="color" value="#722ed1"></label><div id="insNodeColorPresets" class="topology-color-presets" role="listbox" aria-label="节点颜色预设"></div><input id="insNodeColor" type="hidden" value="#722ed1"></div></label>
                 </div>
-                <label class="topology-field" data-layout="tools"><span>语义类型</span><input id="insNodeKindDisplay" class="inp" readonly placeholder="game"></label>
                 <select id="insNodeKind" class="sel is-hidden" aria-hidden="true"><option value="standard">standard</option><option value="entry">entry</option><option value="terminal">terminal</option><option value="game">game</option></select>
                 <label class="topology-field"><span>描述</span><textarea id="insNodeDesc" class="txt" rows="3" placeholder="请输入节点说明"></textarea></label>
                 <div class="topology-bind-section" data-layout="nodes">
@@ -408,13 +409,13 @@
       <div class="topology-modal-section-title">创建拓扑图</div>
       <div class="topology-form-grid">
         <label class="topology-field"><span>项目名称</span><input id="topologyCreateProjectName" class="inp" value="{{ project_id }}" readonly></label>
-        <label class="topology-field required"><span>拓扑名称</span><input id="topologyCreateName" class="inp" maxlength="50" placeholder="请输入拓扑名称"><span id="topologyCreateNameCount" class="topology-char-count">0/50</span></label>
+        <label class="topology-field required"><span>拓扑名称</span><input id="topologyCreateName" class="inp" aria-required="true" maxlength="50" placeholder="请输入拓扑名称"><span id="topologyCreateNameCount" class="topology-char-count">0/50</span></label>
         <label class="topology-field required"><span>环境类型</span><select id="topologyCreateEnv" class="sel"></select></label>
         <label class="topology-field"><span>从蓝图创建</span><div class="topology-field-inline"><select id="topologyCreateBlueprint" class="sel"><option value="">请选择蓝图（可选）</option></select><button id="btnManageBlueprints" class="btn btn-link" type="button">管理蓝图</button></div></label>
+        <label class="topology-field"><span>说明</span><textarea id="topologyCreateDesc" class="txt" rows="3" maxlength="200" placeholder="请输入说明（选填）"></textarea><span id="topologyCreateDescCount" class="topology-char-count">0/200</span></label>
         <label class="topology-field"><span>复制现有拓扑</span><select id="topologyCopySource" class="sel"><option value="">请选择要复制的拓扑（可选）</option></select></label>
         <label class="topology-field"><span>负责人</span><input id="topologyCreateOwner" class="inp" placeholder="运维管理员"></label>
       </div>
-      <label class="topology-field"><span>说明</span><textarea id="topologyCreateDesc" class="txt" rows="3" maxlength="200" placeholder="请输入说明（选填）"></textarea><span id="topologyCreateDescCount" class="topology-char-count">0/200</span></label>
       <div class="topology-modal-footer"><button id="btnCancelCreateTopology" class="btn" type="button">取消</button><button id="btnSubmitCreateTopology" class="btn primary" type="button">创建</button></div>
     </div>
   </div>

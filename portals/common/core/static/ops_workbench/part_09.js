@@ -27,19 +27,6 @@
     refreshInspectorLayout(tabName);
     if (tabName === "tools" && state.mode !== "run") clearTestHighlight();
     refreshRightPanelMode();
-    const headerControls = document.querySelector(".topology-header-controls");
-    if (headerControls) {
-      headerControls.setAttribute("data-header-layout", tabName);
-      const envLabelEl = headerControls.querySelector(".topology-header-env-label");
-      const topoWide = headerControls.querySelector(".topology-header-select-wide");
-      if (tabName === "tools") {
-        if (envLabelEl) envLabelEl.textContent = "当前拓扑";
-        if (topoWide) topoWide.classList.add("is-hidden");
-      } else {
-        if (envLabelEl) envLabelEl.textContent = "环境";
-        if (topoWide) topoWide.classList.remove("is-hidden");
-      }
-    }
   }
 
   function validateTopologyLocal() {

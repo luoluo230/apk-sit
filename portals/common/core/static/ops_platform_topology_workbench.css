@@ -572,14 +572,6 @@
   min-width: 180px;
 }
 
-.ops-topology-app .topology-header-controls[data-header-layout="tools"] .topology-header-select-wide {
-  display: none !important;
-}
-
-.ops-topology-app .topology-header-controls[data-header-layout="tools"] .topology-header-select-inline:nth-of-type(2) .topology-header-sel {
-  min-width: 148px;
-}
-
 .ops-topology-app .topology-header-search {
   flex: 1 1 200px;
   min-width: 160px;
@@ -1477,12 +1469,13 @@
 
 .ops-topology-app .topology-quick-card {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-  min-height: 44px;
-  padding: 5px 8px;
+  justify-content: center;
+  gap: 4px;
+  min-height: 62px;
+  min-width: 0;
+  padding: 5px 1px;
   border: 1px solid var(--tw-border);
   border-radius: 6px;
   background: #fff;
@@ -1506,7 +1499,9 @@
 
 .ops-topology-app .topology-quick-card .quick-text {
   min-width: 0;
-  flex: 1;
+  flex: none;
+  width: 100%;
+  text-align: center;
 }
 
 .ops-topology-app .topology-quick-card .quick-name {
@@ -3899,11 +3894,12 @@
 }
 
 .ops-topology-app [data-inspector-layout="tools"] .topology-basic-grid {
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.ops-topology-app [data-inspector-layout="tools"] .topology-basic-grid .topology-field[data-field="color"] {
-  grid-column: 1;
+.ops-topology-app [data-inspector-layout="tools"] .topology-basic-grid .topology-field {
+  min-width: 0;
+  margin-bottom: 0;
 }
 
 .ops-topology-app [data-inspector-layout="nodes"] .topology-basic-grid {

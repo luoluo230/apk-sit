@@ -156,7 +156,7 @@
     }
     const topoSel = $("topologySelector");
     if (topoSel) {
-      topoSel.innerHTML = (state.topologies || []).map((item) => {
+      topoSel.innerHTML = (state.topologies || []).filter(item => item.env_key === state.envKey).map((item) => {
         const label = (item.name || item.topology_id || "-") + (item.version_label ? (" · " + item.version_label) : "");
         return '<option value="' + esc(item.topology_id) + '">' + esc(label) + "</option>";
       }).join("");
@@ -194,10 +194,12 @@
       const edgeCount = Number(item.edge_count || 0);
       const envCls = envTagClass(item.env_key);
       const running = status === "RUNNING";
+      const label = ({RUNNING: "运行中", STOPPED: "已停止", DRAFT: "草稿",
+        STARTING: "启动中", STOPPING: "停止中", FAILED: "失败"})[status] || "未知";
       return '<tr>'
         + '<td>' + esc(item.name || item.topology_id) + (item.is_default ? ' <span class="state-pill state-info">默认</span>' : '') + '</td>'
         + '<td><span class="env-tag ' + envCls + '">' + esc(envLabel(item.env_key)) + '</span></td>'
-        + '<td><span class="status-dot-line"><span class="status-dot ' + (running ? 'ok' : 'muted') + '"></span>' + esc(running ? '运行中' : '已停止') + '</span></td>'
+        + '<td><span class="status-dot-line"><span class="status-dot ' + (running ? 'ok' : 'muted') + '"></span>' + esc(label) + '</span></td>'
         + '<td>' + esc(item.version_label || "-") + '</td>'
         + '<td>' + esc(formatTime(item.updated_at)) + '</td>'
         + '<td>' + esc(item.owner || "-") + '</td>'
