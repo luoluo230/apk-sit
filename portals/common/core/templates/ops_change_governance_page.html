@@ -1,9 +1,19 @@
 <link rel="stylesheet" href="/static/project_ops_workspace.css?v=20260613-1">
+<style>
+#govWindow .chip.high{color:#a8071a;background:#fff1f0;border:1px solid #ffa39e}
+#govWindow .chip.mid{color:#874d00;background:#fffbe6;border:1px solid #ffe58f}
+#govWindow .chip.low{color:#237804;background:#f6ffed;border:1px solid #b7eb8f}
+#govWindow,#govEvents{overflow-wrap:anywhere}
+#govWindow .row{display:flex}
+#govWindow button:disabled{opacity:.55;cursor:not-allowed}
+#govEvents .gov-event-heading{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}
+#govEvents .gov-event-heading.failed,#govFlowMeta[data-error="true"]{color:#a8071a}
+</style>
 <section class="project-ops-page project-ops-mount ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
   <header class="project-ops-head"><div class="project-ops-head-copy"><span class="project-ops-head-icon"><img src="/static/project_ui/svg/nav_change_governance.svg" alt=""></span><div><h1>变更治理</h1><p>统一管理高风险动作审批、变更窗口、冻结策略与治理事件。</p></div></div><div class="project-ops-actions"><a class="project-ops-btn" href="/admin/projects/{{ project_id }}/actions?env_key={{ env_key }}"><img src="/static/project_ui/svg/nav_execute.svg" alt="">运行执行</a><a class="project-ops-btn" href="/admin/projects/{{ project_id }}/diagnostics?env_key={{ env_key }}"><img src="/static/project_ui/svg/nav_performance.svg" alt="">节点诊断</a><button id="btnRefreshGov" class="project-ops-btn primary" type="button"><img src="/static/project_ui/svg/action_refresh.svg" alt="">刷新</button></div></header>
-  <section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>治理概览</h2><p>当前环境审批、冻结与高风险动作状态。</p></div></div><div class="project-ops-panel-body"><div id="govMetrics" class="metric"></div></div></section>
-  <div class="project-ops-grid"><section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>审批与高风险动作</h2><p>所有高风险操作必须有明确审批记录。</p></div></div><div class="project-ops-panel-body"><div id="govApprovals"></div></div></section><section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>变更窗口与建议</h2><p>查看并设置当前环境的变更约束。</p></div></div><div class="project-ops-panel-body"><div id="govWindow"></div></div></section></div>
+  <section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>治理概览</h2><p>项目审批与冻结状态，以及当前环境的高风险动作。</p></div></div><div class="project-ops-panel-body"><div id="govMetrics" class="metric"></div></div></section>
+  <div class="project-ops-grid"><section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>审批与高风险动作</h2><p>所有高风险操作必须有明确审批记录。</p></div></div><div class="project-ops-panel-body"><div id="govApprovals"></div></div></section><section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>变更窗口与建议</h2><p>冻结适用于项目全部环境，启停仅作用于当前环境的默认拓扑。</p></div></div><div class="project-ops-panel-body"><div id="govWindow"></div></div></section></div>
   <section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>最近治理事件</h2><p>审批、冻结、发布与运维动作审计记录。</p></div></div><div class="project-ops-panel-body"><div id="govEvents"></div></div></section>
   <input type="hidden" id="govTopologyId" value=""><input type="hidden" id="govEnvKey" value="{{ env_key }}">
 </section>
-<script src="/static/ops_platform_api.js?v=20260613-project-v2"></script><script src="/static/ops_platform_change_governance.js?v=20260613-project-v2"></script>
+<script src="/static/ops_platform_api.js?v=20261229-events1"></script><script src="/static/ops_platform_change_governance.js?v=20261229-events2"></script>

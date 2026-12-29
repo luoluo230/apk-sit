@@ -278,15 +278,28 @@ def ops_platform_topology_node_logs():
     env_key = ops_helpers._normalize_env_key(request.args.get("env_key") or "")
     topology_id = str(request.args.get("topology_id") or "").strip()
     node_id = str(request.args.get("node_id") or "").strip()
-    limit = max(1, min(200, int(request.args.get("limit") or 40)))
+    limit = max(1, min(200, request.args.get("limit", 40, type=int)))
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     node = next((x for x in (topo.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     if not node:
         return jsonify({"ok": False, "error": "node_not_found"}), 404
-    jobs = [x for x in reversed(ops_helpers._load_agent_jobs()) if isinstance(x, dict) and str(x.get("node_id") or "") == node_id][:limit]
-    events = [x for x in ops_helpers._load_json_config(OPS_EVENT_LOG_KEY, []) if isinstance(x, dict) and str(x.get("node_id") or "") == node_id]
-    events = list(reversed(events[-limit:]))
+    from services.ops.agent_scope import event_in_scope, job_in_scope
+
+    tid = str(registry.get("topology_id") or topology_id or "")
+    if not tid or not project_id or not request.args.get("env_key"):
+        return jsonify(ok=False, error="scope_required", message="请选择项目、环境和拓扑"), 400
+    jobs = []
+    for item in reversed(ops_helpers._load_agent_jobs()):
+        if not isinstance(item, dict) or item.get("node_id") != node_id or not job_in_scope(item, project_id, env_key):
+            continue
+        payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+        if (item.get("topology_id") or payload.get("topology_id")) == tid:
+            jobs.append(item)
+        if len(jobs) >= limit:
+            break
+    events = [item for item in ops_helpers._load_json_config(OPS_EVENT_LOG_KEY, [])
+              if event_in_scope(item, project_id, env_key, tid) and item.get("node_id") == node_id][:limit]
     bindings = ops_helpers._load_scope_agent_bindings(str(registry.get("topology_id") or topology_id or ""))
     return jsonify({
         "ok": True,

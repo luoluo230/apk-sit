@@ -9,12 +9,20 @@ def check_dispatch(page, base):
     from services.ops.topology_registry import _load_nodes, _save_nodes
 
     root = base + "/api/ops-platform/"
+    from repositories.admin.projects_repo import upsert_project
+
+    for pid in ("alpha", "beta"):
+        upsert_project(pid, {"name": pid, "created_by": "林遥"})
     old = _load_nodes()
     ids = [("alpha", "testing"), ("beta", "testing"), ("alpha", "development"), ("alpha", "testing")]
     keys = [secrets.token_hex(24) for _ in ids]
     nodes = [dict(id=f"qa-node-{n}", name=f"测试节点{n}", project_id=pid, env=env,
                   server_id="same-service", enabled=True, ops_write_key=keys[n])
              for n, (pid, env) in enumerate(ids)]
+    import socket
+    offline = socket.socket()
+    offline.bind(("127.0.0.1", 0))
+    nodes[0]["ops_base_url"] = f"http://127.0.0.1:{offline.getsockname()[1]}"
     _save_nodes(old + nodes)
 
     def send(n, action, expected=200, **data):
@@ -80,5 +88,40 @@ def check_dispatch(page, base):
         assert check_job["job_id"] == pending["data"]["job_id"]
         send(0, "report", job_id=check_job["job_id"], status="CANCELED")
         print("Agent health check PASS", job_id, result, flush=True)
+        check_approval_lease(page, base, root, data, send)
     finally:
+        offline.close()
         _save_nodes(old)
+
+
+def check_approval_lease(page, base, root, data, send):
+    from data.approvals import APPROVALS_FILE
+    from repositories.admin import shared_documents
+
+    def post(path, payload, status=200):
+        response = page.request.post(root + "actions/" + path, data=payload)
+        assert response.status == status, (path, response.status, response.text()[:160])
+        return response.json()
+
+    failed = post("execute", dict(data, via_agent=False, payload={}), 502)
+    assert not failed["ok"] and not failed["result"]["success"]
+    token = page.locator('meta[name="csrf-token"]').first.get_attribute("content")
+    for expire in (True, False):
+        task = dict(data, action_type="stop", approver="林遥", ticket_id=f"lease-{expire}")
+        aid = post("approval", task)["approval_id"]
+        reply = page.request.post(base + "/admin/approval/" + aid + "/approve", data={},
+                                  headers={"X-CSRFToken": token})
+        assert reply.ok, reply.text()[:180]
+        task["approval_id"] = aid
+        for change in (dict(via_agent=False), dict(payload=dict(data["payload"], desired_agent_id="agent-qa-3"))):
+            assert not post("validate", {**task, **change})["approved"]
+        job_id = post("execute", task)["data"]["job_id"]
+        if expire:
+            with shared_documents.edit((APPROVALS_FILE, list)) as (rows,):
+                next(row for row in rows if row["id"] == aid)["expires_at"] = "2020-01-01T00:00:00Z"
+            assert not send(0, "pull")["jobs"]
+        else:
+            job, = send(0, "pull")["jobs"]
+            assert job["job_id"] == job_id
+            send(0, "report", job_id=job_id, status="CANCELED")
+    print("Offline direct call failed, expired lease denied, approved lease isolated and canceled", flush=True)

@@ -104,6 +104,7 @@
     const req={
       project_id:state.projectId,
       env_key:state.envKey,
+      topology_id:t?.topology_id || "",
       target_key:String(($('actTargetKey')||{}).value||''),
       target_type:t?String(t.target_type||''):String(($('actTargetType')||{}).value||''),
       node_id:t?String(t.node_id||''):'',
@@ -124,7 +125,7 @@
     const [targetsResp,catalog,events]=await Promise.all([
       OpsApi.loadActionTargets(state.projectId, state.envKey),
       OpsApi.loadActionCatalog(),
-      OpsApi.loadEvents(30)
+      OpsApi.loadEvents(30, state)
     ]);
     state.targets=(targetsResp&&targetsResp.targets)||[];
     state.catalog=(catalog.actions||catalog.catalog||catalog.data||[]);
@@ -140,10 +141,10 @@
     items.forEach(it=>{
       const row=document.createElement('div');
       row.className='ops-exec-event';
-      const level=String(it.level||'info').toLowerCase();
-      const levelCls=level==='error'||level==='err'?'err':(level==='warn'||level==='warning'?'warn':'ok');
-      const levelZh={info:'信息',warn:'警告',warning:'警告',error:'错误',err:'错误',success:'成功'}[level]||it.level||'信息';
-      row.innerHTML='<div class="ops-exec-event-head"><b>'+esc(ACTION_ZH[it.action]||it.action||it.type||'-')+'</b><span class="badge '+levelCls+'">'+esc(levelZh)+'</span></div><div class="ops-exec-event-msg">'+esc(it.message||'')+'</div>';
+      const level=String(it.ok===false?'error':it.level||it.severity||(it.risk==='high'?'warn':'info')).toLowerCase();
+      const levelCls=level==='critical'||level==='error'||level==='err'?'err':(level==='warn'||level==='warning'?'warn':'ok');
+      const levelZh={critical:'严重',info:'信息',warn:'警告',warning:'警告',error:'错误',err:'错误',success:'成功'}[level]||it.level||'信息';
+      row.innerHTML='<div class="ops-exec-event-head"><b>'+esc(ACTION_ZH[it.action]||it.action||it.title||it.type||'-')+'</b><span class="badge '+levelCls+'">'+esc(levelZh)+'</span></div><div class="ops-exec-event-msg">'+esc(it.message||'')+'</div>';
       list.appendChild(row);
     });
   }
@@ -239,7 +240,7 @@
       execMeta.classList.remove('is-hidden');
       execMeta.style.cssText='';
     }
-    await loadPolicy();
+    if ($('btnRefreshPolicy')) await loadPolicy();
   }
 
   async function loadAgentRegistryAndQueue(){
@@ -301,14 +302,14 @@
     if($('btnCreateApproval')) $('btnCreateApproval').onclick=()=>run('approval');
     if($('actTargetType')) $('actTargetType').onchange=function(){ renderTargetOptions(this.value); };
     if($('actTargetKey')) $('actTargetKey').onchange=syncTargetMeta;
-    $('btnRefreshPolicy').onclick=loadPolicy;
-    $('btnSavePolicy').onclick=savePolicy;
+    if ($('btnRefreshPolicy')) $('btnRefreshPolicy').onclick=loadPolicy;
+    if ($('btnSavePolicy')) $('btnSavePolicy').onclick=savePolicy;
     $('btnRefreshAgents').onclick=loadAgentRegistryAndQueue;
     $('btnRefreshQueue').onclick=loadAgentRegistryAndQueue;
     $('qStatus').onchange=loadAgentRegistryAndQueue;
     if(state.jobStatus && $('qStatus')) $('qStatus').value=state.jobStatus;
     await loadBasics();
-    await loadPolicy();
+    if ($('btnRefreshPolicy')) await loadPolicy();
     await loadAgentRegistryAndQueue();
     if(window.location.hash==='#queue'){
       const queueWrap=$('queueTableWrap');

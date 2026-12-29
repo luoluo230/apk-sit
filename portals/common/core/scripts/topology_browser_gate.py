@@ -447,6 +447,12 @@ def main(out):
             login(page, base, password)
             check_links(page, base, out)
             tabs = check_access(browser, base, password)
+            from ops_governance_cases import check_governance
+            governance = browser.new_page(viewport={"width": 1440, "height": 900})
+            login(governance, base, password)
+            governance.set_default_timeout(10000)
+            check_governance(governance, tabs, base, out)
+            governance.close()
             from agent_scope_cases import check_agent_scope
             check_agent_scope(page, tabs, base, out)
             check_sample(page, base, out)

@@ -337,7 +337,7 @@ class ServerPlanesOpsTests(unittest.TestCase):
 
             frozen = self.client.post(
                 "/api/ops-platform/change-governance/freeze",
-                json={"project_id": TOPO_PROJECT, "active": True, "reason": "测试冻结"},
+                json={"project_id": TOPO_PROJECT, "env_key": ENV, "active": True, "reason": "测试冻结"},
             )
             self.assertEqual(frozen.status_code, 200, frozen.get_data(as_text=True))
             stale = {"project_id": TOPO_PROJECT, "env_key": ENV, "topology_id": TOPO_ID + "-missing"}
@@ -347,7 +347,7 @@ class ServerPlanesOpsTests(unittest.TestCase):
                 self.assertEqual(denied.get_json()["error"], "topology_mismatch")
             thawed = self.client.post(
                 "/api/ops-platform/change-governance/freeze",
-                json={"project_id": TOPO_PROJECT, "active": False, "reason": "测试解除"},
+                json={"project_id": TOPO_PROJECT, "env_key": ENV, "active": False, "reason": "测试解除"},
             )
             self.assertEqual(thawed.status_code, 200, thawed.get_data(as_text=True))
 

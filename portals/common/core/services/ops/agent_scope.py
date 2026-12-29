@@ -54,6 +54,15 @@ def job_in_scope(job, project_id, env_key):
     return same_scope(scope, job) and same_scope(scope, payload)
 
 
+def event_in_scope(item, project_id, env_key, topology_id=""):
+    if not isinstance(item, dict) or not project_id or not env_key:
+        return False
+    env = item.get("env_key") or item.get("env")
+    return (item.get("project_id") == project_id and bool(env)
+            and _normalize_env_key(env) == _normalize_env_key(env_key)
+            and (not topology_id or item.get("topology_id") == topology_id))
+
+
 def binding_keys(bindings, agent_ids, scope):
     from services.ops.topology_service import _load_topology_registry
 
@@ -77,6 +86,25 @@ def enrolled(node, agent_id, node_id, registry, *, registering=False):
         # Previously, registration implicitly persisted production for every environment.
         return not record.get("project_id") or record["project_id"] == node.get("project_id")
     return same_scope(node, record)
+
+
+def dispatchable_jobs(jobs, node, agent_id, matches):
+    """Recheck approvals before preemption and leasing, including retries."""
+    from data.approvals import approval_expired, list_approvals
+
+    approvals = None
+    for job in jobs:
+        if job.get("status") != "PENDING" or not matches(job, agent_id, node["id"]):
+            continue
+        if job.get("require_approval"):
+            if approvals is None:
+                approvals = {a["id"]: a for a in list_approvals() if a.get("id")}
+            row = approvals.get(job.get("approval_id"))
+            if (not row or row.get("type") != "gm_ops_action" or row.get("status") != "approved"
+                    or row.get("project_id") != node.get("project_id") or approval_expired(row)
+                    or not job.get("approval_target_id") or row.get("target_id") != job["approval_target_id"]):
+                continue
+        yield job
 
 
 def scoped_jobs(jobs, node, agent_id):

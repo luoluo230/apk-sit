@@ -45,6 +45,7 @@ def _enqueue_agent_job(node_id: str, action_type: str, target: str, payload: Dic
         "requested_by": str(session.get("user") or "intranet-ops"),
         "require_approval": bool(validation.get("require_approval")),
         "approved": bool(validation.get("approved")),
+        "approval_id": str((validation.get("approved_ref") or {}).get("id") or ""),
         "approval_target_id": str(validation.get("approval_target_id") or ""),
         "status": "PENDING",
         "created_at": now,

@@ -89,6 +89,7 @@ def main() -> int:
             "/api/ops-platform/change-governance/freeze",
             json={
                 "project_id": project_id,
+                "env_key": "development",
                 "active": True,
                 "reason": "closure-gate-test",
             },
@@ -100,6 +101,7 @@ def main() -> int:
             "/api/ops-platform/change-governance/freeze",
             json={
                 "project_id": project_id,
+                "env_key": "development",
                 "active": False,
                 "reason": "closure-gate-cleanup",
             },

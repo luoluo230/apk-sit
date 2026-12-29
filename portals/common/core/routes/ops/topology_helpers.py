@@ -19,7 +19,30 @@ def check_topology_access():
     if not user or request.method == "OPTIONS":
         return
     path = request.path
-    if path.startswith("/api/projects/") and "/topolog" in path:
+    if path in {"/api/ops-platform/control-plane/summary", "/api/ops-platform/deployment-catalog"} and not is_super_admin_or_admin():
+        return jsonify(ok=False, error="forbidden", message="仅管理员可查看全局控制面"), 403
+    if path in {
+        "/api/ops-platform/events", "/api/ops-platform/diagnostics/summary", "/api/ops-platform/summary",
+        "/api/ops-platform/change-governance/summary", "/api/ops-platform/change-governance/freeze",
+        "/api/ops-platform/action-targets", "/api/ops-platform/action", "/api/ops-platform/node/daemon-action",
+        "/api/ops-platform/node-onboarding",
+    } or path.startswith("/api/ops-platform/actions/"):
+        data = request.args if request.method in ("GET", "HEAD") else request.get_json(silent=True)
+        project_id = data.get("project_id") if isinstance(data, dict) else None
+        env = data.get("env_key") if isinstance(data, dict) else None
+        if not all(isinstance(x, str) and x.strip() and x == x.strip() for x in (project_id, env)):
+            return jsonify(ok=False, error="scope_required", message="请选择项目和环境"), 400
+        from models.data import projects_db
+        from services.release.env_registry import require_environment
+
+        if project_id not in projects_db:
+            return jsonify(ok=False, error="project_not_found", message="项目不存在"), 404
+        try:
+            if require_environment(env, project_id=project_id) != ops_helpers._normalize_env_key(env):
+                raise ValueError("请重新选择环境")
+        except ValueError as exc:
+            return jsonify(ok=False, error="invalid_environment", message=str(exc)), 400
+    elif path.startswith("/api/projects/") and "/topolog" in path:
         project_id = request.view_args.get("project_id")
     elif path.startswith(("/api/ops-platform/topology/", "/api/ops-platform/topologies",
                           "/api/ops-platform/topology-bindings")) or path in {

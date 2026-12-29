@@ -348,11 +348,13 @@ def _orchestrate_remote_node_action(
             "launch_visible_console": False,
         },
     }
-    validation = _validate_ops_request(req, node)
+    from services.ops.runtime_approval import authorize_run
+    req["topology_id"] = topology_id
+    validation = authorize_run(req, node, actor, _validate_ops_request(req, node))
     if not validation.get("ok"):
         return False, "validation_failed: " + str(validation.get("missing") or ""), ""
     if validation.get("require_approval") and not validation.get("approved"):
-        return False, "该节点操作需要审批，未派发", ""
+        return False, f"需审批，未派发。审批单 {validation['approval_id']}", ""
     result = _execute_validated(req, node, validation)
     if not result.get("ok"):
         return False, str(result.get("message") or result.get("error") or "remote action failed"), ""

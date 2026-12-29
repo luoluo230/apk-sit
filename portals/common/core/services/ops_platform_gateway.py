@@ -135,6 +135,7 @@ class OpsPlatformGateway:
             return {
                 "success": False,
                 "status": 500,
+                "transport_failed": True,
                 "message": f"Ops service unavailable: {ex}",
                 "latency_ms": int((time.time() - started) * 1000),
                 "data": {},
@@ -255,10 +256,13 @@ class OpsPlatformGateway:
         reason = "ops overview"
         ticket = "OPS-OVERVIEW"
         health = self.health(node, actor=actor, reason=reason, ticket_id=ticket)
-        ready = self.ready(node, actor=actor, reason=reason, ticket_id=ticket)
-        runtime = self.runtime_snapshot(node, actor=actor, reason=reason, ticket_id=ticket)
-        storage = self.storage_metrics(node, actor=actor, reason=reason, ticket_id=ticket)
-        cluster = self.cluster(node, actor=actor, reason=reason, ticket_id=ticket)
+        if health.get("transport_failed"):
+            ready, runtime, storage, cluster = {}, {}, {}, {}
+        else:
+            ready = self.ready(node, actor=actor, reason=reason, ticket_id=ticket)
+            runtime = self.runtime_snapshot(node, actor=actor, reason=reason, ticket_id=ticket)
+            storage = self.storage_metrics(node, actor=actor, reason=reason, ticket_id=ticket)
+            cluster = self.cluster(node, actor=actor, reason=reason, ticket_id=ticket)
 
         runtime_data = runtime.get("data") if isinstance(runtime.get("data"), dict) else {}
         telemetry = runtime_data.get("Telemetry") if isinstance(runtime_data.get("Telemetry"), dict) else runtime_data.get("telemetry")
@@ -301,7 +305,7 @@ class OpsPlatformGateway:
             "cpu": (None if cpu < 0 else cpu),
             "memory_mb": (None if mem < 0 else mem),
             "disk_percent": (None if disk < 0 else disk),
-            "last_heartbeat": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "last_heartbeat": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z") if health_ok else None,
             "recent_change": "-",
             "raw": {
                 "health": health,

@@ -7,7 +7,7 @@
   }
 
   function getScope(){
-    const shell = document.querySelector('.ops-shell');
+    const shell = document.querySelector(".project-ops-page[data-project-id], .ops-shell");
     const app = document.querySelector('.ops-shell-app');
     const projectId = (shell && shell.dataset && shell.dataset.projectId) ? String(shell.dataset.projectId) : ((app && app.dataset && app.dataset.projectId) ? String(app.dataset.projectId) : '');
     const envKey = (shell && shell.dataset && shell.dataset.envKey) ? String(shell.dataset.envKey) : ((app && app.dataset && app.dataset.envKey) ? String(app.dataset.envKey) : 'production');
@@ -19,10 +19,11 @@
 
     const [overview, events] = await Promise.all([
       OpsApi.loadOverview(projectId, envKey),
-      OpsApi.loadEvents(20),
+      OpsApi.loadEvents(20, {projectId, envKey}),
     ]);
 
-    const s = (overview && overview.summary) ? overview.summary : {};
+    if (!overview.ok || !events.ok) throw new Error(overview.message || events.message || "刷新失败");
+    const s = overview.summary || {};
     safeText('kpiSla', s.sla_percent == null ? '-' : Number(s.sla_percent).toFixed(1));
     safeText('kpiNodes', s.total_nodes == null ? '-' : String(s.total_nodes));
     safeText('kpiHealthy', s.healthy_nodes == null ? '-' : String(s.healthy_nodes));
@@ -39,11 +40,17 @@
     }
   }
 
-  boot().then(function(){
-    setInterval(function(){ boot().catch(function(){}); }, 30000);
-  }).catch((err)=>{
-    console.error(err);
-    safeText('eventSummary', '加载失败，请刷新重试');
-  });
+  let timer, generation = 0;
+  async function refresh(id) {
+    try {
+      await boot();
+    } catch (err) {
+      for (const key of ["kpiSla", "kpiNodes", "kpiHealthy", "kpiDegraded", "kpiOffline", "kpiAlerts"]) safeText(key, "-");
+      safeText("eventSummary", err.message || "刷新失败");
+    }
+    if (id === generation) timer = setTimeout(() => refresh(id), 30000);
+  }
+  window.addEventListener("pagehide", () => { generation++; clearTimeout(timer); });
+  window.addEventListener("pageshow", event => { if (event.persisted) refresh(++generation); });
+  refresh(++generation);
 })();
-

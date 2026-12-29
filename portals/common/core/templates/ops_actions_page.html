@@ -40,9 +40,9 @@
               </div>
             </details>
             <div class="project-ops-form-actions">
-              <button id="btnValidate" class="pm-btn pm-btn--compact" type="button">预校验</button>
-              <button id="btnCreateApproval" class="pm-btn pm-btn--compact" type="button">发起审批</button>
-              <button id="btnExecute" class="pm-btn pm-btn--primary pm-btn--compact" type="button">执行</button>
+              <button id="btnValidate" {% if not can_execute %}disabled title="当前账号仅可查看"{% endif %} class="pm-btn pm-btn--compact" type="button">预校验</button>
+              <button id="btnCreateApproval" {% if not can_execute %}disabled title="当前账号仅可查看"{% endif %} class="pm-btn pm-btn--compact" type="button">发起审批</button>
+              <button id="btnExecute" {% if not can_execute %}disabled title="当前账号仅可查看"{% endif %} class="pm-btn pm-btn--primary pm-btn--compact" type="button">执行</button>
             </div>
           </div>
         </div>
@@ -81,6 +81,7 @@
 
   <div class="ops-act-panel" data-ops-act-panel="policy" hidden>
     <div class="project-ops-grid ops-act-policy-grid">
+      {% if can_manage_policy %}
       <section class="project-ops-panel env-panel">
         <div class="project-ops-panel-head env-panel-head"><h2>执行策略</h2><button id="btnRefreshPolicy" class="pm-btn pm-btn--compact" type="button">刷新</button></div>
         <div class="project-ops-panel-body"><div class="project-ops-form">
@@ -96,6 +97,7 @@
           <div class="project-ops-form-actions"><button id="btnSavePolicy" class="pm-btn pm-btn--primary pm-btn--compact" type="button">保存策略</button></div>
         </div></div>
       </section>
+      {% endif %}
       <section class="project-ops-panel env-panel">
         <div class="project-ops-panel-head env-panel-head"><h2>Agent 在线</h2><button id="btnRefreshAgents" class="pm-btn pm-btn--compact" type="button">刷新</button></div>
         <div class="project-ops-panel-body"><div id="agentRegistryWrap" class="ops-agent-registry"></div></div>
@@ -103,8 +105,8 @@
     </div>
   </div>
 </section>
-<script src="/static/ops_platform_api.js?v=20261229-scope-1"></script>
-<script src="/static/ops_platform_actions.js?v=20261229-scope-1"></script>
+<script src="/static/ops_platform_api.js?v=20261229-events1"></script>
+<script src="/static/ops_platform_actions.js?v=20261229-events2"></script>
 <script>
 (function(){
   var root=document.querySelector('[data-ops-actions-page]');

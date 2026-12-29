@@ -128,7 +128,12 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
     return node, ""
 
 def _action_target_or_400(payload: Dict[str, Any]):
+    from services.ops.agent_scope import owned_by, same_scope
+
     node, reason = _resolve_action_target_from_payload(payload)
+    body = payload.get("payload") if isinstance(payload.get("payload"), dict) else {}
+    if node and (not owned_by(node, payload) or not same_scope(node, body)):
+        return None, (jsonify(ok=False, error="scope_mismatch", message="操作目标与项目或环境不符"), 409)
     if not node:
         msg = {
             "service_not_found": "未找到目标服务",
@@ -193,6 +198,7 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
         agent = agents_map.get(aid) or {}
         out.append({
             "target_type": "topology",
+            "topology_id": tid,
             "target_key": key,
             "node_id": nid,
             "service_id": nid,
@@ -229,7 +235,7 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
     for item in _load_nodes():
         if not isinstance(item, dict) or not item.get("enabled"):
             continue
-        if pid and str(item.get("project_id") or "") not in ("", pid):
+        if pid and (item.get("project_id") != pid or _normalize_env_key(item.get("env_key") or item.get("env")) != env):
             continue
         nid = str(item.get("id") or "").strip()
         if not nid:
@@ -263,23 +269,26 @@ def _diagnostics_fix_actions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     status = str(row.get("status") or "").upper()
     probe = str(row.get("probe_status") or "").upper()
     issues = row.get("issues") if isinstance(row.get("issues"), list) else []
+    from urllib.parse import urlencode
+    qs = urlencode({"env_key": row.get("env_key") or ""})
     actions.append({"label": "健康检查", "action_type": "health_check", "target_key": target_key, "risk": "low"})
     if status in ("OFFLINE", "UNKNOWN", "DEGRADED") or probe != "PASS":
         actions.append({"label": "就绪检查", "action_type": "ready_check", "target_key": target_key, "risk": "low"})
     if status in ("OFFLINE", "UNKNOWN"):
         actions.append({"label": "启动", "action_type": "start", "target_key": target_key, "risk": "high"})
     if any("Agent" in str(x) or "绑定" in str(x) for x in issues):
-        actions.append({"label": "绑定 Agent", "href": f"/admin/projects/{row.get('project_id') or ''}/agents", "risk": "low"})
+        actions.append({"label": "绑定 Agent", "href": f"/admin/projects/{row.get('project_id') or ''}/agents?{qs}", "risk": "low"})
     if any("ops_base_url" in str(x) for x in issues):
-        actions.append({"label": "拓扑编排", "href": f"/admin/projects/{row.get('project_id') or ''}/topologies", "risk": "low"})
+        actions.append({"label": "拓扑编排", "href": f"/admin/projects/{row.get('project_id') or ''}/topologies?{qs}", "risk": "low"})
     return actions
 
-def _build_diagnostics_summary(project_id: str = "", env_key: str = "production") -> Dict[str, Any]:
+def _build_diagnostics_summary(project_id: str = "", env_key: str = "production", *, overview=None) -> Dict[str, Any]:
     pid = str(project_id or "").strip()
     env = _resolve_ops_env_key(env_key)
-    onboarding = _build_node_onboarding(project_id=pid)
+    onboarding = _build_node_onboarding(project_id=pid, env_key=env, overview=overview)
     checks = onboarding.get("checks") if isinstance(onboarding.get("checks"), list) else []
-    targets = {str(t.get("node_id") or ""): t for t in _list_action_targets(pid, env)}
+    available = _list_action_targets(pid, env)
+    targets = {str(t.get("node_id") or ""): t for t in available}
     rows: List[Dict[str, Any]] = []
     for chk in checks:
         if not isinstance(chk, dict):
@@ -288,6 +297,7 @@ def _build_diagnostics_summary(project_id: str = "", env_key: str = "production"
         tgt = targets.get(nid) or {}
         row = dict(chk)
         row["project_id"] = pid
+        row["env_key"] = env
         row["agent_id"] = str(tgt.get("agent_id") or "")
         row["probe_status"] = str(tgt.get("probe_status") or "")
         row["target_key"] = str(tgt.get("target_key") or (f"topology:{nid}" if nid else ""))
@@ -299,7 +309,7 @@ def _build_diagnostics_summary(project_id: str = "", env_key: str = "production"
         row["fix_actions"] = _diagnostics_fix_actions(row)
         rows.append(row)
 
-    for tgt in _list_action_targets(pid, env):
+    for tgt in available:
         nid = str(tgt.get("node_id") or "")
         if not nid or any(str(r.get("node_id") or r.get("id") or "") == nid for r in rows):
             continue
@@ -319,7 +329,7 @@ def _build_diagnostics_summary(project_id: str = "", env_key: str = "production"
             "target_type": tgt.get("target_type"),
             "project_id": pid,
             "env_key": env,
-            "fix_actions": _diagnostics_fix_actions({**tgt, "project_id": pid}),
+            "fix_actions": _diagnostics_fix_actions({**tgt, "project_id": pid, "env_key": env}),
         })
 
     critical = sum(1 for r in rows if str(r.get("severity") or "") == "critical")
@@ -380,20 +390,29 @@ def _value_contains_token(value: Any, token: str) -> bool:
         return False
     return needle in str(value or "").lower()
 
-def _approval_target_id(node_id: str, action_type: str, target: str) -> str:
-    return f"ops:{(node_id or '').strip()}:{(action_type or '').strip()}:{(target or '').strip()}"
+def _scoped_approval(payload, node, action_type, target, approval_id):
+    from data.approvals import approval_expired, list_approvals
+    from urllib.parse import quote
 
-def _approved_by_id(approval_id: str) -> Optional[Dict[str, Any]]:
-    aid = str(approval_id or "").strip()
-    if not aid:
-        return None
-    from data.approvals import list_approvals
-    for item in list_approvals():
-        if not isinstance(item, dict):
+    project = str(node.get("project_id") or "")
+    env = _normalize_env_key(node.get("env_key") or node.get("env"))
+    body = payload.get("payload") if isinstance(payload.get("payload"), dict) else {}
+    mode = str(payload.get("run_mode") or body.get("run_mode") or "").strip().lower()
+    agent = payload.get("via_agent") or body.get("via_agent") or mode == "agent"
+    parts = (project, env, payload.get("topology_id") or node.get("topology_id"),
+             node.get("id"), action_type, target, "agent" if agent else "direct",
+             body.get("desired_agent_id") or payload.get("agent_id"),
+             body.get("desired_service_id") or payload.get("service_id"), payload.get("ticket_id"))
+    key = "ops:" + ":".join(quote(str(part or "").strip(), safe="") for part in parts)
+    for row in list_approvals():
+        if approval_id and row.get("id") != approval_id:
             continue
-        if str(item.get("id") or "") == aid and str(item.get("status") or "") == "approved":
-            return item
-    return None
+        if (row.get("type") == "gm_ops_action" and row.get("target_type") == "ops_action"
+                and row.get("target_id") == key
+                and row.get("project_id") == project and row.get("status") == "approved" and not approval_expired(row)):
+            return key, row
+    return key, None
+
 
 def _build_alerts_from_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     alerts: List[Dict[str, Any]] = []
@@ -444,7 +463,7 @@ def _build_overview(project_id: str = "", env_key: str = "production") -> Dict[s
             continue
         if project and str(item.get("project_id") or "") != project:
             continue
-        item_env = _normalize_env_key(item.get("env") or "production")
+        item_env = _normalize_env_key(item.get("env_key") or item.get("env") or "production")
         if item_env != env:
             continue
         try:
@@ -459,18 +478,7 @@ def _build_overview(project_id: str = "", env_key: str = "production") -> Dict[s
         overview["biz_status"] = str(meta.get("bizStatus") or item.get("biz_status") or "normal")
         overview["owner"] = str(meta.get("owner") or overview.get("owner") or "")
         overview["topology_position"] = {"x": meta.get("x"), "y": meta.get("y")}
-        daemon = _get_daemon_state(str(item.get("id") or ""))
-        if daemon:
-            overview["daemon"] = daemon
-            state = str(daemon.get("status") or "").upper()
-            if state in ("RUNNING", "ONLINE"):
-                overview["status"] = "ONLINE"
-            elif state in ("STOPPED", "ADDED", "NOT_RUNNING"):
-                overview["status"] = "UNKNOWN"
-            elif state in ("ERROR", "CRASHED", "FAILED"):
-                overview["status"] = "OFFLINE"
-        else:
-            overview["daemon"] = {"status": "ADDED", "updated_at": _now_iso()}
+        # A stored daemon state cannot override live health probes.
         out_nodes.append(overview)
 
     total = len(out_nodes)
@@ -478,7 +486,7 @@ def _build_overview(project_id: str = "", env_key: str = "production") -> Dict[s
     degraded = len([x for x in out_nodes if x.get("status") == "DEGRADED"])
     offline = len([x for x in out_nodes if x.get("status") == "OFFLINE"])
     sla = (healthy / total * 100.0) if total else 0.0
-    alerts = _build_alerts_from_nodes(out_nodes)
+    alerts = [dict(alert, project_id=project, env_key=env) for alert in _build_alerts_from_nodes(out_nodes)]
 
     snapshot = {"updated_at": _now_iso(), "alerts": alerts}
     _save_json_config(OPS_ALERT_SNAPSHOT_KEY, snapshot, description="Ops 平台告警快照")
@@ -493,7 +501,7 @@ def _build_overview(project_id: str = "", env_key: str = "production") -> Dict[s
             "degraded_nodes": degraded,
             "offline_nodes": offline,
             "alert_count": len(alerts),
-            "sla_percent": round(sla, 2),
+            "sla_percent": round(sla, 2) if total else None,
         },
         "nodes": out_nodes,
         "alerts": alerts,
@@ -524,10 +532,8 @@ def _validate_ops_request(payload: Dict[str, Any], node: Dict[str, Any]) -> Dict
         if not approver:
             missing.append("approver")
 
-    approval_target = _approval_target_id(str(node.get("id") or ""), action_type, target)
-    approved_ref = get_approved_approval("gm_ops_action", approval_target)
-    approved_by_id = _approved_by_id(approval_id)
-    approved = bool(approved_ref) or bool(approved_by_id)
+    approval_target, approved_ref = _scoped_approval(payload, node, action_type, target, approval_id)
+    approved = bool(approved_ref)
     agent_supported_actions = {
         "status",
         "health_check",
@@ -554,7 +560,7 @@ def _validate_ops_request(payload: Dict[str, Any], node: Dict[str, Any]) -> Dict
         "domain": domain,
         "require_approval": require_approval,
         "approved": approved,
-        "approved_ref": approved_ref or approved_by_id,
+        "approved_ref": approved_ref,
         "approval_target_id": approval_target,
         "dry_run": dry_run,
         "target": target,
@@ -577,9 +583,16 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
     ticket_id = validation.get("ticket_id") or "OPS-N/A"
     reason = validation.get("reason") or "ops execute"
     dry_run = bool(validation.get("dry_run"))
+    if dry_run:
+        return {"ok": True, "dry_run": True, "message": "仅预检，未执行或派发任务"}
     operator = str(session.get("user") or "intranet-ops")
     body_payload = payload.get("payload") if isinstance(payload.get("payload"), dict) else {}
 
+    scope = {
+        "project_id": node.get("project_id") or "",
+        "env_key": _normalize_env_key(node.get("env_key") or node.get("env")),
+        "topology_id": str(payload.get("topology_id") or node.get("topology_id") or ""),
+    }
     run_mode = str(payload.get("run_mode") or body_payload.get("run_mode") or "").strip().lower()
     via_agent = bool(payload.get("via_agent")) or bool(body_payload.get("via_agent")) or (run_mode == "agent")
     if via_agent:
@@ -587,8 +600,10 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
 
         if not same_scope(node, payload) or not same_scope(node, body_payload):
             return {"ok": False, "error": "scope_mismatch", "message": "派发项目或环境与节点不符"}
-        body_payload = dict(body_payload, dispatch_node_id=node.get("id"), project_id=node.get("project_id") or "",
-                            env_key=node.get("env_key") or node.get("env") or "")
+        body_payload = dict(body_payload, dispatch_node_id=node.get("id"), **scope)
+        for key in ("agent_id", "service_id"):
+            if payload.get(key) and not body_payload.get("desired_" + key):
+                body_payload["desired_" + key] = payload[key]
         queued = _enqueue_agent_job(
             node_id=str(node.get("id") or ""),
             action_type=str(action_type or ""),
@@ -599,6 +614,7 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
         trace_id = "agt-" + uuid.uuid4().hex[:16]
         message = f"agent job queued: {queued.get('job_id')}"
         trace_entry = {
+            **scope,
             "trace_id": trace_id,
             "time": _now_iso(),
             "node": str(node.get("id") or ""),
@@ -619,6 +635,7 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
         _append_trace(trace_entry)
         _append_event(
             {
+                **scope, "risk": validation.get("risk"), "action": action_type,
                 "id": "evt-" + uuid.uuid4().hex[:12],
                 "time": _now_iso(),
                 "severity": "info",
@@ -661,25 +678,10 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
     trace_id = str(result.get("trace_id") or "").strip() or uuid.uuid4().hex[:16]
     message = str(result.get("message") or "")
     success = bool(result.get("success"))
-    degraded = False
-    if (not success) and (
-        "Ops service unavailable" in message
-        or "missing ops_base_url" in message
-        or "Failed to establish a new connection" in message
-    ):
-        degraded = True
-        success = True
-        message = "下游 Ops 服务不可达，已降级为平台模拟执行（未实际下发服务器）"
-        result = {
-            **(result if isinstance(result, dict) else {}),
-            "success": True,
-            "status": 200,
-            "degraded": True,
-            "result_code": "OPS_DOWNSTREAM_UNAVAILABLE",
-            "result_message": message,
-        }
+    degraded = bool(result.get("degraded"))
 
     trace_entry = {
+        **scope,
         "trace_id": trace_id,
         "time": _now_iso(),
         "node": str(node.get("id") or ""),
@@ -702,8 +704,10 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
 
     _append_event(
         {
+            **scope, "risk": validation.get("risk"), "action": action_type,
             "id": "evt-" + uuid.uuid4().hex[:12],
             "time": _now_iso(),
+            "ok": success,
             "severity": "info" if success else "critical",
             "status": "open" if not success else "resolved",
             "title": f"动作执行{'成功' if success else '失败'}：{action_type}",
@@ -732,8 +736,9 @@ def _execute_validated(payload: Dict[str, Any], node: Dict[str, Any], validation
         },
     }
 
-def _build_node_onboarding(project_id: str = "") -> Dict[str, Any]:
-    overview = _build_overview(project_id=project_id)
+def _build_node_onboarding(project_id: str = "", env_key: str = "production", *, overview=None) -> Dict[str, Any]:
+    if overview is None:
+        overview = _build_overview(project_id=project_id, env_key=env_key)
     nodes = overview.get("nodes") if isinstance(overview.get("nodes"), list) else []
     topo = overview.get("topology") if isinstance(overview.get("topology"), dict) else {"nodes": [], "edges": []}
     edge_rows = topo.get("edges") if isinstance(topo.get("edges"), list) else []

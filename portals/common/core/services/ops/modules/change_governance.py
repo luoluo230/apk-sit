@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
+from services.ops.agent_scope import event_in_scope
 
-from data.approvals import list_approvals
+from data.approvals import approval_expired, list_approvals
 from services.ops import deps as ops_helpers
 from services.ops.constants import OPS_EVENT_LOG_KEY
 
@@ -16,15 +18,17 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
     events = ops_helpers._load_json_config(OPS_EVENT_LOG_KEY, [])
     if not isinstance(events, list):
         events = []
-    recent = [x for x in events if isinstance(x, dict)][:200]
-    if pid:
-        recent = [
-            x for x in recent
-            if not str(x.get("project_id") or "").strip() or str(x.get("project_id") or "") == pid
-        ]
+    recent = [x for x in events if event_in_scope(x, pid, env)]
+    now = datetime.now(timezone.utc)
     high_risk = failed = change_evt = 0
     for item in recent:
-        level = str(item.get("level") or item.get("risk") or "").lower()
+        try:
+            instant = datetime.fromisoformat(str(item.get("time") or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if not now - timedelta(days=1) <= instant.astimezone(timezone.utc) <= now:
+            continue
+        level = str(item.get("risk") or item.get("level") or item.get("severity") or "").lower()
         action = str(item.get("action") or "").lower()
         ok = bool(item.get("ok", True))
         if level in ("high", "critical"):
@@ -38,7 +42,7 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
         if not isinstance(item, dict):
             continue
         if str(item.get("status") or "").lower() in ("pending", "open"):
-            if pid and str(item.get("project_id") or "") not in ("", pid):
+            if item.get("project_id") != pid or approval_expired(item):
                 continue
             pending_approvals += 1
     metrics = {
@@ -48,10 +52,18 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
         "change_events_24h": change_evt,
     }
     freeze = ops_helpers._change_freeze_for_project(pid)
-    ctx = ops_helpers._resolve_topology_context(pid, env, "") if pid else {}
-    row = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
+    choices = ops_helpers._list_topologies(pid, env) if pid else []
+    row = next((item for item in choices if item.get("is_default")), {})
     tid = str(row.get("topology_id") or "")
+    runtime = ops_helpers._runtime_active_for_scope(pid, env, tid) if tid else {}
     window = {
+        "runtime_active": bool(runtime.get("active")),
+        "runtime_live_verified": bool(runtime.get("live_verified")),
+        "runtime_live_count": runtime.get("live_count", 0),
+        "runtime_live_total": runtime.get("live_total", 0),
+        "runtime_run_id": runtime.get("run_id", ""),
+        "runtime_reason": runtime.get("reason", ""),
+        "runtime_status": runtime.get("status", ""),
         "freeze_active": bool(freeze.get("active")),
         "freeze_reason": str(freeze.get("reason") or ""),
         "freeze_updated_at": str(freeze.get("updated_at") or ""),

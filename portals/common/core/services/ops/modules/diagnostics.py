@@ -11,17 +11,17 @@ from services.ops import deps as ops_helpers
 def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str, Any]:
     pid = ops_helpers._resolve_ops_project_id(project_id)
     env = ops_helpers._resolve_ops_env_key(env_key)
-    summary = ops_helpers._build_diagnostics_summary(project_id=pid, env_key=env)
     overview = ops_helpers._build_overview(project_id=pid, env_key=env)
+    summary = ops_helpers._build_diagnostics_summary(project_id=pid, env_key=env, overview=overview)
     nodes = overview.get("nodes") if isinstance(overview.get("nodes"), list) else []
     summary["nodes"] = nodes
     summary["node_overview"] = overview.get("summary") if isinstance(overview.get("summary"), dict) else {}
     try:
         from flask import session as flask_session
-        from services.ops.cluster_health_bridge import collect_cluster_health
+        from services.ops.cluster_health_bridge import enrich_overview
 
         operator = str(flask_session.get("user") or "intranet-ops")
-        summary["cluster_health"] = collect_cluster_health(operator=operator)
+        summary["cluster_health"] = enrich_overview(overview, operator)["cluster_health"]
     except Exception as exc:
         summary["cluster_health"] = {"ok": False, "error": str(exc), "metrics": []}
     return summary

@@ -69,7 +69,12 @@ def ops_platform_actions_page(project_id: str = ""):
     blocked = _guard_topology_page(project_id, "actions", env_key)
     if blocked is not None:
         return blocked
-    content = ops_helpers._render_local_template("ops_actions_page.html", project_id=project_id, env_key=env_key)
+    from services.authz import is_super_admin_or_admin
+    admin = is_super_admin_or_admin()
+    content = ops_helpers._render_local_template(
+        "ops_actions_page.html", project_id=project_id, env_key=env_key, can_manage_policy=admin,
+        can_execute=admin or can_edit_project(project_id, session["user"]),
+    )
     return ops_helpers._render_ops_page(content, "动作执行中心", active_page="actions", project_id=project_id, env_key=env_key, breadcrumb_module="运行管理")
 
 

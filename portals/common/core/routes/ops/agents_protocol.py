@@ -11,7 +11,7 @@ from routes.ops import deps as ops_helpers
 from routes.ops import bp
 from services.ops.storage import save_agent_changes
 from services.ops.heartbeat_samples import record_heartbeat
-from services.ops.agent_scope import enrolled, same_scope, scoped_jobs, job_transaction
+from services.ops.agent_scope import dispatchable_jobs, enrolled, same_scope, scoped_jobs, job_transaction
 
 @bp.route("/api/ops-platform/agent/register", methods=["POST"])
 def ops_platform_agent_register():
@@ -239,16 +239,8 @@ def ops_platform_agent_pull():
                 ops_helpers._save_agent_jobs(all_jobs)
             return jsonify({"ok": True, "jobs": [], "count": 0, "upgrade": upgrade, "node_concurrency": node_max})
 
-        # preempt: if there is high-priority pending preempt job, cancel one running
-        preempt_candidate = None
-        for item in jobs:
-            if not isinstance(item, dict):
-                continue
-            if not ops_helpers._job_matches_agent(item, agent_id, node_id) or str(item.get("status") or "") != "PENDING":
-                continue
-            if bool(item.get("preempt")):
-                preempt_candidate = item
-                break
+        pending = list(dispatchable_jobs(jobs, node, agent_id, ops_helpers._job_matches_agent))
+        preempt_candidate = next((item for item in pending if item.get("preempt")), None)
         if preempt_candidate and running:
             victim = sorted(running, key=lambda x: str(x.get("updated_at") or ""))[0]
             victim["status"] = "CANCELED"
@@ -257,30 +249,7 @@ def ops_platform_agent_pull():
             changed = True
             slots = max(1, slots)
 
-        for item in jobs:
-            if not isinstance(item, dict):
-                continue
-            if not ops_helpers._job_matches_agent(item, agent_id, node_id):
-                continue
-            if str(item.get("status") or "") != "PENDING":
-                continue
-            if bool(item.get("require_approval")) and (not bool(item.get("approved"))):
-                approval_target_id = str(item.get("approval_target_id") or "").strip()
-                if not approval_target_id:
-                    approval_target_id = ops_helpers._approval_target_id(
-                        str(item.get("node_id") or ""),
-                        str(item.get("action_type") or ""),
-                        str(item.get("target") or ""),
-                    )
-                    item["approval_target_id"] = approval_target_id
-                    changed = True
-                if approval_target_id:
-                    approved_ref = get_approved_approval("gm_ops_action", approval_target_id)
-                    if approved_ref:
-                        item["approved"] = True
-                        changed = True
-                if not bool(item.get("approved")):
-                    continue
+        for item in pending:
             if slots <= 0:
                 break
             item["status"] = "RUNNING"

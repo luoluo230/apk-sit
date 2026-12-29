@@ -8,7 +8,7 @@ def _resolve_ops_dispatch_node(project_id: str, node_id: str, env_key: str = "pr
             continue
         if project_id and str(item.get("project_id") or "") != project_id:
             continue
-        if env_key and item.get("env") and _normalize_env_key(item["env"]) != _normalize_env_key(env_key):
+        if env_key and _normalize_env_key(item.get("env_key") or item.get("env")) != _normalize_env_key(env_key):
             continue
         return item
 
@@ -30,7 +30,7 @@ def _resolve_ops_dispatch_node(project_id: str, node_id: str, env_key: str = "pr
     built = _build_runtime_node_from_topology_node(pid, env_key, topo_node, tid)
     built["ops_base_url"] = _topology_ops_dispatch_base(pid, env_key, topo)
     built["enabled"] = True
-    return _normalize_node(built)
+    return {**_normalize_node(built), "topology_id": tid}
 
 
 def _resolve_flow_test_node(payload: Dict[str, Any], node_id: str = "") -> Optional[Dict[str, Any]]:
@@ -44,8 +44,7 @@ def _resolve_flow_test_node(payload: Dict[str, Any], node_id: str = "") -> Optio
         return _resolve_ops_dispatch_node(project_id, nid, env_key, tid)
     if project_id:
         hit = _resolve_ops_dispatch_node(project_id, nid, env_key)
-        if hit:
-            return hit
+        return hit
     return _resolve_node(
         node_id=nid,
         project_id=project_id,

@@ -5,7 +5,8 @@ from routes.ops.common import *  # noqa: F403
 from flask import jsonify, redirect, render_template_string, request, session
 from data.projects import can_view_project
 
-from models.data import create_approval, log_audit
+from models.data import log_audit
+from services.ops.runtime_approval import authorize_run
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
@@ -167,7 +168,8 @@ def ops_platform_runtime_flow_control():
             "node_id": nid,
             "action_type": action_type,
             "target": nid,
-            "ticket_id": "OPS-RUN-" + run_id[-6:],
+            "ticket_id": "OPS-RUN-" + run_id,
+            "topology_id": scoped_topology_id,
             "reason": "拓扑运行模式一键" + ("启动" if op == "start" else "停止"),
             "approver": actor,
             "run_mode": "agent" if use_agent_mode else "direct",
@@ -182,20 +184,13 @@ def ops_platform_runtime_flow_control():
                 "launch_visible_console": bool(op == "start"),
             },
         }
-        validation = ops_helpers._validate_ops_request(req, node)
+        validation = authorize_run(req, node, actor, ops_helpers._validate_ops_request(req, node))
         if not validation.get("ok"):
             items.append({"node_id": nid, "status": "FAILED"})
             logs.append({"ts": ops_helpers._now_iso(), "level": "error", "node_id": nid, "message": "参数校验失败: " + ",".join(validation.get("missing") or [])})
             continue
         if validation.get("require_approval") and not validation.get("approved"):
-            aid = create_approval(
-                "gm_ops_action",
-                actor,
-                "ops_action",
-                str(validation.get("approval_target_id") or ""),
-                reason=str(validation.get("reason") or "runtime run"),
-                project_id=str(node.get("project_id") or project_id),
-            )
+            aid = validation["approval_id"]
             items.append({"node_id": nid, "status": "FAILED", "approval_id": aid})
             logs.append({"ts": ops_helpers._now_iso(), "level": "warn", "node_id": nid,
                          "message": f"需审批，未执行。审批单 {aid}"})

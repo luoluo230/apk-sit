@@ -84,7 +84,7 @@ def ops_platform_flow_smoke():
         if not ok:
             success = False
     flow_id = "flow-" + uuid.uuid4().hex[:12]
-    ops_helpers._append_event({"id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": ("info" if success else "critical"), "status": ("resolved" if success else "open"), "title": "流程冒烟测试", "message": f"flow={flow_id}; nodes={len(seen)}; success={success}"})
+    ops_helpers._append_event({"project_id": project_id, "env_key": payload.get("env_key"), "topology_id": payload.get("topology_id"), "id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": ("info" if success else "critical"), "status": ("resolved" if success else "open"), "title": "流程冒烟测试", "message": f"flow={flow_id}; nodes={len(seen)}; success={success}"})
     ops_helpers._append_bounded(OPS_FLOW_EXEC_KEY, {"flow_id": flow_id, "time": ops_helpers._now_iso(), "type": "smoke", "ok": success, "steps": result_steps}, limit=120, description="流程执行记录")
     return jsonify({"ok": success, "flow_id": flow_id, "trace_ids": trace_ids, "job_ids": job_ids, "steps": result_steps}), (200 if success else 502)
 
@@ -100,6 +100,8 @@ def ops_platform_stress_test():
     if err:
         return err
     project_id = str(payload.get("project_id") or node.get("project_id") or "").strip()
+    if ops_helpers._change_freeze_for_project(project_id).get("active"):
+        return jsonify(ok=False, error="change_freeze_active", message="项目处于变更冻结窗口，禁止压力测试"), 423
     qps = int(payload.get("qps") or 300)
     duration_sec = int(payload.get("duration_sec") or 180)
     reason = str(payload.get("reason") or "stress test").strip()
@@ -142,21 +144,13 @@ def ops_platform_stress_test():
         )
         ok = bool(result.get("success"))
         msg = str(result.get("message") or "")
-        if (not ok) and (
-            "Ops service unavailable" in msg
-            or "missing ops_base_url" in msg
-            or "Failed to establish a new connection" in msg
-        ):
-            ok = True
-            msg = "下游 Ops 不可达，已记录压力测试参数（本地直连模式）"
-            result = {**(result if isinstance(result, dict) else {}), "success": True, "degraded": True}
         trace_id = str(result.get("trace_id") or "") or ("str-" + uuid.uuid4().hex[:16])
     else:
         result = ops_helpers._execute_validated(req, node, validation)
         ok = bool(result.get("ok"))
         msg = str(result.get("message") or "")
         trace_id = str(result.get("trace_id") or "")
-    ops_helpers._append_event({"id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": ("info" if ok else "warning"), "status": ("resolved" if ok else "open"), "title": "压力测试触发", "message": f"node={node.get('id')}; qps={qps}; duration={duration_sec}s; ok={ok}"})
+    ops_helpers._append_event({"project_id": project_id, "env_key": payload.get("env_key"), "topology_id": payload.get("topology_id"), "id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": ("info" if ok else "warning"), "status": ("resolved" if ok else "open"), "title": "压力测试触发", "message": f"node={node.get('id')}; qps={qps}; duration={duration_sec}s; ok={ok}"})
     return jsonify({
         "ok": ok,
         "message": msg,
@@ -237,6 +231,8 @@ def ops_platform_actions_approval():
     if not validation.get("require_approval"):
         return jsonify({"ok": False, "error": "approval_not_required", "message": "Approval is not required for this action"}), 400
 
+    if not validation.get("ok"):
+        return jsonify(ok=False, error="validation_failed", missing=validation.get("missing")), 400
     reason = validation.get("reason") or "ops action approval"
     aid = create_approval(
         "gm_ops_action",
@@ -319,7 +315,9 @@ def ops_platform_action_detail(trace_id: str):
     if not ops_helpers._allow_ops_view():
         return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维查看权限 (ops.platform.view)"}), 403
     item = ops_helpers._find_trace(trace_id)
-    if not item:
+    from services.ops.agent_scope import event_in_scope
+
+    if not event_in_scope(item, request.args["project_id"], request.args["env_key"]):
         return jsonify({"ok": False, "error": "trace_not_found"}), 404
     return jsonify({"ok": True, "trace": item})
 

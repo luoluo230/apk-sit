@@ -160,8 +160,8 @@
   api.loadPresets = () => api.getJSON('/api/ops-platform/node-presets');
   api.loadTopologyBlueprints = () => api.getJSON('/api/ops-platform/topology-blueprints');
   api.applyTopologyBlueprint = (payload) => api.postJSON('/api/ops-platform/topology/apply-blueprint', payload);
-  api.loadEvents = (limit) => api.getJSON('/api/ops-platform/events?limit=' + (limit || 80));
-  api.loadOnboarding = (projectId) => api.getJSON('/api/ops-platform/node-onboarding' + (projectId ? ('?project_id=' + encodeURIComponent(projectId)) : ''));
+  api.loadEvents = (limit, scope) => api.getJSON(withScope('/api/ops-platform/events', scope) + '&limit=' + (limit || 80));
+  api.loadOnboarding = (projectId, envKey) => api.getJSON(withScope('/api/ops-platform/node-onboarding', {projectId, envKey}));
   api.loadDiagnosticsSummary = (projectId, envKey) => {
     const q = [];
     if (projectId) q.push('project_id=' + encodeURIComponent(projectId));
@@ -191,7 +191,7 @@
   api.structuredDeleteNode = (payload) => api.postJSON('/api/ops-platform/topology/structured/delete-node', payload || {});
   api.structuredDeleteEdge = (payload) => api.postJSON('/api/ops-platform/topology/structured/delete-edge', payload || {});
   api.addNodeFromPreset = (payload) => api.postJSON('/api/ops-platform/node/add-from-preset', payload);
-  api.queryTrace = (traceId) => api.getJSON('/api/ops-platform/actions/' + encodeURIComponent(traceId));
+  api.queryTrace = (traceId, scope) => api.getJSON(withScope('/api/ops-platform/actions/' + encodeURIComponent(traceId), scope));
   api.agentPolicy = () => api.getJSON('/api/ops-platform/agent/policy');
   api.updateAgentPolicy = (payload) => api.postJSON('/api/ops-platform/agent/policy', payload);
   api.agents = (projectId, options) => {

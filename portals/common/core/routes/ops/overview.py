@@ -44,6 +44,10 @@ def ops_platform_events():
     merged: List[Dict[str, Any]] = []
     merged.extend([x for x in alerts if isinstance(x, dict)])
     merged.extend([x for x in rows if isinstance(x, dict)])
+    from services.ops.agent_scope import event_in_scope
+
+    pid, env = request.args["project_id"], request.args["env_key"]
+    merged = [item for item in merged if event_in_scope(item, pid, env)]
     merged.sort(key=lambda x: str(x.get("time") or ""), reverse=True)
     return jsonify({"ok": True, "count": len(merged[:limit]), "events": merged[:limit]})
 
@@ -113,7 +117,13 @@ def ops_platform_change_governance_summary():
     from services.ops.modules import change_governance
     project_id = str(request.args.get("project_id") or "").strip()
     env_key = ops_helpers._resolve_ops_env_key(request.args.get("env_key") or "")
-    return jsonify(change_governance.build_summary(project_id=project_id, env_key=env_key))
+    from data.projects import can_edit_project
+    from services.authz import is_super_admin_or_admin
+
+    summary = change_governance.build_summary(project_id=project_id, env_key=env_key)
+    summary["can_edit"] = ops_helpers._allow_ops_execute() and (
+        is_super_admin_or_admin() or can_edit_project(project_id, session["user"]))
+    return jsonify(summary)
 
 
 
@@ -125,13 +135,21 @@ def ops_platform_change_governance_freeze():
     from services.ops.modules import change_governance
     payload = request.get_json(silent=True) or {}
     project_id = str(payload.get("project_id") or "").strip()
-    active = bool(payload.get("active"))
+    active = payload.get("active")
+    if not isinstance(active, bool):
+        return jsonify(ok=False, error="invalid_freeze", message="请选择冻结或解除冻结"), 400
     reason = str(payload.get("reason") or ("变更冻结" if active else "解除冻结"))
     actor = str(session.get("user") or "admin")
     result = change_governance.set_freeze(project_id, active, reason, actor)
     if not result.get("ok"):
         return jsonify(result), 400
-    log_audit("ops_platform_change_freeze", f"project={project_id}; active={active}")
+    env = ops_helpers._normalize_env_key(payload["env_key"])
+    ops_helpers._append_event({
+        "id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(),
+        "project_id": project_id, "env_key": env, "action": "冻结项目" if active else "解除项目冻结",
+        "message": reason, "actor": actor, "risk": "high", "ok": True,
+    })
+    log_audit("ops_platform_change_freeze", f"project={project_id}; env={env}; active={active}")
     return jsonify(result)
 
 
@@ -291,15 +309,17 @@ def ops_platform_node_daemon_action():
     if err:
         return err
     action = str(payload.get("action") or "status").strip().lower()
+    if action != "status" and ops_helpers._change_freeze_for_project(payload["project_id"]).get("active"):
+        return jsonify(ok=False, error="change_freeze_active", message="项目处于变更冻结窗口"), 423
     ticket_id = str(payload.get("ticket_id") or "OPS-DAEMON").strip()
     reason = str(payload.get("reason") or "daemon action").strip()
     operator = str(session.get("user") or "intranet-ops")
     result = ops_helpers._ops_platform_daemon_action(node, action, reason, ticket_id, operator)
     ok = bool(result.get("success"))
     if ok:
-        ops_helpers._append_event({"id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": "info", "status": "resolved", "title": f"守护进程动作: {action}", "message": f"node={node.get('id')}; {result.get('message')}", "node_id": node.get("id")})
+        ops_helpers._append_event({"project_id": payload["project_id"], "env_key": payload["env_key"], "id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": "info", "status": "resolved", "title": f"守护进程动作: {action}", "message": f"node={node.get('id')}; {result.get('message')}", "node_id": node.get("id")})
     else:
-        ops_helpers._append_event({"id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": "critical", "status": "open", "title": f"守护进程动作失败: {action}", "message": f"node={node.get('id')}; {result.get('message')}", "node_id": node.get("id")})
+        ops_helpers._append_event({"project_id": payload["project_id"], "env_key": payload["env_key"], "id": "evt-" + uuid.uuid4().hex[:12], "time": ops_helpers._now_iso(), "severity": "critical", "status": "open", "title": f"守护进程动作失败: {action}", "message": f"node={node.get('id')}; {result.get('message')}", "node_id": node.get("id")})
     log_audit("ops_platform_daemon_action", f"node={node.get('id')}; action={action}; ok={ok}")
     return jsonify({"ok": ok, "node": node.get("id"), "action": action, "message": str(result.get("message") or ""), "result": result}), (200 if ok else 502)
 
@@ -312,7 +332,7 @@ def ops_platform_node_onboarding():
     if not ops_helpers._allow_ops_view():
         return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维查看权限 (ops.platform.view)"}), 403
     project_id = str(request.args.get("project_id") or "").strip()
-    return jsonify(ops_helpers._build_node_onboarding(project_id=project_id))
+    return jsonify(ops_helpers._build_node_onboarding(project_id=project_id, env_key=request.args["env_key"]))
 
 
 
@@ -390,7 +410,8 @@ def ops_platform_action():
     req = {
         "node_id": payload.get("node_id") or "",
         "project_id": payload.get("project_id") or "",
-        "env": payload.get("env") or "",
+        "env_key": payload["env_key"],
+        "env": payload["env_key"],
         "channel": payload.get("channel") or "",
         "action_type": mapped,
         "target": str(form_payload.get("serverId") or "").strip(),
@@ -412,6 +433,9 @@ def ops_platform_action():
     if validation.get("require_approval") and (not validation.get("dry_run")) and (not validation.get("approved")):
         return jsonify({"ok": False, "error": "approval required", "message": "High risk action requires approval"}), 412
 
+    freeze = ops_helpers._change_freeze_for_project(req["project_id"])
+    if freeze.get("active") and validation.get("require_approval") and not validation.get("dry_run"):
+        return jsonify(ok=False, error="change_freeze_active", message="项目处于变更冻结窗口"), 423
     executed = ops_helpers._execute_validated(req, node, validation)
     result = executed.get("result") if isinstance(executed.get("result"), dict) else {}
     return jsonify({

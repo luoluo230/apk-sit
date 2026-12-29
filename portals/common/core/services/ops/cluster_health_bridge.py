@@ -121,7 +121,15 @@ def enrich_overview(overview: Dict[str, Any], operator: str = "intranet-ops") ->
     if not isinstance(overview, dict):
         overview = {}
     try:
-        overview["cluster_health"] = collect_cluster_health(operator=operator)
+        if overview.get("project_id"):
+            client = GameOpsClient()
+            if not any(str(n.get("ops_base_url") or "").rstrip("/") == client.base_url.rstrip("/")
+                       for n in overview.get("nodes") or []):
+                overview["cluster_health"] = {"ok": False, "error": "当前项目环境未绑定此集群", "metrics": []}
+                return overview
+            overview["cluster_health"] = collect_cluster_health(operator=operator, client=client)
+        else:
+            overview["cluster_health"] = collect_cluster_health(operator=operator)
     except Exception as exc:
         overview["cluster_health"] = {"ok": False, "error": str(exc), "metrics": []}
     return overview
