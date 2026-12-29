@@ -5,6 +5,54 @@ from __future__ import annotations
 from models.data import get_channels_for_project, project_versions_db
 from services.release.topology_binding_service import list_topology_bindings
 from routes.ops import deps as ops_helpers
+from flask import jsonify, request, session
+from data.projects import can_edit_project, can_view_project
+from services.authz import is_super_admin_or_admin
+from routes.ops import bp
+from services.ops.topology_service import TopologyMismatch
+
+
+@bp.before_request
+def check_topology_access():
+    """Check project membership independently of the operations module grant."""
+    user = session.get("user")
+    if not user or request.method == "OPTIONS":
+        return
+    path = request.path
+    if path.startswith("/api/projects/") and "/topolog" in path:
+        project_id = request.view_args.get("project_id")
+    elif path.startswith(("/api/ops-platform/topology/", "/api/ops-platform/topologies",
+                          "/api/ops-platform/topology-bindings")) or path in {
+        "/api/ops-platform/topology", "/api/ops-platform/runtime/active", "/api/ops-platform/runtime/flow-control",
+        "/api/ops-platform/agents", "/api/ops-platform/services", "/api/ops-platform/overview",
+        "/api/ops-platform/flow-smoke", "/api/ops-platform/stress-test", "/api/ops-platform/actions/execute",
+        "/api/ops-platform/actions/validate", "/api/ops-platform/actions/approval",
+    }:
+        data = request.args if request.method in ("GET", "HEAD") else request.get_json(silent=True)
+        project_id = data.get("project_id") if isinstance(data, dict) else None
+    else:
+        return
+    if is_super_admin_or_admin():
+        return
+    check = can_view_project if request.method in ("GET", "HEAD") else can_edit_project
+    if not isinstance(project_id, str) or not project_id.strip() or not check(project_id, user):
+        return jsonify(ok=False, error="forbidden", message="没有该项目的操作权限"), 403
+
+
+@bp.errorhandler(TopologyMismatch)
+def topology_unavailable(error):
+    return jsonify(ok=False, error="topology_mismatch", topology_id=error.topology_id,
+                   message=str(error)), 409
+
+
+def require_scoped_topology(project_id, env_key, topology_id):
+    if not topology_id:
+        return
+    if not str(project_id or "").strip() or not str(env_key or "").strip() or not any(
+        row.get("topology_id") == topology_id
+        for row in ops_helpers._list_topologies(project_id, env_key)
+    ):
+        raise TopologyMismatch(topology_id)
 
 
 def project_topology_catalog(project_id: str):

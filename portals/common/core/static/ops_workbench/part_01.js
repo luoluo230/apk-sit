@@ -240,7 +240,7 @@
       toast("测试模式禁止保存拓扑", "warn");
       return null;
     }
-    flushLayoutSpacingRelayout({ skipHistory: true });
+    if (layoutSpacingRelayoutTimer) flushLayoutSpacingRelayout({ skipHistory: true });
     syncLayoutSpacingFromTopology();
     if (hasSavedNodeLayout()) {
       state.topology.meta.layout_spacing_customized = true;

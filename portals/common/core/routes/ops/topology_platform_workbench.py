@@ -17,6 +17,7 @@ from services.release.topology_binding_service import (
 )
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_helpers import require_scoped_topology
 
 from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog
 
@@ -62,12 +63,13 @@ def ops_platform_topology_workbench_mode():
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
     tid = str(registry.get("topology_id") or topology_id or "").strip()
-    pid = str(registry.get("project_id") or project_id or "").strip()
-    env = ops_helpers._normalize_env_key(registry.get("env_key") or env_key or "production")
     nodes = scoped.get("nodes") if isinstance(scoped.get("nodes"), list) else []
     if not tid or not nodes:
         return jsonify({"ok": False, "error": "topology_not_found", "message": "未找到拓扑或拓扑为空"}), 404
-    meta = scoped.get("meta") if isinstance(scoped.get("meta"), dict) else {}
+    contents = ops_helpers._load_topology_contents()
+    if not isinstance(contents.get(tid), dict):
+        return jsonify(ok=False, error="topology_mismatch", topology_id=tid, message="该拓扑已失效，请重新选择"), 409
+    meta = contents[tid].setdefault("meta", {})
     if workbench_mode in ("edit", "run", "test"):
         meta["workbench_mode"] = workbench_mode
     if "workbench_locked_mode" in payload:
@@ -75,17 +77,8 @@ def ops_platform_topology_workbench_mode():
         if locked_mode in ("edit", "run", "test"):
             meta["workbench_mode"] = locked_mode
     meta["workbench_mode_updated_at"] = ops_helpers._now_iso()
-    saved = ops_helpers._save_topology_scoped(
-        pid,
-        env,
-        tid,
-        {
-            "nodes": nodes,
-            "edges": scoped.get("edges") if isinstance(scoped.get("edges"), list) else [],
-            "meta": meta,
-        },
-    )
-    saved_meta = saved.get("meta") if isinstance(saved.get("meta"), dict) else meta
+    ops_helpers._save_topology_contents(contents)
+    saved_meta = meta
     log_audit(
         "ops_platform_topology_workbench_mode",
         f"topology={tid}; mode={saved_meta.get('workbench_mode')}; locked={saved_meta.get('workbench_locked_mode') or ''}",
@@ -109,6 +102,7 @@ def ops_platform_topology_save():
     env_key = ops_helpers._normalize_env_key(payload.get("env_key") or "")
     topology_id = str(payload.get("topology_id") or "").strip()
     topo = payload.get("topology") if isinstance(payload.get("topology"), dict) else {}
+    require_scoped_topology(project_id, env_key, topology_id)
     valid, errors = ops_helpers._validate_topology_contract(topo)
     if not valid:
         return jsonify({"ok": False, "error": "topology_contract_invalid", "message": "；".join(errors), "errors": errors}), 400

@@ -110,6 +110,7 @@
       ]).then(function(all){
         state.topologies=all[0].topologies||[];state.bindings=all[1].bindings||[];state.channels=all[1].channels||[];
         var envs=all[0].environments||[];document.getElementById('taEnv').innerHTML='<option value="">全部环境</option>'+envs.map(function(x){return '<option value="'+esc(x.env_key)+'">'+esc(x.label)+'</option>'}).join('');
+        if (new URLSearchParams(location.search).has('env_key')) document.getElementById('taEnv').value=currentEnv;
         render();renderBindings();
       }).catch(function(){document.getElementById('taGrid').innerHTML='<div class="ops-workspace-empty">加载失败</div>'});
     }

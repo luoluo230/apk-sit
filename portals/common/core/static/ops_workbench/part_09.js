@@ -72,6 +72,7 @@
         panel.classList.toggle("is-hidden", panel.getAttribute("data-left-panel") !== name);
       });
       refreshLeftPanelChrome(name);
+      if (state.topology?.nodes?.length) scheduleFitGraphToViewport();
     };
     tabs.forEach((tab) => {
       tab.onclick = () => activate(tab.getAttribute("data-topology-left-tab") || "tools");
@@ -154,12 +155,12 @@
 
   function bindTopologyManagerTabs() {
     const tabs = Array.from(document.querySelectorAll("[data-topology-manager-tab]"));
-    const panes = Array.from(document.querySelectorAll(".topology-manager-pane"));
     tabs.forEach((tab) => {
       tab.onclick = () => {
         const id = tab.getAttribute("data-topology-manager-tab");
         tabs.forEach((it) => it.classList.toggle("active", it === tab));
-        panes.forEach((pane) => pane.classList.toggle("active", pane.id === id));
+        $(id)?.scrollIntoView({block: "nearest"});
+        if (id === "topologyManagerCreatePane") $("topologyCreateName")?.focus();
       };
     });
   }

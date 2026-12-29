@@ -251,10 +251,10 @@
       state.agentsHydrated = true;
     }
     if (d.bindings && typeof d.bindings === "object") {
-      state.nodeBindings = Object.assign({}, state.nodeBindings, d.bindings);
+      state.nodeBindings = {...d.bindings};
     }
     if (d.service_bindings && typeof d.service_bindings === "object") {
-      state.serviceBindings = Object.assign({}, state.serviceBindings, d.service_bindings);
+      state.serviceBindings = {...d.service_bindings};
     }
     return true;
   }
@@ -269,24 +269,40 @@
   }
 
   async function refreshAgentsIfNeeded(force, extra) {
+    const generation = ++agentRefreshGeneration;
     const d = await OpsApi.agents(state.projectId, agentsRequestOptions(force, extra));
+    if (generation !== agentRefreshGeneration) return;
     if (d && d.ok === false && (d.error_code === 'OPS_AUTH_REQUIRED' || d.error === 'auth_redirect')) {
       window.location.href = '/login';
       return;
     }
-    mergeAgentPayload(d);
+    if (!mergeAgentPayload(d)) {
+      state.agents = [];
+      state.agentsHydrated = false;
+      state.agentsUnavailable = true;
+    } else {
+      state.agentsUnavailable = false;
+    }
   }
 
+  let agentRefreshGeneration = 0;
   function startAgentsRealtimeTick() {
     if (state.agentsTickTimer) clearInterval(state.agentsTickTimer);
+    let pending = false;
     state.agentsTickTimer = setInterval(async () => {
-      await refreshAgentsIfNeeded(state.runtimeStopping || state.runtimeStarting);
+      if (pending) return;
+      pending = true;
+      try {
+        await refreshAgentsIfNeeded(state.runtimeStopping || state.runtimeStarting);
+      } finally {
+        pending = false;
+      }
+      if (state.draggingNode) return;
+      renderRuntimeNodeList();
+      const selected = getNode($("insNodeId")?.value);
+      if (selected) updateInspectorHeader(selected);
       if (state.runtimeStopping || state.runtimeStarting) {
         redrawGraph();
-        renderRuntimeNodeList();
-        const cur = String((($("insNodeId") || {}).value || "")).trim();
-        const curNode = cur ? getNode(cur) : null;
-        if (curNode) updateInspectorHeader(curNode);
         return;
       }
       const modeChanged = inferWorkbenchModeFromRuntime();

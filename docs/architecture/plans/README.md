@@ -1,5 +1,7 @@
 # 全栈改造落地计划索引
 
+**P7 开发者平台续作**　按 [执行计划](https://chatgpt.com/space/page_623038ab0e4c81918842fa1def06f75d) 的 04C → 04D → 05A → 05B → 06A 顺序推进。01C、06B 单列外部证据，04E 暂缓。[阶段进度与证据](OPEN_ITEMS_MASTER.md#p7)。
+
 > 由 [`full_stack_expert_review.md`](../full_stack_expert_review.md) 拆分而来。  
 > 每个子文档均可 **单独开 Plan / 开 PR**；依赖关系见下表。
 

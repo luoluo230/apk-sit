@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from routes.ops.common import *  # noqa: F403
 from flask import jsonify, redirect, render_template_string, request, session
+from data.projects import can_view_project
 
 from models.data import create_approval, log_audit
 from services.authz import admin_required
@@ -254,6 +255,8 @@ def ops_platform_runtime_flow_status():
     run_obj = ops_helpers._find_runtime_run(run_id)
     if not run_obj:
         return jsonify({"ok": False, "error": "run_not_found"}), 404
+    if not can_view_project(run_obj.get("project_id"), session.get("user")):
+        return jsonify(ok=False, error="forbidden", message="没有该项目的查看权限"), 403
 
     previous = str(run_obj.get("status") or "").lower()
     writable = not run_obj.get("managed") and previous in ("running", "queued", "pending")

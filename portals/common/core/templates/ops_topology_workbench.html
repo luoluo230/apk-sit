@@ -1,5 +1,6 @@
 <div class="ops-topology-app ops-topology-app--embedded"
      data-page="topology-workbench"
+     data-readonly="{{ 'false' if can_edit_topology else 'true' }}"
      data-project-id="{{ project_id }}"
      data-env-key="{{ env_key }}"
      data-topology-id="{{ topology_id }}">
@@ -404,6 +405,7 @@
       </div>
     </div>
     <div id="topologyManagerCreatePane" class="topology-manager-pane">
+      <div class="topology-modal-section-title">创建拓扑图</div>
       <div class="topology-form-grid">
         <label class="topology-field"><span>项目名称</span><input id="topologyCreateProjectName" class="inp" value="{{ project_id }}" readonly></label>
         <label class="topology-field required"><span>拓扑名称</span><input id="topologyCreateName" class="inp" maxlength="50" placeholder="请输入拓扑名称"><span id="topologyCreateNameCount" class="topology-char-count">0/50</span></label>

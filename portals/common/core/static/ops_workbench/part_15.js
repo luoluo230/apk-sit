@@ -69,7 +69,16 @@
     }
     redrawGraph();
 
-    const lock = effectiveMode !== "edit";
+    const lock = effectiveMode !== "edit" || state.readOnly;
+    if (state.readOnly) {
+      ["btnCreateTopologyHeader", "btnCreateTopologyFromModal", "btnSubmitCreateTopology", "btnRunStartAll",
+        "btnRunStopAll", "btnTestSmoke", "btnTestBusiness", "btnTestStress", "modeLockSwitch",
+        "btnStartRemoteNode", "btnRestartNode", "btnProbeNode", "btnCopyNode", "btnDisableNode",
+        "btnDeleteNodeNodes", "toolAuto", "layoutRankGapRange", "layoutRowGapRange"].forEach((id) => {
+        const el = $(id);
+        if (el) { el.disabled = true; el.title = "当前项目只读"; }
+      });
+    }
     ["insNodeName", "insNodeRole", "insNodeBizStatus", "insNodeKind", "insNodeColorPicker", "insNodeOwner", "insNodePrimaryAgent", "insNodePrimaryAgentBasic", "insNodeDesc", "insNodeTags", "insNodeRemotePort", "insNodeRemotePortBasic", "insNodeEndpoints", "insNodeEndpointsBasic", "insNodeNotes"]
       .forEach((id) => { const el = $(id); if (el) el.disabled = lock; });
     document.querySelectorAll(".topology-color-preset").forEach((btn) => { btn.disabled = lock; });
@@ -101,6 +110,10 @@
       return;
     }
 
+    if (state.topologyId && topo.topology_id !== state.topologyId) {
+      setTopologyHint("该拓扑已失效，请重新选择", "error");
+      return false;
+    }
     state.topology = topo.topology || { nodes: [], edges: [], meta: { viewport: { x: 0, y: 0, zoom: 1 } } };
     if (!state.topology.meta || typeof state.topology.meta !== "object") state.topology.meta = {};
     syncLayoutSpacingFromTopology();
@@ -153,6 +166,7 @@
     setTopologyHint("拓扑已可操作，正在后台同步 Agent、绑定与总览数据...", "loading");
 
     await loadAuxiliaryData();
+    return generation === loadGeneration;
   }
 
   function touchRuntimeStatusUi() {

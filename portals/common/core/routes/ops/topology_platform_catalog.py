@@ -17,6 +17,7 @@ from services.release.topology_binding_service import (
 )
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_helpers import require_scoped_topology
 
 from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog
 
@@ -128,7 +129,7 @@ def ops_platform_topology_bindings_delete():
     project_id = str(payload.get("project_id") or "").strip()
     if not binding_id:
         return jsonify({"ok": False, "error": "missing_binding_id"}), 400
-    ok = delete_topology_binding(binding_id, actor=str(session.get("user") or "admin"))
+    ok = delete_topology_binding(binding_id, project_id=project_id, actor=str(session.get("user") or "admin"))
     if not ok:
         return jsonify({"ok": False, "error": "binding_not_found"}), 404
     log_audit("ops_platform_topology_binding_delete", f"binding={binding_id}; project={project_id or '-'}")
@@ -283,6 +284,7 @@ def ops_platform_topologies_set_default():
     topology_id = str(payload.get("topology_id") or "").strip()
     if not topology_id:
         return jsonify({"ok": False, "error": "missing_topology_id"}), 400
+    require_scoped_topology(payload.get("project_id"), payload.get("env_key"), topology_id)
     rows = ops_helpers._load_topology_registry()
     target = None
     for item in rows:
@@ -314,6 +316,7 @@ def ops_platform_topologies_delete():
     topology_id = str(payload.get("topology_id") or "").strip()
     if not topology_id:
         return jsonify({"ok": False, "error": "missing_topology_id"}), 400
+    require_scoped_topology(payload.get("project_id"), payload.get("env_key"), topology_id)
     rows = ops_helpers._load_topology_registry()
     target = None
     for item in rows:

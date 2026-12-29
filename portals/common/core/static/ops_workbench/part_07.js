@@ -38,6 +38,7 @@
   }
 
   function fitGraphToViewport() {
+    if (state.zoomLocked) return;
     const nodes = (state.topology.nodes || []).filter((n) => !(n.ui || {}).list_only);
     if (!nodes.length) return;
     let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
@@ -50,12 +51,12 @@
     });
     const shell = $("canvasShell");
     if (!shell || !Number.isFinite(minX)) return;
-    const pad = 72;
+    const pad = 36;
     const cw = shell.clientWidth || 960;
     const ch = shell.clientHeight || 520;
     const gw = Math.max(1, maxX - minX + pad * 2);
     const gh = Math.max(1, maxY - minY + pad * 2);
-    const zoom = Math.min(1.1, Math.max(0.32, Math.min(cw / gw, ch / gh)));
+    const zoom = Math.min(1.1, cw / gw, ch / gh);
     const x = Math.round((cw - gw * zoom) / 2 - (minX - pad) * zoom);
     const y = Math.round((ch - gh * zoom) / 2 - (minY - pad) * zoom);
     if (!state.topology.meta || typeof state.topology.meta !== "object") state.topology.meta = {};

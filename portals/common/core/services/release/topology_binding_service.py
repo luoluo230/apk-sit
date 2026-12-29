@@ -172,11 +172,12 @@ def upsert_topology_binding(payload: Dict[str, Any], *, actor: str = "") -> Dict
     return row
 
 
-def delete_topology_binding(binding_id: str, *, actor: str = "") -> bool:
+def delete_topology_binding(binding_id: str, *, project_id: str, actor: str = "") -> bool:
     del actor
     init_db()
     with get_cursor() as cur:
-        cur.execute("DELETE FROM topology_bindings WHERE binding_id=?", (str(binding_id or "").strip(),))
+        cur.execute("DELETE FROM topology_bindings WHERE binding_id=? AND project_id=?",
+                    (str(binding_id or "").strip(), project_id))
         return cur.rowcount > 0
 
 

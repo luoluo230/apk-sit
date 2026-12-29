@@ -218,7 +218,7 @@
     if (!aid) return null;
     return (state.agents || []).find((x) => String((x || {}).agent_id || "") === aid) || null;
   }
-  function isEditMode() { return state.mode === "edit"; }
+  function isEditMode() { return state.mode === "edit" && !state.readOnly; }
   function isRunMode() { return state.mode === "run"; }
   function isTestMode() { return state.mode === "test"; }
 
@@ -288,6 +288,7 @@
   }
 
   function nodeRuntimeStatus(n, ag, aid) {
+    if (state.agentsUnavailable) return {text: "探活中断", cls: "warn"};
     const st = String(n.bizStatus || "normal");
     if (!aid) {
       if (!state.bindingsHydrated && !state.agentsHydrated) return { text: "状态同步中", cls: "warn" };

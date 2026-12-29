@@ -19,6 +19,9 @@ def ops_platform_agents_list():
     project_id = ops_helpers._resolve_ops_project_id(request.args.get("project_id") or "")
     env_key = ops_helpers._normalize_env_key(request.args.get("env_key") or "")
     topology_id = str(request.args.get("topology_id") or "").strip()
+    if topology_id:
+        from routes.ops.topology_helpers import require_scoped_topology
+        require_scoped_topology(project_id, env_key, topology_id)
     force_live = str(request.args.get("live") or "").strip().lower() in ("1", "true", "yes", "on")
     status = str(request.args.get("status") or "").strip().upper()
     device_id = str(request.args.get("device_id") or "").strip()
@@ -32,7 +35,7 @@ def ops_platform_agents_list():
     # environment has no dedicated registration, still expose project agents
     # so operators can bind them instead of presenting a contradictory empty
     # inventory while topology actions can already use the same Agent.
-    if project_id and not rows:
+    if project_id and not topology_id and not rows:
         rows = ops_helpers._logical_agents_for_project(project_id)
         for row in rows:
             if isinstance(row, dict):

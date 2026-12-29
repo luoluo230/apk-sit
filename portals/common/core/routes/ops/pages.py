@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 from urllib.parse import urlencode
@@ -7,10 +7,13 @@ from routes.ops.common import *  # noqa: F403
 from flask import Response, abort, jsonify, redirect, render_template_string, request, session
 
 from models.data import can_view_project, log_audit, projects_db
+from data.projects import can_edit_project
 from routes.project_scope import page_environment
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_helpers import require_scoped_topology
+from services.ops.topology_service import TopologyMismatch
 
 def _page_scope(project_id_override: str = ""):
     if project_id_override:
@@ -125,8 +128,18 @@ def ops_platform_topology_canvas_page(project_id: str = ""):
     if blocked is not None:
         return blocked
     topology_id = ops_helpers._resolve_ops_topology_id(project_id, env_key, request.args.get("topology_id") or "")
+    try:
+        require_scoped_topology(project_id, env_key, topology_id)
+    except TopologyMismatch as error:
+        content = ops_helpers._render_local_template(
+            "ops_topology_unavailable.html", project_id=project_id, env_key=env_key, message=str(error)
+        )
+        return ops_helpers._render_ops_page(
+            content, "拓扑画布", active_page="topology", project_id=project_id, env_key=env_key
+        )
     content = ops_helpers._render_local_template(
         "ops_topology_workbench.html",
+        can_edit_topology=can_edit_project(project_id, session["user"]) and ops_helpers._allow_ops_execute(),
         project_id=project_id,
         env_key=env_key,
         topology_id=topology_id,
@@ -137,8 +150,8 @@ def ops_platform_topology_canvas_page(project_id: str = ""):
         project_id=project_id,
         env_key=env_key,
         topology_id=topology_id,
-        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20261229-scope-v2">',
-        extra_js='<script src="/static/ops_platform_api.js?v=20261229-scope-v2"></script>\n<script src="/ops-assets/workbench.js?v=20261229-scope-v2"></script>',
+        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20261229-scope-v4">',
+        extra_js='<script src="/static/ops_platform_api.js?v=20261229-scope-v4"></script>\n<script src="/ops-assets/workbench.js?v=20261229-scope-v4"></script>',
     )
 
 

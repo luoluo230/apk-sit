@@ -284,7 +284,7 @@
 
   function syncToolButtonsForMode() {
     const editable = isEditMode();
-    ["toolConnect", "toolUndoInline", "toolRedoInline", "toolSaveInline", "btnApplyBlueprint", "btnAutoBindAgents"].forEach((id) => {
+    ["toolConnect", "toolUndoInline", "toolRedoInline", "toolSaveInline", "toolSave", "btnApplyBlueprint", "btnAutoBindAgents"].forEach((id) => {
       const el = $(id);
       if (el) el.disabled = !editable;
     });

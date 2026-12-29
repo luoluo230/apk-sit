@@ -1,0 +1,8 @@
+<section class="ops-workspace-app">
+  <div class="env-panel ops-panel" style="padding:24px">
+    <div class="env-panel-head">
+      <h2 role="alert">{{ message }}</h2>
+      <a class="pm-btn pm-btn--primary" href="/admin/projects/{{ project_id | urlencode }}/topologies?env_key={{ env_key | urlencode }}">重新选择拓扑</a>
+    </div>
+  </div>
+</section>

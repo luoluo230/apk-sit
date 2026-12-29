@@ -1,0 +1,269 @@
+"""Test stale deep links against a disposable portal and real Chrome."""
+from pathlib import Path
+from threading import Thread
+import json
+import hashlib
+import logging
+import secrets
+import sys
+import tempfile
+
+from playwright.sync_api import sync_playwright
+from werkzeug.serving import make_server
+
+from workstation_browser_gate import isolated_site
+
+PROJECT = "canvasqa"
+ENV = "development"
+SCOPE = {"project_id": PROJECT, "env_key": ENV}
+API = "/api/ops-platform/"
+
+
+def login(page, base, password, username="林遥"):
+    page.goto(base + "/login")
+    page.locator('[name="username"]').fill(username)
+    page.locator('[name="password"]').fill(password)
+    with page.expect_navigation():
+        page.locator('[name="password"]').press("Enter")
+
+
+def check_links(page, base, out):
+    from repositories.admin.projects_repo import upsert_project
+    from server_frameworks.topology_plane import open_topology, close_topology
+    from services.ops.storage import _load_agent_jobs
+    from models.db import get_audit_log_from_db
+
+    for pid in (PROJECT, "anotherqa"):
+        upsert_project(pid, dict(name=pid, game_id=pid, server_mode="topology", created_by="林遥",
+                                 editors=["editor"], viewers=["reader"], status="active"))
+    open_topology(PROJECT, ENV, "default-qa", "保留的拓扑", "林遥")
+    open_topology(PROJECT, ENV, "old-qa", "待删除的拓扑", "林遥")
+    open_topology(PROJECT, "testing", "test-qa", "测试环境拓扑", "林遥")
+    open_topology("anotherqa", ENV, "other-qa", "其他项目拓扑", "林遥")
+    api = base + API
+    canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?env_key={ENV}"
+    old_url = canvas + "&topology_id=old-qa"
+    history = []
+    page.on("response", lambda r: history.append((r.request.method, r.status, r.url.replace(base, "")))
+            if API in r.url else None)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    with page.expect_response(lambda r: "/topology?" in r.url) as first:
+        page.goto(old_url)
+    assert first.value.json()["topology_id"] == "old-qa"
+    jobs = _load_agent_jobs()
+    audit = get_audit_log_from_db(action_filter="ops_platform_topology_save")
+    assert close_topology("old-qa")
+    with page.expect_response(lambda r: r.url.endswith("/topology/save")) as save:
+        page.locator("#toolSave").click()
+    assert save.value.status == 409
+    page.get_by_text("该拓扑已失效，请重新选择", exact=True).wait_for()
+    response = page.request.get(api + "topology", params={**SCOPE, "topology_id": "old-qa"})
+    print("deleted ID read", response.status, response.json().get("topology_id"), flush=True)
+    assert response.status == 409 and response.json()["error"] == "topology_mismatch"
+    default = page.request.get(api + "topology", params=SCOPE).json()
+    assert default["topology_id"] == "default-qa"
+    for tid in ("old-qa", "test-qa", "other-qa"):
+        scope = {**SCOPE, "topology_id": tid}
+        assert page.request.get(api + "topology", params=scope).status == 409
+        for route, body in [
+            ("topology/save", {"topology": default["topology"]}),
+            ("topology/node/update", {"node_id": "gateway"}),
+            ("runtime/flow-control", {"op": "start"}),
+            ("runtime/flow-control", {"op": "stop"}),
+            ("actions/execute", {"action_type": "health_check", "node_id": "gateway"}),
+            ("topologies/delete", {}),
+            ("topologies/set-default", {}),
+        ]:
+            result = page.request.post(api + route, data={**scope, **body})
+            print(tid, route, result.status, flush=True)
+            assert result.status == 409, (route, result.text()[:240])
+    after = page.request.get(api + "topology", params=SCOPE).json()
+    assert after["topology"] == default["topology"]
+    assert jobs == _load_agent_jobs()
+    assert audit == get_audit_log_from_db(action_filter="ops_platform_topology_save")
+    history.clear()
+    page.goto(old_url)
+    page.reload()
+    page.get_by_text("该拓扑已失效，请重新选择", exact=True).wait_for()
+    assert page.locator(".ops-topology-app").count() == 0
+    page.screenshot(path=out / "stale.png")
+    assert not any("default-qa" in url or method == "POST" for method, _, url in history), history
+    page.get_by_text("重新选择拓扑", exact=True).click()
+    page.locator('a[href*="canvas?"][href*="default-qa"]').first.wait_for()
+    assert page.locator("#taEnv").input_value() == ENV
+    assert not page.locator('a[href*="canvas?"][href*="test-qa"]').count()
+    with page.expect_response(lambda r: "/topology?" in r.url) as selected:
+        page.locator('a[href*="canvas?"][href*="default-qa"]').first.click()
+    assert selected.value.json()["topology_id"] == "default-qa"
+    assert "env_key=development" in page.url and "topology_id=default-qa" in page.url
+    (out / "requests.json").write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf8")
+    print("reselected", page.url, flush=True)
+    check_canvas(page, out)
+    assert get_audit_log_from_db(action_filter="ops_platform_topology_save") != audit
+    assert not errors, errors
+
+
+def check_canvas(page, out):
+    page.locator("#nodeLayer > *").first.wait_for()
+    page.wait_for_timeout(450)
+    print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
+    page.screenshot(path=out / "tools.png")
+    agent_url = "**/api/ops-platform/agents?*"
+    page.route(agent_url, lambda route: route.abort())
+    page.locator("#nodeLayer").get_by_text("探活中断").first.wait_for()
+    page.unroute(agent_url)
+    page.locator("#nodeLayer").get_by_text("探活中断").first.wait_for(state="hidden")
+    page.locator("#nodeLayer > *").first.wait_for()
+    print("Agent polling disconnected and recovered", flush=True)
+    overflow = []
+    for width in (1920, 1440, 1280, 1024, 768, 390, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.wait_for_timeout(300)
+        metrics = page.evaluate("""() => [document.documentElement.scrollWidth,
+            document.querySelector('#canvasShell').clientWidth]""")
+        print("viewport", width, metrics, flush=True)
+        if metrics[0] > width:
+            overflow.append((width, metrics[0]))
+        assert page.locator("#canvasShell").bounding_box()["height"] >= 280
+        page.screenshot(path=out / f"canvas-{width}.png")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(350)
+    level = page.locator("#zoomLabel")
+    before = level.text_content()
+    page.locator("#zoomInBtn").click()
+    assert level.text_content() != before, before
+    page.locator("#canvasQuickFocus").click()
+    page.locator("#zoomLockBtn").click()
+    assert page.locator("#zoomInBtn").is_disabled()
+    page.locator("#zoomLockBtn").click()
+    card = page.locator("[data-graph-node]").first
+    node_id = card.get_attribute("data-graph-node")
+    old_pos = card.evaluate("el=>[el.style.left,el.style.top]")
+    box = card.bounding_box()
+    x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y-34, steps=6)
+    page.mouse.up()
+    new_pos = card.evaluate("el=>[el.style.left,el.style.top]")
+    assert old_pos != new_pos, (old_pos, new_pos)
+    page.locator("#canvasQuickUndo").click()
+    assert card.evaluate("el=>[el.style.left,el.style.top]") == old_pos
+    page.locator("#canvasQuickRedo").click()
+    assert card.evaluate("el=>[el.style.left,el.style.top]") == new_pos
+    page.locator("#btnValidateTopology").click()
+    page.locator("#btnClearModeLogs").click()
+    assert not page.locator("#modeLog").inner_text().strip()
+    with page.expect_response(lambda r: r.url.endswith("/topology/save")) as saved:
+        page.locator("#toolSave").click()
+    print("save", saved.value.status, saved.value.json().get("message"))
+    assert saved.value.ok and saved.value.json()["registry"]["topology_id"] == "default-qa"
+    page.reload()
+    page.locator("#nodeLayer > *").first.wait_for()
+    actual = page.locator(f'[data-graph-node="{node_id}"]').evaluate("el=>[el.style.left,el.style.top]")
+    assert actual == new_pos, (actual, new_pos)
+    print("drag/undo/redo/save/reload", node_id, old_pos, actual)
+    page.wait_for_timeout(350)
+    point = page.locator("#edgeSvg .edge").evaluate_all("""paths => {
+      for (const path of paths) {
+        for (const ratio of [0.3, 0.7, 0.5, 0.15, 0.85]) {
+          const p = path.getPointAtLength(path.getTotalLength()*ratio).matrixTransform(path.getScreenCTM());
+          if (document.elementFromPoint(p.x,p.y)?.matches('.edge,.edge-hit')) return [p.x,p.y];
+        }
+      }
+    }""")
+    assert point, "no selectable link"
+    page.mouse.click(*point)
+    page.locator("#edgeSvg .edge.sel").first.wait_for()
+    card.click()
+    assert page.locator("#insNodeId").input_value() == node_id
+    page.locator('[data-topology-left-tab="nodes"]').click()
+    page.wait_for_timeout(250)
+    page.screenshot(path=out / "nodes.png")
+    page.locator('[data-topology-left-tab="mode"]').click()
+    with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
+        page.locator('[data-mode-value="run"]').click()
+    assert mode.value.ok
+    page.screenshot(path=out / "run.png")
+    with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
+        page.locator('[data-mode-value="test"]').click()
+    assert mode.value.ok
+    with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
+        page.locator(".mode-lock-switch").click()
+    assert mode.value.ok
+    page.reload()
+    page.locator("[data-graph-node]").first.wait_for()
+    page.locator('[data-topology-left-tab="mode"]').click()
+    assert page.locator("#modeLockSwitch").is_checked()
+    assert page.locator('[data-mode-value="edit"]').is_disabled()
+    with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
+        page.locator(".mode-lock-switch").click()
+    assert mode.value.ok
+    page.wait_for_timeout(250)
+    page.screenshot(path=out / "test.png")
+    page.locator('#btnManageTopologyHeader').click()
+    page.locator('#topologyRegistryRows [data-topology-open]').first.wait_for()
+    assert "测试环境拓扑" not in page.locator("#topologyRegistryRows").inner_text()
+    page.screenshot(path=out / "manager.png")
+    page.locator("#btnCreateTopologyFromModal").click()
+    page.locator("#topologyCreateName").fill("新建隔离拓扑")
+    with page.expect_response(lambda r: r.url.endswith("/topologies/create")) as created:
+        page.locator("#btnSubmitCreateTopology").click()
+    new_id = created.value.json()["topology_id"]
+    page.wait_for_url("**/*topology_id=" + new_id)
+    assert page.locator(".ops-topology-app").get_attribute("data-topology-id") == new_id
+    assert not overflow, overflow
+
+
+def check_access(browser, base, password):
+    from repositories.admin.users_repo import upsert_user
+    canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?env_key={ENV}&topology_id=default-qa"
+    scope = {**SCOPE, "topology_id": "default-qa"}
+    for name in ("reader", "outside", "editor"):
+        upsert_user(name, {"role": "user", "allowed_modules": ["gm_ops", "projects"],
+                           "password": hashlib.sha256(password.encode()).hexdigest()})
+        tab = browser.new_page()
+        tab.set_default_timeout(7000)
+        login(tab, base, password, name)
+        read = tab.request.get(base + API + "topology", params=scope)
+        assert read.status == (403 if name == "outside" else 200), (name, read.status)
+        if name != "outside":
+            tab.goto(canvas)
+            tab.locator("[data-graph-node]").first.wait_for()
+            assert tab.locator("#toolSave").is_disabled()
+            tab.locator('[data-topology-left-tab="mode"]').click()
+            tab.locator('[data-mode-value="edit"]').click()
+            assert tab.locator("#toolSave").is_enabled() == (name == "editor")
+        write = tab.request.post(base + API + "topology/workbench-mode",
+                                 data={**scope, "workbench_mode": "edit"})
+        print(name, "read", read.status, "write", write.status, flush=True)
+        assert write.status == (200 if name == "editor" else 403)
+        tab.close()
+
+
+def main(out):
+    out.mkdir(exist_ok=True, parents=True)
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root, sync_playwright() as pw:
+        password = secrets.token_urlsafe()
+        app, db = isolated_site(Path(root), password)
+        server = make_server("127.0.0.1", 0, app, threaded=True)
+        base = f"http://127.0.0.1:{server.server_port}"
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            browser = pw.chromium.launch(channel="chrome")
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.set_default_timeout(6500)
+            login(page, base, password)
+            check_links(page, base, out)
+            check_access(browser, base, password)
+            browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            db.reset_db_connection(close_all=True)
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve())

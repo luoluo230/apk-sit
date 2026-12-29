@@ -5,7 +5,8 @@
  */
 
 /* ── design tokens（字体/颜色对齐 Agent 管控中心 ops_platform_agent_console.css） ── */
-.ops-topology-app {
+.ops-topology-app,
+.ops-topology-app ~ .topology-modal {
   --tw-font: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --tw-primary: #2f6bff;
   --tw-primary-hover: #1f5dff;
@@ -30,6 +31,9 @@
   --tw-radius-sm: 6px;
   --tw-shadow: 0 10px 30px rgba(31, 41, 55, 0.05);
   --tw-shadow-lg: 0 10px 30px rgba(31, 41, 55, 0.08);
+}
+
+.ops-topology-app {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
   min-height: 100vh;
@@ -714,16 +718,17 @@
 
 .ops-topology-app .topology-main-grid {
   display: grid;
-  grid-template-columns: minmax(288px, 20fr) minmax(0, 58fr) minmax(248px, 22fr);
+  grid-template-columns: clamp(168px, 14%, 220px) minmax(0, 1fr) clamp(250px, 25%, 354px);
   gap: 0;
-  min-height: calc(100vh - 220px);
-  height: calc(100vh - 220px);
-  max-height: calc(100vh - 220px);
+  height: max(580px, calc(100vh - 220px));
 }
 
-/* 节点 Tab：左栏不额外加宽，画布优先（设计图节点库为紧凑网格，非宽列表） */
 .ops-topology-app[data-left-tab="nodes"] .topology-main-grid {
-  grid-template-columns: minmax(248px, 20fr) minmax(0, 58fr) minmax(240px, 22fr);
+  grid-template-columns: clamp(248px, 24%, 336px) minmax(0, 1fr) clamp(250px, 25%, 354px);
+}
+
+.ops-topology-app[data-left-tab="mode"] .topology-main-grid {
+  grid-template-columns: clamp(225px, 20%, 320px) minmax(0, 1fr) clamp(240px, 21%, 320px);
 }
 
 /* ── left panel ── */
@@ -1042,7 +1047,8 @@
 }
 
 .ops-topology-app #testBar .topology-inline-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
   gap: 8px;
   margin-top: 4px;
 }
@@ -1656,6 +1662,17 @@
   background: #eaf1ff;
 }
 
+.ops-topology-app.canvas-mode-edit[data-readonly="false"] [data-graph-node] {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.ops-topology-app #zoomLockBtn[aria-pressed="true"] {
+  background: var(--tw-primary);
+  color: white;
+}
+
 .ops-topology-app .topology-canvas-wrap {
   position: relative;
   min-height: 0;
@@ -1664,6 +1681,7 @@
 }
 
 .ops-topology-app .topology-pro-canvas {
+  container-type: inline-size;
   position: relative;
   height: 100% !important;
   min-height: 280px !important;
@@ -2321,6 +2339,8 @@
 }
 
 .ops-topology-app .topology-log-head {
+  flex-wrap: wrap;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2331,6 +2351,8 @@
 }
 
 .ops-topology-app .topology-log-tabs {
+  max-width: 100%;
+  overflow-x: auto;
   display: flex;
   gap: 20px;
   align-items: center;
@@ -2351,7 +2373,7 @@
   cursor: pointer;
   padding: 0 0 6px;
   border-bottom: 2px solid transparent;
-  margin-bottom: -8px;
+  margin-bottom: 0;
   transition: color 0.2s;
 }
 
@@ -3138,10 +3160,6 @@
   isolation: isolate;
 }
 
-body.topology-modal-open .ops-topology-app .topology-pro-canvas .scene {
-  visibility: hidden;
-}
-
 .ops-topology-app ~ .topology-modal .topology-modal-card {
   position: relative;
   z-index: 1;
@@ -3445,12 +3463,40 @@ body.topology-modal-open .ops-topology-app .topology-pro-canvas .scene {
   margin-bottom: 8px;
 }
 
-.ops-topology-app ~ .topology-modal .topology-manager-pane {
-  display: none;
+.ops-topology-app ~ #topologyManagerModal {
+  justify-content: flex-end;
+  padding-right: 1.2vw;
+  backdrop-filter: none;
+  background: rgb(15 23 42 / 32%);
 }
 
-.ops-topology-app ~ .topology-modal .topology-manager-pane.active {
-  display: block;
+.ops-topology-app ~ #topologyManagerModal .topology-modal-card {
+  box-sizing: border-box;
+  width: min(1120px, max(63vw, min(920px, 97vw)));
+  max-height: 92vh;
+}
+
+.ops-topology-app ~ #topologyManagerModal #topologyManagerCreatePane {
+  margin-top: 18px;
+  border-top: 1px solid var(--tw-border);
+  padding-top: 14px;
+}
+
+.ops-topology-app ~ #topologyManagerModal .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ops-topology-app ~ #topologyManagerModal .topology-manager-actions-cell .btn {
+  margin-inline: 3px;
+  padding: 2px;
+  font-size: 12px;
+}
+
+.ops-topology-app ~ #topologyManagerModal .topology-manager-tabs,
+.ops-topology-app ~ #topologyManagerModal .topology-manager-pagination {
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .ops-topology-app ~ .topology-modal .topology-manager-table-wrap {
@@ -3467,7 +3513,8 @@ body.topology-modal-open .ops-topology-app .topology-pro-canvas .scene {
 
 .ops-topology-app ~ .topology-modal .topology-manager-table th,
 .ops-topology-app ~ .topology-modal .topology-manager-table td {
-  padding: 12px 16px;
+  white-space: nowrap;
+  padding: 12px 8px;
   text-align: left;
   border-bottom: 1px solid #f0f0f0;
 }
@@ -3680,10 +3727,26 @@ body.topology-modal-open .ops-topology-app .topology-pro-canvas .scene {
   min-height: auto;
 }
 
-/* ── responsive: 1200px ── */
+@container (max-width: 432px) {
+  .ops-topology-app .topology-mini-map-card {
+    width: 29%;
+    height: auto;
+    left: 6px;
+  }
+  .ops-topology-app .topology-mini-map-card canvas {
+    width: 100%;
+    height: auto;
+  }
+  .ops-topology-app .topology-canvas-spacing-bar {
+    width: 62%;
+    right: 6px;
+    box-sizing: border-box;
+  }
+}
+
 @media (max-width: 1200px) {
-  .ops-topology-app .topology-main-grid {
-    grid-template-columns: minmax(260px, 20fr) minmax(0, 58fr) minmax(240px, 22fr);
+  .ops-topology-app .topology-header-row {
+    flex-wrap: wrap;
   }
 
   .ops-topology-app .topology-header-controls {
@@ -3692,6 +3755,18 @@ body.topology-modal-open .ops-topology-app .topology-pro-canvas .scene {
 
   .ops-topology-app .topology-header-search {
     max-width: 200px;
+  }
+}
+
+@media (max-width: 1150px) {
+  .ops-topology-app[data-left-tab] .topology-main-grid {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-rows: 590px auto;
+    height: auto;
+  }
+
+  .ops-topology-app .topology-right-panel {
+    grid-column: 1 / -1;
   }
 }
 
@@ -3704,8 +3779,27 @@ body.topology-modal-open .ops-topology-app .topology-pro-canvas .scene {
     display: none;
   }
 
-  .ops-topology-app .topology-main-grid {
-    grid-template-columns: 1fr;
+  .ops-topology-app[data-left-tab] .topology-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 270px 600px auto;
+  }
+
+  .ops-topology-app .topology-center-panel {
+    grid-template-rows: 380px 220px;
+  }
+
+  .ops-topology-app .topology-log-head {
+    gap: 6px;
+  }
+
+  .ops-topology-app .topology-header-controls {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .ops-topology-app .topology-header-select-wide .topology-header-sel {
+    min-width: 0;
+    max-width: 48vw;
   }
 
   .ops-topology-app .topology-left-panel,

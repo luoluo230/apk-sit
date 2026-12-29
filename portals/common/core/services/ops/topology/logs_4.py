@@ -99,6 +99,9 @@ def _save_topology_scoped(project_id: str, env_key: str, topology_id: str, topol
     if isinstance(incoming_meta.get("layout_spacing"), dict):
         spacing_customized = True
     meta_out: Dict[str, Any] = {
+        "workbench_mode": prev_meta.get("workbench_mode", "edit"),
+        "workbench_locked_mode": prev_meta.get("workbench_locked_mode", ""),
+        "workbench_mode_updated_at": prev_meta.get("workbench_mode_updated_at", ""),
         "viewport": {"x": float(viewport.get("x") or 0), "y": float(viewport.get("y") or 0), "zoom": float(viewport.get("zoom") or 1)},
         "version": int(incoming_meta.get("version") or prev_meta.get("version") or 1),
         "updated_at": _now_iso(),

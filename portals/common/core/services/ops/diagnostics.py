@@ -37,6 +37,7 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
     project_id = str(payload.get("project_id") or "").strip()
     env_key = _normalize_env_key(payload.get("env_key") or "production")
     target_key = str(payload.get("target_key") or "").strip()
+    topology_id = str(payload.get("topology_id") or "").strip()
     target_type = str(payload.get("target_type") or "").strip().lower()
     target_id = ""
     if target_key and ":" in target_key:
@@ -67,14 +68,14 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
 
     if target_type == "service":
         service_hit = None
-        for svc in _services_for_project(project_id):
+        for svc in _services_for_project(project_id, env_key):
             if isinstance(svc, dict) and str(svc.get("service_id") or "").strip() == target_id:
                 service_hit = svc
                 break
         if not service_hit:
             return None, "service_not_found"
         topology_node_id = str(payload.get("node_id") or service_hit.get("node_id") or target_id).strip()
-        node = _resolve_ops_dispatch_node(project_id, topology_node_id, env_key)
+        node = _resolve_ops_dispatch_node(project_id, topology_node_id, env_key, topology_id)
         if not node:
             return None, "dispatch_node_not_found"
         payload["node_id"] = str(node.get("id") or topology_node_id)
@@ -91,7 +92,7 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
         return node, ""
 
     if target_type == "topology":
-        node = _resolve_ops_dispatch_node(project_id, target_id, env_key)
+        node = _resolve_ops_dispatch_node(project_id, target_id, env_key, topology_id)
         if not node:
             return None, "topology_node_not_found"
         payload["node_id"] = str(node.get("id") or target_id)
@@ -105,7 +106,7 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
         reg = _load_agent_registry_v2()
         agent_desc = reg.get(target_id) if isinstance(reg.get(target_id), dict) else {}
         dispatch_id = str(agent_desc.get("node_id") or target_id).strip()
-        node = _resolve_ops_dispatch_node(project_id, dispatch_id, env_key)
+        node = _resolve_ops_dispatch_node(project_id, dispatch_id, env_key, topology_id)
         if not node:
             return None, "agent_dispatch_node_not_found"
         payload["node_id"] = dispatch_id
@@ -116,6 +117,9 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
         body_payload["desired_agent_id"] = target_id
         return node, ""
 
+    if topology_id:
+        node = _resolve_ops_dispatch_node(project_id, target_id, env_key, topology_id)
+        return (node, "") if node else (None, "topology_node_not_found")
     node, err = _node_or_400(payload)
     if err:
         return None, "legacy_node_not_found"

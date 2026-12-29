@@ -90,7 +90,7 @@ def project_topology_bindings(project_id: str):
 def project_topology_binding_delete(project_id: str, binding_id: str):
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
-    if not delete_topology_binding(binding_id, actor=str(session.get("user") or "admin")):
+    if not delete_topology_binding(binding_id, project_id=project_id, actor=str(session.get("user") or "admin")):
         return jsonify({"ok": False, "error": "绑定规则不存在"}), 404
     log_audit("project_topology_binding_delete", f"project={project_id}; binding={binding_id}")
     return jsonify({"ok": True, "data": project_binding_catalog(project_id)})

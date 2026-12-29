@@ -211,6 +211,10 @@
         + '</td>'
         + '</tr>';
     }).join("");
+    if (state.readOnly) {
+      body.querySelectorAll("[data-topology-delete], [data-topology-default], [data-topology-copy]")
+        .forEach((button) => { button.disabled = true; });
+    }
   }
 
   function renderBlueprintSelectors() {
@@ -235,9 +239,12 @@
     setModalOpen(true);
     const body = $("topologyRegistryRows");
     if (body) body.innerHTML = '<tr><td colspan="9">正在加载拓扑列表...</td></tr>';
-    OpsApi.loadTopologies({ project_id: state.projectId }).then((resp) => {
+    OpsApi.loadTopologies({ project_id: state.projectId, env_key: state.envKey }).then((resp) => {
       if (resp && resp.ok !== false && Array.isArray(resp.topologies)) {
         state.managerTopologies = resp.topologies;
+      } else {
+        if (body) body.textContent = "拓扑列表加载失败，请重新打开";
+        return;
       }
       renderTopologyManagerList();
     });
@@ -250,14 +257,12 @@
     setModalOpen(false);
   }
 
-  async function switchScope(next) {
-    if (!next) return;
-    if (next.project_id) state.projectId = String(next.project_id);
-    if (next.env_key) state.envKey = String(next.env_key);
-    if (next.topology_id) state.topologyId = String(next.topology_id);
-    state.autoRunModeLogged = false;
-    syncQueryString();
-    await loadAll();
+  function switchScope(next) {
+    if (!next?.topology_id) return;
+    stopRuntimePolling();
+    clearInterval(state.agentsTickTimer);
+    document.querySelector(".ops-topology-app").inert = true;
+    window.location.assign(window.location.pathname + "?" + queryStringForScope(next));
   }
 
   async function createOrCopyTopologyFromForm() {
@@ -292,15 +297,8 @@
       toast((resp && (resp.message || resp.error)) || "创建拓扑失败", "error");
       return;
     }
-    state.topologies = Array.isArray(resp.topologies) ? resp.topologies : state.topologies;
-    if (resp.topology_id) {
-      state.topologyId = String(resp.topology_id);
-      state.envKey = envKey;
-    }
-    renderScopeSelectors();
-    renderTopologyManagerList();
-    closeTopologyManager();
-    await loadAll();
+    if (!resp.topology_id) return toast("未返回新拓扑编号，请刷新列表", "error");
+    switchScope({project_id: state.projectId, env_key: envKey, topology_id: resp.topology_id});
   }
 
   async function setDefaultTopology(topologyId) {
@@ -314,6 +312,7 @@
       return;
     }
     state.topologies = Array.isArray(resp.topologies) ? resp.topologies : state.topologies;
+    state.managerTopologies = state.topologies;
     renderTopologyManagerList();
     renderScopeSelectors();
     toast("默认拓扑已更新", "ok");
@@ -331,11 +330,9 @@
       return;
     }
     state.topologies = Array.isArray(resp.topologies) ? resp.topologies : state.topologies;
-    if (state.topologyId === topologyId && state.topologies.length) {
-      const fallback = state.topologies[0];
-      state.topologyId = String(fallback.topology_id || "");
-      state.envKey = String(fallback.env_key || state.envKey);
-      await loadAll();
+    state.managerTopologies = state.topologies;
+    if (state.topologyId === topologyId) {
+      return switchScope(currentScope());
     } else {
       renderTopologyManagerList();
       renderScopeSelectors();

@@ -1,8 +1,9 @@
-def _resolve_ops_dispatch_node(project_id: str, node_id: str, env_key: str = "production") -> Optional[Dict[str, Any]]:
+def _resolve_ops_dispatch_node(project_id: str, node_id: str, env_key: str = "production",
+                               topology_id: str = "") -> Optional[Dict[str, Any]]:
     nid = str(node_id or "").strip()
     if not nid:
         return None
-    for item in _load_nodes():
+    for item in (() if topology_id else _load_nodes()):
         if not isinstance(item, dict) or str(item.get("id") or "").strip() != nid:
             continue
         if project_id and str(item.get("project_id") or "") != project_id:
@@ -12,11 +13,11 @@ def _resolve_ops_dispatch_node(project_id: str, node_id: str, env_key: str = "pr
         return item
 
     pid = str(project_id or "").strip()
-    ctx = _resolve_topology_context(pid, _normalize_env_key(env_key) or "production", "")
+    ctx = _resolve_topology_context(pid, _normalize_env_key(env_key) or "production", topology_id)
     topo = ctx.get("topology") if isinstance(ctx.get("topology"), dict) else {}
     row = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
     tid = str(row.get("topology_id") or "")
-    lookup_id = _DEMO_TO_RUNTIME_NODE.get(nid, nid)
+    lookup_id = nid if topology_id else _DEMO_TO_RUNTIME_NODE.get(nid, nid)
     topo_node = next(
         (
             n for n in (topo.get("nodes") or [])
@@ -38,6 +39,9 @@ def _resolve_flow_test_node(payload: Dict[str, Any], node_id: str = "") -> Optio
     nid = str(node_id or (payload or {}).get("node_id") or "").strip()
     if not nid:
         return None
+    tid = str(payload.get("topology_id") or "").strip()
+    if tid:
+        return _resolve_ops_dispatch_node(project_id, nid, env_key, tid)
     if project_id:
         hit = _resolve_ops_dispatch_node(project_id, nid, env_key)
         if hit:

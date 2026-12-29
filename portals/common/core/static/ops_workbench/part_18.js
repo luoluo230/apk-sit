@@ -1,6 +1,7 @@
   async function boot() {
     const page = document.querySelector(".ops-topology-app");
     const ds = (page && page.dataset) ? page.dataset : {};
+    state.readOnly = ds.readonly === "true";
     let queryProject = "";
     let queryEnv = "";
     let queryTopology = "";
@@ -16,12 +17,12 @@
     state.projectId = String(ds.projectId || queryProject || "GomeKu");
     state.envKey = String(ds.envKey || queryEnv || "production");
     state.topologyId = String(ds.topologyId || queryTopology || "");
-    if (!state.topologyId && state.projectId === "GomeKu" && state.envKey === "production") {
-      state.topologyId = "topology-gomeku-production-default";
-    }
+    window.addEventListener("ops:topology-unavailable", ({detail}) => {
+      if (detail === state.topologyId) switchScope(currentScope());
+    });
     loadRuntimeState();
     bindEvents();
-    await loadAll();
+    if (!await loadAll()) return;
     startAgentsRealtimeTick();
     inferWorkbenchModeFromRuntime();
     syncLiveFlowVisualsForMode();

@@ -151,6 +151,9 @@ def _resolve_topology_context(project_id: str = "", env_key: str = "", topology_
             if str(item.get("topology_id") or "") == tid:
                 target = item
                 break
+        if target is None:
+            from services.ops.topology_service import TopologyMismatch
+            raise TopologyMismatch(tid)
     if target is None:
         preferred_tid = _runtime_default_topology_id(pid, env or "production")
         for item in rows:

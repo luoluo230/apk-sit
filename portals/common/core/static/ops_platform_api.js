@@ -107,6 +107,9 @@
         };
       }
       if(!r.ok || (data && data.ok===false)){
+        if (r.status === 409 && data?.error === "topology_mismatch" && data.topology_id) {
+          window.dispatchEvent(new CustomEvent("ops:topology-unavailable", {detail: data.topology_id}));
+        }
         const err = normalizeError(data, r.status);
         const out = Object.assign({}, err, data || {}, { ok: false });
         if (data && data.message) out.message = String(data.message);

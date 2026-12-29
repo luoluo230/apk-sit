@@ -111,11 +111,16 @@ def resolve_topology_id(scope: Dict[str, Any], version_name: str = "") -> str:
 
 def _load_topology_for_scope(scope: Dict[str, Any], version_name: str = "") -> Dict[str, Any]:
     from services.ops.topology_registry import _load_topology_scoped
+    from services.ops.topology_service import TopologyMismatch
 
     project_id = str(scope.get("project_id") or "").strip()
     env_key = normalize_release_env_key(scope.get("env_key"))
     topology_id = resolve_topology_id(scope, version_name)
-    loaded = _load_topology_scoped(project_id, env_key, topology_id)
+    try:
+        loaded = _load_topology_scoped(project_id, env_key, topology_id)
+    except TopologyMismatch:
+        # Missing profile fields fail precheck without leaving the order in prechecking.
+        return {}
     if not isinstance(loaded, dict):
         return {}
     nested = loaded.get("topology")

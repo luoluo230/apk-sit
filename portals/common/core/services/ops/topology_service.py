@@ -9,6 +9,14 @@ from services.ops.constants import OPS_TOPOLOGY_CONTENTS_KEY, OPS_TOPOLOGY_REGIS
 from services.ops.storage import _load_json_config, _save_json_config
 
 
+class TopologyMismatch(ValueError):
+    """An explicitly requested topology is no longer available in this scope."""
+
+    def __init__(self, topology_id: str):
+        self.topology_id = topology_id
+        super().__init__("该拓扑已失效，请重新选择")
+
+
 def _normalize_env_key(value: Any) -> str:
     text = str(value or "").strip().lower()
     alias = {

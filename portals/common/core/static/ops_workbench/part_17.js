@@ -27,7 +27,7 @@
       renderScene();
     };
     if ($("zoomInBtn")) $("zoomInBtn").onclick = () => { state.topology.meta.viewport.zoom = Math.min(2.5, Number(view().zoom || 1) * 1.1); renderScene(); };
-    if ($("zoomOutBtn")) $("zoomOutBtn").onclick = () => { state.topology.meta.viewport.zoom = Math.max(0.3, Number(view().zoom || 1) * 0.9); renderScene(); };
+    if ($("zoomOutBtn")) $("zoomOutBtn").onclick = () => { state.topology.meta.viewport.zoom = Math.max(0.1, Number(view().zoom || 1) * 0.9); renderScene(); };
     bindLayoutSpacingControls();
     if ($("btnValidateTopology")) $("btnValidateTopology").onclick = () => {
       const result = validateTopologyLocal();
@@ -304,11 +304,25 @@
 
     const shell = $("canvasShell");
     if (!shell) return;
+    bindNodeDragging(shell);
+    const zoomLock = $("zoomLockBtn");
+    if (zoomLock) {
+      zoomLock.setAttribute("aria-pressed", "false");
+      zoomLock.title = "锁定缩放";
+      zoomLock.onclick = () => {
+        state.zoomLocked = !state.zoomLocked;
+        zoomLock.setAttribute("aria-pressed", String(state.zoomLocked));
+        zoomLock.title = state.zoomLocked ? "解除缩放锁定" : "锁定缩放";
+        ["zoomInBtn", "zoomOutBtn", "zoomResetBtn", "canvasQuickFocus", "canvasZoomSelect"]
+          .forEach(id => { if ($(id)) $(id).disabled = state.zoomLocked; });
+      };
+    }
     shell.addEventListener("wheel", (ev) => {
+      if (state.zoomLocked) return;
       ev.preventDefault();
       const v = view();
       const p = world(ev.clientX, ev.clientY);
-      const z = Math.max(0.3, Math.min(2.5, v.zoom * (ev.deltaY < 0 ? 1.08 : 0.92)));
+      const z = Math.max(0.1, Math.min(2.5, v.zoom * (ev.deltaY < 0 ? 1.08 : 0.92)));
       const r = shell.getBoundingClientRect();
       state.topology.meta.viewport = { x: ev.clientX - r.left - p.x * z, y: ev.clientY - r.top - p.y * z, zoom: z };
       renderScene();
@@ -328,8 +342,10 @@
     });
 
     window.addEventListener("keydown", (ev) => {
+      if (ev.target.closest?.("input, textarea, select, [contenteditable=true]")) return;
+      if (state.readOnly || document.body.classList.contains("topology-modal-open")) return;
       if (ev.code === "Space") state.spaceDown = true;
-      if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === "0") {
+      if (!state.zoomLocked && (ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === "0") {
         ev.preventDefault();
         state.topology.meta.viewport = { x: 0, y: 0, zoom: 1 };
         renderScene();

@@ -116,6 +116,7 @@
       const liveRunning = probeOk && (nodeIsLiveRunning(n, ag, aid, runtimeStatus) || seqAnim);
 
       const el = document.createElement("div");
+      el.dataset.graphNode = n.id;
       el.className = "node structured-node tw-node"
         + (hasIn ? " has-in-port" : "")
         + (state.selection.nodes.has(n.id) ? " sel" : "")

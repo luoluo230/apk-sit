@@ -18,7 +18,7 @@
       state.mode = serverLocked;
       return;
     }
-    if (localLocked && ["edit", "run", "test"].includes(localLocked)) {
+    if (!meta?.workbench_mode_updated_at && localLocked && ["edit", "run", "test"].includes(localLocked)) {
       state.lockedMode = localLocked;
       state.mode = localLocked;
       return;
@@ -232,7 +232,7 @@
   }
 
   async function persistWorkbenchMode(opts) {
-    saveModeState();
+    if (state.readOnly) return false;
     const payload = Object.assign(currentScope(), {
       workbench_mode: state.mode,
       workbench_locked_mode: opts && Object.prototype.hasOwnProperty.call(opts, "lockedMode")
@@ -245,8 +245,17 @@
         state.topology.meta.workbench_mode = r.workbench_mode || state.mode;
         state.topology.meta.workbench_locked_mode = r.workbench_locked_mode != null ? r.workbench_locked_mode : (state.lockedMode || "");
         state.topology.meta.workbench_mode_updated_at = r.workbench_mode_updated_at || "";
+        saveModeState();
+        return true;
       }
-    } catch (_) {}
+      toast(r?.message || "模式保存失败，请重试", "error");
+    } catch (_) {
+      toast("模式保存失败，请重试", "error");
+    }
+    state.mode = state.topology.meta.workbench_mode || "edit";
+    state.lockedMode = state.topology.meta.workbench_locked_mode || "";
+    applyModeUI();
+    return false;
   }
 
   function trySetMode(next, opts) {
@@ -267,19 +276,21 @@
   }
 
   async function lockCurrentMode() {
+    if (state.readOnly) return;
     state.lockedMode = state.mode;
     applyModeUI();
+    if (!await persistWorkbenchMode({ lockedMode: state.lockedMode })) return;
     logMode("模式已锁定为" + (MODE_LABELS[state.lockedMode] || state.lockedMode));
     toast("已锁定 · " + (MODE_LABELS[state.lockedMode] || state.lockedMode), "ok");
-    await persistWorkbenchMode({ lockedMode: state.lockedMode });
   }
 
   async function unlockMode() {
+    if (state.readOnly) return;
     state.lockedMode = "";
     applyModeUI();
+    if (!await persistWorkbenchMode({ lockedMode: "" })) return;
     logMode("模式已解锁");
     toast("模式已解锁", "ok");
-    await persistWorkbenchMode({ lockedMode: "" });
   }
 
   function saveModeState() {
