@@ -150,7 +150,7 @@ def exercise_topology(cluster, nodes, key, directory):
     print("Portal Ops apply PASS: live readback and seven rejected changes preserved the running cluster", flush=True)
 
 
-def exercise_canvas(root, nodes, key, cluster, dependencies=None, agent_bin=None):
+def exercise_canvas(root, nodes, key, cluster, dependencies=None, agent_bin=None, telemetry=None):
     import logging
     from threading import Thread
     from playwright.sync_api import sync_playwright
@@ -228,6 +228,9 @@ def exercise_canvas(root, nodes, key, cluster, dependencies=None, agent_bin=None
             assert sync["ok"], (sync.get("status"), sync.get("message"))
             assert "cluster" not in sync["data"] and key not in saved.value.text()
             page.locator("#modeLog").get_by_text("拓扑已保存并同步", exact=False).first.wait_for()
+            if telemetry:
+                from ops_telemetry_cases import check_telemetry
+                check_telemetry(page, base, pid, env, cluster, telemetry)
             browser.close()
         read = OpsPlatformGateway().cluster(target, actor="isolated", reason="readback", ticket_id="verify")
         current = {s["ServerId"]: s for s in read["data"]["Servers"]}
@@ -261,9 +264,9 @@ def exercise_unity(root, args, cluster):
                     "-Bootstrap", fixture, "-Work", root], check=True)
 
 
-def run_browser(root, nodes, key, cluster, dependencies=None, agent_bin=None):
+def run_browser(root, nodes, key, cluster, dependencies=None, agent_bin=None, telemetry=None):
     from multiprocessing import get_context
-    worker = get_context("spawn").Process(target=exercise_canvas, args=(root, nodes, key, cluster, dependencies, agent_bin))
+    worker = get_context("spawn").Process(target=exercise_canvas, args=(root, nodes, key, cluster, dependencies, agent_bin, telemetry))
     worker.start()
     worker.join(240 if dependencies else 75)
     if worker.is_alive():
@@ -305,9 +308,9 @@ def run(root, args, stack):
     else:
         raise RuntimeError(checks)
     exercise_topology(cluster, nodes, key, exe.parent)
-    if args.canvas:
+    if args.canvas or args.telemetry:
         # Let Windows release all portal database handles before deleting the test directory.
-        run_browser(root, nodes, key, cluster)
+        run_browser(root, nodes, key, cluster, telemetry=args.telemetry)
     if args.broadcast:
         from gateway_notice_gate import run_notice_checks
         gateway_id = next(n["ServerId"] for n in nodes if n["Type"] == "Gateway")
@@ -327,6 +330,7 @@ def main():
     parser.add_argument("--unity", type=Path, help="Run the companion maclient Unity Editor test")
     parser.add_argument("--agent-bin", type=Path, help="Use the actual local ServerAgent executable to control Gateway")
     parser.add_argument("--broadcast", type=Path, help="Verify signed-in notice delivery from both GM portals")
+    parser.add_argument("--telemetry", type=Path, help="Compare live request counts and portal readback")
     parser.add_argument("--canvas", action="store_true", help="Save to the isolated cluster in Chrome")
     parser.add_argument("--lifecycle", action="store_true", help="Also start and stop the isolated gateway from Chrome")
     parser.add_argument("--mongo", type=Path, default=Path("C:/Program Files/MongoDB/Server/6.0/bin/mongod.exe"))

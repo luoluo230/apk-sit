@@ -154,6 +154,33 @@ class ServerPlanesOpsTests(unittest.TestCase):
         self.addCleanup(env.stop)
         return seen, url
 
+    def test_overview_distinguishes_zero_missing_and_failed_samples(self):
+        from services.ops_platform_gateway import OpsPlatformGateway
+
+        gateway = OpsPlatformGateway()
+        sample = dict(Qps=0, qps=9, P99Ms=0, CpuUsagePercent=0, MemoryUsageMb="NaN",
+                      DiskUsagePercent=-1, WindowSeconds=60, WindowRequests=0, LatencySampleCount=0)
+
+        def read(ok=True):
+            reply = dict(success=ok, data=dict(Telemetry=sample))
+            with patch.object(gateway, "_request", return_value=reply):
+                return gateway.build_node_overview(dict(id="loopback"), actor="test")
+
+        initial = read()
+        self.assertEqual((initial["qps"], initial["cpu"], initial["window_requests"]), (0, 0, 0))
+        for field in ("p99_ms", "memory_mb", "disk_percent"):
+            self.assertIsNone(initial[field])
+        sample.update(LatencySampleCount=1, WindowRequests=1)
+        self.assertEqual(read()["p99_ms"], 0)
+        failed = read(False)
+        for field in ("qps", "cpu", "window_requests", "p99_ms", "latency_samples"):
+            self.assertIsNone(failed[field])
+        sample.clear()
+        sample.update(qps=1.5, p99Ms=6)
+        legacy = read()
+        self.assertEqual((legacy["qps"], legacy["p99_ms"]), (1.5, 6))
+        self.assertIsNone(legacy["latency_samples"])
+
     def test_topology_graph_agent_and_deploy(self):
         seen, ops_url = self._local_ops_api()
         open_topology(TOPO_PROJECT, ENV, TOPO_ID, "测试拓扑", "admin")

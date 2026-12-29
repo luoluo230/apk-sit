@@ -57,8 +57,8 @@ def platform_task(page, name):
         dialog.wait_for(state="hidden")
         assert field.is_enabled()
     elif name == "ops":
-        page.press("#opDetails summary", "Enter")
-        assert page.is_visible("#opDetails[open]")
+        page.press('[aria-controls="opDetails"]', "Enter")
+        assert page.is_visible("#opDetails")
         assert "default-qa" in page.get_attribute("#opTopology", "href")
     elif name == "actions":
         assert page.is_disabled("#btnValidate")

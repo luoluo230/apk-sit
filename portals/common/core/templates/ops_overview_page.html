@@ -1,13 +1,13 @@
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
 <link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-2">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-11">
 {% set base = "/admin/projects/" ~ project_id ~ "/" %}
 {% set query = "?env_key=" ~ (env_key|urlencode) %}
 {% macro tile(icon, color, title, detail, text, href) %}
   <article class="record-card">
     <h2><i class="record-tag {{ color }}" style="--symbol:url(/static/project_ui/svg/nav_{{ icon }}.svg)"></i>{{ title }}</h2>
     <p>{{ detail }}</p>
-    <a href="{{ href }}">{{ text }}　›</a>
+    <a href="{{ href }}"{% if href == '#opDetails' %} aria-expanded="false" aria-controls="opDetails"{% endif %}>{{ text }}　›</a>
   </article>
 {% endmacro %}
 <section class="record-page op-view op-home" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
@@ -36,8 +36,14 @@
     {{ tile('audit_log','green','操作日志','追溯操作人、目标、时间和结果。','查看日志',base ~ 'audit-log' ~ query) }}
     {% endif %}
   </div>
-  <details class="record-card" id="opDetails">
-    <summary>运行详情</summary>
+  <section class="record-card" id="opDetails" aria-labelledby="opDetailsHeading" hidden>
+    <div class="op-repairs">
+      <h2 id="opDetailsHeading" tabindex="-1">运行详情</h2>
+      <button id="opRefresh" type="button" class="record-btn" disabled>刷新</button>
+      <button id="opClose" type="button" class="record-btn">收起</button>
+    </div>
+    <p>节点统计仅包含当前项目环境已启用的监测目标。每 30 秒刷新一次。</p>
+    <div id="opSamples" role="status">正在读取运行数据…</div>
     <div>当前健康率 <b id="kpiSla">—</b>　退化节点 <b id="kpiDegraded">—</b>　离线节点 <b id="kpiOffline">—</b>　告警数量 <b id="kpiAlerts">—</b></div>
     <p id="eventSummary">正在读取事件…</p>
     <div class="op-repairs">
@@ -47,8 +53,8 @@
       {% endif %}
       {% if approval_allowed %}<a class="record-btn" href="/admin/approval{{ query }}&amp;project_id={{ project_id|urlencode }}">审批中心</a>{% endif %}
     </div>
-  </details>
+  </section>
   <div id="opFeedback" role="status"></div>
 </section>
 <script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
-<script src="/static/ops_platform_overview.js?v=20261230-1"></script>
+<script src="/static/ops_platform_overview.js?v=20261230-11"></script>

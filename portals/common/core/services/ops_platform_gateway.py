@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -244,13 +245,18 @@ class OpsPlatformGateway:
         return "UNKNOWN"
 
     @staticmethod
-    def _safe_num(value: Any, default: float = -1.0) -> float:
-        try:
-            if value is None:
-                return default
-            return float(value)
-        except Exception:
-            return default
+    def _measurement(values, *keys):
+        for key in keys:
+            value = values.get(key)
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                number = float(value)
+            except (ValueError, TypeError, OverflowError):
+                continue
+            if math.isfinite(number) and number >= 0:
+                return int(number) if number.is_integer() else number
+        return None
 
     def build_node_overview(self, node: Dict[str, Any], *, actor: str) -> Dict[str, Any]:
         reason = "ops overview"
@@ -266,13 +272,10 @@ class OpsPlatformGateway:
 
         runtime_data = runtime.get("data") if isinstance(runtime.get("data"), dict) else {}
         telemetry = runtime_data.get("Telemetry") if isinstance(runtime_data.get("Telemetry"), dict) else runtime_data.get("telemetry")
-        telemetry = telemetry if isinstance(telemetry, dict) else {}
-
-        cpu = self._safe_num(telemetry.get("CpuUsagePercent") or telemetry.get("cpu") or telemetry.get("CPU"), -1)
-        mem = self._safe_num(telemetry.get("MemoryUsageMb") or telemetry.get("memoryMb") or telemetry.get("memory"), -1)
-        disk = self._safe_num(telemetry.get("DiskUsagePercent") or telemetry.get("diskUsagePercent") or telemetry.get("disk"), -1)
-        qps = self._safe_num(telemetry.get("Qps") or telemetry.get("qps"), -1)
-        p99 = self._safe_num(telemetry.get("P99Ms") or telemetry.get("p99Ms"), -1)
+        telemetry = telemetry if runtime.get("success") and isinstance(telemetry, dict) else {}
+        measure = self._measurement
+        samples = measure(telemetry, "LatencySampleCount", "latencySampleCount")
+        p99 = measure(telemetry, "P99Ms", "p99Ms")
 
         sid = str(node.get("server_id") or "").strip()
         node_state = self._pick_server_state(cluster, sid)
@@ -300,11 +303,14 @@ class OpsPlatformGateway:
             "status": status,
             "health_ok": health_ok,
             "ready_ok": ready_ok,
-            "qps": (None if qps < 0 else qps),
-            "p99_ms": (None if p99 < 0 else p99),
-            "cpu": (None if cpu < 0 else cpu),
-            "memory_mb": (None if mem < 0 else mem),
-            "disk_percent": (None if disk < 0 else disk),
+            "qps": measure(telemetry, "Qps", "qps"),
+            "p99_ms": None if samples == 0 else p99,
+            "latency_samples": samples,
+            "window_seconds": measure(telemetry, "WindowSeconds", "windowSeconds"),
+            "window_requests": measure(telemetry, "WindowRequests", "windowRequests"),
+            "cpu": measure(telemetry, "CpuUsagePercent", "cpu", "CPU"),
+            "memory_mb": measure(telemetry, "MemoryUsageMb", "memoryMb", "memory"),
+            "disk_percent": measure(telemetry, "DiskUsagePercent", "diskUsagePercent", "disk"),
             "last_heartbeat": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z") if health_ok else None,
             "recent_change": "-",
             "raw": {
