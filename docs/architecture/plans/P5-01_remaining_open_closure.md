@@ -186,7 +186,7 @@ py -3 portals/common/core/scripts/postgres_compose_pytest_gate.py
 - [x] `OPEN-2026-11-10-19`：channel ID registry — **DONE**
 - [x] `OPEN-2026-11-10-20`：**DONE** — 交付 UI 可见文案「环境」
 - [x] `C-P1-1`：**DONE** — 本仓 gate；maclient Out
-- [ ] `C-P1-2`：跨仓 — **BLOCKED**（不可抗）
+- [ ] `C-P1-2` **PARTIAL**。2026-12-29 已可访问 maclient，d6e59134 与 live12.log 验证编辑器握手，待按 P2-02 核对配置写入和发布构建。
 - [x] `GAP-P2-01-S5-01`：Annex Out — `P2-01` Step 5 + `GAP-P2-01-S5-01.json`
 
 ---
@@ -249,7 +249,7 @@ py -3 portals/common/core/scripts/postgres_compose_pytest_gate.py
 | Wave 1 | **DONE** | 本机项闭环；Docker compose → BLOCKED |
 | Wave 2 | **DONE** | Jenkins/DevStack/E2E-02/Prometheus 本机 scrape 均 DONE |
 | Wave 3 | **BLOCKED** | 签字表已出；**待产品签字** → COMM-P2-7 / OPEN-15 |
-| Wave 4 | **DONE** | 本仓架构项 DONE；仅 C-P1-2 跨仓 BLOCKED |
+| Wave 4 | **PARTIAL** | 本仓原架构项已验，C-P1-2 配置来源可继续在 maclient 核对 |
 | Wave 5 | **BLOCKED** | 预演 runbook + WAVE-5-PREP；**生产签字仍 BLOCKED** |
 
 整包 **未** 宣称商业/生产全绿。本机可推进项已空；余项均为不可抗 BLOCKED。
