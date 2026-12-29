@@ -41,8 +41,14 @@ def check_records(page, base, out):
     mine.get_by_text("版本-00", exact=True).click()
     detail = page.locator("#approvalDetail")
     assert ids[0] in page.url and "版本-00" in detail.inner_text()
-    detail.get_by_text("返回列表").click()
-    page.reload()
+    back = detail.get_by_text("返回列表")
+    target = back.evaluate("link => link.href")
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=20000) as returned:
+        back.click()
+    assert returned.value.ok and page.url == target and not detail.count()
+    assert "版本-00" in mine.inner_text()
+    response = page.reload(wait_until="domcontentloaded", timeout=20000)
+    assert response.ok and page.url == target and not detail.count()
     assert "mine_page=6" in page.url and "pending_page=1" in page.url
     assert "版本-00" in mine.inner_text()
     page.select_option('[name="urgent"]', "1")

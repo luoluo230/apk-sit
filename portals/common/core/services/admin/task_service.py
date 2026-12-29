@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Dict, Tuple
 
 from data.notifications import add_notification
 from data.settings import set_task_plan
 from repositories.admin import tasks_repo
+from services.release.env_registry import get_project_env_defs, list_project_env_keys
 
 TASK_STATUSES = [
     ("abandoned", "已作废"),
@@ -92,8 +93,13 @@ def list_tasks(project_id: str, username: str) -> Tuple[Dict[str, Any], int]:
     }
     soon_days = 3
     out = []
+    environments = {row["env_key"]: row for row in get_project_env_defs(project_id)}
     for t in tasks:
         t = dict(t)
+        if key := t.get("env_key"):
+            env = environments.get(key) or {}
+            t["environment_label"] = env.get("label") or key
+            t["environment_inactive"] = not env.get("enabled")
         try:
             u = int(t.get("urgency", 1))
             t["urgency"] = max(1, min(5, u))
@@ -132,6 +138,32 @@ def list_tasks(project_id: str, username: str) -> Tuple[Dict[str, Any], int]:
     return {"tasks": out, "can_create": can_change, "my_username": username, "participants": members, "stats": stats}, 200
 
 
+def _task_schedule(project_id, data, previous=None):
+    previous = previous or {}
+    fields = {}
+    if "env_key" in data:
+        key = data["env_key"]
+        if not isinstance(key, str) or (key and key not in list_project_env_keys(project_id)):
+            raise ValueError("任务环境不存在或未启用，请重新选择")
+        fields["env_key"] = key
+    if "start_time" in data or "end_time" in data:
+        for name in ("start_time", "end_time"):
+            if name not in data:
+                continue
+            value = data[name]
+            try:
+                if not isinstance(value, str) or (value and date.fromisoformat(value).isoformat() != value):
+                    raise ValueError
+            except ValueError:
+                raise ValueError("请填写有效日期，格式为 YYYY-MM-DD") from None
+            fields[name] = value
+        start = fields.get("start_time", previous.get("start_time") or "")
+        end = fields.get("end_time", previous.get("end_time") or "")
+        if start and end and start[:10] > end[:10]:
+            raise ValueError("完成日期不能早于开始日期")
+    return fields
+
+
 @tasks_repo.mutate
 def create_task(project_id: str, username: str, data: Dict[str, Any], *, rows) -> Tuple[Dict[str, Any], int]:
     if not tasks_repo.has_project(project_id) or not tasks_repo.can_edit(project_id, username):
@@ -165,12 +197,17 @@ def create_task(project_id: str, username: str, data: Dict[str, Any], *, rows) -
     if urgency < 1 or urgency > 5:
         urgency = 1
 
+    try:
+        schedule = _task_schedule(project_id, data)
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
     task = {
         "id": task_id,
         "title": title,
         "content": (data.get("content") or "").strip(),
-        "start_time": (data.get("start_time") or "").strip(),
-        "end_time": (data.get("end_time") or "").strip(),
+        "start_time": "",
+        "end_time": "",
+        **schedule,
         "created_by": username,
         "created_at": now_iso,
         "current_assignee": assign_to_user,
@@ -292,10 +329,10 @@ def update_task(project_id: str, task_id: str, username: str, data: Dict[str, An
             return {"error": "任务名称不能为空"}, 400
     if data.get("content") is not None:
         task["content"] = (data.get("content") or "").strip()
-    if data.get("start_time") is not None:
-        task["start_time"] = (data.get("start_time") or "").strip()
-    if data.get("end_time") is not None:
-        task["end_time"] = (data.get("end_time") or "").strip()
+    try:
+        task.update(_task_schedule(project_id, data, task))
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
     if data.get("urgency") is not None:
         try:
             u = int(data.get("urgency", 1))

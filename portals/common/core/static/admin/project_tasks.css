@@ -26,7 +26,7 @@
 .team-tasks #taskList.task-cards {grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr))}
 .team-tasks .team-task {
   min-width:0;border:1px solid #dce4f0;background:white;border-radius:12px;padding:24px;
-  display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere;
+  display:flex;flex-direction:column;gap:18px;overflow-wrap:anywhere;
 }
 .team-tasks .team-task:hover {border-color:#b2c8ed}
 .team-tasks .team-task:has(.task-check:checked) {border-color:#2059d3;background:#f8faff}
@@ -37,7 +37,11 @@
 .team-tasks .task-description {color:#526481;margin:0;white-space:pre-wrap}
 .team-tasks .task-description.short {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .team-tasks .task-foot {justify-content:space-between;margin-top:auto}
-.team-tasks .task-meta {gap:10px;color:#526481}
+.team-tasks .task-meta {gap:12px;color:#1c2b45;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.team-tasks .task-environment,.team-tasks .task-dates {font-size:13px}
+.team-tasks select:is(#editTaskEnv,#newTaskEnv) {width:100%;max-width:100%;min-width:0}
+.team-tasks .task-avatar.green {background:#e3f6ef;color:#087157}
+.team-tasks .task-avatar.amber {background:#fff4dc;color:#915300}
 .team-tasks .task-avatar {display:grid;place-items:center;width:32px;height:32px;background:#e1ebff;color:#2059d3;border-radius:50%;font-weight:bold}
 .team-tasks .task-actions button,.team-tasks .task-file {color:#2059d3;background:none;font:inherit;font-weight:bold;padding:0;border:0;cursor:pointer}
 .team-tasks .task-actions button:hover {text-decoration:underline}

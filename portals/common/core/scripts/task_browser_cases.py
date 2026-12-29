@@ -138,8 +138,24 @@ def check_task_controls(page, peer, base, out, pid, username):
 
     route = "/admin/projects/" + pid + "/tasks"
     today = date.today()
+    def submit(endpoint, data, method, error=None):
+        status, body = page.evaluate("""async ([path, data, method]) => {
+          const res = await fetch(path, {method, headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
+          return [res.status, await res.json()];
+        }""", [endpoint, data, method])
+        if error:
+            assert status == 400 and error in body["error"], (status, body)
+        else:
+            assert status == 200 and body["success"], (status, body)
+
+    for patch in ({"env_key": "nonexistent"}, {"env_key": ["development"]},
+                  {"start_time": "2026-02-29"}, {"end_time": "2026-2-7"},
+                  {"start_time": "2027-03-01", "end_time": "2027-02-28"}):
+        submit(route + "/create", {"title": "无效输入", **patch}, "POST",
+               "任务环境" if "env_key" in patch else "日期")
     for days in (-1, 0, 3, 4):
         post(page, route + "/create", {"title": f"任务 {days}", "assign_to_user": "林遥",
+                                       "env_key": "development" if days == 3 else "",
                                        "end_time": (today + timedelta(days=days)).isoformat()})
     page.route("**" + route + "/list", lambda r: r.abort(), times=1)
     page.goto(base + route)
@@ -188,6 +204,10 @@ def check_task_controls(page, peer, base, out, pid, username):
     page.click("#btnOpenCreateTask")
     title = "检查原文 <b>样本</b>"
     page.fill("#newTaskTitle", title)
+    assert page.input_value("#newTaskEnv") == ""
+    page.select_option("#newTaskEnv", "development")
+    page.fill("#newTaskStart", today.isoformat())
+    page.fill("#newTaskEnd", (today + timedelta(days=5)).isoformat())
     page.select_option("#newTaskAssignUser", "林遥")
     proof = "附件内容核验".encode()
     with page.expect_response("**/tasks/upload") as uploaded:
@@ -214,6 +234,7 @@ def check_task_controls(page, peer, base, out, pid, username):
     page.click("#btnCreateTask")
     page.locator(".p7-notice[role=alert]").wait_for()
     assert page.is_visible("#createTaskModal") and page.input_value("#newTaskTitle") == title
+    assert page.input_value("#newTaskEnv") == "development"
     with page.expect_response("**/tasks/create") as response:
         page.locator("#btnCreateTask").evaluate("el => {el.click();el.click()}")
     assert response.value.ok
@@ -223,9 +244,37 @@ def check_task_controls(page, peer, base, out, pid, username):
     assert page.locator("#taskList strong").filter(has_text=title).count() == 1
     assert card.locator(".task-file").get_attribute("href") == file_url
     card.get_by_text("编辑", exact=True).click()
+    assert page.input_value("#editTaskEnv") == "development"
+    assert "开发环境" in card.inner_text()
+    item = base + route + "/" + task_id
+    def current():
+        rows = page.request.get(base + route + "/list").json()["tasks"]
+        return next(t for t in rows if t["id"] == task_id)
+
+    before = current()
+    assert before["env_key"] == "development"
+    for patch in (dict(env_key="unknown"), dict(end_time=(today-timedelta(days=1)).isoformat())):
+        submit(item, dict(title="错误修改", **patch), "PUT", "任务环境" if "env_key" in patch else "日期")
+        assert current() == before
+    submit(item, {"title": title}, "PUT")
+    assert current()["env_key"] == "development"
+    page.select_option("#editTaskEnv", "testing")
     page.fill("#editTaskTitle", "重命名后的测试")
     page.locator("#editTaskModal .pm-modal-foot").get_by_text("保存", exact=True).click()
     card.get_by_text("重命名后的测试", exact=True).wait_for()
+    page.reload()
+    card.get_by_text("测试环境", exact=True).wait_for()
+    assert current()["env_key"] == "testing"
+    page.fill("#taskFilter", "测试环境")
+    assert page.locator("#taskList .team-task").count() == 1
+    page.fill("#taskFilter", "")
+    page.screenshot(path=out / "task-environment.png", full_page=True)
+    card.get_by_text("编辑", exact=True).click()
+    page.select_option("#editTaskEnv", "")
+    page.locator("#editTaskModal .pm-modal-foot").get_by_text("保存", exact=True).click()
+    card.locator(".task-environment").wait_for(state="detached")
+    assert current()["env_key"] == ""
+    print("Task dates, environment, atomic rejection, reload, search and clear PASS", flush=True)
     card.get_by_text("评论 (0)", exact=True).click()
     page.fill("#newCommentContent", "看板 <b>文字</b>")
     page.click("#btnAddComment")

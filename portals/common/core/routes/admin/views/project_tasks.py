@@ -5,11 +5,14 @@ import json
 from html import escape
 
 from services.admin import task_service
+from services.release.env_registry import get_project_env_defs
 
 from models.data import can_edit_project, can_view_project
 from repositories.admin.tasks_repo import get_project
 from services.admin.task_service import role_to_first_assignee
-from routes.admin.views.my_tasks import TASK_STATUSES
+from routes.admin.views.my_tasks import TASK_STATUSES as PERSONAL_TASK_STATUSES
+
+TASK_STATUSES = [(key, "待开始" if key == "not_started" else label) for key, label in PERSONAL_TASK_STATUSES]
 
 def _project_tasks_stats_html(project_id, project_name):
     status_list = json.dumps([{'id': k, 'label': v} for k, v in TASK_STATUSES])
@@ -103,9 +106,13 @@ fetch("/admin/projects/"+PROJECT_ID_STATS+"/tasks/list", { credentials: "same-or
 
 
 def _project_tasks_html(project_id, status_opts, participants_opts):
+    environment_opts = '<option value="">未指定</option>' + "".join(
+        '<option value="%s">%s</option>' % (escape(env["env_key"]), escape(env["label"]))
+        for env in get_project_env_defs(project_id) if env.get("enabled")
+    )
     return '''
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/project_tasks.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/project_tasks.css?v=20261230-4">
 <div class="record-page team-tasks">
     <div class="record-heading">
         <h1>项目任务</h1>
@@ -145,9 +152,10 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
             <div class="pm-modal-body">
                 <div class="studio-form-grid">
                     <div class="studio-form-field studio-form-field--full"><label>任务名称</label><input type="text" id="newTaskTitle" placeholder="任务名称"></div>
-                    <div class="studio-form-field studio-form-field--full"><label>流转给</label><select id="newTaskAssignUser"><option value="">请选择</option>''' + participants_opts + '''</select></div>
-                    <div class="studio-form-field"><label>开始时间</label><input type="date" id="newTaskStart"></div>
-                    <div class="studio-form-field"><label>完成时间</label><input type="date" id="newTaskEnd"></div>
+                    <div class="studio-form-field"><label for="newTaskAssignUser">流转给</label><select id="newTaskAssignUser"><option value="">请选择</option>''' + participants_opts + '''</select></div>
+                    <div class="studio-form-field"><label for="newTaskEnv">任务环境</label><select class="studio-field" id="newTaskEnv">''' + environment_opts + '''</select></div>
+                <div class="studio-form-field"><label for="newTaskStart">开始时间</label><input type="date" id="newTaskStart"></div>
+                    <div class="studio-form-field"><label for="newTaskEnd">完成时间</label><input type="date" id="newTaskEnd"></div>
                     <div class="studio-form-field studio-form-field--full"><label>紧急程度</label>
                         <div id="newTaskUrgency" class="studio-urgency">
                             <button type="button" class="urgency-star is-on" data-urgency="1">1</button>
@@ -223,8 +231,9 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
             <div class="studio-form-grid">
                 <div class="studio-form-field studio-form-field--full"><label>任务名称</label><input type="text" id="editTaskTitle" class="studio-field"></div>
                 <div class="studio-form-field studio-form-field--full"><label>具体内容</label><textarea id="editTaskContent" rows="3" class="studio-field"></textarea></div>
-                <div class="studio-form-field"><label>开始时间</label><input type="date" id="editTaskStart" class="studio-field"></div>
-                <div class="studio-form-field"><label>完成时间</label><input type="date" id="editTaskEnd" class="studio-field"></div>
+                <div class="studio-form-field studio-form-field--full"><label for="editTaskEnv">任务环境</label><select class="studio-field" id="editTaskEnv">''' + environment_opts + '''</select></div>
+                <div class="studio-form-field"><label for="editTaskStart">开始时间</label><input type="date" id="editTaskStart" class="studio-field"></div>
+                <div class="studio-form-field"><label for="editTaskEnd">完成时间</label><input type="date" id="editTaskEnd" class="studio-field"></div>
                 <div class="studio-form-field studio-form-field--full"><label>紧急程度</label><div id="editTaskUrgency" class="studio-urgency"><button type="button" class="edit-urgency-star is-on" data-urgency="1">1</button><button type="button" class="edit-urgency-star" data-urgency="2">2</button><button type="button" class="edit-urgency-star" data-urgency="3">3</button><button type="button" class="edit-urgency-star" data-urgency="4">4</button><button type="button" class="edit-urgency-star" data-urgency="5">5</button></div><input type="hidden" id="editTaskUrgencyVal" value="1"></div>
                 <div id="editTaskStatusAssigneeWrap" class="studio-form-field studio-form-field--full hidden"><div class="studio-form-grid"><div class="studio-form-field"><label>状态</label><select id="editTaskStatus" class="studio-field"></select></div><div class="studio-form-field"><label>当前负责人</label><select id="editTaskAssignee" class="studio-field"></select></div></div></div>
                 <div class="studio-form-field studio-form-field--full"><label>附件</label><div id="editTaskAttachmentList" class="studio-hint"></div><input type="file" id="editTaskFileInput" multiple><span class="studio-hint">可传图片或文件</span></div>
@@ -236,7 +245,7 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
 </div>
 <script src="/static/admin/task_navigation.js?v=20261230-4"></script>
 <script src="/static/admin/project_task_actions.js?v=20261230-2"></script>
-<script src="/static/admin/project_task_list.js?v=20261230-3"></script>
+<script src="/static/admin/project_task_list.js?v=20261230-4"></script>
 <script>
 var PROJECT_ID = ''' + json.dumps(project_id).replace('<', '\\u003c') + ''';
 var STATUS_LABELS = ''' + json.dumps(dict(TASK_STATUSES)).replace('<', '\\u003c') + ''';
@@ -267,7 +276,7 @@ function loadTasks(){
 }
 function renderTasks(tasks){ TaskCards.render(tasks); }
 var btnOpenCreate = document.getElementById('btnOpenCreateTask');
-if(btnOpenCreate) btnOpenCreate.onclick=function(){ document.getElementById('newTaskTitle').value=''; document.getElementById('newTaskContent').value=''; var s=document.getElementById('newTaskStart'); var e=document.getElementById('newTaskEnd'); if(s)s.value=''; if(e)e.value=''; var createContent=document.getElementById('createTaskModalContent')||document.querySelector('#createTaskModalContent'); setUrgencyStars(createContent, '.urgency-star', 1, 'newTaskUrgencyVal'); window._newTaskAttachments=[]; var list=document.getElementById('newTaskAttachmentList'); if(list) list.innerHTML=''; document.getElementById('createTaskModal').classList.remove('is-hidden'); };
+if(btnOpenCreate) btnOpenCreate.onclick=function(){ document.getElementById('newTaskEnv').value=''; document.getElementById('newTaskTitle').value=''; document.getElementById('newTaskContent').value=''; var s=document.getElementById('newTaskStart'); var e=document.getElementById('newTaskEnd'); if(s)s.value=''; if(e)e.value=''; var createContent=document.getElementById('createTaskModalContent')||document.querySelector('#createTaskModalContent'); setUrgencyStars(createContent, '.urgency-star', 1, 'newTaskUrgencyVal'); window._newTaskAttachments=[]; var list=document.getElementById('newTaskAttachmentList'); if(list) list.innerHTML=''; document.getElementById('createTaskModal').classList.remove('is-hidden'); };
 var btnCreateTask = document.getElementById('btnCreateTask');
 if(btnCreateTask) btnCreateTask.onclick=function(){
     var title = document.getElementById('newTaskTitle').value.trim();
@@ -277,6 +286,7 @@ if(btnCreateTask) btnCreateTask.onclick=function(){
     var startEl = document.getElementById('newTaskStart'); var endEl = document.getElementById('newTaskEnd');
     var urgencyEl = document.getElementById('newTaskUrgencyVal'); var urgency = urgencyEl ? Math.max(1, Math.min(5, parseInt(urgencyEl.value,10)||1)) : 1;
     var payload = { title: title, content: document.getElementById('newTaskContent').value.trim(), assign_to_user: assignUser, start_time: startEl ? startEl.value : '', end_time: endEl ? endEl.value : '', urgency: urgency, attachments: window._newTaskAttachments || [] };
+    payload.env_key = document.getElementById('newTaskEnv').value;
     return TaskActions.create(payload);
 };
 var btnBatchDelete = document.getElementById('btnBatchDelete');
@@ -346,6 +356,16 @@ function openEditTask(id){
   window._editTaskId=id;
   document.getElementById('editTaskTitle').value=t.title||'';
   document.getElementById('editTaskContent').value=t.content||'';
+  var env = document.getElementById("editTaskEnv");
+  env.querySelector("option[data-inactive]")?.remove();
+  env.value = t.env_key || "";
+  if (t.env_key && (!env.value || t.environment_inactive)) {
+    var inactive = new Option((t.environment_label || t.env_key) + "（已停用，请重选）", t.env_key);
+    inactive.dataset.inactive = "1";
+    inactive.disabled = true;
+    env.add(inactive);
+    inactive.selected = true;
+  }
   document.getElementById('editTaskStart').value=(t.start_time||'').slice(0,10);
   document.getElementById('editTaskEnd').value=(t.end_time||'').slice(0,10);
   var raw=t.urgency; var u=Math.max(1, Math.min(5, (typeof raw==='number'&&!isNaN(raw)) ? raw : (parseInt(raw,10)||Number(raw)||1)));
@@ -402,6 +422,7 @@ function saveEditTask(){
   var urgencyEl=document.getElementById('editTaskUrgencyVal'); var urgency=urgencyEl ? Math.max(1, Math.min(5, parseInt(urgencyEl.value,10)||1)) : 1;
   var payload={ title: document.getElementById('editTaskTitle').value.trim(), content: document.getElementById('editTaskContent').value.trim(), start_time: document.getElementById('editTaskStart').value, end_time: document.getElementById('editTaskEnd').value, urgency: urgency, attachments: window._editTaskAttachments||[] };
   if(task&&task.can_edit_status_assignee){ payload.status=document.getElementById('editTaskStatus').value; payload.current_assignee=document.getElementById('editTaskAssignee').value; }
+  payload.env_key = document.getElementById("editTaskEnv").value;
   return TaskActions.edit(id, payload);
 }
 TaskNavigation.init();

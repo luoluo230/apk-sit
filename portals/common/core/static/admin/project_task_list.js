@@ -14,7 +14,7 @@ window.TaskCards = (() => {
     const deadline = field("taskFilterOverdue").value;
     const rows = tasks.filter(task =>
       (!window._showOnlyMine || task.current_assignee === window._myUsername) &&
-      (!term || [task.title, task.content].some(text => (text || "").toLowerCase().includes(term))) &&
+      (!term || [task.title, task.content, task.environment_label].some(text => (text || "").toLowerCase().includes(term))) &&
       (!status || task.status === status) && (!urgency || task.urgency === urgency) &&
       (!deadline || task.deadline_state === deadline));
     const key = field("taskSortBy").value;
@@ -52,7 +52,15 @@ window.TaskCards = (() => {
       && !url.includes(String.fromCharCode(92)) && !url.includes("..");
   }
 
-  function card(task, compact) {
+  function shortDate(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return value;
+    const [, year, month, day] = match;
+    const prefix = Number(year) === new Date().getFullYear() ? "" : year + " 年 ";
+    return prefix + Number(month) + " 月 " + Number(day) + " 日";
+  }
+
+  function card(task, compact, colors) {
     const li = element("li", "team-task");
     li.dataset.taskId = task.id;
     const head = element("div", "task-head");
@@ -64,7 +72,7 @@ window.TaskCards = (() => {
       head.append(check);
     }
     head.append(element("strong", "", task.title));
-    const tone = {in_progress: "blue", pending_review: "amber", review_failed: "red",
+    const tone = {not_started: "amber", in_progress: "blue", pending_review: "amber", review_failed: "red",
       done: "green", review_passed: "green"}[task.status] || "muted";
     head.append(element("span", "record-tag " + tone, STATUS_LABELS[task.status] || task.status));
     li.append(head);
@@ -85,11 +93,21 @@ window.TaskCards = (() => {
     const foot = element("div", "task-foot");
     const meta = element("div", "task-meta");
     const name = task.current_assignee || "未分配";
-    const avatar = element("span", "task-avatar", Array.from(name)[0]);
+    const avatar = element("span", "task-avatar " + (colors.get(name) || "blue"), Array.from(name)[0]);
     avatar.setAttribute("aria-hidden", "true");
-    meta.append(avatar, element("span", "", name));
+    meta.append(avatar, element("b", "task-person", name));
     const dates = [task.start_time, task.end_time].filter(Boolean);
-    if (dates.length) meta.append(element("span", "", (dates.length === 2 ? "" : task.end_time ? "截止 " : "开始 ") + dates.join(" 至 ")));
+    if (task.env_key) {
+      const suffix = task.environment_inactive ? "（已停用，请重选）" : "";
+      meta.append(element("span", task.environment_inactive ? "record-tag amber" : "task-environment",
+        (task.environment_label || task.env_key) + suffix));
+    }
+    if (dates.length) {
+      const prefix = dates.length === 2 ? "" : task.end_time ? "截止 " : "开始 ";
+      const summary = element("span", "task-dates", prefix + dates.map(shortDate).join(" 至 "));
+      summary.title = prefix + dates.join(" 至 ");
+      meta.append(summary);
+    }
     if (task.urgency > 1) meta.append(element("span", "record-tag " +
       (task.urgency === 5 ? "red" : task.urgency === 4 ? "amber" : "muted"), "紧急 " + task.urgency));
     if (task.deadline_state === "overdue") meta.append(element("span", "record-tag red", "已超时"));
@@ -103,7 +121,11 @@ window.TaskCards = (() => {
     const list = field("taskList");
     const compact = window._taskViewMode === "thumb";
     list.className = compact ? "task-cards" : "task-rows";
-    const rows = TaskNavigation.slice(filtered(tasks)).map(task => card(task, compact));
+    const colors = new Map();
+    for (const {current_assignee: name} of tasks) {
+      if (name && !colors.has(name)) colors.set(name, ["blue", "green", "amber"][colors.size % 3]);
+    }
+    const rows = TaskNavigation.slice(filtered(tasks)).map(task => card(task, compact, colors));
     list.replaceChildren(...rows);
     if (!rows.length) list.append(element("li", "studio-empty", "暂无任务，请检查筛选条件或稍后再试。"));
     TaskNavigation.focusTarget();

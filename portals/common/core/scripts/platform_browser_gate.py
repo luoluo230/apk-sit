@@ -464,6 +464,8 @@ def main(out):
             if "--task-controls" in sys.argv:
                 from task_browser_cases import check_task_controls
                 check_task_controls(page, peer, base, out, PID, USER)
+                from task_design_cases import check_task_design
+                check_task_design(page, base, out)
                 return
             if "--tasks" in sys.argv:
                 from task_browser_cases import check_tasks
