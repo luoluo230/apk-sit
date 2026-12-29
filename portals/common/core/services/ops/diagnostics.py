@@ -139,6 +139,16 @@ def _current_action_selection(payload):
     target = matches[0]
     if target["target_type"] == "topology" and not payload.get("topology_id"):
         return False
+    displayed_id = target.get("service_id") or target.get("node_id") or ""
+    if "target" in payload and payload["target"] != displayed_id:
+        return False
+    body = payload.get("payload") or {}
+    if not isinstance(body, dict):
+        return False
+    bindings = {"desired_agent_id": "agent_id", "desired_service_id": "service_id",
+                "desired_server_id": "service_id", "topology_node_id": "node_id", "dispatch_node_id": "node_id"}
+    if any(key in body and body[key] != target.get(field, "") for key, field in bindings.items()):
+        return False
     for field in ("target_type", "node_id", "service_id", "agent_id", "topology_id"):
         actual = str(target.get(field) or "")
         if field in payload and str(payload[field] or "") != actual:

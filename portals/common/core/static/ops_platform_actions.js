@@ -57,7 +57,7 @@
         const val=String(a.value||a.action||a.action_type||'');
         const label=ACTION_ZH[val]||a.label||val;
         const risk=String(a.risk||'low');
-        return '<option value="'+esc(val)+'" data-risk="'+esc(risk)+'" data-approval="'+String(a.require_approval === true)+'">'+esc(label)+'</option>';
+        return '<option value="'+esc(val)+'" data-observe="'+String(gid==="observe")+'" data-risk="'+esc(risk)+'" data-approval="'+String(a.require_approval === true)+'">'+esc(label)+'</option>';
       }).join('');
       return '<optgroup label="'+esc(GROUP_ZH[gid]||first.group||gid)+'">'+opts+'</optgroup>';
     }).join('');
@@ -93,16 +93,28 @@
   }
 
   async function loadBasics(){
-    const [targetsResp,catalog,events]=await Promise.all([
+    const [targetsResp,catalog]=await Promise.all([
       OpsApi.loadActionTargets(state.projectId, state.envKey),
-      OpsApi.loadActionCatalog(),
-      OpsApi.loadEvents(30, state)
+      OpsApi.loadActionCatalog()
     ]);
     state.targets=(targetsResp&&targetsResp.targets)||[];
     state.catalog=(catalog.actions||catalog.catalog||catalog.data||[]);
     renderCatalog();
     controls.initialize(targetsResp.ok && catalog.ok);
-    renderEvents(events);
+  }
+
+  async function refreshEvents(){
+    const button = $("refreshEvents");
+    if (button.disabled) return;
+    button.disabled = true;
+    $("execEvents").textContent = "正在加载最近事件…";
+    try {
+      renderEvents(await OpsApi.loadEvents(30, state));
+    } catch {
+      renderEvents({ok:false});
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function renderEvents(events){
@@ -129,7 +141,10 @@
 
   async function run(mode){
     const req=buildRequest();
-    const d=mode==='validate'?await OpsApi.validateAction(req):(mode==='approval'?await OpsApi.createActionApproval(req):await OpsApi.executeAction(req));
+    const preflight = mode === "validate" || mode === "risk";
+    const operation = {validate:OpsApi.validateAction, risk:OpsApi.validateAction,
+      approval:OpsApi.createActionApproval, execute:OpsApi.executeAction}[mode];
+    const d = await operation(req);
     const raw=JSON.stringify(d,null,2);
     const out=$('execOutput');
     if(out){
@@ -139,16 +154,20 @@
     }
     $("execRawWrap").hidden = false;
     const queued = d.ok && mode === "execute" && (d.result?.queued || d.data?.status === "PENDING");
-    const awaitingApproval = d.ok && mode === "validate" && d.require_approval && !d.approved;
+    const awaitingApproval = d.ok && preflight && d.require_approval && !d.approved;
+    const frozen = preflight && d.require_approval && d.project_frozen === true;
     const unknown = mode === "execute" && (!d._http_status || d.error === "non_json_response" || d.ok == null);
     const status = unknown ? "结果未知" : !d.ok ? "失败" : queued ? "已入队" :
-      d.degraded ? "降级执行" : awaitingApproval ? "未获批准" :
-      ({validate:"预检通过", approval:"待审批", execute:"执行成功"})[mode];
+      frozen ? "变更冻结" : d.degraded ? "降级执行" : awaitingApproval ? "未获批准" :
+      ({validate:"预检通过", risk:"已分析", approval:"待审批", execute:"执行成功"})[mode];
     const tone = unknown ? "warn" : !d.ok ? "error" :
-      queued || d.degraded || awaitingApproval || mode === "approval" ? "warn" : "ok";
+      queued || frozen || d.degraded || awaitingApproval || mode === "approval" ? "warn" : "ok";
     const labels = {ticket_id:"变更单", reason:"原因", approver:"审批人", target:"目标"};
     const missing = (d.missing || []).map(field => labels[field] || field).join("、");
     const detail = unknown ? "请先核对任务队列，避免重复执行。" :
+      frozen && d.ok ? "项目变更已冻结，当前动作无法执行。" :
+      mode === "risk" && d.ok ? "已核对当前目标的风险和审批要求，尚未执行动作。" :
+      mode === "risk" && !d._http_status ? "风险分析失败，请重试。" :
       mode === "validate" && d.ok && !awaitingApproval && d.message === "预检通过"
         ? "已校验目标和参数，尚未执行动作。" :
       queued ? "等待 Agent 执行，请在任务队列核对最终结果。" : d.error === "approval_required" ? "请先完成审批，再重新预检。"
@@ -161,8 +180,20 @@
     if (queued && d.validation?.approved && d.validation.require_approval) {
       $("actRisk").textContent = "高风险，提交时审批已通过。请核对任务的最终执行结果。";
     }
-    if ((mode === "validate" && d.ok && d.require_approval) || d.error === "approval_required") {
-      $("actRisk").textContent = d.approved ? "高风险，本次预检时目标与变更单的审批已通过。" : "高风险，当前变更尚未通过审批。";
+    if (preflight && d.risk && typeof d.project_frozen === "boolean") {
+      const risk = $("actRisk");
+      const grade = {high:"高风险", medium:"中风险", low:"低风险"}[d.risk] || "风险等级未知";
+      const approval = !d.require_approval ? "无需审批" : d.approved ? "审批已通过" : "尚未通过审批";
+      risk.dataset.level = d.risk;
+      if (mode === "risk" || d.require_approval || d.project_frozen) {
+        const freeze = frozen ? "项目变更已冻结，不能执行" :
+          d.project_frozen ? "项目冻结不限制此动作" : "项目未冻结";
+        risk.textContent = [grade, approval, freeze].join("，") + "。";
+      }
+    } else if (d.error === "approval_required") {
+      $("actRisk").textContent = "高风险，当前变更尚未通过审批。";
+    } else if (mode === "risk") {
+      $("actRisk").textContent = "本次未取得风险分析结果，请重试。";
     }
     const sum=$('execSummary');
     if(sum){
@@ -184,7 +215,7 @@
         +(rows ? '<table class="ops-exec-table"><thead><tr><th>步骤</th><th>结果</th><th>说明</th></tr></thead><tbody>'+rows+'</tbody></table>' : '');
     }
     if (mode === "execute") {
-      await Promise.allSettled([loadAgentRegistryAndQueue(), OpsApi.loadEvents(30, state).then(renderEvents)]);
+      await Promise.allSettled([loadAgentRegistryAndQueue()]);
     }
     return d;
   }
@@ -303,7 +334,9 @@
     state.envKey=page.dataset?.envKey||document.querySelector('.ops-shell-app')?.dataset?.envKey||'production';
     state.jobStatus=(new URLSearchParams(window.location.search).get('job_status')||'').trim().toUpperCase();
     const tabs = [...page.querySelectorAll("[data-ops-act-tab]")];
+    $("refreshEvents").onclick = refreshEvents;
     function showTab(key) {
+      if (key === "related") refreshEvents();
       for (const button of tabs) button.setAttribute("aria-selected", String(button.dataset.opsActTab === key));
       for (const panel of page.querySelectorAll("[data-ops-act-panel]")) panel.hidden = panel.dataset.opsActPanel !== key;
     }

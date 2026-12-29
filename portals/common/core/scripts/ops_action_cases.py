@@ -17,15 +17,21 @@ def check_actions(page, base, out):
     calls = []
     page.on("request", lambda req: calls.append(req.url) if req.method == "POST" else None)
     try:
-        for bad in (dict(target_key="topology:missing"), dict(topology_id="test-qa"),
-                    dict(topology_id=""), dict(action_type="removed")):
-            page.goto(url + urlencode({**query, **bad}))
+        invalid = [url + urlencode({**query, **bad}) for bad in (
+            dict(target_key="topology:missing"), dict(topology_id="test-qa"), dict(topology_id=""),
+            dict(node_id="old-node"), dict(launch_visible_console="invalid"), dict(action_type="removed"))]
+        invalid += [link + "&" + name + "=another" for name in
+                    ("target_key", "action_type", "topology_id")]
+        assert page.request.get(link + "&env_key=another").status == 400
+        for bad_link in invalid:
+            page.goto(bad_link)
             page.locator("#actTargetMeta").get_by_text("已失效", exact=False).wait_for()
             assert page.is_disabled("#btnExecute") and page.is_disabled("#btnValidate")
             assert page.input_value("#actTarget") == page.input_value("#actTargetKey") == ""
         page.select_option("#actType", "health_check")
         page.select_option("#actTargetKey", key)
         assert page.input_value("#actTarget") == target["service_id"] and "default-qa" in page.url
+        assert "another" not in page.url and "node_id=" in page.url
         page.reload()
         page.wait_for_selector("#btnValidate:enabled")
         assert page.input_value("#actTargetKey") == key and not calls
@@ -47,7 +53,8 @@ def check_actions(page, base, out):
         token = page.locator('meta[name="csrf-token"]').first.get_attribute("content")
         headers = {"X-CSRFToken": token}
         for bad in (dict(node_id="changed"), dict(target_type="service"), dict(agent_id="another"),
-                    dict(target_key="topology:removed"), dict(topology_id="")):
+                    dict(target_key="topology:removed"), dict(topology_id=""), dict(target="wrong"),
+                    dict(payload={"desired_agent_id": "old-agent"}), dict(payload={"desired_service_id": "old-service"})):
             for operation in ("validate", "execute", "approval"):
                 res = page.request.post(api + "actions/" + operation, data={**request, **bad}, headers=headers)
                 assert res.status == 409, (bad, operation, res.status, res.text()[:110])
@@ -109,9 +116,55 @@ def check_actions(page, base, out):
         assert latest.value.ok and latest.value.request.post_data_json["topology_id"] == "old-qa"
         print("Default changed despite auto-created topology, stale action denied, reselect PASS", flush=True)
         check_governance_display(page, base, scope, out)
+        check_risk(page, api, scope, headers, calls, url + urlencode(dict(query, topology_id="old-qa")), out)
     except Exception:
         page.screenshot(path=out / "failure.png")
         raise
+
+
+def check_risk(page, api, scope, headers, calls, link, out):
+    page.goto(link)
+    page.wait_for_selector("#btnRisk:enabled")
+    assert page.is_hidden("#btnCreateApproval") and page.is_hidden("#execEvents")
+    page.route("**/actions/validate", lambda route: route.abort(), times=1)
+    page.click("#btnRisk")
+    page.locator("#actRisk").get_by_text("未取得", exact=False).wait_for()
+    before = len(calls)
+    with page.expect_response(api + "actions/validate") as risk:
+        page.locator("#btnRisk").evaluate("el=>{el.click();el.click()}")
+    page.wait_for_selector("#btnRisk:enabled")
+    assert risk.value.ok and len(calls) == before + 1
+    assert "低风险，无需审批，项目未冻结" in page.inner_text("#actRisk")
+    assert "尚未执行" in page.inner_text("#execMeta")
+    page.select_option("#actType", "stop")
+    assert "项目未冻结" not in page.inner_text("#actRisk")
+    page.fill("#actTicket", "STOP-RISK")
+    page.fill("#actApprover", "林遥")
+    page.fill("#actReason", "仅核对冻结")
+    for active in (True, False):
+        res = page.request.post(api + "change-governance/freeze", headers=headers,
+                                data=dict(scope, active=active, reason="本机风险分析"))
+        assert res.ok, res.status
+        with page.expect_response(api + "actions/validate") as risk:
+            page.click("#btnRisk")
+        page.wait_for_selector("#btnRisk:enabled")
+        body = risk.value.json()
+        assert risk.value.ok and body["project_frozen"] is active and not body["approved"]
+        assert page.inner_text("#execStatus") == ("变更冻结" if active else "未获批准")
+        assert ("不能执行" in page.inner_text("#actRisk")) == active
+        if active:
+            page.screenshot(path=out / "freeze-risk.png")
+    assert all(url.endswith("/validate") for url in calls[before:]), calls[before:]
+    page.route("**/ops-platform/events?*", lambda route: route.abort(), times=1)
+    page.click("[data-ops-act-tab=related]")
+    page.locator("#execEvents").get_by_text("加载失败", exact=False).wait_for()
+    page.click("#refreshEvents")
+    page.locator("#execEvents").get_by_text("本机风险分析", exact=True).first.wait_for()
+    page.reload()
+    page.locator("#execEvents").get_by_text("本机风险分析", exact=True).first.wait_for()
+    page.screenshot(path=out / "related.png")
+    check_widths(page)
+    print("Scoped risk analysis, failure, retry, freeze, unfreeze, no dispatch and related events PASS", flush=True)
 
 
 def check_governance_display(page, base, scope, out):

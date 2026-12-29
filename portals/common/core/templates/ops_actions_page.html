@@ -1,6 +1,6 @@
 <link rel="stylesheet" href="/static/project_ops_workspace.css?v=20261030-actions-w5">
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-9">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-10">
 <section class="record-page op-view op-actions ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}"
   data-ops-actions-page data-can-execute="{{ 'yes' if can_execute else 'no' }}">
   <div class="record-heading">
@@ -9,7 +9,7 @@
     <a class="record-btn back" href="/admin/projects/{{ project_id }}/change-governance?env_key={{ env_key|urlencode }}">变更治理</a>
   </div>
   <div class="op-tabs record-card" role="tablist" aria-label="动作执行分区">
-    {% for key, label in [('run','执行'),('queue','任务队列'),('policy','执行策略')] %}
+    {% for key, label in [('run','执行'),('queue','任务队列'),('related','关联视图'),('policy','执行策略')] %}
     <button type="button" role="tab" aria-selected="{{ 'true' if key=='run' else 'false' }}" data-ops-act-tab="{{ key }}">{{ label }}</button>
     {% endfor %}
   </div>
@@ -34,7 +34,8 @@
       {% if not can_execute %}<p>当前账号仅可查看</p>{% endif %}
       <div class="op-repairs">
         <button id="btnValidate" class="record-btn" type="button" disabled>预检查</button>
-        <button id="btnCreateApproval" class="record-btn" type="button" disabled>发起审批</button>
+        <button id="btnRisk" class="record-btn" type="button" disabled>风险分析</button>
+        <button hidden id="btnCreateApproval" class="record-btn" type="button" disabled>发起审批</button>
         <button id="btnExecute" class="record-btn primary" type="button" disabled>执行</button>
       </div>
     </section>
@@ -46,10 +47,11 @@
       <div id="actRisk" role="status">等待选择动作</div>
       <details id="execRawWrap" hidden><summary>原始响应</summary><pre id="execOutput"></pre></details>
     </section>
-    <section class="record-card op-box op-recent">
-      <h2>最近事件</h2><div id="execEvents"></div>
-    </section>
   </div>
+  <section class="record-card op-box op-recent" data-ops-act-panel="related" hidden>
+    <h2 class="op-receipt">最近事件<button id="refreshEvents" class="record-btn" type="button">刷新</button></h2>
+    <div id="execEvents" role="status"></div>
+  </section>
 
   <div class="project-ops-page project-ops-mount ops-actions-app ops-workspace-app ops-act-panel" data-ops-act-panel="queue" hidden>
     <section class="project-ops-panel env-panel">
@@ -94,5 +96,5 @@
   </div>
 </section>
 <script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
-<script src="/static/admin/action_selection.js?v=20261230-9"></script>
-<script src="/static/ops_platform_actions.js?v=20261230-9"></script>
+<script src="/static/admin/action_selection.js?v=20261230-10"></script>
+<script src="/static/ops_platform_actions.js?v=20261230-10"></script>

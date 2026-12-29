@@ -190,6 +190,8 @@ def restart_from_inspector(page, base, handle, service_id, scope, cluster):
         assert all(request[k] == v for k, v in scope.items())
         job_id = executed.value.json()["data"]["job_id"]
         expect(tab.locator("#execMeta")).to_contain_text("已入队")
+        tab.click("[data-ops-act-tab=related]")
+        expect(tab.locator("#execEvents")).to_be_visible()
         expect(tab.locator("#execEvents")).to_contain_text(job_id)
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:

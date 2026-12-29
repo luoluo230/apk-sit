@@ -184,37 +184,25 @@ def ops_platform_actions_validate():
         return err
 
     validation = ops_helpers._validate_ops_request(payload, node)
-    if not validation.get("ok"):
-        if validation.get("unsupported"):
-            return jsonify({
-                "ok": False,
-                "error": "unsupported_action",
-                "error_code": validation.get("error_code") or "OPS_ACTION_UNSUPPORTED",
-                "message": "该动作未接入 game-server Agent 能力，请更换动作。",
-                "action_type": validation.get("action_type"),
-                "supported_actions": validation.get("agent_supported_actions") or [],
-            }), 400
+    if validation.get("unsupported"):
         return jsonify({
             "ok": False,
-            "error": "validation_failed",
-            "message": "缺少必填字段: " + ", ".join(validation.get("missing") or []),
-            "missing": validation.get("missing") or [],
-            "risk": validation.get("risk"),
-            "require_approval": validation.get("require_approval"),
-            "approval_target_id": validation.get("approval_target_id"),
-            "approved": validation.get("approved"),
+            "error": "unsupported_action",
+            "error_code": validation.get("error_code") or "OPS_ACTION_UNSUPPORTED",
+            "message": "该动作未接入 game-server Agent 能力，请更换动作。",
+            "action_type": validation.get("action_type"),
+            "supported_actions": validation.get("agent_supported_actions") or [],
         }), 400
-
-    return jsonify({
-        "ok": True,
-        "response_at": ops_helpers._now_iso(),
-        "message": "预检通过",
-        "risk": validation.get("risk"),
-        "domain": validation.get("domain"),
-        "require_approval": validation.get("require_approval"),
-        "approval_target_id": validation.get("approval_target_id"),
-        "approved": validation.get("approved"),
-    })
+    project_id = str(node.get("project_id") or payload.get("project_id") or "").strip()
+    freeze = ops_helpers._change_freeze_for_project(project_id)
+    result = {field: validation.get(field) for field in
+              ("risk", "domain", "require_approval", "approval_target_id", "approved")}
+    result.update(response_at=ops_helpers._now_iso(), project_frozen=bool(freeze.get("active")))
+    if not validation.get("ok"):
+        missing = validation.get("missing") or []
+        return jsonify(**result, ok=False, error="validation_failed", missing=missing,
+                       message="缺少必填字段: " + ", ".join(missing)), 400
+    return jsonify(**result, ok=True, message="预检通过")
 
 
 

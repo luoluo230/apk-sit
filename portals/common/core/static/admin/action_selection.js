@@ -28,7 +28,8 @@ window.actionSelection = function actionSelection(state, submit) {
   function syncButtons() {
     const high = action.selectedOptions[0]?.dataset.approval === "true";
     const disabled = !writable || pending || !target() || !action.value;
-    $("btnValidate").disabled = $("btnExecute").disabled = disabled;
+    $("btnValidate").disabled = $("btnRisk").disabled = $("btnExecute").disabled = disabled;
+    $("btnCreateApproval").hidden = !high;
     $("btnCreateApproval").disabled = disabled || !high;
     $("btnExecute").classList.toggle("danger", high);
     $("btnCreateApproval").title = high ? "" : "该动作无需审批";
@@ -40,7 +41,8 @@ window.actionSelection = function actionSelection(state, submit) {
     const option = action.selectedOptions[0];
     $("actTarget").value = item?.service_id || item?.node_id || "";
     risk.dataset.level = option?.dataset.risk || "";
-    risk.textContent = ({high:"高风险，需填写变更单、审批人和原因，审批通过后执行。",
+    risk.textContent = option?.dataset.observe === "true" && risk.dataset.level === "low"
+      ? "当前动作为只读检查，不会修改节点状态。" : ({high:"高风险，需填写变更单、审批人和原因，审批通过后执行。",
       medium:"中风险，执行前请核对目标和影响范围。", low:"低风险，执行前请核对目标。"
     })[risk.dataset.level] || "请选择动作";
     syncApprovalDraft(item, option);
@@ -85,10 +87,13 @@ window.actionSelection = function actionSelection(state, submit) {
     if (operation) action.value = operation;
     if (requested) key.value = requested;
     const selected = target();
-    const stale = (type && type !== kind.value) || (operation && operation !== action.value)
+    const ambiguous = ["target_type", "target_key", "action_type", "topology_id", "env_key",
+      "node_id", "agent_id", "service_id", "launch_visible_console"].some(name => qs.getAll(name).length > 1);
+    const stale = ambiguous || (qs.has("launch_visible_console") && !["0", "1"].includes(qs.get("launch_visible_console")))
+      || (type && type !== kind.value) || (operation && operation !== action.value)
       || (requested && !selected) || (tid && tid !== selected?.topology_id)
       || (selected?.target_type === "topology" && !tid)
-      || ["agent_id", "service_id"].some(name => qs.has(name) && qs.get(name) !== (selected?.[name] || ""));
+      || ["node_id", "agent_id", "service_id"].some(name => qs.has(name) && qs.get(name) !== (selected?.[name] || ""));
     if (!ok) invalidate("获取动作或目标失败，请刷新页面重试");
     else if (stale) invalidate("链接已失效，请重新选择动作和目标");
     else { sync(); resetResult(); }
@@ -99,7 +104,7 @@ window.actionSelection = function actionSelection(state, submit) {
     sync();
     const url = new URL(location.href);
     url.searchParams.delete("launch_visible_console");
-    const params = {target_key:key.value, target_type:kind.value, action_type:action.value,
+    const params = {env_key:state.envKey, node_id:target()?.node_id, target_key:key.value, target_type:kind.value, action_type:action.value,
       topology_id:target()?.topology_id, agent_id:target()?.agent_id, service_id:target()?.service_id};
     for (const [name, value] of Object.entries(params)) {
       if (value) url.searchParams.set(name, value);
@@ -129,7 +134,7 @@ window.actionSelection = function actionSelection(state, submit) {
       }
       sync();
       resetResult();
-      $("execMeta").textContent = "正在提交…";
+      $("execMeta").textContent = mode === "risk" ? "正在分析风险…" : "正在提交…";
       const result = await submit(mode);
       if (["action_target_changed", "topology_mismatch", "topology_node_not_found",
           "agent_dispatch_node_not_found", "service_not_found", "legacy_node_not_found"].includes(result.error)) {
@@ -155,6 +160,7 @@ window.actionSelection = function actionSelection(state, submit) {
     resetResult();
     sync();
   };
+  $("btnRisk").onclick = () => run("risk");
   $("btnValidate").onclick = () => run("validate");
   $("btnExecute").onclick = () => run("execute");
   $("btnCreateApproval").onclick = () => run("approval");

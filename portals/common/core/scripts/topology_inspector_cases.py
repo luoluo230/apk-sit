@@ -217,13 +217,15 @@ def check_lifecycle(page, base, select, out, target):
                 job_id = executed.value.json()["data"]["job_id"]
                 expect(tab.locator("#execStatus")).to_have_text("已入队")
                 expect(tab.locator("#execSummary")).to_contain_text(job_id)
-                expect(tab.locator("#execEvents")).to_contain_text(job_id)
                 expect(tab.locator("#queueTableWrap")).to_contain_text("队列读取失败")
                 expect(tab.locator("#btnExecute")).to_be_enabled()
                 expect(tab.locator("#execMeta")).to_contain_text("已入队")
                 assert "成功" not in tab.inner_text("#execMeta") and executed.value.json()["response_at"]
                 tab.evaluate("window.scrollTo(0, 0)")
                 tab.screenshot(path=out / "queued.png", full_page=True)
+                tab.click('[data-ops-act-tab="related"]')
+                expect(tab.locator("#execEvents")).to_be_visible()
+                expect(tab.locator("#execEvents")).to_contain_text(job_id)
                 tab.click('[data-ops-act-tab="queue"]')
                 tab.click("#btnRefreshQueue")
                 expect(tab.locator("#queueTableWrap")).to_contain_text(job_id)

@@ -80,7 +80,8 @@
 .op-box summary {cursor:pointer;color:#526481;font-weight:bold}
 .op-box details[open] summary {margin-bottom:14px}
 .op-actions .op-repairs {justify-content:flex-end}
-.op-actions .op-recent {grid-column:1/-1}
+.op-actions #actRisk[data-level=low] {padding:0;background:transparent}
+.op-actions [data-ops-act-panel][hidden],.op-actions #btnCreateApproval[hidden] {display:none}
 .op-actions .op-cols {row-gap:0}
 .op-actions .op-tabs {min-height:64px}
 .op-actions .op-fields label {font-size:14px}

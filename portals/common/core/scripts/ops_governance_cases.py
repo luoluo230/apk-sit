@@ -59,11 +59,14 @@ def check_governance(admin, tabs, base, out):
                                  wait_until="domcontentloaded", timeout=18000)
             assert response.status == expected, (name, path, response.status)
             if path == "actions" and name != "outside":
+                page.click("[data-ops-act-tab=related]")
                 page.locator("#execEvents").get_by_text("deploy", exact=False).first.wait_for(timeout=5000)
+                page.click("[data-ops-act-tab=run]")
                 assert page.locator("#btnExecute").is_disabled()
                 page.select_option("#actTargetKey", "topology:" + node)
                 assert page.input_value("#actTarget") == node
                 assert page.locator("#btnExecute").is_disabled() == (name == "reader")
+                assert page.locator("#btnRisk").is_disabled() == (name == "reader")
                 assert page.locator("#btnSavePolicy").count() == int(name == "admin")
         print("Governance", name, expected, "overview, diagnostics, actions, logs, freeze", flush=True)
         if name == "outside":
@@ -128,8 +131,8 @@ def check_approval(admin, editor, base, api, topology, node):
     post(admin, base + "/admin/approval/" + aid + "/approve", {"comment": "仅验证校验接口"})
     approved = dict(payload, approval_id=aid)
     assert post(editor, target, approved)["approved"]
-    for bad in (dict(ticket_id="foreign"), dict(action_type="restart"), dict(target="other"),
-                dict(approval_id="invalid")):
+    assert post(editor, target, dict(approved, target="other"), 409)["error"] == "action_target_changed"
+    for bad in (dict(ticket_id="foreign"), dict(action_type="restart"), dict(approval_id="invalid")):
         assert not post(editor, target, {**approved, **bad})["approved"]
     with shared_documents.edit((APPROVALS_FILE, list)) as (rows,):
         record = next(r for r in rows if r["id"] == aid)
