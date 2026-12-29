@@ -423,7 +423,10 @@ def load_detection_for_build(
     from services.release.jenkins_step_push_store import load_push_snapshot
 
     iurl = jm.get_jenkins_url_for_instance(instance_id=iid)
-    bdir = jm.get_builds_dir_for_instance(instance_id=iid)
+    job = build.get("jenkins_job") or jenkins_svc.JOB_NAME
+    bdir = jm.get_builds_dir_for_instance(instance_id=iid, job_name=job)
+    if not bdir:
+        return attach_detection_to_build(build, log_text="", parameters={})
     detail = {}
     try:
         detail = jenkins_svc.get_build_detail(bn, base_url=iurl, builds_dir=bdir) or {}
@@ -431,10 +434,10 @@ def load_detection_for_build(
         detail = {}
     params = detail.get("parameters") if isinstance(detail.get("parameters"), dict) else {}
     log_text = str(detail.get("log") or "")
-    if not log_text:
+    if not log_text and iurl:
         try:
             log_text = jenkins_svc.get_build_log_content(
-                bn,
+                bn, job_name=job,
                 max_chars=max_log_chars,
                 base_url=iurl,
                 builds_dir=bdir,
@@ -442,7 +445,7 @@ def load_detection_for_build(
             ) or ""
         except Exception:
             log_text = ""
-    push_snap = load_push_snapshot(iid, bn) or {}
+    push_snap = (load_push_snapshot(iid, bn) or {}) if job == jenkins_svc.JOB_NAME else {}
     pushed = push_snap.get("steps") if isinstance(push_snap.get("steps"), dict) else {}
     plat = str(build.get("platform") or push_snap.get("platform") or params.get("RELEASE_PLATFORM") or "")
     enriched = attach_detection_to_build(

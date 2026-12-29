@@ -38,8 +38,11 @@ window.submitOnboarding = (() => {
         create.onclick = () => location.assign(versions);
         if (!created.version_id) throw new Error("缺少首版本标识，请查看版本");
         const order = await post("/api/projects/" + project + "/versions/" +
-          encodeURIComponent(created.version_id) + "/quick-build", {});
+          encodeURIComponent(created.version_id) + "/quick-build", {first_build:true});
         if (order.status === "build_failed") throw new Error("构建失败，请检查构建记录");
+        if (!order.payload?.build_job_id || !["building", "artifacts_ready"].includes(order.status)) {
+          throw new Error("未确认构建任务，请在版本页核实后再操作");
+        }
         status.textContent = "测试构建请求已受理";
         location.assign(versions);
       } else {

@@ -77,6 +77,25 @@ class SyncReleaseOrderBuildStatusTests(unittest.TestCase):
                 self.assertEqual(builds.call_args.kwargs["job_name"], "P7Smoke")
             write.assert_not_called()
 
+    def test_history_uses_recorded_job_for_same_number(self):
+        from services import build_history_service as history
+        from pathlib import Path
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder, \
+             mock.patch.object(history.jm, "get_instance_by_id", return_value={"jenkins_home": folder, "port": 18753}), \
+             mock.patch.object(history.jm, "resolve_jenkins_home", return_value=folder):
+            for job, status in (("Android", "SUCCESS"), ("Custom", "FAILURE")):
+                work = Path(folder, "jobs", job, "builds", "1")
+                work.mkdir(parents=True)
+                (work / "build.xml").write_text(f"<build><result>{status}</result></build>")
+                (work / "log").write_text(job)
+            record = {"instance_id": "test", "jenkins_job": "Custom", "build_number": 1}
+            with mock.patch.object(history, "_load_records", return_value=[record]):
+                result = history.build_detail_enriched("test", 1)
+                self.assertEqual(result["result"], "FAILURE")
+                self.assertEqual(result["log"], "Custom")
+                self.assertIn("/job/Custom/1/", result["console_url"])
+
     def test_strict_status_never_guesses_from_folder(self):
         import tempfile
         from services import jenkins

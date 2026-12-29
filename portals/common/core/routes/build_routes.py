@@ -7,6 +7,7 @@ from flask import Blueprint, request, jsonify, redirect
 from services.authz import admin_required_any, has_scope
 from config import Config
 from routes.build_access import build_denial, project_denial
+from services.build_history_service import recorded_job
 from models.data import log_audit, get_channel_by_id
 from services import jenkins as jenkins_svc
 from services import jenkins_manager as jm
@@ -324,7 +325,7 @@ def finalize_apk_after_build(build_number):
     try:
         from services.apk_artifact_service import finalize_apk_from_jenkins_build
 
-        result = finalize_apk_from_jenkins_build(instance_id, build_number)
+        result = finalize_apk_from_jenkins_build(instance_id, build_number, job_name=recorded_job(instance_id, build_number))
         status = 200 if result.get('ok') else 400
         return jsonify(result), status
     except Exception as exc:
@@ -340,7 +341,12 @@ def build_status(build_number):
     denial = build_denial(instance_id, build_number)
     if denial:
         return denial
-    return jsonify(jenkins_svc.get_build_status(build_number, base_url=base_url, builds_dir=builds_dir, instance_id=instance_id))
+    job = recorded_job(instance_id, build_number)
+    builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=job)
+    if not builds_dir or not base_url:
+        return jsonify(error="构建实例不可用"), 404
+    return jsonify(jenkins_svc.get_build_status(build_number, base_url=base_url, builds_dir=builds_dir,
+                                                instance_id=instance_id, job_name=job, strict=True))
 
 
 @bp.route('/api/build/log/<int:build_number>')
@@ -353,8 +359,12 @@ def build_log(build_number):
     denial = build_denial(instance_id, build_number)
     if denial:
         return denial
+    job = recorded_job(instance_id, build_number)
+    builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=job)
+    if not builds_dir:
+        return make_response("构建实例不可用", 404)
     content = jenkins_svc.get_build_log_content(
-        build_number,
+        build_number, job_name=job,
         base_url=base_url,
         builds_dir=builds_dir,
         instance_id=instance_id,
@@ -419,7 +429,10 @@ def stop_build(build_number):
     denial = build_denial(instance_id, build_number, write=True)
     if denial:
         return denial
-    success, err = jenkins_svc.stop_build(build_number, base_url=base_url, builds_dir=builds_dir, instance_id=instance_id)
+    if not base_url:
+        return jsonify(error="构建实例不可用"), 404
+    success, err = jenkins_svc.stop_build(build_number, base_url=base_url, builds_dir=builds_dir,
+                                          instance_id=instance_id, job_name=recorded_job(instance_id, build_number))
     if success:
         try:
             from flask import session

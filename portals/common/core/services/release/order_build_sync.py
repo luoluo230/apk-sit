@@ -43,12 +43,16 @@ def _order_crud():
 def _order_publish_flow():
     import services.release.order_publish_flow as mod
     return mod
-def quick_build_version(project_id: str, version_id: str, actor: str, *, force: bool = False) -> Dict[str, Any]:
+def quick_build_version(project_id: str, version_id: str, actor: str, *, force: bool = False, first_build: bool = False) -> Dict[str, Any]:
     """Ensure a draft release order and trigger Jenkins (Dev fast path).
 
     Returns the updated order. If artifacts are already ready, returns the draft
     without re-triggering unless ``force=True``.
     """
+    if first_build:
+        existing = _order_crud().find_release_order_for_version(project_id, version_id)
+        if existing and (existing.get("payload") or {}).get("build_job_id"):
+            return existing
     draft = _order_crud().ensure_draft_release_order(
         project_id,
         version_id,
@@ -61,7 +65,9 @@ def quick_build_version(project_id: str, version_id: str, actor: str, *, force: 
         return _order_crud().get_release_order(project_id, order_id) or draft
     if status in TERMINAL_STATUSES:
         raise ValueError("当前发布单已结束，请从版本与管线发起新的交付尝试")
-    if status == "artifacts_ready" and not force:
+    if first_build and draft.get("env_key") not in {"development", "testing"}:
+        raise ValueError("首包仅支持开发和测试环境")
+    if status == "artifacts_ready" and not force and not first_build:
         return draft
     if status == "artifacts_ready" and force:
         return request_build(project_id, order_id, actor)

@@ -73,7 +73,9 @@ def register_journey_routes(bp) -> None:
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
         try:
-            data = quick_build_version(project_id, version_id, _actor())
+            body = request.get_json(silent=True)
+            first = isinstance(body, dict) and body.get("first_build") is True
+            data = quick_build_version(project_id, version_id, _actor(), first_build=first)
             return jsonify({"ok": True, "data": data})
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400

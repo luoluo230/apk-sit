@@ -277,6 +277,8 @@ def get_builds_dir_for_instance(instance_id=None, port=None, job_name=None):
     elif port is not None:
         inst = get_instance_by_port(port)
     target_job = (job_name or Config.JENKINS_JOB_NAME or "Android").strip()
+    if not target_job or target_job in {".", ".."} or any(c in target_job for c in "/\\:"):
+        raise ValueError("无效的构建任务")
     if inst:
         jenkins_home = resolve_jenkins_home(inst)
         if jenkins_home:

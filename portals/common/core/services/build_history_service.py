@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+from urllib.parse import quote
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -178,51 +179,34 @@ def list_records_for_project(project_id: str, limit: int = MAX_RECORDS) -> list:
     return out[:limit]
 
 
-def _instance_console_url(instance_id: str, build_number: Optional[int] = None) -> str:
+def recorded_job(instance_id, build_number):
+    row = find_record(instance_id, build_number) or {}
+    return row.get("jenkins_job") or jenkins_svc.JOB_NAME
+
+
+def _instance_console_url(instance_id: str, build_number: Optional[int] = None, job=None) -> str:
     inst = jm.get_instance_by_id(instance_id) if instance_id else None
     port = (inst or {}).get("port")
     if not port:
         return ""
-    url = f"http://127.0.0.1:{port}/job/Android/"
+    url = f"http://127.0.0.1:{port}/job/{quote(job or jenkins_svc.JOB_NAME, safe='')}/"
     if build_number:
         url += f"{int(build_number)}/console"
     return url
 
 
-def _recent_numbers_for_instance(instance_id: str, cache: dict) -> set:
-    if not instance_id:
-        return set()
-    if instance_id in cache:
-        return cache[instance_id]
-    nums: set = set()
-    try:
-        iurl = jm.get_jenkins_url_for_instance(instance_id=instance_id)
-        bdir = jm.get_builds_dir_for_instance(instance_id=instance_id)
-        st = jenkins_svc.fetch_jenkins_status(base_url=iurl, builds_dir=bdir, instance_id=instance_id)
-        for b in (st.get("recent") or []):
-            try:
-                n = int(b.get("number") or 0)
-            except Exception:
-                n = 0
-            if n > 0:
-                nums.add(n)
-    except Exception:
-        nums = set()
-    cache[instance_id] = nums
-    return nums
-
-
-def _recent_status_map_for_instance(instance_id: str, cache: dict) -> Dict[int, Dict[str, Any]]:
+def _recent_status_map_for_instance(instance_id: str, cache: dict, job: str) -> Dict[int, Dict[str, Any]]:
     if not instance_id:
         return {}
-    cache_key = f"status::{instance_id}"
+    cache_key = (instance_id, job)
     if cache_key in cache:
         return cache[cache_key]
     items: Dict[int, Dict[str, Any]] = {}
     try:
         iurl = jm.get_jenkins_url_for_instance(instance_id=instance_id)
-        bdir = jm.get_builds_dir_for_instance(instance_id=instance_id)
-        st = jenkins_svc.fetch_jenkins_status(base_url=iurl, builds_dir=bdir, instance_id=instance_id)
+        if not iurl:
+            return {}
+        st = jenkins_svc.fetch_jenkins_status(base_url=iurl, instance_id=instance_id, job_name=job)
         for row in (st.get("recent") or []):
             try:
                 num = int(row.get("number") or 0)
@@ -289,7 +273,9 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     recent_cache = recent_cache if recent_cache is not None else {}
     bn = int(record.get("build_number") or 0)
     iid = (record.get("instance_id") or "").strip()
+    job = record.get("jenkins_job") or jenkins_svc.JOB_NAME
     item = {
+        "jenkins_job": job,
         "number": bn,
         "build_number": bn,
         "instance_id": iid,
@@ -306,7 +292,7 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
         "result": "",
         "building": False,
         "status_label": "未知",
-        "console_url": _instance_console_url(iid, bn),
+        "console_url": _instance_console_url(iid, bn, job),
         "failure_summary": "",
     }
     vid0 = (record.get("version_id") or "").strip()
@@ -319,25 +305,20 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     if not iid or not bn:
         return item
     iurl = jm.get_jenkins_url_for_instance(instance_id=iid)
-    bdir = jm.get_builds_dir_for_instance(instance_id=iid)
-    if not (bdir or iurl):
+    bdir = jm.get_builds_dir_for_instance(instance_id=iid, job_name=job)
+    if not bdir:
         return item
     local_meta = _load_local_build_meta(bdir, bn)
     instance = jm.get_instance_by_id(iid) or {}
     item["instance_name"] = str(instance.get("name") or iid)
     finished = local_meta.get("result") in {"SUCCESS", "FAILURE", "UNSTABLE", "ABORTED", "NOT_BUILT"}
-    recent_status = {} if finished else _recent_status_map_for_instance(iid, recent_cache).get(bn) or {}
+    recent_status = {} if finished else _recent_status_map_for_instance(iid, recent_cache, job).get(bn) or {}
     status = str(local_meta.get("result") or recent_status.get("result") or "").strip().upper()
     is_building = bool(recent_status.get("building"))
-    if detail_mode and not (status or is_building):
-        st = jenkins_svc.get_build_status(bn, base_url=iurl, builds_dir=bdir, instance_id=iid)
+    if detail_mode and iurl and not (status or is_building):
+        st = jenkins_svc.get_build_status(bn, base_url=iurl, builds_dir=bdir, instance_id=iid, job_name=job, strict=True)
         status = (st.get("status") or "").strip().upper()
         is_building = bool(st.get("building"))
-    local_exists = bool(bdir and os.path.isdir(os.path.join(bdir, str(bn))))
-    if is_building and status in ("BUILDING", "QUEUED", "UNKNOWN"):
-        if not local_exists and bn not in _recent_numbers_for_instance(iid, recent_cache):
-            is_building = False
-            status = "UNKNOWN"
     item["building"] = is_building
     if not is_building and status not in ("BUILDING", "QUEUED", "UNKNOWN", ""):
         item["result"] = status
@@ -402,7 +383,8 @@ def _try_finalize_missing_apk(project_id: str, version_id: str, records: list, c
         try:
             from services.apk_artifact_service import finalize_apk_from_jenkins_build
 
-            fin = finalize_apk_from_jenkins_build(iid, bn)
+            fin = finalize_apk_from_jenkins_build(iid, bn, job_name=item["jenkins_job"],
+                                                  expected_project=pid, expected_version=vid)
             if fin.get("ok"):
                 return
         except Exception:
@@ -689,7 +671,10 @@ def build_detail_enriched(
             summary["version_code"] = str(meta.get("version_code") or "").strip()
             summary["version_id"] = version_id
     iurl = jm.get_jenkins_url_for_instance(instance_id=instance_id)
-    bdir = jm.get_builds_dir_for_instance(instance_id=instance_id)
+    job = summary["jenkins_job"]
+    bdir = jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=job)
+    if not bdir:
+        return None
     detail = jenkins_svc.get_build_detail(build_number, base_url=iurl, builds_dir=bdir) or {}
     if not detail and not record:
         return None
@@ -701,7 +686,7 @@ def build_detail_enriched(
         "log": log_text,
         "log_size": len(log_text),
         "result": result or summary.get("result") or "",
-        "console_url": _instance_console_url(instance_id, build_number),
+        "console_url": _instance_console_url(instance_id, build_number, job),
     }
     if out.get("result") == "FAILURE" and not out.get("failure_summary"):
         out["failure_summary"] = _extract_failure_summary(log_text)
@@ -725,7 +710,7 @@ def delete_build(
         version_id and (record or {}).get("version_id") != version_id
     ):
         return False, "未找到匹配的构建记录"
-    bdir = jm.get_builds_dir_for_instance(instance_id=iid)
+    bdir = jm.get_builds_dir_for_instance(instance_id=iid, job_name=(record or {}).get("jenkins_job"))
     if not bdir:
         return False, "构建目录不可用"
     status_row = _resolve_build_status(record or {"instance_id": iid, "build_number": bn})

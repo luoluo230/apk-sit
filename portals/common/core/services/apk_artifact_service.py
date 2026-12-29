@@ -521,6 +521,7 @@ def archive_apk(
     build_time: str = "",
     build_number: int | None = None,
     package_name: str = "",
+    infer_remote: bool = True,
 ) -> dict[str, Any]:
     src = Path(apk_file).expanduser()
     if not src.is_file():
@@ -537,7 +538,7 @@ def archive_apk(
     base_url = _public_share_base_url() or _canonical_site_base_url()
     local_download_url = f"{base_url.rstrip('/')}/pub/download/{rel_path}?source=qr"
 
-    if not oss_remote_key:
+    if infer_remote and not oss_remote_key:
         oss_remote_key = (
             f"MyGame1/{release_environment}/{release_channel}/android/"
             f"Version_{release_version}/{version_code}/apk/"
@@ -546,7 +547,7 @@ def archive_apk(
     oss_remote_key = oss_remote_key.lstrip("/")
 
     oss_download_url = ""
-    if unity_project_path:
+    if unity_project_path and oss_remote_key:
         try:
             from services.oss_client_helper import apk_download_url, load_oss_config
 
@@ -699,7 +700,11 @@ def finalize_apk_from_jenkins_build(instance_id: str, build_number: int, *, job_
     jp = version.get("jenkins_params") if isinstance(version.get("jenkins_params"), dict) else {}
     version_code = str(version.get("version_code") or jp.get("VERSION_CODE") or "").strip()
     version_name = str(version.get("version_name") or jp.get("VERSION_NAME") or "1.0.0").strip()
-    app_name = str(jp.get("APP_NAME") or "GomeKu").strip() or "GomeKu"
+    pipeline = version.get("pipeline") or {}
+    apk_options = pipeline.get("apk_build") or {}
+    app_name = str(jp.get("APP_NAME") or apk_options.get("app_name") or project_id).strip()
+    if not _safe_segment(app_name).strip("._-"):
+        app_name = project_id
     stage = str(version.get("stage") or "dev").strip() or "dev"
     channel_id = str(version.get("channel") or "").strip()
     release_channel = normalize_release_channel(channel_id or jp.get("CHANNEL") or "wechat")
@@ -708,7 +713,7 @@ def finalize_apk_from_jenkins_build(instance_id: str, build_number: int, *, job_
         stage,
     )
 
-    if not oss_remote and version_code:
+    if not expected_version and not oss_remote and version_code:
         oss_remote = (
             f"MyGame1/{release_env}/{release_channel}/android/apk/"
             f"{app_name}_{version_name}_vc{version_code}.apk"
@@ -727,5 +732,6 @@ def finalize_apk_from_jenkins_build(instance_id: str, build_number: int, *, job_
         project_id=project_id,
         version_id=version_id,
         build_number=bn,
+        infer_remote=not expected_version,
     )
     return {"ok": True, "build_number": bn, "version_id": version_id, **result}

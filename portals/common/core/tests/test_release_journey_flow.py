@@ -99,6 +99,18 @@ class ReleaseJourneyNextActionTests(unittest.TestCase):
 
 
 class QuickBuildVersionTests(unittest.TestCase):
+    def test_first_build_ignores_generated_paths_but_reuses_submitted_job(self):
+        draft = {"release_order_id": "ro-1", "status": "artifacts_ready", "env_key": "development",
+                 "payload": {"build_job_id": ""}}
+        building = {**draft, "status": "building", "payload": {"build_job_id": "42"}}
+        with mock.patch.object(oc, "ensure_draft_release_order", return_value=draft), \
+             mock.patch.object(oc, "find_release_order_for_version", side_effect=[draft, building]), \
+             mock.patch("services.release.release_policy_service.get_env_release_policy", return_value={"form_depth": "minimal"}), \
+             mock.patch.object(obs, "request_build", return_value=building) as trigger:
+            for _ in range(2):
+                self.assertEqual(ros.quick_build_version("p1", "v1", "tester", first_build=True), building)
+        trigger.assert_called_once_with("p1", "ro-1", "tester")
+
     def test_quick_build_returns_existing_artifacts_ready(self):
         draft = {"release_order_id": "ro-q1", "status": "artifacts_ready", "env_key": "development"}
         with mock.patch.object(oc, "ensure_draft_release_order", return_value=draft):

@@ -56,12 +56,12 @@ def auth_header(instance_id=None):
     return 'Basic ' + base64.b64encode((user + ':' + token).encode()).decode()
 
 
-def fetch_jenkins_status(base_url=None, builds_dir=None, instance_id=None):
+def fetch_jenkins_status(base_url=None, builds_dir=None, instance_id=None, job_name=None):
     """检查 Jenkins 是否可达及 job 状态。base_url/builds_dir 为 None 时用 Config。"""
     url, _ = _base_url_and_builds(base_url, builds_dir)
     try:
         req = urllib.request.Request(
-            url + "/job/" + JOB_NAME + "/api/json?tree=lastBuild[number],lastCompletedBuild[number],builds[number,result,building]",
+            url + "/job/" + urllib.parse.quote(job_name or JOB_NAME, safe="") + "/api/json?tree=lastBuild[number],lastCompletedBuild[number],builds[number,result,building]",
             headers={"Accept": "application/json"}
         )
         auth = auth_header(instance_id)
@@ -77,7 +77,7 @@ def fetch_jenkins_status(base_url=None, builds_dir=None, instance_id=None):
             building = any(b.get('building') for b in builds)
             return {
                 'ok': True,
-                'message': 'Jenkins 正常，任务 ' + JOB_NAME + ' 可访问',
+                'message': 'Jenkins 正常，任务 ' + (job_name or JOB_NAME) + ' 可访问',
                 'jenkinsUrl': url,
                 'lastBuildNumber': last_num,
                 'building': building,
@@ -85,7 +85,7 @@ def fetch_jenkins_status(base_url=None, builds_dir=None, instance_id=None):
             }
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return {'ok': False, 'message': 'Jenkins 正常，但未找到任务 "' + JOB_NAME + '"', 'code': 404, 'jenkinsUrl': url}
+            return {'ok': False, 'message': 'Jenkins 正常，但未找到任务 "' + (job_name or JOB_NAME) + '"', 'code': 404, 'jenkinsUrl': url}
         return {'ok': False, 'message': f'Jenkins 返回错误: {e.code}', 'code': e.code, 'jenkinsUrl': url}
     except urllib.error.URLError as e:
         return {'ok': False, 'message': '无法连接 Jenkins（请确认已启动且地址为 ' + url + '）', 'error': str(e.reason), 'jenkinsUrl': url}
@@ -302,11 +302,11 @@ def get_build_detail(build_number, base_url=None, builds_dir=None):
         return None
 
 
-def stop_build(build_number, base_url=None, builds_dir=None, instance_id=None):
+def stop_build(build_number, base_url=None, builds_dir=None, instance_id=None, job_name=None):
     """通知 Jenkins 停止指定构建。"""
     try:
         url, _ = _base_url_and_builds(base_url, builds_dir)
-        stop_url = url + "/job/" + JOB_NAME + "/" + str(build_number) + "/stop"
+        stop_url = url + "/job/" + urllib.parse.quote(job_name or JOB_NAME, safe="") + "/" + str(build_number) + "/stop"
         auth = auth_header(instance_id)
         cookie_jar = http.cookiejar.CookieJar()
         opener = urllib.request.build_opener(
