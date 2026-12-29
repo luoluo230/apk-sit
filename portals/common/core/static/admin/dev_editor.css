@@ -1,0 +1,52 @@
+body {margin:0;font-family:system-ui,"Microsoft YaHei",sans-serif}
+header>div, main {max-width:1800px;margin:auto}
+header>div, .editor-layout .flex {flex-wrap:wrap}
+.editor-layout {grid-template-columns:minmax(0,1fr)}
+.editor-layout > *, .editor-layout .flex > * {min-width:0;max-width:100%}
+.glass-panel {border-radius:28px;overflow-wrap:anywhere}
+button, input, textarea, select {font:inherit;max-width:100%;min-width:0}
+button, header a {cursor:pointer;border:1px solid #ffffff26}
+header a[href], .module-item, #moduleInspector button, #cloneModuleBtn, .editor-order button {
+    color:#f1f5f9;background:rgba(255,255,255,.05);text-decoration:none
+}
+#deleteModuleBtn {background:#701a35;color:#ffe4e6}
+button:disabled {opacity:.45;cursor:not-allowed}
+button:not(:disabled):hover, header a:hover {border-color:#a5b4fc}
+:focus-visible {outline:2px solid #a5b4fc;outline-offset:2px}
+.module-item {width:100%;display:block;text-align:left;margin-top:10px;overflow-wrap:anywhere}
+.module-item .rounded-full {background:#ffffff1a}
+#moduleList .is-inactive {color:#fbbf24}
+.editor-order {display:flex;gap:8px;margin-top:14px}
+.editor-order button {padding:7px 14px;border-radius:16px;font-size:13px}
+.editor-canvas.is-flow {display:flex;flex-direction:column;min-height:auto}
+.editor-canvas.is-flow .editor-card {min-height:240px;cursor:pointer}
+.editor-canvas.is-flow .resize-handle {display:none}
+#layoutMode {width:auto}
+.editor-card:not(.hero-card) {color:#334155}
+.editor-card:not(.hero-card) .text-slate-400 {color:#526179}
+.editor-card-surface .module-pill {align-self:flex-start}
+.hero-card .bg-white\/12, .hero-card .bg-white\/10 {background:#1e1b4b77}
+.editor-canvas .text-violet-700 {color:#6d28d9}
+.editor-canvas .text-indigo-700 {color:#4338ca}
+.editor-canvas .text-emerald-700 {color:#047857}
+.editor-canvas .text-fuchsia-700 {color:#a21caf}
+.editor-canvas .text-cyan-700 {color:#0e7490}
+.editor-canvas .text-orange-700 {color:#c2410c}
+#saveStatus.text-amber-300 {color:#fcd34d}
+#saveStatus.text-emerald-300 {color:#6ee7b7}
+#saveStatus.text-rose-300 {color:#fda4af}
+@media(min-width:768px) {
+    .editor-layout .md\:grid-cols-2 {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1281px) {
+    .editor-layout {grid-template-columns:280px minmax(0,1fr) 360px;align-items:start}
+}
+@media(max-width:1024px) {
+    .editor-card {cursor:pointer}
+    .resize-handle {display:none}
+}
+@media(max-width:540px) {
+    .editor-layout .grid-cols-3,.editor-layout .grid-cols-2 {grid-template-columns:minmax(0,1fr)}
+    .editor-layout .glass-panel {padding:14px}
+    header>div {gap:12px}
+}

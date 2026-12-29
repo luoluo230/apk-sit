@@ -127,18 +127,25 @@
             .editor-card { min-height: 260px; }
         }
     </style>
+    {% if portal_kind == 'dev' %}
+    <link rel="stylesheet" href="/static/admin/dev_editor.css?v=20261229-2">
+    <script src="/static/admin/dev_editor.js?v=20261229-1"></script>
+    {% endif %}
 </head>
 <body class="min-h-screen text-slate-100">
     <header class="border-b border-white/10 bg-slate-950/70 backdrop-blur-xl">
         <div class="mx-auto flex max-w-[1800px] items-center justify-between gap-4 px-4 py-4 lg:px-8">
             <div>
                 <p class="text-xs font-extrabold uppercase tracking-[0.24em] text-indigo-300">Visual Editor</p>
-                <h1 class="mt-2 text-2xl font-bold text-white">{{ portal_label }}可视化官网编辑器</h1>
+                <h1 class="mt-2 text-2xl font-bold text-white">{{ portal_label }}可视化编辑器</h1>
                 <p class="mt-2 text-sm text-slate-400">{{ company_name }} · 拖拽、缩放、层级、内容属性一体化编辑</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 <a href="/admin/site-config" class="rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-100">返回站点配置</a>
-                <button id="saveLayoutBtn" type="button" class="rounded-full bg-indigo-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20">
+                {% if portal_kind == 'dev' and not can_save_editor %}
+                <span role="status">仅可预览，修改不会保存</span>
+                {% endif %}
+                <button id="saveLayoutBtn" {% if portal_kind == 'dev' and not can_save_editor %}disabled{% endif %} type="button" class="rounded-full bg-indigo-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20">
                     保存可视化布局
                 </button>
             </div>
@@ -168,6 +175,12 @@
                         <p class="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-400">模块树</p>
                         <h2 class="mt-2 text-lg font-bold text-white">当前页面模块</h2>
                     </div>
+                    {% if portal_kind == 'dev' %}
+                    <div class="editor-order">
+                        <button type="button" id="moveEarlier">上移顺序</button>
+                        <button type="button" id="moveLater">下移顺序</button>
+                    </div>
+                    {% endif %}
                     <div id="moduleList" class="mt-4 space-y-3"></div>
                 </section>
             </aside>
@@ -256,7 +269,7 @@
                         <div>
                             <p class="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-400">Canvas</p>
                             <h2 class="mt-2 text-lg font-bold text-white">桌面端首页画布</h2>
-                            <p class="mt-2 text-sm text-slate-400">拖动模块改位置，右下角缩放模块尺寸；右侧面板可调层级和内容。</p>
+                            <p class="mt-2 text-sm text-slate-400">{% if portal_kind == 'dev' %}画布模式可在桌面拖动和缩放。流式模式按模块树顺序预览。{% else %}拖动模块改位置，右下角缩放模块尺寸；右侧面板可调层级和内容。{% endif %}</p>
                         </div>
                         <div id="saveStatus" class="text-sm font-medium text-slate-400">未保存</div>
                     </div>
@@ -438,12 +451,32 @@
             Array.from(files || []).forEach((file) => formData.append('files', file));
             formData.append('scope', scope || 'visual-editor');
             formData.append('bucket', bucket || portalKind || 'shared');
-            const response = await fetch('/admin/media/upload', {
-                method: 'POST',
-                body: formData,
-                credentials: 'same-origin',
-            });
-            return response.json();
+            try {
+                const response = await fetch('/admin/media/upload', {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content},
+                    body: formData,
+                    credentials: 'same-origin',
+                });
+                const result = await response.json();
+                return response.ok ? result : {error: result.error || '上传失败，请重试'};
+            } catch {
+                return {error: '未收到有效响应，请重新选择文件'};
+            }
+        }
+
+        async function uploadSelection(fieldId, picker, options, refresh) {
+            const target = fieldId.startsWith('module_') ? getSelectedModule() : null;
+            picker.disabled = true;
+            const result = await uploadEditorMedia(picker.files, options.scope, options.bucket);
+            picker.value = '';
+            picker.disabled = false;
+            if (target && target !== getSelectedModule()) {
+                refresh();
+                saveStatus.textContent = '模块已切换，未应用上传文件，请重新选择';
+                return;
+            }
+            return result;
         }
 
         function attachSingleMediaUploader(fieldId, options) {
@@ -460,6 +493,7 @@
             `;
             input.insertAdjacentElement('afterend', wrapper);
             const picker = wrapper.querySelector('input[type="file"]');
+            picker.disabled = readOnlyPreview;
             const preview = wrapper.querySelector('div');
             const refresh = () => renderMediaCards(preview, input.value || '', kind);
             mediaRefreshers[fieldId] = refresh;
@@ -468,8 +502,9 @@
             picker.addEventListener('change', async () => {
                 if (!picker.files || !picker.files.length) return;
                 preview.innerHTML = '<div class="rounded-2xl border border-dashed border-slate-700/70 px-4 py-4 text-xs text-slate-400">上传中...</div>';
-                const result = await uploadEditorMedia(picker.files, options.scope, options.bucket);
-                if (!result || result.error || !result.file) {
+                const result = await uploadSelection(fieldId, picker, options, refresh);
+                if (!result) return;
+                if (result.error || !result.file) {
                     preview.innerHTML = `<div class="rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-4 text-xs text-rose-200">${escapeHtml((result && result.error) || '上传失败')}</div>`;
                     return;
                 }
@@ -492,6 +527,7 @@
             `;
             textarea.insertAdjacentElement('afterend', wrapper);
             const picker = wrapper.querySelector('input[type="file"]');
+            picker.disabled = readOnlyPreview;
             const preview = wrapper.querySelector('div');
             const readUrls = () => String(textarea.value || '').replace(/\n/g, ',').split(',').map((item) => item.trim()).filter(Boolean);
             const refresh = () => renderMediaCards(preview, readUrls(), 'image');
@@ -501,8 +537,9 @@
             picker.addEventListener('change', async () => {
                 if (!picker.files || !picker.files.length) return;
                 preview.innerHTML = '<div class="rounded-2xl border border-dashed border-slate-700/70 px-4 py-4 text-xs text-slate-400">上传中...</div>';
-                const result = await uploadEditorMedia(picker.files, options.scope, options.bucket);
-                if (!result || result.error || !result.files) {
+                const result = await uploadSelection(fieldId, picker, options, refresh);
+                if (!result) return;
+                if (result.error || !result.files) {
                     preview.innerHTML = `<div class="rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-4 text-xs text-rose-200">${escapeHtml((result && result.error) || '上传失败')}</div>`;
                     return;
                 }
@@ -579,7 +616,7 @@
                     y: clamp(parseInt(layout.y ?? base.y ?? fallback.y, 10) || fallback.y, 1, 80),
                     w: width,
                     h: height,
-                    z: clamp(parseInt(layout.z ?? base.z ?? fallback.z, 10) || fallback.z, 0, 20),
+                    z: clamp(Number(layout.z ?? base.z ?? fallback.z), 0, 20),
                 },
             };
         }
@@ -588,10 +625,19 @@
             return state.modules.find((module) => module.id === state.selectedId) || null;
         }
 
+        const devEditor = portalKind === 'dev' ? devEditorControls(state, () => {
+            setDirty(true);
+            renderAll();
+        }) : null;
+        const readOnlyPreview = document.getElementById('saveLayoutBtn').disabled;
         let editRevision = 0;
         function setDirty(flag) {
             if (flag) editRevision++;
             state.dirty = flag;
+            if (readOnlyPreview) {
+                saveStatus.textContent = '仅供预览，修改不会保存';
+                return;
+            }
             saveStatus.textContent = flag ? '有未保存更改' : '已保存';
             saveStatus.className = flag ? 'text-sm font-medium text-amber-300' : 'text-sm font-medium text-emerald-300';
         }
@@ -805,56 +851,67 @@
 
         function renderModuleList() {
             moduleList.innerHTML = '';
-            state.modules
-                .slice()
-                .sort((a, b) => (a.layout.z - b.layout.z) || (a.layout.y - b.layout.y) || (a.layout.x - b.layout.x))
-                .forEach((module) => {
-                    const item = document.createElement('button');
-                    item.type = 'button';
-                    item.className = 'module-item w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:border-indigo-300/60 hover:bg-indigo-500/10';
-                    if (module.id === state.selectedId) item.classList.add('is-active');
-                    item.innerHTML = `
-                        <div class="flex items-center justify-between gap-3">
-                            <div>
-                                <div class="text-xs font-extrabold uppercase tracking-[0.18em] text-slate-400">${escapeHtml(module.type)}</div>
-                                <div class="mt-2 text-sm font-bold text-white">${escapeHtml(module.title || module.type)}</div>
-                            </div>
-                            <div class="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold text-slate-200">Z${module.layout.z}</div>
+            const modules = devEditor ? state.modules : sortedLayers();
+            modules.forEach((module) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'module-item w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:border-indigo-300/60 hover:bg-indigo-500/10';
+                if (module.id === state.selectedId) item.classList.add('is-active');
+                item.innerHTML = `
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-xs font-extrabold uppercase tracking-[0.18em] text-slate-400">${escapeHtml(module.type)}</div>
+                            <div class="mt-2 text-sm font-bold text-white">${escapeHtml(module.title || module.type)}</div>
                         </div>
-                        <div class="mt-3 text-xs text-slate-400">x${module.layout.x} / y${module.layout.y} / ${module.layout.w}x${module.layout.h}</div>
-                    `;
-                    item.addEventListener('click', () => {
-                        state.selectedId = module.id;
-                        renderAll();
-                    });
-                    moduleList.appendChild(item);
+                        <div class="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold text-slate-200">Z${module.layout.z}</div>
+                    </div>
+                    <div class="mt-3 text-xs text-slate-400">x${module.layout.x} / y${module.layout.y} / ${module.layout.w}x${module.layout.h}</div>
+                `;
+                if (devEditor && !module.enabled) {
+                    const label = document.createElement('span');
+                    label.className = 'is-inactive';
+                    label.textContent = '已隐藏';
+                    item.appendChild(label);
+                }
+                item.addEventListener('click', () => {
+                    state.selectedId = module.id;
+                    renderAll();
                 });
+                moduleList.appendChild(item);
+            });
+        }
+
+        function sortedLayers() {
+            return state.modules.slice().sort((a, b) =>
+                (a.layout.z - b.layout.z) || (a.layout.y - b.layout.y) || (a.layout.x - b.layout.x));
         }
 
         function renderCanvas() {
-            const rows = state.modules.reduce((max, module) => Math.max(max, module.layout.y + module.layout.h - 1), 10);
+            const flow = !!devEditor?.flow();
+            canvas.classList.toggle('is-flow', flow);
+            const modules = (flow ? state.modules : sortedLayers()).filter(item => !devEditor || item.enabled);
+            const rows = modules.reduce((max, module) => Math.max(max, module.layout.y + module.layout.h - 1), 10);
             canvas.style.gridTemplateRows = `repeat(${rows}, minmax(72px, 72px))`;
             canvas.innerHTML = '';
-            state.modules
-                .slice()
-                .sort((a, b) => (a.layout.z - b.layout.z) || (a.layout.y - b.layout.y) || (a.layout.x - b.layout.x))
-                .forEach((module) => {
-                    const article = document.createElement('article');
-                    article.className = 'editor-card' + (module.type === 'hero' ? ' hero-card' : '') + (module.id === state.selectedId ? ' is-selected' : '');
-                    article.dataset.moduleId = module.id;
-                    article.style.gridColumn = `${module.layout.x} / span ${module.layout.w}`;
-                    article.style.gridRow = `${module.layout.y} / span ${module.layout.h}`;
-                    article.style.zIndex = String(module.layout.z);
-                    article.innerHTML = modulePreviewHtml(module) + '<span class="resize-handle" title="拖拽调整尺寸"></span>';
-                    article.addEventListener('click', () => {
-                        state.selectedId = module.id;
-                        renderAll();
-                    });
-                    canvas.appendChild(article);
+            if (!modules.length) canvas.textContent = '没有可见模块，请在模块树中选择并启用模块';
+            modules.forEach((module) => {
+                const article = document.createElement('article');
+                article.className = 'editor-card' + (module.type === 'hero' ? ' hero-card' : '') + (module.id === state.selectedId ? ' is-selected' : '');
+                article.dataset.moduleId = module.id;
+                article.style.gridColumn = `${module.layout.x} / span ${module.layout.w}`;
+                article.style.gridRow = `${module.layout.y} / span ${module.layout.h}`;
+                article.style.zIndex = String(module.layout.z);
+                article.innerHTML = modulePreviewHtml(module) + '<span class="resize-handle" title="拖拽调整尺寸"></span>';
+                article.addEventListener('click', () => {
+                    state.selectedId = module.id;
+                    renderAll();
                 });
+                canvas.appendChild(article);
+            });
         }
 
         function renderInspector() {
+            devEditor?.refresh();
             const module = getSelectedModule();
             if (!module) {
                 moduleInspector.classList.add('hidden');
@@ -913,8 +970,8 @@
             if (!module) return;
             const clone = normalizeModule(deepCopy(module), state.modules.length);
             clone.id = uniqueId();
-            clone.layout.y = nextAutoY();
-            clone.layout.z = module.layout.z + 1;
+            clone.layout.y = Math.min(80, nextAutoY());
+            clone.layout.z = Math.min(20, module.layout.z + 1);
             state.modules.push(clone);
             state.selectedId = clone.id;
             setDirty(true);
@@ -1009,6 +1066,7 @@
         document.getElementById('layoutMode').addEventListener('change', () => {
             syncPortalState();
             setDirty(true);
+            renderCanvas();
         });
 
         inspectIds.forEach((id) => {
@@ -1028,7 +1086,7 @@
                     if (id === 'module_limit') module.limit = input.value || '';
                     if (id === 'layout_x') module.layout.x = clamp(parseInt(input.value || module.layout.x, 10) || 1, 1, 12);
                     if (id === 'layout_y') module.layout.y = clamp(parseInt(input.value || module.layout.y, 10) || 1, 1, 80);
-                    if (id === 'layout_z') module.layout.z = clamp(parseInt(input.value || module.layout.z, 10) || 1, 0, 20);
+                    if (id === 'layout_z') module.layout.z = clamp(Number(input.value || 0), 0, 20);
                     if (id === 'layout_w') module.layout.w = clamp(parseInt(input.value || module.layout.w, 10) || 1, 1, 12);
                     if (id === 'layout_h') module.layout.h = clamp(parseInt(input.value || module.layout.h, 10) || 1, 1, 12);
                     module.layout.x = clamp(module.layout.x, 1, 13 - module.layout.w);
@@ -1063,6 +1121,7 @@
             canvas.querySelectorAll('[data-module-id]').forEach((item) => item.classList.remove('is-selected'));
             card.classList.add('is-selected');
 
+            if (devEditor && (devEditor.flow() || window.innerWidth <= 1024)) return;
             const isResize = !!event.target.closest('.resize-handle');
             const rect = canvas.getBoundingClientRect();
             const gap = 14;
@@ -1078,7 +1137,7 @@
                 unitY: 72 + gap,
             };
             card.classList.add('is-dragging');
-            if (card.setPointerCapture) card.setPointerCapture(event.pointerId);
+            canvas.setPointerCapture(event.pointerId);
         });
 
         window.addEventListener('pointermove', (event) => {
@@ -1104,7 +1163,7 @@
 
         window.addEventListener('pointerup', (event) => {
             if (!dragState || dragState.pointerId !== event.pointerId) return;
-            const card = document.querySelector('[data-module-id="' + dragState.moduleId + '"]');
+            const card = canvas.querySelector('.is-dragging');
             if (card) card.classList.remove('is-dragging');
             dragState = null;
         });

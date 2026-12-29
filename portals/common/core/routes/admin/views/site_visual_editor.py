@@ -132,6 +132,8 @@ def render_site_config_visual_editor(portal_kind, get_csrf_token):
     if portal_kind not in ('player', 'dev'):
         return '<div class="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-700">未知官网类型</div>'
 
+    from services.authz import can_access_module
+
     company = get_company_profile()
     portal = get_player_portal_content() if portal_kind == 'player' else get_dev_portal_content()
     modules = _visual_editor_normalize_modules(portal.get('home_modules'), portal_kind)
@@ -143,6 +145,7 @@ def render_site_config_visual_editor(portal_kind, get_csrf_token):
         company_name=company_name,
         portal_kind=portal_kind,
         portal_label=portal_label,
+        can_save_editor=can_access_module("system_settings"),
         portal_content=portal,
         modules=modules,
         module_types=[

@@ -27,6 +27,21 @@ def save_visual_editor(portal_kind: str, payload: Dict[str, Any], normalize_modu
     if portal_kind not in ("player", "dev"):
         return {"error": "未知官网类型"}, 400
 
+    if portal_kind == "dev":
+        if not isinstance(payload, dict) or payload.get("layout_mode", "visual") not in ("visual", "flow"):
+            return {"error": "请选择有效布局模式"}, 400
+        raw = payload.get("home_modules")
+        if not isinstance(raw, list) or not raw:
+            return {"error": "至少保留一个模块"}, 400
+        seen = set()
+        for item in raw:
+            if (not isinstance(item, dict) or not isinstance(item.get("type"), str)
+                    or not item["type"].strip() or not isinstance(item.get("enabled", True), bool)):
+                return {"error": "请检查模块类型和可见性"}, 400
+            key = str(item.get("id") or "").strip()
+            if not key or key in seen:
+                return {"error": "模块标识为空或重复，请检查模块列表"}, 400
+            seen.add(key)
     modules = normalize_modules_fn(payload.get("home_modules"), portal_kind)
     hero_gallery_urls = normalize_local_media_urls(payload.get("hero_gallery_urls") or [], max_count=12)
 

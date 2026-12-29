@@ -123,6 +123,15 @@ def check_members(page, peer, base, password, out):
     role.wait_for(state="detached")
     check_role("removed", 403, 403)
     assert peer.request.get(base + config_url + target).status == 403
+    editor_path = base + "/admin/site-config/editor/dev"
+    assert peer.goto(editor_path).status == 200
+    assert peer.locator("#saveLayoutBtn").is_disabled()
+    assert "仅供预览" in peer.locator("#saveStatus").inner_text()
+    assert peer.evaluate("""async path => (await fetch(path + '/save', {method:'POST',
+        headers:{'Content-Type':'application/json','X-CSRFToken':document.querySelector('meta[name="csrf-token"]').content},
+        body:'{}'})).status""", editor_path) == 403
+    peer.goto(base + "/admin/projects")
+    print("Editor read-only preview and write denial PASS", flush=True)
     assert get_project(PID)["detail"] == "保留详情" and get_project(PID)["phase"] == "alpha"
 
 
@@ -216,6 +225,8 @@ def check_editor(page, base, out):
     current = page.evaluate("initialModules[0]")
     assert current["enabled"] == expected["enabled"] and current["layout"]["z"] == expected["layout"]["z"]
     page.screenshot(path=out / "editor.png")
+    from editor_layout_cases import check_layout
+    check_layout(page, out)
     print("editor failure, retry, visibility, z order and layout reloaded", flush=True)
 
 
