@@ -93,11 +93,27 @@
 
 .notice-page .record-heading .record-btn::before {display:none}
 .notice-page .record-tag.muted {background:#edf2fa;color:#526481}
-.notice-page .record-scroll table {min-width:660px;table-layout:fixed}
-.notice-page th:first-child {width:24%}
-.notice-page th:nth-child(2) {width:16%}
-.notice-page th:last-child {width:18%}
-.notice-page .record-scroll td:nth-child(3) {white-space:normal;overflow-wrap:anywhere;padding-block:10px}
+.notice-page .record-filter label {color:inherit;font:inherit;margin:0}
+.notice-page .record-scroll {isolation:isolate}
+.notice-page .record-scroll table {min-width:660px}
+.notice-page .record-tag {white-space:normal;overflow-wrap:anywhere;box-decoration-break:clone}
+.notice-page .record-scroll td:nth-child(2) {max-width:16em;white-space:normal}
+@media(min-width:761px) {
+  .notice-page .record-pager :is(a,span[aria-disabled]) {min-width:0;padding-inline:11px}
+  .notice-page .record-pager [aria-disabled] {opacity:1;cursor:default}
+  .notice-page .record-pager a[aria-current] {color:#2059d3;border-color:#2059d3;background:#eaf1ff}
+}
+@media(forced-colors:none) {
+  .notice-page .record-filter select {
+    appearance:none;
+    padding-right:46px;
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10L12 15L17 10' fill='none' stroke='%23324767' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 14px center/17px no-repeat;
+  }
+  @supports(field-sizing:content) {
+    .notice-page .record-filter select {width:auto;field-sizing:content;min-width:91px}
+  }
+}
+.notice-page .record-scroll td:nth-child(3) {max-width:40em;white-space:normal;overflow-wrap:anywhere;padding-block:10px}
 .notice-page .record-scroll tr:not(.is-unread) a {color:inherit;font-weight:400}
 .notice-page [data-notice] {font:inherit;font-weight:700;color:#2059d3;background:none;border:none;cursor:pointer;padding:0}
 .notice-page [data-notice]:hover {text-decoration:underline}

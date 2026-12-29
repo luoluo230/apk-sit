@@ -13,7 +13,7 @@ def render_notifications_page(username, type_filter, page=1):
                        view_model["page"] - 1, view_model["total"], view_model["size"], base=1) if view_model["total"] else ""
     disabled = "" if view_model["unread"] else "disabled"
     return f"""
-    <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
+    <link rel="stylesheet" href="/static/admin/records.css?v=20261230-4">
     <section class="record-page notice-page">
       <div class="record-heading">
         <h1>消息中心</h1>

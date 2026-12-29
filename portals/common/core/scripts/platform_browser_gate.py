@@ -398,6 +398,10 @@ def main(out):
         page.set_default_timeout(5500)
         page.on("pageerror", lambda err: print("PAGE ERROR", str(err)[:160], flush=True))
         try:
+            if "--notifications" in sys.argv:
+                from platform_notification_cases import check_notifications
+                check_notifications(page, base, password, out)
+                return
             if "--roles" in sys.argv:
                 from platform_role_cases import run_role_matrix
                 run_role_matrix(browser, base, password, out)
