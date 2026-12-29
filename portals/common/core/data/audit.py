@@ -4,6 +4,7 @@
 from datetime import datetime
 
 from flask import request, session
+from repositories.admin import shared_documents
 
 from data._store import AUDIT_LOG_FILE, load_document, save_document
 
@@ -27,8 +28,7 @@ def log_audit(action, details=""):
         'details': details,
         'ip': request.remote_addr or '127.0.0.1'
     }
-    audit_log_db.append(entry)
-    save_audit_log()
+    audit_log_db[:] = shared_documents.append(AUDIT_LOG_FILE, entry)
     # SQLite 双写（商业级持久化）
     try:
         from config import Config

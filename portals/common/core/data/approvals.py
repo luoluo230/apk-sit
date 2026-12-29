@@ -3,7 +3,7 @@
 
 import uuid
 from datetime import datetime
-from threading import RLock
+from repositories.admin import shared_documents
 
 from data._store import APPROVALS_FILE, APPROVAL_RECORDS_FILE, load_document, save_document
 from data.projects import resolve_project_id
@@ -16,7 +16,10 @@ def _user_role(username: str) -> str:
 
 approvals_db = load_document(APPROVALS_FILE, [])
 approval_records_db = load_document(APPROVAL_RECORDS_FILE, {})
-_decision_lock = RLock()
+
+
+def list_approvals():
+    return shared_documents.read(APPROVALS_FILE)
 
 
 def approval_expired(approval):
@@ -53,7 +56,7 @@ def save_approval_records():
 def get_approved_approval(atype, target_id):
     """获取已通过的审批单（用于高危操作前置校验）。target_id 需与创建时一致。"""
     tid = (target_id or '').strip()
-    for a in approvals_db:
+    for a in list_approvals():
         if a.get('type') == atype and (a.get('target_id') or '').strip() == tid and a.get('status') == 'approved':
             if not approval_expired(a):
                 return a
@@ -64,14 +67,13 @@ def create_approval(atype, applicant, target_type, target_id, reason='', project
     """创建审批单，返回 id。"""
     aid = uuid.uuid4().hex[:16]
     resolved_project_id = resolve_project_id(project_id) or str(project_id or '').strip()
-    approvals_db.append({
+    approvals_db[:] = shared_documents.append(APPROVALS_FILE, {
         'id': aid, 'type': atype, 'status': 'pending', 'applicant': applicant,
         'target_type': target_type, 'target_id': target_id, 'reason': reason or '',
         'project_id': resolved_project_id,
         'created_at': datetime.now().isoformat(), 'updated_at': datetime.now().isoformat(),
         'approvers': [],  # 可扩展为配置的审批人列表
     })
-    save_approvals()
     try:
         from services.webhook import fire_feishu
 
@@ -86,7 +88,7 @@ def get_pending_approvals_for_user(username):
     role = _user_role(username)
     is_admin_user = role in ('super_admin', 'admin')
     out = []
-    for a in approvals_db:
+    for a in list_approvals():
         if a.get('status') != 'pending' or approval_expired(a):
             continue
         if is_admin_user:
@@ -101,29 +103,31 @@ def get_pending_approvals_for_user(username):
 
 def approve_or_reject(approval_id, username, action, comment=''):
     """审批通过或驳回。返回 (True, None) 或 (False, error_msg)。"""
-    with _decision_lock:
-        return _decide(approval_id, username, action, comment)
+    if action not in ("approve", "reject"):
+        return False, '无效操作'
+    admin = _user_role(username) in ("super_admin", "admin")
+    with shared_documents.edit((APPROVALS_FILE, list), (APPROVAL_RECORDS_FILE, dict)) as (rows, records):
+        row = next((item for item in rows if item.get("id") == approval_id), None)
+        if not row:
+            return False, '审批单不存在'
+        if not admin and username not in (row.get("approvers") or []):
+            return False, '无权处理该申请'
+        if row.get('status') != 'pending':
+            return False, '该申请已处理'
+        if approval_expired(row):
+            return False, '该申请已过期，请重新提交'
+        now = datetime.now().isoformat()
+        row.update(status='approved' if action == 'approve' else 'rejected', updated_at=now)
+        records.setdefault(approval_id, []).append({
+            'approver': username, 'action': action, 'comment': comment or '', 'at': now,
+        })
+    approvals_db[:] = rows
+    approval_records_db.update(records)
+    try:
+        from services.webhook import fire_feishu
 
-
-def _decide(approval_id, username, action, comment):
-    for a in approvals_db:
-        if a.get('id') == approval_id:
-            if a.get('status') != 'pending':
-                return False, '该申请已处理'
-            if approval_expired(a):
-                return False, '该申请已过期，请重新提交'
-            a['status'] = 'approved' if action == 'approve' else 'rejected'
-            a['updated_at'] = datetime.now().isoformat()
-            rec = {'approver': username, 'action': action, 'comment': comment or '', 'at': datetime.now().isoformat()}
-            approval_records_db[approval_id] = approval_records_db.get(approval_id, []) + [rec]
-            save_approvals()
-            save_approval_records()
-            try:
-                from services.webhook import fire_feishu
-
-                title = "approval_approved" if action == "approve" else "approval_rejected"
-                fire_feishu(title, f"审批单={approval_id} 操作人={username}")
-            except Exception:
-                pass
-            return True, None
-    return False, '审批单不存在'
+        title = "approval_approved" if action == "approve" else "approval_rejected"
+        fire_feishu(title, f"审批单={approval_id} 操作人={username}")
+    except Exception:
+        pass
+    return True, None

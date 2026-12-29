@@ -35,16 +35,21 @@ def check_transfer(page, base):
     print("CSV headers, duplicate and export", flush=True)
 
 
-def check_expiry_and_audit(page, base, out, pid):
-    from repositories.admin.approvals_repo import find_approval
+def check_expiry_and_audit(page, peer, base, out, pid):
     from data.approvals import get_approved_approval, approval_records_db
+    from data._store import APPROVALS_FILE
+    from repositories.admin.shared_documents import edit
+
+    def expire(aid):
+        with edit((APPROVALS_FILE, list)) as (rows,):
+            next(row for row in rows if row["id"] == aid)["expires_at"] = "2000-01-01T00:00:00Z"
 
     def create(target):
         return post(page, "/admin/approval/create", {
             "type": "version_publish", "target_id": target, "project_id": pid})["id"]
 
     expired = create("expired-qa")
-    find_approval(expired)["expires_at"] = "2000-01-01T00:00:00Z"
+    expire(expired)
     post(page, f"/admin/approval/{expired}/approve", {}, 409)
     assert not approval_records_db.get(expired)
     page.goto(base + "/admin/approval?project_id=" + pid)
@@ -52,9 +57,33 @@ def check_expiry_and_audit(page, base, out, pid):
     assert "已过期" in page.locator("tr").filter(has_text="expired-qa").inner_text()
     page.screenshot(path=out / "expired.png")
     aid = create("approved-qa")
-    post(page, f"/admin/approval/{aid}/approve", {})
+    link = "/admin/approval?approval_id=" + aid
+    assert peer.request.get(base + link).status == 403
+    assert page.request.get(base + link + "-stale").status == 404
+    page.reload()
+    row = page.locator("#apPendingTable tr").filter(has_text="approved-qa")
+    row.get_by_role("link").click()
+    assert "approved-qa" in page.locator("#approvalDetail").inner_text()
+    row.get_by_text("驳回", exact=True).click()
+    page.locator("#approveModal").get_by_text("取消", exact=True).click()
+    assert not approval_records_db.get(aid)
+    row.get_by_text("通过", exact=True).click()
+    page.fill("#approveComment", "同意隔离验证")
+    endpoint = f"**/admin/approval/{aid}/approve"
+    page.route(endpoint, lambda route: route.abort(), times=1)
+    page.click("#decisionSubmit")
+    page.locator("#decisionError").get_by_text("请重试", exact=False).wait_for()
+    assert page.input_value("#approveComment") == "同意隔离验证"
+    with page.expect_response(endpoint) as decided:
+        page.click("#decisionSubmit")
+    assert decided.value.ok
+    page.wait_for_function("document.querySelector('#approvalDetail')?.innerText.includes('同意隔离验证')")
+    page.goto(base + "/admin/notifications?type=approval_result")
+    page.locator(f'a[href="{link}"]').filter(has_text="审批已通过").click()
+    assert "同意隔离验证" in page.locator("#approvalDetail").inner_text()
+    page.screenshot(path=out / "approval-detail.png")
     assert get_approved_approval("version_publish", "approved-qa")
-    find_approval(aid)["expires_at"] = "2000-01-01T00:00:00Z"
+    expire(aid)
     assert not get_approved_approval("version_publish", "approved-qa")
     query = "?action=approval_approve&keyword=" + aid
     res = page.request.get(base + "/admin/audit-log/export" + query)
@@ -68,7 +97,7 @@ def check_expiry_and_audit(page, base, out, pid):
 
 def check_admin_cases(page, peer, base, out, pid, username):
     check_transfer(page, base)
-    check_expiry_and_audit(page, base, out, pid)
+    check_expiry_and_audit(page, peer, base, out, pid)
     doc = post(page, "/docs", {"title": "隔离验收文档", "content": "可见范围", "project_id": pid})
     url = "/docs/" + doc["id"]
     assert peer.request.get(base + url).status == 403

@@ -219,7 +219,8 @@ def project_tasks_stats_page(project_id):
 @bp.route('/admin/audit-log')
 @admin_required('audit_log')
 def admin_audit_log_page():
-    return _admin_layout(render_audit_log_page(request, audit_log_db), '操作日志')
+    from repositories.admin.audit_repo import list_entries
+    return _admin_layout(render_audit_log_page(request, list_entries()), '操作日志')
 
 
 @bp.route('/admin/notifications')
@@ -232,8 +233,21 @@ def admin_notifications_page():
 @bp.route('/admin/approval')
 @admin_required('approval')
 def admin_approval_page():
+    from repositories.admin.approvals_repo import find_approval
+
     selected_project_id = resolve_project_id((request.args.get('project_id') or '').strip()) or ''
-    return _admin_layout(render_approval_page(_current_username(), selected_project_id, _get_csrf_token), '审批管理')
+    aid = request.args.get("approval_id", "").strip()
+    detail = find_approval(aid) if aid else None
+    if aid and not detail:
+        abort(404)
+    if detail:
+        if not (is_super_admin_or_admin() or detail.get("applicant") == _current_username()
+                or _current_username() in (detail.get("approvers") or [])):
+            abort(403)
+        if selected_project_id and detail.get("project_id") != selected_project_id:
+            abort(404)
+    content = render_approval_page(_current_username(), selected_project_id, _get_csrf_token, detail)
+    return _admin_layout(content, '审批管理')
 
 
 @bp.route('/admin/reports')

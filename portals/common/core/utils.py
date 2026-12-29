@@ -145,6 +145,10 @@ def save_json(filepath, data):
         # Document DB is SSOT; filesystem mirror only when SQLITE_MIRROR_JSON=true.
         if not getattr(Config, 'SQLITE_MIRROR_JSON', False):
             return
+    write_json_file(filepath, data)
+
+
+def write_json_file(filepath, data):
     import tempfile
     target_dir = os.path.dirname(filepath)
     os.makedirs(target_dir, exist_ok=True)

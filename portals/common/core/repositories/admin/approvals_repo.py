@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Tuple, Any
 
 from models.data import (
-    approvals_db,
     APPROVAL_TYPES,
     create_approval,
     approve_or_reject,
@@ -32,10 +31,17 @@ def decide(aid: str, username: str, action: str, comment: str) -> Tuple[bool, st
 
 
 def find_approval(aid: str) -> Any:
-    for a in approvals_db:
+    from data.approvals import list_approvals
+    for a in list_approvals():
         if a.get("id") == aid:
             return a
     return None
+
+
+def decision_history(aid: str):
+    from data._store import APPROVAL_RECORDS_FILE
+    from repositories.admin.shared_documents import read
+    return read(APPROVAL_RECORDS_FILE, dict).get(aid, [])
 
 
 def notify(user: str, kind: str, title: str, content: str, link: str, ref_id: str, domain: str) -> None:

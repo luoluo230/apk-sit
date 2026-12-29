@@ -2,11 +2,13 @@
 """Admin approval page."""
 
 import html
-from data.approvals import approval_expired
+from urllib.parse import urlencode
+from data.approvals import approval_expired, list_approvals
+from repositories.admin.approvals_repo import decision_history
+from services.authz import has_scope
 
 from models.data import (
     APPROVAL_TYPES,
-    approvals_db,
     get_pending_approvals_for_user,
     projects_db,
     resolve_project_id,
@@ -26,9 +28,46 @@ def _approval_project_id_for_row(approval):
     return resolve_project_id(inferred_project_id) or str(inferred_project_id or '').strip()
 
 
-def render_approval_page(username, selected_project_id, get_csrf_token):
+def _detail_card(row, selected_project_id):
+    if not row:
+        return ""
+    def field(value):
+        return html.escape(str(value or "—"))
+
+    status = row.get("status")
+    if status == "pending" and approval_expired(row):
+        status = "expired"
+    label, tone = {"approved": ("已通过", "success"), "rejected": ("已驳回", "danger"),
+                   "expired": ("已过期", "warning")}.get(status, ("待审批", "warning"))
+    query = "?" + urlencode({"project_id": selected_project_id}) if selected_project_id else ""
+    history = "".join(
+        f'<p>{field(item.get("at"))} · {field(item.get("approver"))} · '
+        f'{"通过" if item.get("action") == "approve" else "驳回"}</p>'
+        f'<p style="white-space:pre-wrap">{field(item.get("comment"))}</p>'
+        for item in decision_history(row["id"]))
+    return f"""
+    <section class="studio-config-panel" id="approvalDetail" style="overflow-wrap:anywhere">
+      <div class="studio-section-head"><h2>审批详情</h2>
+        <span class="pm-tag pm-tag--{tone}">{label}</span>
+        <a class="pm-btn pm-btn--compact" href="/admin/approval{html.escape(query)}">返回列表</a>
+      </div>
+      <p>{field(dict(APPROVAL_TYPES).get(row.get("type")))} · {field(row.get("target_id"))}</p>
+      <p>{field(row.get("applicant"))} · {field(row.get("created_at"))}</p>
+      <p style="white-space:pre-wrap">{field(row.get("reason"))}</p>{history}
+    </section>"""
+
+
+def render_approval_page(username, selected_project_id, get_csrf_token, detail=None):
     pending = get_pending_approvals_for_user(username)
-    my_list = [a for a in approvals_db if a.get('applicant') == username]
+    if not has_scope("approval.manage"):
+        pending = []
+    my_list = [a for a in list_approvals() if a.get('applicant') == username]
+
+    def detail_link(row, text):
+        params = {"approval_id": row["id"]}
+        if selected_project_id:
+            params["project_id"] = selected_project_id
+        return f'<a href="/admin/approval?{html.escape(urlencode(params))}">{html.escape(text)}</a>'
     if selected_project_id:
         pending = [a for a in pending if _approval_project_id_for_row(a) == selected_project_id]
         my_list = [a for a in my_list if _approval_project_id_for_row(a) == selected_project_id]
@@ -69,7 +108,7 @@ def render_approval_page(username, selected_project_id, get_csrf_token):
             f'<td><span class="pm-tag pm-tag--muted">{html.escape(type_name)}</span></td>'
             f'<td>{html.escape(clean_display_text(a.get("applicant"), "-"))}</td>'
             f'<td>{html.escape(project_name)}</td>'
-            f'<td>{html.escape(target_type + " / " + target_id)}</td>'
+            f'<td>{detail_link(a, target_type + " / " + target_id)}</td>'
             f'<td>{html.escape(reason)[:80]}</td>'
             '<td><div class="pm-table-actions">'
             f'<button type="button" class="pm-btn pm-btn--compact pm-btn--primary" onclick="approve(\'{aid}\', true)">通过</button>'
@@ -130,7 +169,7 @@ def render_approval_page(username, selected_project_id, get_csrf_token):
             '<tr>'
             f'<td>{(a.get("created_at") or "")[:19].replace("T", " ")}</td>'
             f'<td>{html.escape(clean_display_text(type_labels.get(a.get("type",""), a.get("type","")), "审批事项"))}</td>'
-            f'<td>{html.escape(clean_display_text(a.get("target_id"), "未命名对象"))}</td>'
+            f'<td>{detail_link(a, clean_display_text(a.get("target_id"), "未命名对象"))}</td>'
             f'<td><span class="pm-tag {tag}">{html.escape(status_text)}</span></td></tr>'
         )
 
@@ -153,6 +192,7 @@ def render_approval_page(username, selected_project_id, get_csrf_token):
         <button type="button" class="pm-btn pm-btn--primary" onclick="document.getElementById('createApprovalForm').classList.toggle('is-hidden')">发起申请</button>
       </div>
     </header>
+    {_detail_card(detail, selected_project_id)}
     <form class="pm-filter-bar" method="get">
       <select name="project_id">{project_filter_opts}</select>
       <button type="submit" class="pm-btn">按项目筛选</button>
@@ -202,7 +242,8 @@ def render_approval_page(username, selected_project_id, get_csrf_token):
         </div>
         <div class="pm-modal-foot">
           <button type="button" class="pm-btn" onclick="document.getElementById('approveModal').classList.add('is-hidden')">取消</button>
-          <button type="button" class="pm-btn pm-btn--primary" onclick="submitApprove()">确定</button>
+          <span id="decisionError" role="alert" style="color:var(--color-danger)"></span>
+          <button id="decisionSubmit" type="button" class="pm-btn pm-btn--primary" onclick="submitApprove()">确定</button>
         </div>
       </div>
     </div>
@@ -223,23 +264,35 @@ def render_approval_page(username, selected_project_id, get_csrf_token):
       document.getElementById('approveId').value = id;
       document.getElementById('approveAction').value = isApprove ? 'approve' : 'reject';
       document.getElementById('approveComment').value = '';
+      document.getElementById('decisionError').textContent = '';
+      var button = document.getElementById('decisionSubmit');
+      button.textContent = isApprove ? '确认通过' : '确认驳回';
+      button.className = 'pm-btn ' + (isApprove ? 'pm-btn--primary' : 'pm-btn--danger');
       document.getElementById('approveModal').classList.remove('is-hidden');
+      document.getElementById('approveComment').focus();
     }}
     function submitApprove() {{
       var id = document.getElementById('approveId').value;
       var action = document.getElementById('approveAction').value;
       var comment = document.getElementById('approveComment').value;
+      var submit = document.getElementById('decisionSubmit');
+      if (submit.disabled) return;
+      submit.disabled = true;
+      var error = document.getElementById('decisionError');
+      error.textContent = '';
       fetch('/admin/approval/' + id + '/' + action, {{
         method: 'POST',
         headers: Object.assign({{ 'Content-Type': 'application/json' }}, approvalCsrfHeaders),
         credentials: 'same-origin',
         body: JSON.stringify({{ comment: comment }})
       }}).then(function(r) {{ return r.json(); }}).then(function(d) {{
-        if (d.error) {{ showApprovalFeedback('error', d.error); return; }}
+        if (!d.success) {{ error.textContent = d.error || '操作失败，请重试'; return; }}
+        document.getElementById('approveModal').classList.add('is-hidden');
         showApprovalFeedback('success', action === 'approve' ? '审批已通过，列表即将刷新。' : '审批已驳回，列表即将刷新。');
         setTimeout(function() {{ location.reload(); }}, 700);
-      }});
-      document.getElementById('approveModal').classList.add('is-hidden');
+      }}).catch(function() {{
+        error.textContent = '网络异常，已保留意见，请重试';
+      }}).finally(function() {{ submit.disabled = false; }});
     }}
     function submitApproval(e) {{
       e.preventDefault();
@@ -256,7 +309,7 @@ def render_approval_page(username, selected_project_id, get_csrf_token):
       }}).then(function(r) {{ return r.json(); }}).then(function(d) {{
         if (d.error) {{ showApprovalFeedback('error', d.error); }}
         else {{ showApprovalFeedback('success', '审批申请已提交，列表即将刷新。'); setTimeout(function() {{ location.reload(); }}, 700); }}
-      }});
+      }}).catch(function() {{ showApprovalFeedback('error', '提交失败，请检查网络后重试'); }});
       return false;
     }}
     (function() {{

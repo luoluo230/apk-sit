@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from models.data import approvals_db
+from data.approvals import list_approvals
 from services.ops import deps as ops_helpers
 from services.ops.constants import OPS_EVENT_LOG_KEY
 
@@ -34,7 +34,7 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
         if any(k in action for k in ("deploy", "migration", "release", "rollback")):
             change_evt += 1
     pending_approvals = 0
-    for item in approvals_db:
+    for item in list_approvals():
         if not isinstance(item, dict):
             continue
         if str(item.get("status") or "").lower() in ("pending", "open"):

@@ -36,6 +36,8 @@ def check_account(page, base, password, out):
     page.check('#editModulesList input[value="gm_ops"]')
     page.check('#editModulesList input[value="docs"]')
     page.check('#editModulesList input[value="reports"]')
+    page.check('#editModulesList input[value="approval"]')
+    page.check('#editModulesList input[value="notifications"]')
     with page.expect_response("**/admin/users/update") as saved:
         page.click('button[onclick="saveEditUser()"]')
     assert saved.value.ok, saved.value.status

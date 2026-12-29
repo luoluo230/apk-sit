@@ -1,4 +1,6 @@
-"""Two independently initialized HTTP workers against a disposable loopback PostgreSQL database."""
+"""Two independent HTTP workers against disposable SQLite or loopback PostgreSQL."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import hashlib
 import logging
 import multiprocessing
@@ -33,7 +35,10 @@ def serve(pipe, root, password, seed, project, order):
     from models import db
     from repositories.registry._db import db_module
 
-    assert db.__name__ == "models.db_postgres" and db_module() is db
+    sqlite = "--sqlite" in sys.argv
+    assert db.__name__ == ("models.db_sqlite" if sqlite else "models.db_postgres") and db_module() is db
+    if sqlite:
+        assert Path(db.DB_PATH).parent.resolve() == Path(root).resolve()
     db.init_db()
     from app_new import app
     from repositories.admin.users_repo import upsert_user
@@ -50,9 +55,54 @@ def serve(pipe, root, password, seed, project, order):
     with make_server("127.0.0.1", 0, app) as server:
         server.timeout = 0.2
         pipe.send(server.server_port)
-        while not pipe.poll():
+        while True:
+            if pipe.poll():
+                message = pipe.recv()
+                if message == "stop":
+                    break
+                from data._store import APPROVAL_RECORDS_FILE, NOTIFICATIONS_FILE
+                from repositories.admin.shared_documents import read
+                records = read(APPROVAL_RECORDS_FILE, dict).get(message, [])
+                updates = [n["title"] for n in read(NOTIFICATIONS_FILE)
+                           if n.get("related_id") == message and n.get("user") == project]
+                pipe.send(([r["action"] for r in records], updates))
             server.handle_request()
     db.reset_db_connection(close_all=True)
+
+
+def check_approvals(sessions, workers, project):
+    sites = [(client, url.split("/api/projects/")[0]) for client, url in sessions]
+    writer, base = sites[0]
+    target = "approval-" + project
+    response = writer.post(base + "/admin/approval/create", timeout=15, json={
+        "type": "version_publish", "project_id": project, "target_id": target})
+    assert response.status_code == 200, response.status_code
+    aid = response.json()["id"]
+    reader, other = sites[1]
+    assert target in reader.get(other + "/admin/approval", timeout=15).text
+    barrier = Barrier(2)
+
+    def submit(index):
+        client, url = sites[index]
+        action = ("approve", "reject")[index]
+        barrier.wait(timeout=10)
+        reply = client.post(url + f"/admin/approval/{aid}/{action}", json={}, timeout=25)
+        return reply.status_code, action
+
+    with ThreadPoolExecutor(2) as pool:
+        results = sorted(pool.map(submit, (0, 1)))
+    assert [code for code, _ in results] == [200, 409], results
+    winner = results[0][1]
+    label = "通过" if winner == "approve" else "驳回"
+    for (client, url), (_, pipe) in zip(sites, workers):
+        pipe.send(aid)
+        assert pipe.poll(10)
+        assert pipe.recv() == ([winner], ["审批已提交", "审批已" + label])
+        page = client.get(url + "/admin/approval", timeout=15)
+        assert page.text.count(target) == 1 and ("已" + label) in page.text
+        export = client.get(url + "/admin/audit-log/export", params={"keyword": aid}, timeout=15)
+        assert export.content.count(aid.encode()) == 1 and ("approval_" + winner).encode() in export.content
+    print("Approval race PASS", results, "one record, one decision notice and one audit visible to both workers")
 
 
 def check(workers, project, password, order):
@@ -82,14 +132,17 @@ def check(workers, project, password, order):
     assert sum(e["event_type"] == "cancelled" for e in row["events"]) == 1
     assert reader.post(url + "/cancel", json={}, timeout=20).status_code == 400
     assert writer.get(source, timeout=20).json()["data"]["status"] == "cancelled"
+    check_approvals(sessions, workers, project)
     for session, _ in sessions:
         session.close()
-    print("PostgreSQL portal workers PASS: draft, cancel, cross-process read, duplicate rejection")
+    print("Portal workers PASS: draft, cancel, cross-process read, duplicate rejection")
 
 
 def main():
     url = urlsplit(os.environ.get("DATABASE_URL", ""))
-    if (os.getenv("P7_TEST_POSTGRES") != "1" or url.scheme != "postgresql" or url.hostname != "127.0.0.1"
+    if "--sqlite" in sys.argv:
+        os.environ.update(DATABASE_URL="sqlite://", USE_SQLITE="true", P7_TEST_POSTGRES="0")
+    elif (os.getenv("P7_TEST_POSTGRES") != "1" or url.scheme != "postgresql" or url.hostname != "127.0.0.1"
             or url.path not in {"/restored_db", "/apk_site"} or not url.port):
         raise RuntimeError("Use the PostgreSQL rehearsal or compose test runner")
     project, password = "pg" + secrets.token_hex(6), secrets.token_urlsafe()
@@ -99,7 +152,7 @@ def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
         try:
             for i in range(2):
-                directory = tempfile.mkdtemp(dir=root)
+                directory = root
                 parent, child = context.Pipe()
                 process = context.Process(target=serve, args=(child, directory, password, i == 0, project, order))
                 process.start()

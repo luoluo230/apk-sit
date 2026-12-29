@@ -387,7 +387,8 @@ def _approved_by_id(approval_id: str) -> Optional[Dict[str, Any]]:
     aid = str(approval_id or "").strip()
     if not aid:
         return None
-    for item in approvals_db:
+    from data.approvals import list_approvals
+    for item in list_approvals():
         if not isinstance(item, dict):
             continue
         if str(item.get("id") or "") == aid and str(item.get("status") or "") == "approved":

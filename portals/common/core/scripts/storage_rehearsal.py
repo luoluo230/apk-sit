@@ -126,6 +126,7 @@ def rehearse(root, binaries):
     suite = [sys.executable, "-X", "utf8", "-m", "pytest", "tests/test_project_storage_contract.py",
              "tests/test_schema_parity.py", "-q", "--tb=short"]
     run(*suite)
+    run(sys.executable, "-X", "utf8", "scripts/portal_pg_workers.py", "--sqlite")
     source = prepare_sqlite(root)
     with cluster(root, binaries) as (prefix, env):
         url = prefix + "source_db"
