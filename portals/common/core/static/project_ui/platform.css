@@ -135,7 +135,7 @@
 }
 @media (max-width: 700px) {
   .p7-shell { --page-inset: 12px; --control-height: 44px; }
-  .p7-shell .ops-shell-topbar { flex-wrap: wrap; height: auto; min-height: var(--shell-top); padding: 8px; }
+  .p7-shell .ops-shell-topbar { flex-wrap: wrap; height: auto; min-height: var(--shell-top); padding: 5px 8px; }
   .p7-shell .ops-shell-top-actions { flex-wrap: wrap; justify-content: flex-start; gap: 4px; }
   .p7-shell .ops-context-menu { position: fixed; top: 100px; left: 4vw; width: 92vw; max-height: 70dvh; overflow: auto; }
   .p7-confirm form { padding: 22px 16px; }

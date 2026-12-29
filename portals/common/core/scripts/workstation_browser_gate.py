@@ -40,6 +40,9 @@ def isolated_site(root, password):
     from repositories.admin.users_repo import upsert_user
     from repositories.admin.projects_repo import upsert_project
 
+    from repositories.registry.accessors import save_channel
+
+    save_channel("1001", {"id": "1001", "name": "官方渠道", "apk_subdir": "official", "order": 1})
     upsert_user("林遥", {"role": "admin", "password": hashlib.sha256(password.encode()).hexdigest()})
     upsert_project("cloudcape", {"name": "云岬来信", "server_mode": "topology", "created_by": "林遥"})
     return app, db
@@ -93,8 +96,98 @@ def exercise(page, base, password):
     page.keyboard.press("Escape")
     assert page.evaluate("document.activeElement.matches('[data-page-help-open]')")
     check_components(page)
+    check_projects(page, base)
     assert not failures, failures
     return results
+
+
+def check_projects(page, base):
+    page.locator(".pl-card").first.wait_for()
+    assert not page.locator("#plCsv").is_visible()
+    page.locator("#p01Search").fill("未命名新作")
+    page.locator("#p01Search").blur()
+    page.get_by_text("没有匹配的项目", exact=True).wait_for()
+    if OUT:
+        page.screenshot(path=OUT / "01-projects-empty.png")
+    page.locator("#p01ResetFilters").click()
+    page.locator("[data-view=table]").click()
+    page.locator("#p01TableBody a").first.wait_for()
+    page.locator("[data-view=card]").click()
+    page.locator("#p01New").click()
+    page.locator("#p01QuickImport").click()
+    csv = ("project_id,name,server_mode,capacity_tier,default_env,channels\n"
+           "starpost,星轨邮局,topology,,development,1001\n"
+           "pineyard,松风小筑,casual_baas,,development,1001")
+    page.locator("#plCsvSource").fill(csv)
+    page.locator("#plCsvPreview").click()
+    page.get_by_text("预检通过 1 行", exact=False).wait_for()
+    page.locator("#plCsvCommit").click()
+    page.get_by_text("已创建 1 个项目", exact=False).wait_for()
+    page.get_by_text("失败 1 行", exact=False).wait_for()
+    page.locator("#plCsvSource").fill(csv.replace("casual_baas,,", "casual_baas,S,"))
+    page.locator("#plCsvPreview").click()
+    page.get_by_text("预检通过 1 行，失败 0 行", exact=False).wait_for()
+    page.locator("#plCsvCommit").click()
+    page.get_by_text("已创建 1 个项目，失败 0 行", exact=False).wait_for()
+    page.keyboard.press("Escape")
+    page.locator('[data-project-id="pineyard"]').wait_for()
+    page.locator('[data-project-id="starpost"]').wait_for()
+    page.locator("#p01New").click()
+    page.get_by_text("向导创建", exact=True).click()
+    page.wait_for_load_state("load")
+    page.locator('.ob li[aria-current=step]').wait_for()
+    page.locator("[name=game]").fill("暮湾手记")
+    page.locator("[name=pid]").fill("duskbay")
+    page.locator("[name=slug]").fill("duskbay")
+    page.locator("[name=game]").focus()
+    for index in range(4):
+        if index == 1:
+            page.locator('[name=mode][value=casual_baas]').check()
+            page.locator('[name=tier][value=S]').check()
+            page.locator('[name=channel]').select_option("1001")
+            page.locator('[name=platform]').select_option("android")
+        if index == 2:
+            page.locator("[name=git]").fill("https://git.example.com/lanyu/duskbay.git")
+            page.locator("[name=unity]").fill("E:/games/duskbay")
+        for width in (375, 390, 768, 1280, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), (index, width)
+        if OUT:
+            page.screenshot(path=OUT / f"01-wizard-{index+1}.png")
+        if index < 3:
+            page.locator("#obNext").click()
+    assert page.locator("#obBuild").is_disabled()
+    page.locator("[data-edit='1']").click()
+    assert page.locator("[name=tier]:checked").input_value() == "S"
+    page.locator("#obNext").click()
+    page.locator("#obNext").click()
+    with page.expect_response("**/api/admin/projects/onboard") as request:
+        page.locator("#obCreate").click()
+    assert request.value.ok, request.value.json().get("error")
+    from repositories.admin import versions_repo
+    assert versions_repo.list_versions('duskbay')
+    page.wait_for_url(base + "/admin/projects")
+    page.locator('[data-project-id="duskbay"]').wait_for()
+    assert page.goto(base + "/admin/projects/new/wizard").ok
+    page.locator("[name=game]").fill("夜航观测站")
+    page.locator("[name=pid]").fill("duskbay")
+    page.locator("#obNext").click()
+    page.locator('[name=mode][value=topology]').check()
+    assert page.locator("#obCapacity").is_hidden()
+    for _ in range(2):
+        page.locator("#obNext").click()
+    with page.expect_response("**/api/admin/projects/onboard") as conflict:
+        page.locator("#obCreate").click()
+    assert conflict.value.status == 409
+    page.wait_for_selector("[name=pid]:focus")
+    page.locator("[name=pid]").fill("nightbay")
+    for _ in range(3):
+        page.locator("#obNext").click()
+    page.locator("#obCreate").click()
+    page.wait_for_url(base + "/admin/projects")
+    page.locator('[data-project-id="nightbay"]').wait_for()
+    assert len(versions_repo.list_versions("nightbay")) == 1
+    assert len(versions_repo.list_versions("duskbay")) == 1
 
 
 def check_components(page):

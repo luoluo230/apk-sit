@@ -1,0 +1,81 @@
+{% macro field(title,key,value='',attrs='') %}
+<label>{{ title }}<input name="{{ key }}" value="{{ value }}" {{ attrs|safe }}></label>
+{% endmacro %}
+{% set steps = ['游戏信息','服务方案','构建配置','检查与开始'] %}
+<section class="ob" aria-label="新建项目">
+  <header class="pm-page-head"><h1>新建项目</h1><a class="pm-btn" href="/admin/projects">退出向导</a></header>
+  <ol>{% for title in steps %}<li><b>{{ loop.index }}</b>{{ title }}</li>{% endfor %}</ol>
+  <div class="ob-layout">
+    <form id="obForm" novalidate>
+      <section>
+        <h2>游戏信息</h2><p>设置游戏的名称和标识，用于区分工作室内的项目。</p>
+        <strong>游戏图标</strong>
+        <div class="ob-icon">
+          <img id="obIcon" src="/static/project_onboarding_icon.webp" alt="">
+          <div><button class="pm-btn" type="button" id="obPick"><img src="/static/project_ui/svg/action_upload.svg" alt="">更换图标</button>
+            <input type="file" accept="image/png,image/jpeg" hidden id="obFile">
+            <small>支持 PNG、JPG，建议使用 512 × 512 px。</small>
+          </div>
+        </div>
+        <div class="ob-pair">
+          {{ field('游戏名称','game','','required autofocus maxlength="100"') }}
+          <label>项目 ID<input required name="pid" pattern="[a-zA-Z0-9]+" maxlength="48"><small>创建后不可修改，仅使用英文字母和数字。</small></label>
+        </div>
+        {{ field('访问短名（选填）','slug') }}
+      </section>
+      <section hidden>
+        <h2>服务方案</h2><p>选择后端服务和首个交付范围。运行与运维菜单会随方案切换。</p>
+        <div class="ob-pair">
+          {% for key,icon,title,description in [('casual_baas','roles_member','休闲服务 · BaaS','托管账号与存档，提供 GM 管理'),('topology','topology','自建服务器 · Topology','管理服务器，独立编排部署拓扑')] %}
+          <label class="ob-mode"><img src="/static/project_ui/svg/nav_{{ icon }}.svg" alt="">{{ title }}
+            <input type="radio" name="mode" value="{{ key }}" required><small>{{ description }}</small>
+          </label>
+          {% endfor %}
+        </div>
+        <div id="obCapacity" hidden>
+          <h3>BaaS 容量档位 <small>同时在线目标（CCU），不代表实际承载能力</small></h3>
+          <div class="ob-triple">{% for tier,count in [('S','1,000'),('M','10,000'),('L','100,000')] %}
+            <label><input type="radio" name="tier" value="{{ tier }}" required>{{ tier }} · {{ count }} 人以内</label>
+          {% endfor %}</div>
+        </div>
+        <h3>首个交付范围</h3>
+        <div class="ob-triple">
+          <label>环境<select name="env" required>{% for env in catalog.environments %}<option value="{{ env }}">{{ {'development':'开发环境','testing':'测试环境','production':'生产环境','staging':'预发环境'}.get(env,env) }}</option>{% endfor %}</select></label>
+          {% for title,key,items in [('渠道','channel',catalog.channels),('平台','platform',catalog.platforms)] %}
+          <label>{{ title }}<select name="{{ key }}" required>{% for item in items %}<option value="{{ item.id }}">{{ item.name }}</option>{% else %}<option value="">暂无可用{{ title }}</option>{% endfor %}</select></label>
+          {% endfor %}
+        </div>
+      </section>
+      <section hidden>
+        <h2>构建配置</h2><p>连接代码仓库，设置首个版本的构建参数。</p>
+        {{ field('Git 仓库 URL','git') }}
+        <div class="ob-pair">
+          {{ field('默认分支','branch','main','required') }}{{ field('Unity 项目路径','unity') }}
+          <label>Jenkins 实例<select name="instance"><option value="">暂不配置</option>
+            {% for node in catalog.instances %}<option value="{{ node.id }}" data-jobs='{{ node.jobs|tojson }}'>{{ node.name }}{% if node.port %} · {{ node.port }}{% endif %}</option>{% endfor %}
+          </select></label>
+          <label>Jenkins 任务<select name="job" disabled><option value="">请先选择实例</option></select></label>
+          {{ field('首版本号','version','1.0.0','required') }}{{ field('VersionCode','code','1','type="number" min="1" required') }}
+        </div>
+      </section>
+      <section hidden>
+        <h2>检查与开始</h2><p>核对配置后，选择只建项目或立即构建测试版本。</p>
+        {% for title in steps[:3] %}
+        <div class="ob-review"><span>{{ title }}</span><div><b></b><small></small></div><button type="button" data-edit="{{ loop.index0 }}">修改</button></div>
+        {% endfor %}
+        <div class="ob-hint">只建项目：仅创建项目，不触发构建。<br>立即构建测试版本：创建项目和首版，触发测试构建。不上线，不自动发布到生产环境。</div>
+      </section>
+      <div id="obStatus" role="status"></div>
+      <footer>
+        <button type="button" class="pm-btn" id="obBack">取消</button>
+        <button type="button" class="pm-btn" id="obCreate" hidden>只建项目</button>
+        <button type="submit" class="pm-btn pm-btn--primary" id="obNext"><svg width="18" height="18" aria-hidden="true"><path d="M2 9h14m-6-6 6 6-6 6" stroke="currentColor" fill="none"/></svg>下一步</button>
+        <button type="button" class="pm-btn pm-btn--primary" id="obBuild" hidden><svg width="16" height="16" aria-hidden="true"><path d="M4 2v12l10-6z" fill="currentColor"/></svg>立即构建测试版本</button>
+      </footer>
+    </form>
+    <aside><h2>项目预览</h2><img id="obCover" src="/static/project_onboarding_preview.webp" alt="">
+      <h3 id="obName"></h3><span id="obId"></span>
+      <dl>{% for title in ['服务方案','容量档位','环境','渠道','平台','首版本'] %}<dt>{{ title }}</dt><dd>待设置</dd>{% endfor %}</dl>
+    </aside>
+  </div>
+</section>

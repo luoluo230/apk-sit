@@ -9,7 +9,7 @@ from services.admin.project_list_service import project_cards, wizard_catalog
 from services.ops.helpers import _render_ops_page
 from routes.admin.views.projects import projects_page_context
 
-PROJECT_LIST_ASSET_VER = "20261228-p703-projects-1"
+PROJECT_LIST_ASSET_VER = "20261229-p703-projects-2"
 
 
 def register_routes(bp):
