@@ -407,6 +407,9 @@ def main(out):
         page.on("pageerror", lambda err: print("PAGE ERROR", str(err)[:160], flush=True))
         try:
             login(page, base, password)
+            if "--editor" in sys.argv:
+                check_editor(page, base, out)
+                return
             replacement = check_account(page, base, password, out)
             peer = browser.new_page()
             check_members(page, peer, base, replacement, out)

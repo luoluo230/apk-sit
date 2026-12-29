@@ -42,6 +42,10 @@
 
 2026-12-29 以 3a66178 为回退点。运行 scripts/topology_browser_gate.py 的 --agent 模式及全程，实测 /admin/projects/canvasqa/agent-detail 和 /api/ops-platform/agent/detail。Chrome 检出旧版丢失 serviceRows、traceRows、fillEdit、renderStatusRefresh 与面板状态依赖。已传入依赖，验证新版本脚本，清除旧的内嵌帮助顶栏、占位网关名和默认生产标签。通过 04C/canvas40.log 与 review40 下的 agent-reader、agent-services、agent-log-rejected 截图核对。九标签均渲染，服务页六档无整页溢出，只读置灰且服务端拒写，编辑账号可修改。实际 HTTP 404 显示红色错误，关闭及延迟响应未重启日志轮询，派发 pagehide 和 pageshow 事件后只恢复一个核心读取定时器。此项为生命周期事件验证，未覆盖全部浏览器缓存策略。静态检查包括 node --check、ESLint no-undef、py_compile，扩展回归 suite59 通过 253 项和 5 子测试。管理列表的 agent-design-original.png 不适用于详情页的像素验收。
 
+05B.3 编辑器按现有三栏图和编辑器操作清单增量修正。仅开发者编辑器在丢失指针捕获、按 Esc、指针取消或页面离开时还原本次拖动前的尺寸、位置和脏标记，不丢其他输入。正常放手应用拖动。双击保存只发出一次请求。
+
+05B.3 复验以 05164565 为回退点，scripts/platform_browser_gate.py 的 --editor 模式见 04C/editor8.log、04D/editor8。开发者编辑器三种取消路径还原位置，保留之前的标题和未保存状态，连续点击仅一次 POST，服务器拒绝、断网重试、图片读取、六档宽度与内联脚本语法均已验证。视觉差异保留在 04D、06A。
+
 ## 实施前检查
 
 - 布局与间距沿用 Dev Portal 导航、高亮、面包屑、项目环境、标题、现有筛选区、表格及弹层。成员行分头像、姓名、角色与操作四列，负责人无移除操作。窄屏允许控件换行，表格内部滚动。

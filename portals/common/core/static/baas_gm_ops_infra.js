@@ -24,16 +24,19 @@
     const toggle = el("gmMaintSaveBtn");
     let state, draft, trigger, noticeTimer;
     let sequence = 0;
+    let suspended = false;
+    let previousRevision;
+    let reading;
     let busy = false;
 
     function controls() {
-      toggle.disabled = !state || !canEdit || busy;
+      toggle.disabled = suspended || !state || !canEdit || busy;
       message.readOnly = toggle.disabled || state.enabled;
       el("gmSettings").disabled = el("gmSettingsSave").disabled = toggle.disabled;
       environment.disabled = !state || busy;
       el("gmSettingsRefresh").disabled = el("gmMaintRefreshBtn").disabled = busy;
       reason.disabled = ack.disabled = el("gmCancel").disabled = dialog.querySelector(".gm-close").disabled = busy;
-      submit.disabled = busy || !state || !ack.checked || !reason.value.trim();
+      submit.disabled = suspended || busy || !state || !ack.checked || !reason.value.trim();
     }
 
     function count() {
@@ -68,8 +71,8 @@
       controls();
     }
 
-    async function read() {
-      const data = await api("/maintenance");
+    async function read(signal) {
+      const data = await api("/maintenance", {signal});
       const target = item => item.service_id === scope.service_id && item.env_key === scope.env_key;
       if (!target(data) || data.project_id !== scope.project_id || !data.choices?.some(target) ||
           typeof data.enabled !== "boolean" || typeof data.revision !== "string" || !data.label) {
@@ -88,17 +91,19 @@
       controls();
     }
 
-    async function load() {
-      if (busy) return;
+    async function load(keepRevision) {
+      if (busy || suspended) return;
+      if (reading) reading.abort();
+      reading = new AbortController();
       const current = ++sequence;
       state = null;
       status.textContent = "核实中…";
       status.dataset.tone = "";
       controls();
       try {
-        const data = await read();
+        const data = await read(reading.signal);
         if (current !== sequence) return;
-        render(data);
+        render(data, typeof keepRevision === "string" && data.revision === keepRevision);
         error.hidden = true;
       } catch (err) {
         if (current === sequence) unknown(`读取失败：${err.message}`);
@@ -141,6 +146,7 @@
     }
 
     function success(data) {
+      if (suspended) return;
       const action = trigger === toggle ? `已${data.enabled ? "暂停" : "恢复"}所有玩家写入` : "已更新维护设置";
       notice.querySelector("strong").textContent = `${data.label} · ${scope.service_id} ${action}`;
       notice.hidden = false;
@@ -202,6 +208,21 @@
     }
 
     function bind() {
+      window.addEventListener("pagehide", () => {
+        suspended = true;
+        previousRevision = state?.revision;
+        ++sequence;
+        reading?.abort();
+        clearTimeout(noticeTimer);
+        notice.hidden = true;
+        if (dialog.open && !busy) dialog.close();
+        controls();
+      });
+      window.addEventListener("pageshow", event => {
+        if (!event.persisted || !suspended) return;
+        suspended = false;
+        if (!busy) load(previousRevision);
+      });
       environment.onchange = () => {
         const selected = state?.choices.find(c => c.service_id === environment.value);
         if (!selected || busy) return;

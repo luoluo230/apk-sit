@@ -53,7 +53,7 @@ def _baas_console_js(template_name: str) -> str:
         return (
             json_js
             + f'<script src="/static/baas_gm_ops_charts.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
-            + f'<script src="/static/baas_gm_ops_infra.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_ops_infra.js?v={BAAS_CONSOLE_ASSET_VER}-life1"></script>'
             + f'<script src="/static/baas_gm_ops_analytics.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_runtime.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_afk_retention.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'

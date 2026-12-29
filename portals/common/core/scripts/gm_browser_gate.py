@@ -188,6 +188,11 @@ def check_role_access(page, base, password, url, history, guest):
                 tab.locator("#gmStatus").get_by_text(expected).wait_for()
                 assert tab.locator("#gmMaintSaveBtn").is_enabled() == (name == "editor")
             if name == "editor":
+                assert "-life1" in page.locator('script[src*="baas_gm_ops_infra.js"]').get_attribute("src")
+                page.locator("#gmMaintSaveBtn").click()
+                page.locator("#gmReason").fill("离页取消的草稿")
+                page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+                assert page.locator("#gmConfirm").is_hidden() and page.locator("#gmMaintSaveBtn").is_disabled()
                 for paused, reason in ((False, "编辑者接手恢复"), (True, "编辑者暂停验证"), (False, "编辑者恢复验证")):
                     tab.locator("#gmMaintSaveBtn").click()
                     tab.locator("#gmReason").fill(reason)
@@ -195,6 +200,15 @@ def check_role_access(page, base, password, url, history, guest):
                     tab.locator("#gmSubmit").click()
                     tab.locator("#gmConfirm").wait_for(state="hidden")
                     tab.locator("#gmStatus").get_by_text("已暂停写入" if paused else "写入正常").wait_for()
+                    if reason == "编辑者接手恢复":
+                        reads = []
+                        page.on("request", lambda r: reads.append(r.method) if r.url == endpoint else None)
+                        with page.expect_response(endpoint) as refreshed:
+                            page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
+                        assert refreshed.value.ok
+                        page.locator("#gmStatus").get_by_text("写入正常").wait_for()
+                        assert reads == ["GET"] and page.locator("#gmMaintSaveBtn").is_enabled(), reads
+                        print("GM page restore read latest revision without resubmitting PASS")
                     record = history("cloudcape", TARGET, "production")[0]
                     assert record["user"] == name and record["enabled"] is paused and record["reason"] == reason
                     response = guest(TARGET)

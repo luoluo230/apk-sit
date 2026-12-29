@@ -27,15 +27,27 @@ def check_layout(page, out):
         page.fill("#layout_" + field, str(value))
     assert page.locator("#bringForwardBtn").is_disabled()
 
-    def drag(locator, dx, dy):
+    def drag(locator, dx, dy, cancel=None):
         locator.scroll_into_view_if_needed()
         box = locator.bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + dx, y + dy, steps=6)
+        if cancel == "escape":
+            page.keyboard.press("Escape")
+        elif cancel == "pagehide":
+            page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        elif cancel == "pointer":
+            page.evaluate("dispatchEvent(new PointerEvent('pointercancel',{pointerId:dragState.pointerId}))")
         page.mouse.up()
 
+    for cancel in ("escape", "pagehide", "pointer"):
+        drag(card, 0, 86, cancel)
+        assert page.input_value("#layout_y") == "1"
+        assert page.input_value("#module_title") == "运维验收模块"
+        assert page.evaluate("!dragState && state.dirty && !document.querySelector('.is-dragging')")
+    print("Editor Escape, pagehide, pointercancel preserve earlier input PASS", flush=True)
     drag(card, 0, 86)
     assert page.input_value("#layout_y") == "2"
     drag(card.locator(".resize-handle"), 0, 86)
@@ -58,9 +70,11 @@ def check_layout(page, out):
     assert page.input_value("#module_image_url") == asset
     mode.select_option("flow")
     url = "**/admin/site-config/editor/dev/save"
+    calls = []
+    page.on("request", lambda req: calls.append(req.method) if req.url.endswith("/editor/dev/save") else None)
     with page.expect_response(url) as response:
-        page.click("#saveLayoutBtn")
-    assert response.value.ok
+        page.locator("#saveLayoutBtn").evaluate("button => {button.click(); button.click()}")
+    assert response.value.ok and calls == ["POST"], calls
     saved = response.value.request.post_data_json
     assert saved["home_modules"][1]["id"] == first
     token = page.locator('meta[name="csrf-token"]').get_attribute("content")

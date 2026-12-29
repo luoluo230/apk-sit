@@ -1014,6 +1014,7 @@
         }
 
         async function saveLayout() {
+            if (devEditor && dragState) return;
             syncPortalState();
             const token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
             const payload = {
@@ -1111,6 +1112,7 @@
 
         let dragState = null;
         canvas.addEventListener('pointerdown', (event) => {
+            if (devEditor && (dragState || !event.isPrimary || event.button !== 0)) return;
             const card = event.target.closest('[data-module-id]');
             if (!card) return;
             const module = state.modules.find((item) => item.id === card.dataset.moduleId);
@@ -1133,6 +1135,7 @@
                 startX: event.clientX,
                 startY: event.clientY,
                 initial: deepCopy(module.layout),
+                wasDirty: state.dirty,
                 unitX: Math.max(cellWidth + gap, 1),
                 unitY: 72 + gap,
             };
@@ -1167,7 +1170,28 @@
             if (card) card.classList.remove('is-dragging');
             dragState = null;
         });
-        window.addEventListener('pointercancel', () => { dragState = null; });
+        function cancelLayoutDrag(event) {
+            if (!dragState || (event.pointerId != null && event.pointerId !== dragState.pointerId)) return;
+            const previous = dragState;
+            dragState = null;
+            if (!devEditor) return;
+            if (canvas.hasPointerCapture(previous.pointerId)) canvas.releasePointerCapture(previous.pointerId);
+            const module = state.modules.find(item => item.id === previous.moduleId);
+            if (!module) return;
+            module.layout = previous.initial;
+            setDirty(previous.wasDirty);
+            renderCanvas();
+            renderModuleList();
+            renderInspector();
+        }
+        window.addEventListener('pointercancel', cancelLayoutDrag);
+        if (devEditor) {
+            canvas.addEventListener('lostpointercapture', cancelLayoutDrag);
+            window.addEventListener('pagehide', cancelLayoutDrag);
+            window.addEventListener('keydown', event => {
+                if (event.key === 'Escape') cancelLayoutDrag(event);
+            });
+        }
 
         setupMediaUploaders();
         state.modules = initialModules.map((module, index) => normalizeModule(module, index));

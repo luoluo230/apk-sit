@@ -150,7 +150,7 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
         js = (
             json_js
             + f'<script src="/static/baas_gm_ops_charts.js?v={DELIVERY_ASSET_VER}"></script>'
-            + f'<script src="/static/baas_gm_ops_infra.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_ops_infra.js?v={DELIVERY_ASSET_VER}-life1"></script>'
             + f'<script src="/static/baas_gm_ops_analytics.js?v={DELIVERY_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_runtime.js?v={DELIVERY_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_afk_retention.js?v={DELIVERY_ASSET_VER}"></script>'
