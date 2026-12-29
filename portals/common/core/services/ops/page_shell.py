@@ -73,7 +73,7 @@ def _render_ops_page(
     extra_js: str = "",
 ):
     """Unified page wrapper — all ops pages use the shared sidebar shell."""
-    if active_page == "projects":
+    if active_page in {"home", "projects"}:
         project_id = ""
     elif not project_id:
         project_id = _resolve_ops_project_id(request.args.get("project_id") or "")
@@ -98,7 +98,7 @@ def _render_ops_page(
         from data.notifications import get_notifications_for_user
 
         unread_notification_count = sum(
-            1 for n in get_notifications_for_user(user_name, limit=200) if not n.get("read_at")
+            1 for n in get_notifications_for_user(user_name, limit=None) if not n.get("read_at")
         )
     except Exception:
         unread_notification_count = 0

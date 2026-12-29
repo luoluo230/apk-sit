@@ -76,7 +76,7 @@ def main() -> int:
         "/admin/jenkins",
     ]
     apis = [
-        f"/admin/projects/list?status=active",
+        "/admin/projects/list?status=active",
         f"/admin/projects/{pid}/versions/list",
         f"/api/projects/{pid}/overview?env_key={env}",
         f"/api/projects/{pid}/release-hub?env_key={env}",
@@ -123,7 +123,7 @@ def main() -> int:
 
         # workbench focus CTA for risks should point versions
         admin_html = c.get("/admin").get_data(as_text=True)
-        m = re.search(r'class="studio-focus"[\s\S]*?href="([^"]+)"[^>]*>去处理', admin_html)
+        m = re.search(r'id="panel-risks"[\s\S]*?href="([^"]+)"[^>]*>去处理', admin_html)
         focus = m.group(1) if m else ""
         print("focus_href", focus)
         if "/versions" not in focus:

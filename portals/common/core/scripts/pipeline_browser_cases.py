@@ -93,7 +93,7 @@ def check_deep_links(page, base, row, path):
     endpoint = base + "/admin/projects/nightbay/versions?env_key=production&channel_id=1001&platform=android"
 
     def visit(**params):
-        assert page.goto(endpoint + "&" + urlencode(params)).ok
+        assert page.goto(endpoint + "&" + urlencode(params), wait_until="domcontentloaded", timeout=31000).ok
         page.locator('#versionGroups[aria-busy="false"]').wait_for(timeout=31000)
 
     vid = row["id"]

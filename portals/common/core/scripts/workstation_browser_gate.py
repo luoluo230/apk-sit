@@ -126,7 +126,10 @@ def exercise(page, base, password):
         page.locator('[name="password"]').press("Enter")
     assert response.value.status in (302, 303)
     page.wait_for_load_state("load")
+    assert page.goto(base + "/admin").ok
+    page.locator(".wb").get_by_text("先选择项目").wait_for()
     ids = seed_project_screen()
+    check_workbench(page, base, password, ids)
     assert page.goto(base + "/admin/projects").ok
     page.locator(".pl-card").nth(5).wait_for()
     assert page.locator(".workspace-switch strong").inner_text() == "岚屿工作室"
@@ -173,6 +176,65 @@ def exercise(page, base, password):
     check_release_console(page, base, OUT)
     assert not failures, sorted(set(failures))
     return results
+
+
+def check_workbench(page, base, password, ids):
+    from repositories.admin.users_repo import upsert_user
+    from services.admin.user_favorites_service import save_user_favorites
+
+    save_user_favorites("林遥", {"project_favorites": [ids[-1]]})
+    assert page.goto(base + "/admin").ok
+    page.wait_for_selector("body.p7-shell .wb")
+    assert page.locator(".wb-shortcuts a").count() == 6
+    assert page.locator(".wb-projects a").count() == 4
+    assert f"/{ids[-1]}/overview?env_key=" in page.locator(".wb-projects a").first.get_attribute("href")
+    assert page.locator("#panel-notices li").count() == 3
+    page.locator("#wb-notices").focus()
+    page.keyboard.press("ArrowLeft")
+    assert page.locator("#panel-tasks").is_visible()
+    assert page.locator("#panel-tasks a").get_attribute("href") == "/admin/my-tasks"
+    page.locator("#wb-notices").click()
+    assert page.locator("#panel-notices").is_visible()
+    for width in (1920, 1440, 1280, 768, 390, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+        if OUT and width in (1440, 375):
+            page.screenshot(path=OUT / f"workbench-{width}.png", full_page=True)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    for href in page.locator(".wb-shortcuts a,.wb-projects a").evaluate_all("nodes => nodes.map(n => n.href)"):
+        response = page.request.get(href)
+        assert response.ok and "/login" not in response.url, (href, response.status)
+    save_user_favorites("林遥", {"project_favorites": []})
+    upsert_user("消息专员", {"role": "user", "allowed_modules": ["notifications"],
+                          "password": hashlib.sha256(password.encode()).hexdigest()})
+    from data.notifications import add_notification
+
+    for number in range(7):
+        add_notification("消息专员", "project", f"通知 {number}")
+    limited = page.context.browser.new_page()
+    limited.set_default_timeout(10000)
+    try:
+        limited.goto(base + "/login")
+        limited.locator("[name=username]").fill("消息专员")
+        limited.locator("[name=password]").fill(password)
+        with limited.expect_response(lambda r: r.url.endswith("/login") and r.request.method == "POST"):
+            limited.locator("[name=password]").press("Enter")
+        limited.wait_for_load_state("load")
+        assert limited.goto(base + "/admin").ok
+        assert limited.locator(".wb-shortcuts a").all_text_contents() == ["消息中心"]
+        assert limited.locator(".wb [role=tab]").count() == 1
+        assert not limited.locator(".wb-projects").count()
+        more = limited.locator("[data-more]")
+        assert limited.locator(".wb li:visible").count() == 5
+        more.click()
+        assert limited.locator(".wb li:visible").count() == 7
+        more.click()
+        assert limited.locator(".wb li:visible").count() == 5
+        limited.locator(".wb-shortcuts a").click()
+        limited.wait_for_url("**/admin/notifications")
+    finally:
+        limited.close()
+    print("Workbench: six widths, keyboard, six shortcuts, favorites and role isolation passed")
 
 
 def check_channels(page, base):

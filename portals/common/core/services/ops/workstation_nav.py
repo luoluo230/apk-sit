@@ -6,7 +6,7 @@ from services.baas.project_nav_policy import filter_shell_groups
 from services.company_profile import get_company_profile
 from services.ops.shell_nav import _project_groups, _studio
 
-PILOTS = {"projects", "versions", "baas-gm", "casual-services"}
+PILOTS = {"home", "projects", "versions", "baas-gm", "casual-services"}
 LABELS = {
     "message-center": "消息中心", "site-config": "站点外观", "project-home": "项目概览",
     "release-orders": "发布单", "casual-services": "休闲服务", "baas-gm": "GM 管理",

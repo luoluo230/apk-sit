@@ -1,0 +1,59 @@
+<div class="wb">
+  <header><h1>工作台</h1>
+    {% if projects %}<a class="p7-button" data-tone="primary" href="/admin/projects/new/wizard"><svg width="20" height="20" aria-hidden="true"><path d="M3 10h14M10 3v14" stroke="currentColor" stroke-width="1.5"/></svg>新建项目</a>{% endif %}
+  </header>
+  <div class="wb-grid">
+    <section class="wb-inbox">
+      <h2>待我处理</h2>
+      {% if tabs %}
+      <div role="tablist" aria-label="待办分类">
+        {% for tab in tabs %}
+        <button type="button" role="tab" id="wb-{{ tab.id }}" aria-controls="panel-{{ tab.id }}"
+          aria-selected="{{ 'true' if tab.id == default else 'false' }}" tabindex="{{ 0 if tab.id == default else -1 }}">
+          {{ tab.label }}<strong>{{ tab.total }}</strong>
+        </button>
+        {% endfor %}
+      </div>
+      {% for tab in tabs %}
+      <div role="tabpanel" id="panel-{{ tab.id }}" aria-labelledby="wb-{{ tab.id }}" {% if tab.id != default %}hidden{% endif %}>
+        <ul>
+        {% for row in tab.rows %}
+          <li {% if loop.index > preview %}data-extra hidden{% endif %}>
+            <div><b>{{ row.title }}</b> <span data-tone="{{ row.tone }}">{{ row.tag }}</span><small>{{ row.meta }}</small></div>
+            <a href="{{ row.href }}">去处理</a>
+          </li>
+        {% else %}
+          <li class="wb-empty">暂无事项</li>
+        {% endfor %}
+        </ul>
+        <footer>
+          {% if tab.rows|length > preview %}
+            <button type="button" aria-expanded="false" data-more>展开更多</button>
+          {% endif %}
+          <a href="{{ tab.href }}">{{ tab.more }} →</a>
+        </footer>
+      </div>
+      {% endfor %}
+      {% else %}<p>暂无可访问的待办分类</p>{% endif %}
+    </section>
+    {% if shortcuts %}
+    <section><h2>快捷入口</h2><div class="wb-shortcuts">
+      {% for label,icon,href in shortcuts %}
+      <a href="{{ href }}"><img alt="" src="/static/project_ui/svg/nav_{{ icon }}.svg" width="24" height="24">{{ label }}</a>
+      {% endfor %}
+    </div></section>
+    {% endif %}
+  </div>
+  {% if projects %}
+  <section><header><h2>最近项目</h2><a href="/admin/projects">全部项目 →</a></header>
+    {% if recent %}
+    <div class="wb-projects">
+    {% for item in recent %}
+      <a href="{{ item.href }}"><b>{{ item.name }}</b><small>{{ item.pid }}</small></a>
+    {% endfor %}
+    </div>
+    {% else %}<p>还没有可打开的项目。新建项目后会在这里显示。</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+<script defer src="/static/project_ui/workbench.js?v={{ asset }}"></script>

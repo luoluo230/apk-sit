@@ -1,0 +1,30 @@
+.wb { display:grid; gap:24px; font-size:14px; line-height:22px; color:#132341; overflow-wrap:anywhere }
+.wb [hidden] { display:none }
+.wb header,.wb footer,.wb li { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.wb :is(h1,h2,ul) { margin:0; padding:0 }
+.wb h1 { font-size:24px; line-height:32px }
+.wb h2 { font-size:18px; line-height:26px }
+.wb button,.wb a { display:inline-flex; align-items:center; min-height:44px; border:0; background:none; padding:0; font:inherit; color:#2055be; cursor:pointer; text-decoration:none }
+.wb a[data-tone=primary] { padding:0 16px; gap:8px; background:#245bd7; color:white; border-radius:9px; font-weight:600 }
+.wb a[data-tone=primary]:hover { background:#1746b1 }
+.wb :is(a,button):focus-visible { outline:3px solid #2463de; outline-offset:3px }
+.wb-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(310px,1fr); gap:16px }
+.wb section { min-width:0; background:white; border:1px solid #dfe6f0; border-radius:14px; padding:24px; box-shadow:0 2px 4px #213a6506 }
+.wb [role=tablist],.wb-projects,.wb-shortcuts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:16px }
+.wb-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.wb [role=tab],.wb-shortcuts a,.wb-projects a { display:flex; align-items:flex-start; flex-direction:column; justify-content:center; padding:14px; gap:6px; background:#f6f8fc; border:1px solid transparent; border-radius:10px; color:#374968 }
+.wb [role=tab] strong { font-size:22px; line-height:28px; color:#132341 }
+.wb [role=tab][aria-selected=true],.wb [role=tab]:hover,.wb-shortcuts a:hover,.wb-projects a:hover { background:#edf3ff; border-color:#719dfc; color:#1a4bbb }
+.wb-shortcuts a { align-items:center; font-weight:600 }
+.wb small,.wb p,.wb .wb-empty { display:block; font-size:13px; line-height:20px; color:#526581 }
+.wb li { padding:14px 0; border-bottom:1px solid #e4ebf5 }
+.wb li a { flex:none }
+.wb li span { display:inline-block; font-size:12px; background:#e9f1ff; color:#164eb6; border-radius:6px; padding:0 6px; margin-left:6px }
+.wb li [data-tone=danger] { background:#ffecea; color:#ae241c }
+.wb li [data-tone=warning] { background:#fff2db; color:#8a4905 }
+.wb .wb-empty { padding:44px 0; text-align:center }
+.wb footer { margin-top:10px }
+.wb footer a { margin-left:auto }
+.wb :is(footer,li,section header) :is(a,button):hover { text-decoration:underline }
+@media(max-width:980px) { .wb-grid { grid-template-columns:minmax(0,1fr) } .wb-shortcuts { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+@media(max-width:680px) { .wb { gap:16px } .wb section { padding:16px } .wb [role=tablist],.wb-projects,.wb-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)) } }
