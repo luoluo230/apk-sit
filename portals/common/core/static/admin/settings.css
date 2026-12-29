@@ -1,15 +1,15 @@
 .system-config #settingsForm {padding:0}
 .system-config .record-scroll table {min-width:840px;table-layout:fixed}
-.system-config th:first-child {width:29%}
-.system-config th:nth-child(2) {width:30%}
+.system-config th:first-child {width:29.231%}
+.system-config th:nth-child(2) {width:20%}
 .system-config td:last-child {color:#526481;white-space:normal}
 .system-config td a {margin-right:12px}
 .system-config #settingsForm input:is([type=number],[type=password]) {
-  width:196px;height:40px;padding:0 14px;border:1px solid #ccd8ea;
+  width:100%;max-width:100%;height:40px;padding:0 14px;border:1px solid #ccd8ea;
   border-radius:8px;background:white;color:#324767;font:inherit;
 }
 .system-config #settingsForm input[role=switch] {
-  appearance:none;display:block;width:40px;height:22px;min-height:0;
+  appearance:none;display:inline-block;width:40px;height:22px;min-height:0;
   margin:0;padding:3px;background:#c4d0e3;border:none;border-radius:14px;cursor:pointer;
 }
 .system-config input[role=switch]::before {
@@ -19,7 +19,7 @@
 .system-config #settingsForm input[role=switch]:checked {background:#2059d3}
 .system-config input[role=switch]:checked::before {transform:translateX(18px)}
 .system-config #settingsForm input:disabled {opacity:.6;cursor:default}
-.system-config .clear-hook:not([hidden]) {display:inline-flex;gap:6px;align-items:center;margin-left:8px;color:#b72837}
+.system-config .clear-hook:not([hidden]) {display:flex;gap:6px;align-items:center;margin:6px 0;color:#b72837}
 .system-config .clear-hook[hidden] {display:none}
 .system-config .settings-footer {
   display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;
@@ -29,7 +29,12 @@
 .system-config details {padding:16px 24px;overflow-wrap:anywhere}
 .system-config summary {font-weight:700;cursor:pointer}
 .system-config details p {margin:10px 0;color:#526481}
-@media(max-width:760px) {
+@media(min-width:961px) {
+  .system-config #settingsForm td > label:not(.clear-hook) {color:inherit;font:inherit}
+}
+@media(max-width:960px) {
+  .system-config #settingsForm input:is([type=number],[type=password]) {width:196px}
+  .system-config #settingsForm input[role=switch] {display:block}
   .system-config .record-scroll table {min-width:0}
   .system-config tr {display:grid;gap:8px;padding:16px;border-bottom:1px solid #e5ebf4}
   .system-config thead {display:none}

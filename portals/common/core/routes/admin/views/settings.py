@@ -65,7 +65,7 @@ def render_settings_page():
                     f'<td>{hint}</td></tr>')
     return f"""
     <link rel="stylesheet" href="/static/admin/records.css?v=20261230-2">
-    <link rel="stylesheet" href="/static/admin/settings.css?v=20261230-1">
+    <link rel="stylesheet" href="/static/admin/settings.css?v=20261230-2">
     <section class="record-page system-config">
       <div class="record-heading"><h1>系统设置</h1></div>
       <form id="settingsForm" class="record-card">

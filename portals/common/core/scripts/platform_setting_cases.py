@@ -18,11 +18,25 @@ def check_settings(page, base, out):
     limit = form.locator("[name=LOGIN_ATTEMPTS_LIMIT]")
     hook = form.locator("[name=webhook_url]")
     assert enabled.is_checked() and submit.is_disabled()
+    page.locator(".system-config details summary").click()
+    assert page.locator(".system-config details p").first.is_visible()
+    page.locator(".system-config details summary").click()
+    assert not page.locator(".system-config details p").first.is_visible()
+    page.mouse.move(1, 1)
+    assert page.evaluate("""performance.getEntriesByType("resource").some(r =>
+        r.name.includes("settings.css?v=20261230-2"))""")
     for width in (1920, 1440, 1280, 1024, 768, 390, 375):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        if width <= 960:
+            assert form.locator(".record-scroll").evaluate("el => el.scrollWidth <= el.clientWidth"), width
         if width in (1440, 375):
-            page.screenshot(path=out / f"settings-{width}.png", full_page=width == 375)
+            capture = page.screenshot(path=out / f"settings-{width}.png", full_page=width == 375, timeout=15000)
+            if width == 1440:
+                (out / "surface-16-1440.png").write_bytes(capture)
+                print("Settings geometry", page.evaluate("""() => Array.from(document.querySelectorAll(
+                  '.system-config h1,#settingsForm,.system-config h2,#settingsForm th,#settingsForm tbody tr:first-child,#cfg-LOGIN_ATTEMPTS_LIMIT,#cfg-NOTIFICATION_SITE_ENABLED,.settings-footer'
+                )).map(e=>{const r=e.getBoundingClientRect();return [e.tagName,r.x,r.y,r.width,r.height]})"""), flush=True)
     page.set_viewport_size({"width": 1440, "height": 900})
     initial = settings_repo.get("LOGIN_ATTEMPTS_LIMIT")
     for invalid in ({"PASSWORD_MIN_LENGTH": 3}, {"NOTIFICATION_SITE_ENABLED": "other"},
@@ -60,6 +74,12 @@ def check_settings(page, base, out):
     assert settings_repo.get("webhook_url") == secret and not hook.input_value()
     assert secret not in page.reload().text()
     assert secret.encode() not in page.request.get(base + "/admin/audit-log/export").body()
+    for width in (1440, 1024, 768, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.locator(".clear-hook").is_visible()
+        assert hook.bounding_box()["y"] + hook.bounding_box()["height"] <= page.locator(".clear-hook").bounding_box()["y"]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1440, "height": 900})
     page.check("#clearWebhook")
     save({"webhook_url": ""})
     assert settings_repo.get("webhook_url") == ""
