@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SQLITE = ROOT / "models" / "db_sqlite.py"
 POSTGRES = ROOT / "models" / "db_postgres.py"
 SHARED = ROOT / "models" / "baas_migrations.py"
+MIGRATIONS = [ROOT / "models" / f"migrate_baas_{name}.py" for name in ("core", "gameplay")]
 
 
 def _migration_ids(path: Path) -> set:
@@ -27,9 +28,61 @@ def test_migration_ids_match():
     sqlite_ids = _migration_ids(SQLITE)
     postgres_ids = _migration_ids(POSTGRES)
     assert sqlite_ids == postgres_ids
+    for backend in (SQLITE, POSTGRES):
+        source = backend.read_text("utf8")
+        calls = [source.index(f"{module.stem}.apply(conn,") for module in MIGRATIONS]
+        assert calls == sorted(calls)
+    common = [_migration_ids(module) for module in MIGRATIONS]
+    assert not common[0].intersection(common[1])
+    assert len(set.union(*common)) >= 20
 
 
 def test_table_names_match():
-    sqlite_tables = _tables(SQLITE, SHARED)
-    postgres_tables = _tables(POSTGRES, SHARED)
+    sqlite_tables = _tables(SQLITE, SHARED, *MIGRATIONS)
+    postgres_tables = _tables(POSTGRES, SHARED, *MIGRATIONS)
     assert sqlite_tables == postgres_tables
+
+
+def test_upgrade_old_sqlite_then_reopen(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import closing
+    from models import db_sqlite as db
+    from models.baas_migrations import BAAS_SERVICES_V1_SQL
+
+    path = tmp_path / "old.sqlite"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript("""
+            CREATE TABLE schema_migrations(name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+            INSERT INTO schema_migrations VALUES ('baas_services_v1','old');
+            CREATE TABLE baas_leaderboard_scores(
+                service_id TEXT, board_id TEXT, player_id TEXT, display_name TEXT, score REAL, updated_at TEXT
+            );
+            INSERT INTO baas_leaderboard_scores VALUES ('s','daily','p','name',42,'old');
+        """)
+        conn.executescript(BAAS_SERVICES_V1_SQL)
+        conn.execute("INSERT INTO baas_gift_redemptions VALUES ('s','p','gift','[1]','old')")
+        conn.execute(
+            "INSERT INTO baas_players(player_id, service_id, auth_provider, profile_json, created_at, updated_at) "
+            "VALUES ('p','s','password',?,'old','old')", ('{"guest_installation_id":"legacy"}',),
+        )
+        conn.commit()
+
+    db.reset_db_connection(close_all=True)
+    monkeypatch.setattr(db, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(db, "DB_PATH", str(path))
+    snapshots = []
+    for _ in range(2):
+        try:
+            db.init_db()
+            with db.get_cursor() as cur:
+                def rows(sql):
+                    return [tuple(row) for row in cur.execute(sql).fetchall()]
+
+                snapshots.append(rows("SELECT name, applied_at FROM schema_migrations ORDER BY name"))
+                assert rows("SELECT redemption_id, rewards_json FROM baas_gift_redemptions") == [("s:p:gift", "[1]")]
+                assert rows("SELECT player_id, alias_value FROM baas_player_identity_aliases") == [("p", "legacy")]
+                assert rows("SELECT player_id, period_key, score FROM baas_leaderboard_scores") == [("p", "", 42)]
+                assert rows("PRAGMA integrity_check") == [("ok",)]
+        finally:
+            db.reset_db_connection(close_all=True)
+    assert len(snapshots[0]) >= 22 and snapshots[0] == snapshots[1]
