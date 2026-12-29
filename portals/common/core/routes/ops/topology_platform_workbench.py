@@ -63,11 +63,8 @@ def ops_platform_topology_workbench_mode():
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
     tid = str(registry.get("topology_id") or topology_id or "").strip()
-    nodes = scoped.get("nodes") if isinstance(scoped.get("nodes"), list) else []
-    if not tid or not nodes:
-        return jsonify({"ok": False, "error": "topology_not_found", "message": "未找到拓扑或拓扑为空"}), 404
     contents = ops_helpers._load_topology_contents()
-    if not isinstance(contents.get(tid), dict):
+    if not tid or not isinstance(contents.get(tid), dict):
         return jsonify(ok=False, error="topology_mismatch", topology_id=tid, message="该拓扑已失效，请重新选择"), 409
     meta = contents[tid].setdefault("meta", {})
     if workbench_mode in ("edit", "run", "test"):

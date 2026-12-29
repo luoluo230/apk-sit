@@ -136,6 +136,8 @@ def check_admin_cases(page, peer, base, out, pid, username):
         assert isinstance(result.json(), (list, dict)), path
         print("GET", path, result.status, flush=True)
     check_platform_readback(page, peer, base, out, pid, username)
+    from task_browser_cases import check_tasks
+    check_tasks(page, peer, base, out, pid, username)
     return url
 
 

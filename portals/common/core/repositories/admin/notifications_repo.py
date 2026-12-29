@@ -10,7 +10,7 @@ from data.notifications import get_notifications_for_user, notifications_db
 from repositories.admin.shared_documents import edit
 
 
-def list_for_user(username: str, type_filter: str | None = None, limit: int = 200) -> List[Dict[str, Any]]:
+def list_for_user(username: str, type_filter: str | None = None, limit: int | None = 200) -> List[Dict[str, Any]]:
     return get_notifications_for_user(username, type_filter or None, limit=limit)
 
 

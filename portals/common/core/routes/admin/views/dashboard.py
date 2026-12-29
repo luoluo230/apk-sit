@@ -10,7 +10,7 @@ from services.ui_assets import PLATFORM_ASSET_VERSION
 
 from data.packages import get_platform_label
 from data.projects import can_view_project, projects_db
-from data.tasks import project_tasks_db
+from repositories.admin.tasks_repo import all_tasks
 from data.approvals import get_pending_approvals_for_user
 from data.notifications import get_notifications_for_user
 from data.versions import (
@@ -122,6 +122,7 @@ def _collect_work_items(username, visible_project_ids):
     user_notifications = get_notifications_for_user(username, limit=None) or []
     unread_notifications = [n for n in user_notifications if not n.get('read_at')]
     my_tasks = []
+    project_tasks_db = all_tasks()
     missing_package_versions = []
     for project_id in visible_project_ids:
         project_name = (projects_db.get(project_id) or {}).get('name') or project_id
@@ -199,7 +200,7 @@ def render_admin_panel_dashboard(visible, desc, username, admin_layout):
                 _todo_row(
                     item.get('title') or '未命名任务',
                     f'{item.get("project_name") or item.get("project_id") or ""} · {(item.get("end_time") or "")}',
-                    f'/admin/projects/{quote(str(item.get("project_id") or ""), safe="")}/tasks',
+                    f'/admin/projects/{quote(str(item.get("project_id") or ""), safe="")}/tasks?task_id={quote(str(item.get("id") or ""), safe="")}',
                     tag='逾期' if item.get('overdue') else '进行中',
                     tag_tone='danger' if item.get('overdue') else 'official',
                 )

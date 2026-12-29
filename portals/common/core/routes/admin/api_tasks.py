@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from flask import jsonify, request
 
-from models.data import project_tasks_db, projects_db, set_task_plan
 from services.authz import admin_required
 from services.admin import task_service
 
@@ -49,15 +48,6 @@ def tasks_batch_delete_response(project_id: str, username: str):
     return jsonify(payload), status
 
 
-def _role_to_first_assignee(project_id: str, role: str):
-    proj = projects_db.get(project_id) or {}
-    member_roles = proj.get("member_roles") or {}
-    for user, val in member_roles.items():
-        if val == role:
-            return user
-    return list(member_roles.keys())[0] if member_roles else ""
-
-
 def my_tasks_set_plan_response(current_username: str):
     data = request.get_json(silent=True) or {}
     project_id = data.get("project_id") or ""
@@ -68,17 +58,8 @@ def my_tasks_set_plan_response(current_username: str):
     valid_plans = {"today_todo", "today_done", "tomorrow_plan", "backlog"}
     if plan_type and plan_type not in valid_plans:
         return jsonify({"error": "无效的规划类型"}), 400
-    if project_id not in project_tasks_db:
-        return jsonify({"error": "项目不存在"}), 404
-    tasks = project_tasks_db[project_id]
-    task = next((t for t in tasks if t.get("id") == task_id), None)
-    if not task:
-        return jsonify({"error": "任务不存在"}), 404
-    cur = task.get("current_assignee") or (_role_to_first_assignee(project_id, task.get("current_role")) if task.get("current_role") else "")
-    if cur != current_username:
-        return jsonify({"error": "只能设置自己负责任务的规划"}), 403
-    set_task_plan(current_username, project_id, task_id, plan_type)
-    return jsonify({"ok": True})
+    result, status = task_service.plan_task(project_id, task_id, current_username, plan_type)
+    return jsonify(result), status
 
 
 def register_routes(bp, current_username_getter):

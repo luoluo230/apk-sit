@@ -227,7 +227,7 @@ def admin_audit_log_page():
 @admin_required('notifications')
 def admin_notifications_page():
     type_filter = request.args.get('type', '').strip()
-    return _admin_layout(render_notifications_page(_current_username(), type_filter), '通知中心')
+    return _admin_layout(render_notifications_page(_current_username(), type_filter, request.args.get('page', 1, type=int)), '通知中心')
 
 
 @bp.route('/admin/approval')

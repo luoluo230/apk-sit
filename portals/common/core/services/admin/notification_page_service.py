@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from urllib.parse import urlencode
 from typing import Any, Dict, List
 
 from services.admin import notification_service
@@ -18,15 +19,29 @@ NOTIFICATION_TYPE_LABELS = {
 }
 
 
-def build_notifications_view_model(username: str, type_filter: str) -> Dict[str, Any]:
-    payload, _status = notification_service.list_user_notifications(username, type_filter, limit=200)
+def build_notifications_view_model(username: str, type_filter: str, page: int = 1) -> Dict[str, Any]:
+    payload, _status = notification_service.list_user_notifications(username, type_filter, limit=None)
     items = ((payload or {}).get("data") or {}).get("notifications") or (payload or {}).get("notifications") or []
 
     type_options = "".join(
         f'<option value="{value}"' + (" selected" if value == type_filter else "") + f">{label}</option>"
         for value, label in NOTIFICATION_TYPE_LABELS.items()
     )
-    rows = _build_rows(items)
+    size = 20
+    total = len(items)
+    pages = max(1, (total + size - 1) // size)
+    page = min(max(1, page), pages)
+    rows = _build_rows(items[(page - 1) * size:page * size])
+
+    def link(number, label):
+        attrs = 'class="pm-btn pm-btn--compact"'
+        if not 1 <= number <= pages:
+            return f'<button type="button" {attrs} disabled>{label}</button>'
+        query = html.escape(urlencode({"type": type_filter, "page": number}))
+        return f'<a {attrs} href="?{query}">{label}</a>'
+
+    pager = (f'<nav class="pm-page-head-actions" aria-label="消息分页">{link(page - 1, "上一页")}'
+             f'<span>第 {page} / {pages} 页，共 {total} 条</span>{link(page + 1, "下一页")}</nav>') if rows else ""
     rows_html = (
         "".join(rows)
         if rows
@@ -36,7 +51,7 @@ def build_notifications_view_model(username: str, type_filter: str) -> Dict[str,
             '<a class="pm-btn" href="/admin">返回工作台</a></div></td></tr>'
         )
     )
-    return {"type_options": type_options, "rows_html": rows_html}
+    return {"type_options": type_options, "rows_html": rows_html, "pager": pager}
 
 
 def _build_rows(items: List[Dict[str, Any]]) -> List[str]:
@@ -58,7 +73,7 @@ def _build_rows(items: List[Dict[str, Any]]) -> List[str]:
         if not read_at:
             button = (
                 f'<button type="button" class="pm-btn pm-btn--compact" '
-                f"onclick=\"markRead('{nid}')\">标为已读</button>"
+f'data-notice="{html.escape(nid)}" onclick="readNotice(this)">标为已读</button>'
             )
         rows.append(
             f'<tr class="{row_cls}"><td>{time_esc}</td>'

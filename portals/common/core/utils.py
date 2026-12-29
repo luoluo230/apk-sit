@@ -20,27 +20,12 @@ def _json_document_key(filepath):
     return rel.replace('\\', '/')
 
 
-_sqlite_json_store = None
 _document_store_cache = None
 
 
 def _database_url_is_postgres() -> bool:
     url = (os.getenv("DATABASE_URL") or getattr(Config, "DATABASE_URL", "") or "").strip().lower()
     return url.startswith("postgresql://") or url.startswith("postgres://")
-
-
-def _sqlite_json_module():
-    """Load SQLite JSON helpers without importing models package __init__."""
-    global _sqlite_json_store
-    if _sqlite_json_store is not None:
-        return _sqlite_json_store
-    import importlib.util
-    db_path = os.path.join(os.path.dirname(__file__), 'models', 'db_sqlite.py')
-    spec = importlib.util.spec_from_file_location('_apk_site_sqlite_json', db_path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    _sqlite_json_store = mod
-    return mod
 
 
 def _document_store_module():
@@ -68,7 +53,10 @@ def _document_store_module():
         "yes",
     )
     if use_sqlite:
-        _document_store_cache = _sqlite_json_module()
+        # models exposes compatibility names lazily. Share the actual backend so
+        # a nested audit uses the same SQLite connection and transaction.
+        from models import db_sqlite
+        _document_store_cache = db_sqlite
         return _document_store_cache
     return None
 

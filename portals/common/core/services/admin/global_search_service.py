@@ -9,10 +9,10 @@ from typing import Any, Dict, List
 from urllib.parse import quote
 
 from config import DATA_DIR
+from repositories.admin.tasks_repo import all_tasks
 from models.data import (
     can_edit_project,
     can_view_project,
-    project_tasks_db,
     project_versions_db,
     projects_db,
 )
@@ -52,7 +52,7 @@ def search_admin_content(query: str, username: str) -> Dict[str, List[Dict[str, 
                 }
             )
 
-    for pid, tasks in project_tasks_db.items():
+    for pid, tasks in all_tasks().items():
         if not can_view_project(pid, username):
             continue
         for task in tasks or []:
@@ -63,7 +63,7 @@ def search_admin_content(query: str, username: str) -> Dict[str, List[Dict[str, 
                         "project_id": pid,
                         "title": (task.get("title") or "")[:60],
                         "category": "task",
-                        "link": "/admin/projects/%s/tasks" % pid,
+                        "link": "/admin/projects/%s/tasks?task_id=%s" % (quote(pid, safe=""), quote(task.get("id", ""), safe="")),
                     }
                 )
 

@@ -2,8 +2,13 @@
 """Admin project tasks pages."""
 
 import json
+from html import escape
 
-from models.data import can_edit_project, can_view_project, projects_db
+from services.admin import task_service
+
+from models.data import can_edit_project, can_view_project
+from repositories.admin.tasks_repo import get_project
+from services.admin.task_service import role_to_first_assignee
 from routes.admin.views.my_tasks import TASK_STATUSES
 
 def _project_tasks_stats_html(project_id, project_name):
@@ -168,7 +173,16 @@ def _project_tasks_html(project_id, project_name, status_opts, participants_opts
             </div>
         </div>
     </div>
+    <div id="taskNotice" role="status" aria-live="polite"></div>
+    <div id="taskRetryPanel" hidden><button id="taskRetry" type="button" class="pm-btn">重新加载</button></div>
     <ul id="taskList" class="studio-todo-list"></ul>
+    <nav id="taskPage" aria-label="任务分页" hidden>
+        <div class="pm-page-head-actions">
+            <button type="button" id="taskPrevious" class="pm-btn pm-btn--compact">上一页</button>
+            <span id="taskPageLabel" aria-live="polite"></span>
+            <button type="button" id="taskNext" class="pm-btn pm-btn--compact">下一页</button>
+        </div>
+    </nav>
 </div>
 <div id="flowLogModal" class="pm-modal-root hidden" onclick="if(event.target===this) this.classList.add('hidden')">
     <div class="pm-modal-mask"></div>
@@ -201,8 +215,8 @@ def _project_tasks_html(project_id, project_name, status_opts, participants_opts
     <div class="pm-modal-mask"></div>
     <div class="pm-modal pm-modal--480" onclick="event.stopPropagation()">
         <div class="pm-modal-head"><div><h2>流转给</h2></div></div>
-        <div class="pm-modal-body"><div class="studio-form-field"><label>负责人</label><select id="handoffModalSelect" class="studio-field"></select></div></div>
-        <div class="pm-modal-foot"><button type="button" class="pm-btn" onclick="document.getElementById('handoffModal').classList.add('hidden')">取消</button><button type="button" class="pm-btn pm-btn--primary" onclick="confirmHandoff()">确认</button></div>
+        <div class="pm-modal-body"><div id="handoffError" class="text-red-600" role="alert"></div><div class="studio-form-field"><label for="handoffModalSelect">负责人</label><select id="handoffModalSelect" class="studio-field"></select></div></div>
+        <div class="pm-modal-foot"><button type="button" class="pm-btn" onclick="document.getElementById('handoffModal').classList.add('hidden')">取消</button><button type="button" class="pm-btn pm-btn--primary" onclick="TaskNavigation.handoff(this)">确认</button></div>
     </div>
 </div>
 <div id="editTaskModal" class="pm-modal-root hidden" onclick="if(event.target===this) this.classList.add('hidden')">
@@ -224,6 +238,7 @@ def _project_tasks_html(project_id, project_name, status_opts, participants_opts
         <div class="pm-modal-foot"><button type="button" class="pm-btn" onclick="document.getElementById('editTaskModal').classList.add('hidden')">取消</button><button type="button" class="pm-btn pm-btn--primary" onclick="saveEditTask()">保存</button></div>
     </div>
 </div>
+<script src="/static/admin/task_navigation.js?v=20261229-1"></script>
 <script>
 var PROJECT_ID = ''' + json.dumps(project_id).replace('<', '\\u003c') + ''';
 var STATUS_LABELS = ''' + json.dumps(dict(TASK_STATUSES)).replace('<', '\\u003c') + ''';
@@ -232,12 +247,12 @@ function escJs(s){ var x=(s||"").toString(); return x.replace(/\\\\/g,"\\\\\\\\"
 function loadTasks(){
     return fetch('/admin/projects/'+PROJECT_ID+'/tasks/list', { credentials:'same-origin' }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, data: d }; }).catch(function(){ return { ok: false, data: { error: "解析失败" } }; }); }).then(function(res){
         var d = res.data;
-        if(!res.ok || d.error){ document.getElementById('taskList').innerHTML='<li class="text-gray-500">'+(d.error||'加载失败')+'</li>'; return; }
+        if(!res.ok || d.error){ TaskNavigation.error(d.error); return; }
         window._allTasks = d.tasks||[]; window._myUsername = d.my_username||''; window._participants = d.participants||[];
         renderTasks(window._allTasks);
         var s = d.stats||{}; document.getElementById('taskStats').innerHTML = '<span class="text-sm text-gray-500">共 '+s.total+' 个任务 · 进行中 '+(s.in_progress||0)+' · 待验收 '+(s.pending_review||0)+' · 已超时 '+(s.overdue||0)+' · 即将超时 '+(s.soon_overdue||0)+'</span>';
         var hasDel = (window._allTasks||[]).some(function(t){ return t.can_delete; }); document.getElementById('btnBatchDelete').classList.toggle('hidden', !hasDel);
-    });
+    }).catch(function(){ TaskNavigation.error(); });
 }
 function taskRowBgAndProgress(t){
     var status=t.status||'not_started'; var bg='bg-white';
@@ -286,7 +301,7 @@ function renderTasks(tasks){
     var viewMode = window._taskViewMode || 'list';
     var cardCls = viewMode==='thumb' ? 'is-card' : '';
     list.className = viewMode==='thumb' ? 'studio-project-grid' : 'studio-todo-list';
-    list.innerHTML = arr.map(function(t){
+    list.innerHTML = TaskNavigation.slice(arr).map(function(t){
         var overdue = t.end_time && new Date(t.end_time) < new Date() && t.status!=='done' && t.status!=='abandoned';
         var rowStyle = taskRowBgAndProgress(t);
         var statusLabel = STATUS_LABELS[t.status] || t.status;
@@ -294,7 +309,7 @@ function renderTasks(tasks){
         if(rowStyle.progress==='超时'||rowStyle.progress==='严重超时') overdueBadge = '<span class="pm-tag pm-tag--danger">'+(rowStyle.progress==='严重超时'?'严重超时':'已超时')+'</span>';
         else if(rowStyle.progress==='即将超时') overdueBadge = '<span class="pm-tag pm-tag--warning">即将超时</span>';
         else if(rowStyle.progress==='正常'&&t.status==='in_progress') overdueBadge = '<span class="pm-tag pm-tag--success">正常</span>';
-        var isAssignee = t.current_assignee === myUser;
+        var isAssignee = t.can_handoff;
         var urgencyVal = Math.max(1, Math.min(5, parseInt(t.urgency,10)||1));
         var urgencyCls = urgencyVal >= 5 ? 'pm-tag--danger' : (urgencyVal >= 4 ? 'pm-tag--warning' : (urgencyVal >= 3 ? 'pm-tag--official' : 'pm-tag--muted'));
         var actions = [];
@@ -308,8 +323,9 @@ function renderTasks(tasks){
         var attHtml = (t.attachments||[]).length ? '<div class="text-xs mt-1">附件: '+ (t.attachments||[]).map(function(a){ return '<a href="'+escAttr(a.url)+'" target="_blank">'+escAttr(a.name)+'</a>'; }).join(' ') +'</div>' : '';
         var contentPreview = viewMode==='thumb' ? (t.content||'').slice(0,60)+(t.content&&t.content.length>60?'…':'') : (t.content||'');
         var riskCls = (rowStyle.progress==='超时'||rowStyle.progress==='严重超时') ? ' is-overdue' : (rowStyle.progress==='即将超时' ? ' is-soon' : '');
-        return '<li class="studio-task-card'+riskCls+' '+cardCls+'"><label class="studio-task-card-inner"><input type="checkbox" class="task-check" data-task-id="'+escAttr(t.id)+'" '+(t.can_delete?'':'disabled')+' style="display:'+(t.can_delete?'inline-block':'none')+'"><div class="studio-task-card-body"><div class="studio-task-card-head"><strong>'+escAttr(t.title||'')+'</strong><span class="pm-tag pm-tag--muted">'+escAttr(statusLabel)+(overdue?' · 超时':'')+'</span>'+overdueBadge+'</div><div class="studio-task-card-meta"><span class="pm-tag '+urgencyCls+'">紧急 '+urgencyVal+'</span><span>'+escAttr(assigneeText)+'</span></div><div class="studio-task-card-content">'+escAttr(contentPreview||'暂无描述')+'</div>'+attHtml+'<div class="studio-task-card-time">'+(t.start_time||'暂无')+' ~ '+(t.end_time||'暂无')+'</div><div class="pm-table-actions">'+actions.join('')+'</div></div></label></li>';
-    }).join('') || '<li class="studio-empty"><strong>暂无任务</strong><span>点击右上角「创建任务」开始。</span></li>';
+        return '<li data-task-id="'+escAttr(t.id)+'" class="studio-task-card'+riskCls+' '+cardCls+'"><label class="studio-task-card-inner"><input type="checkbox" class="task-check" data-task-id="'+escAttr(t.id)+'" '+(t.can_delete?'':'disabled')+' style="display:'+(t.can_delete?'inline-block':'none')+'"><div class="studio-task-card-body"><div class="studio-task-card-head"><strong>'+escAttr(t.title||'')+'</strong><span class="pm-tag pm-tag--muted">'+escAttr(statusLabel)+(overdue?' · 超时':'')+'</span>'+overdueBadge+'</div><div class="studio-task-card-meta"><span class="pm-tag '+urgencyCls+'">紧急 '+urgencyVal+'</span><span>'+escAttr(assigneeText)+'</span></div><div class="studio-task-card-content">'+escAttr(contentPreview||'暂无描述')+'</div>'+attHtml+'<div class="studio-task-card-time">'+(t.start_time||'暂无')+' ~ '+(t.end_time||'暂无')+'</div><div class="pm-table-actions">'+actions.join('')+'</div></div></label></li>';
+    }).join('') || '<li class="studio-empty"><strong>暂无任务</strong><span>请检查筛选条件或稍后再试。</span></li>';
+    TaskNavigation.focusTarget();
 }
 var btnOpenCreate = document.getElementById('btnOpenCreateTask');
 if(btnOpenCreate) btnOpenCreate.onclick=function(){ document.getElementById('newTaskTitle').value=''; document.getElementById('newTaskContent').value=''; var s=document.getElementById('newTaskStart'); var e=document.getElementById('newTaskEnd'); if(s)s.value=''; if(e)e.value=''; var createContent=document.getElementById('createTaskModalContent')||document.querySelector('#createTaskModalContent'); setUrgencyStars(createContent, '.urgency-star', 1, 'newTaskUrgencyVal'); window._newTaskAttachments=[]; var list=document.getElementById('newTaskAttachmentList'); if(list) list.innerHTML=''; document.getElementById('createTaskModal').classList.remove('is-hidden'); };
@@ -324,13 +340,8 @@ if(btnCreateTask) btnCreateTask.onclick=function(){
     var payload = { title: title, content: document.getElementById('newTaskContent').value.trim(), assign_to_user: assignUser, start_time: startEl ? startEl.value : '', end_time: endEl ? endEl.value : '', urgency: urgency, attachments: window._newTaskAttachments || [] };
     fetch('/admin/projects/'+PROJECT_ID+'/tasks/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload), credentials:'same-origin' }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, data: d }; }).catch(function(){ return { ok: false, data: {} }; }); }).then(function(res){ var d=res.data; if(d.error){ alert(d.error); return; } document.getElementById('createTaskModal').classList.add('is-hidden'); document.getElementById('newTaskTitle').value=''; document.getElementById('newTaskContent').value=''; if(startEl) startEl.value=''; if(endEl) endEl.value=''; window._newTaskAttachments=[]; var list=document.getElementById('newTaskAttachmentList'); if(list) list.innerHTML=''; loadTasks().then(function(){ alert('已创建'); }); });
 };
-var btnMyTasks = document.getElementById('btnMyTasks');
-if(btnMyTasks) btnMyTasks.onclick=function(){ window._showOnlyMine=true; renderTasks(window._allTasks||[]); document.getElementById('btnMyTasks').classList.add('pm-btn--primary'); document.getElementById('btnAllTasks').classList.remove('pm-btn--primary'); };
-var btnAllTasks = document.getElementById('btnAllTasks');
-if(btnAllTasks) btnAllTasks.onclick=function(){ window._showOnlyMine=false; renderTasks(window._allTasks||[]); document.getElementById('btnAllTasks').classList.add('pm-btn--primary'); document.getElementById('btnMyTasks').classList.remove('pm-btn--primary'); };
 var btnBatchDelete = document.getElementById('btnBatchDelete');
 if(btnBatchDelete) btnBatchDelete.onclick=function(){ var ids=[]; document.querySelectorAll('.task-check:checked').forEach(function(c){ ids.push(c.getAttribute('data-task-id')); }); if(!ids.length){ alert('请勾选要删除的任务'); return; } if(!confirm('确定删除 '+ids.length+' 个任务？')) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/batch-delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({task_ids: ids}), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已删除'); if(!d.error) loadTasks(); }); };
-['taskFilter','taskFilterStatus','taskFilterUrgency','taskFilterOverdue','taskSortBy'].forEach(function(id){ var el=document.getElementById(id); if(el) el.oninput=el.onchange=function(){ renderTasks(window._allTasks||[]); }; });
 var btnViewList = document.getElementById('btnViewList');
 if(btnViewList) btnViewList.onclick=function(){ window._taskViewMode='list'; document.getElementById('btnViewList').classList.add('pm-btn--primary'); document.getElementById('btnViewThumb').classList.remove('pm-btn--primary'); renderTasks(window._allTasks||[]); };
 var btnViewThumb = document.getElementById('btnViewThumb');
@@ -345,8 +356,7 @@ var btnAddComment = document.getElementById('btnAddComment');
 if(btnAddComment) btnAddComment.onclick=function(){ var content=(document.getElementById('newCommentContent')||{}).value.trim(); if(!content){ alert('请输入评论'); return; } var tid=window._commentTaskId; if(!tid) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+tid+'/comment', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({content: content}), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已添加'); if(!d.error){ var t=(window._allTasks||[]).find(function(x){ return x.id===tid; }); if(t){ t.comments=t.comments||[]; t.comments.push({user: d.user||'', content: content, at: d.at||''}); } showComments(tid); loadTasks(); } }); };
 function openStatusModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._statusModalTaskId=id; var sel=document.getElementById('statusModalSelect'); sel.innerHTML=''; for(var k in STATUS_LABELS){ var opt=document.createElement('option'); opt.value=k; opt.textContent=STATUS_LABELS[k]; if(t.status===k) opt.selected=true; sel.appendChild(opt); } document.getElementById('statusModal').classList.remove('hidden'); }
 function confirmStatusChange(){ var id=window._statusModalTaskId; var v=(document.getElementById('statusModalSelect')||{}).value; if(!id||!v) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+id+'/update-status', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status: v}), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已更新'); if(!d.error){ loadTasks(); document.getElementById('statusModal').classList.add('hidden'); } }); }
-function openHandoffModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._handoffModalTaskId=id; var sel=document.getElementById('handoffModalSelect'); sel.innerHTML='<option value="">选择参与人</option>'; (window._participants||[]).filter(function(p){ return p.user!==window._myUsername; }).forEach(function(p){ var opt=document.createElement('option'); opt.value=p.user; opt.textContent=p.user+' ('+p.role+')'; sel.appendChild(opt); }); document.getElementById('handoffModal').classList.remove('hidden'); }
-function confirmHandoff(){ var id=window._handoffModalTaskId; var to=(document.getElementById('handoffModalSelect')||{}).value.trim(); if(!id||!to){ alert('请选择流转对象'); return; } fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+id+'/handoff', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({passed_to_user: to}), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已流转'); if(!d.error){ loadTasks(); document.getElementById('handoffModal').classList.add('hidden'); } }); }
+function openHandoffModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._handoffModalTaskId=id; document.getElementById("handoffError").textContent=""; var sel=document.getElementById('handoffModalSelect'); sel.innerHTML='<option value="">选择参与人</option>'; (window._participants||[]).filter(function(p){ return p.user!==window._myUsername; }).forEach(function(p){ var opt=document.createElement('option'); opt.value=p.user; opt.textContent=p.user+' ('+p.role+')'; sel.appendChild(opt); }); document.getElementById('handoffModal').classList.remove('hidden'); }
 function deleteTask(id){ if(!confirm('确定删除该任务？')) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+id, { method:'DELETE', credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已删除'); if(!d.error) loadTasks(); }); }
 window._newTaskAttachments = [];
 function uploadTaskFile(file, taskId, isNew, callback){ var fd=new FormData(); fd.append('file', file); var url='/admin/projects/'+PROJECT_ID+'/tasks/upload'; if(taskId) fd.append('task_id', taskId); fetch(url, { method:'POST', body: fd, credentials:'same-origin' }).then(r=>r.json()).then(function(d){ if(d.url){ if(callback) callback(d.url, d.name||file.name); } else alert(d.error||'上传失败'); }).catch(function(){ alert('上传失败'); }); }
@@ -435,33 +445,24 @@ function saveEditTask(){
   if(task&&task.can_edit_status_assignee){ payload.status=document.getElementById('editTaskStatus').value; payload.current_assignee=document.getElementById('editTaskAssignee').value; }
   fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ if(d.error){ alert(d.error); return; } var task=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(task){ task.urgency=urgency; task.title=payload.title; task.content=payload.content; task.start_time=payload.start_time; task.end_time=payload.end_time; if(payload.status!==undefined) task.status=payload.status; if(payload.current_assignee!==undefined) task.current_assignee=payload.current_assignee; task.attachments=payload.attachments||[]; } document.getElementById('editTaskModal').classList.add('hidden'); loadTasks(); alert('已保存'); });
 }
+TaskNavigation.init();
 loadTasks();
 </script>
 '''
 
 
-def role_to_first_assignee(project_id, role):
-    """兼容：旧任务按角色，返回第一个该角色的参与人作为 current_assignee。"""
-    proj = projects_db.get(project_id) or {}
-    mr = proj.get('member_roles') or {}
-    for u, r in mr.items():
-        if r == role:
-            return u
-    return list(mr.keys())[0] if mr else ''
-
-
 def render_project_tasks_page(project_id, username):
-    if project_id not in projects_db or not can_view_project(project_id, username):
+    proj = get_project(project_id)
+    if not proj or not can_view_project(project_id, username):
         return None, "无权限或项目不存在", 403
-    proj = projects_db[project_id]
-    editors = proj.get("editors") or []
+    editors = task_service.participants(proj)
     member_roles = proj.get("member_roles") or {}
     participants = [{"user": u, "role": member_roles.get(u, "其他")} for u in editors]
     if can_edit_project(project_id, username) and username and not any(p["user"] == username for p in participants):
         participants.insert(0, {"user": username, "role": member_roles.get(username, "其他")})
     status_opts = "".join('<option value="%s">%s</option>' % (k, v) for k, v in TASK_STATUSES)
     participants_opts = "".join(
-        '<option value="%s">%s (%s)</option>' % (p["user"], p["user"], p["role"]) for p in participants
+        '<option value="%s">%s (%s)</option>' % (escape(p["user"]), escape(p["user"]), escape(p["role"])) for p in participants
     )
     content = _project_tasks_html(project_id, proj.get("name", project_id), status_opts, participants_opts)
     title = "项目任务 - %s" % proj.get("name", project_id)
@@ -469,9 +470,9 @@ def render_project_tasks_page(project_id, username):
 
 
 def render_project_tasks_stats_page(project_id, username):
-    if project_id not in projects_db or not can_view_project(project_id, username):
+    proj = get_project(project_id)
+    if not proj or not can_view_project(project_id, username):
         return None, "无权限或项目不存在", 403
-    proj = projects_db[project_id]
     content = _project_tasks_stats_html(project_id, proj.get("name", project_id))
     title = "任务统计 - %s" % proj.get("name", project_id)
     return content, title, None

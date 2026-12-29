@@ -6,7 +6,9 @@ import json
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
-from models.data import can_view_project, get_task_plan, project_tasks_db, projects_db
+from models.data import can_view_project, projects_db
+from data.settings import get_task_plan_key, task_plans_for_user
+from repositories.admin.tasks_repo import all_tasks
 
 TASK_STATUSES = [
     ("abandoned", "已作废"),
@@ -157,7 +159,7 @@ def _my_tasks_html(tasks, sort_by='remaining', sort2='', project_filter='', urge
         ) + '<option value=""' + (' selected' if not up else '') + '>未规划</option>'
         plan_sel = '<select class="task-plan-sel text-xs border rounded px-1 py-0.5" data-pid="%s" data-tid="%s" data-current="%s">%s</select>' % (html.escape(t.get('project_id', '')), html.escape(t.get('id', '')), html.escape(up or ''), plan_opts)
         sbadge = status_badge_cls.get(t.get('status', ''), 'bg-slate-100 text-slate-700')
-        row_fmt = '<tr class="border-b border-gray-100 transition ' + row_bg + tr_extra + '"><td class="px-4 py-3 text-sm text-gray-800">{0}</td><td class="px-4 py-3 font-medium text-gray-900">{1}</td><td class="px-4 py-3 text-amber-500" title="紧急程度">{2}</td><td class="px-4 py-3 text-sm text-gray-600">{3}</td><td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded text-xs font-medium ' + sbadge + '">{4}</span>{5}</td><td class="px-4 py-3 text-sm text-gray-500">{6} ~ {7}</td><td class="px-4 py-3"><span class="mr-2">{8}</span><a href="/admin/projects/{9}/tasks" class="inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition mr-2">进入项目</a><button type="button" class="my-task-edit-btn inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 transition" data-project-id="{10}" data-task-id="{11}">编辑任务</button><span class="text-xs text-gray-500 block mt-1">{12}</span></td></tr>'
+        row_fmt = '<tr class="border-b border-gray-100 transition ' + row_bg + tr_extra + '"><td class="px-4 py-3 text-sm text-gray-800">{0}</td><td class="px-4 py-3 font-medium text-gray-900">{1}</td><td class="px-4 py-3 text-amber-500" title="紧急程度">{2}</td><td class="px-4 py-3 text-sm text-gray-600">{3}</td><td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded text-xs font-medium ' + sbadge + '">{4}</span>{5}</td><td class="px-4 py-3 text-sm text-gray-500">{6} ~ {7}</td><td class="px-4 py-3"><span class="mr-2">{8}</span><a href="/admin/projects/{9}/tasks?task_id={11}" class="inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition mr-2">进入项目</a><button type="button" class="my-task-edit-btn inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 transition" data-project-id="{10}" data-task-id="{11}">编辑任务</button><span class="text-xs text-gray-500 block mt-1">{12}</span></td></tr>'
         rows.append(row_fmt.format(
             html.escape(t.get('project_name', '')),
             html.escape(t.get('title', '')),
@@ -316,6 +318,8 @@ if(myTaskFileInput) myTaskFileInput.onchange=function(){ var files=this.files, p
 def build_my_tasks_page_content(request, username, role_to_first_assignee):
     """跨项目汇总：当前用户作为当前负责人的任务。"""
     my_tasks = []
+    project_tasks_db = all_tasks()
+    plans = task_plans_for_user(username)
     for pid, proj in projects_db.items():
         if not can_view_project(pid, username):
             continue
@@ -371,7 +375,7 @@ def build_my_tasks_page_content(request, username, role_to_first_assignee):
         my_tasks = [t for t in my_tasks if _task_in_range(t, week_start, week_end)]
     plan_filter = request.args.get('plan', '').strip()
     for t in my_tasks:
-        t['user_plan'] = get_task_plan(username, t.get('project_id'), t.get('id'))
+        t['user_plan'] = plans.get(get_task_plan_key(t.get("project_id"), t.get("id")), "")
     if plan_filter == '__none__':
         my_tasks = [t for t in my_tasks if not t.get('user_plan')]
     elif plan_filter and plan_filter in ('today_todo', 'today_done', 'tomorrow_plan', 'backlog'):

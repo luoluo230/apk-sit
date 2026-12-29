@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import json
 import os
+from urllib.parse import quote
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from config import DATA_DIR
-from data.tasks import project_tasks_db
+from repositories.admin.tasks_repo import list_tasks
 from models.data import projects_db
 from models.db import _db_lock, _get_conn, get_audit_log_from_db, init_db
 from services.release.env_registry import list_project_env_keys, project_env_label
@@ -256,7 +257,7 @@ def _release_order_activities(
 
 def _task_activities(project_id: str, *, fetch_limit: int) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
-    tasks = project_tasks_db.get(project_id) or []
+    tasks = list_tasks(project_id)
     if not isinstance(tasks, list):
         return out
     sorted_tasks = sorted(
@@ -277,7 +278,7 @@ def _task_activities(project_id: str, *, fetch_limit: int) -> List[Dict[str, Any
                 title=f"任务「{title}」· {status}",
                 actor=actor,
                 created_at=ts,
-                href=f"/admin/projects/{project_id}/tasks",
+                href=f"/admin/projects/{project_id}/tasks?task_id={quote(task_id, safe='')}",
                 event_type="task_updated",
             )
         )
@@ -292,7 +293,7 @@ def _task_activities(project_id: str, *, fetch_limit: int) -> List[Dict[str, Any
                     title=f"任务「{title}」流转 · {entry.get('from_user') or ''} → {entry.get('to_user') or ''}",
                     actor=str(entry.get("from_user") or actor),
                     created_at=str(entry.get("at") or ts),
-                    href=f"/admin/projects/{project_id}/tasks",
+                    href=f"/admin/projects/{project_id}/tasks?task_id={quote(task_id, safe='')}",
                     event_type="task_flow",
                 )
             )

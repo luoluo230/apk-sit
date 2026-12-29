@@ -5,6 +5,7 @@ from datetime import datetime
 
 from flask import session
 
+from repositories.admin import shared_documents
 from data._store import (
     SYSTEM_CONFIG_FILE,
     USER_TASK_PLANS_FILE,
@@ -52,17 +53,20 @@ def set_task_plan(username, project_id, task_id, plan_type):
     """设置任务规划类型：today_todo, today_done, tomorrow_plan, backlog"""
     if not username:
         return
-    plans = user_task_plans_db.get(username) or {}
-    key = get_task_plan_key(project_id, task_id)
-    if plan_type:
-        plans[key] = plan_type
-    else:
-        plans.pop(key, None)
-    user_task_plans_db[username] = plans
-    save_user_task_plans()
+    with shared_documents.edit((USER_TASK_PLANS_FILE, dict)) as (users,):
+        plans = users.setdefault(username, {})
+        key = get_task_plan_key(project_id, task_id)
+        if plan_type:
+            plans[key] = plan_type
+        else:
+            plans.pop(key, None)
+
+
+def task_plans_for_user(username):
+    return shared_documents.read(USER_TASK_PLANS_FILE, dict).get(username) or {}
 
 
 def get_task_plan(username, project_id, task_id):
     """获取任务规划类型"""
-    plans = user_task_plans_db.get(username) or {}
+    plans = task_plans_for_user(username)
     return plans.get(get_task_plan_key(project_id, task_id), '')

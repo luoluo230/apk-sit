@@ -75,7 +75,9 @@ def check_members(page, peer, base, password, out):
         got = peer.request.get(api, params=scope)
         update = peer.request.post(api + "/workbench-mode", data={**scope, "workbench_mode": "edit"})
         print(name, got.status, update.status, flush=True)
-        assert (got.status, update.status) == (read, write)
+        assert (got.status, update.status) == (read, write), update.text()[:180]
+        if write == 200:
+            assert update.json()["workbench_mode"] == "edit" and not got.json()["topology"]["nodes"]
 
     check_role("outside", 403, 403)
     page.goto(base + f"/admin/projects/{PID}/members")

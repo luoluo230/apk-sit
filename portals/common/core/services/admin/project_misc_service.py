@@ -11,10 +11,9 @@ from config import DATA_DIR
 from models.data import (
     can_view_project,
     normalize_public_url,
-    project_tasks_db,
     projects_db,
 )
-from repositories.admin import users_repo
+from repositories.admin import users_repo, tasks_repo
 
 
 PROJECT_PHASES = [
@@ -322,7 +321,7 @@ def list_projects_for_user(username: str, status_filter: str = "active") -> Dict
         if status_filter == "archived" and status != "archived":
             continue
         phase = item.get("phase", "kickoff")
-        tasks = project_tasks_db.get(project_id) or []
+        tasks = tasks_repo.list_tasks(project_id)
         projects.append(
             {
                 "id": project_id,

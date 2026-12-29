@@ -8,7 +8,7 @@ from repositories.admin import notifications_repo
 from services.admin.envelope import ok, fail, attach_legacy_error
 
 
-def list_user_notifications(username: str, type_filter: str = "", limit: int = 200) -> Tuple[Dict[str, Any], int]:
+def list_user_notifications(username: str, type_filter: str = "", limit: int | None = 200) -> Tuple[Dict[str, Any], int]:
     rows = notifications_repo.list_for_user(username, type_filter.strip() or None, limit=limit)
     return ok({"notifications": rows}, legacy={"notifications": rows}), 200
 

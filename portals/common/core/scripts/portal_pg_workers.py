@@ -47,7 +47,12 @@ def serve(pipe, root, password, seed, project, order):
 
     upsert_user(project, {"role": "admin", "password": hashlib.sha256(password.encode()).hexdigest()})
     if seed:
-        upsert_project(project, {"name": "双进程测试", "created_by": project, "server_mode": "topology"})
+        editors = [project + "-a", project + "-b"]
+        for user in editors:
+            upsert_user(user, {"role": "user", "allowed_modules": ["projects", "notifications"],
+                               "password": hashlib.sha256(secrets.token_bytes(24)).hexdigest()})
+        upsert_project(project, {"name": "双进程测试", "created_by": project,
+                                 "server_mode": "topology", "editors": editors})
         release_orders.insert(order_id=order, project_id=project, env_key="development", channel_id="1001",
                               platform="android", version={"id": "v1"}, scope={"scope_id": "scope-" + project},
                               binding={}, status="draft", reason="CI", record_payload={}, actor=project,
@@ -105,6 +110,37 @@ def check_approvals(sessions, workers, project):
     print("Approval race PASS", results, "one record, one decision notice and one audit visible to both workers")
 
 
+def check_handoff(sessions, project):
+    sites = [(client, url.split("/api/projects/")[0]) for client, url in sessions]
+    writer, base = sites[0]
+    path = f"/admin/projects/{project}/tasks"
+    result = writer.post(base + path + "/create", timeout=15,
+                         json={"title": "并发流转", "assign_to_user": project})
+    assert result.status_code == 200, result.status_code
+    tid = result.json()["task_id"]
+    barrier = Barrier(2)
+
+    def handoff(index):
+        client, url = sites[index]
+        user = project + ("-a", "-b")[index]
+        barrier.wait(timeout=10)
+        response = client.post(url + path + "/" + tid + "/handoff", timeout=20,
+                               json={"passed_to_user": user})
+        return response.status_code, user
+
+    with ThreadPoolExecutor(2) as pool:
+        results = sorted(pool.map(handoff, (0, 1)))
+    assert [status for status, _ in results] == [200, 403], results
+    owner = results[0][1]
+    for client, url in sites:
+        tasks = client.get(url + path + "/list", timeout=15).json()["tasks"]
+        row, = [task for task in tasks if task["id"] == tid]
+        assert row["current_assignee"] == owner and len(row["flow_log"]) == 2
+        export = client.get(url + "/admin/audit-log/export", params={"keyword": tid}, timeout=15)
+        assert export.content.count(b"task_handoff") == 1 and owner.encode() in export.content
+    print("Task handoff race PASS", results, "one transfer, one audit and identical assignee in both workers")
+
+
 def check(workers, project, password, order):
     sessions = []
     for process, pipe in workers:
@@ -133,6 +169,7 @@ def check(workers, project, password, order):
     assert reader.post(url + "/cancel", json={}, timeout=20).status_code == 400
     assert writer.get(source, timeout=20).json()["data"]["status"] == "cancelled"
     check_approvals(sessions, workers, project)
+    check_handoff(sessions, project)
     for session, _ in sessions:
         session.close()
     print("Portal workers PASS: draft, cancel, cross-process read, duplicate rejection")
