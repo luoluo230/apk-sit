@@ -137,7 +137,9 @@ def rehearse(root, binaries):
         run(binaries / "pg_dump", "-Fc", "-f", dump, "source_db", env=env)
         run(binaries / "pg_restore", "--exit-on-error", "-d", "restored_db", dump, env=env)
         check_postgres(prefix + "restored_db")
-        run(*suite, env=dict(env, DATABASE_URL=prefix + "restored_db", USE_SQLITE="false", P7_TEST_POSTGRES="1"))
+        pg_test = dict(env, DATABASE_URL=prefix + "restored_db", USE_SQLITE="false", P7_TEST_POSTGRES="1")
+        run(*suite, env=pg_test)
+        run(sys.executable, "-X", "utf8", "scripts/portal_pg_workers.py", env=pg_test)
         from models import db_postgres
         db_postgres.reset_db_connection(close_all=True)
     print(json.dumps({"tables_verified": list(ROWS), "sqlite_restore": True,

@@ -151,8 +151,8 @@ jobs:
           py -3 -X utf8 portals/common/core/scripts/run_plan_closure_gate.py
 
   postgres:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

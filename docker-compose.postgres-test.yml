@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: apk_site_dev
       POSTGRES_DB: apk_site
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U apk_site -d apk_site"]
       interval: 5s

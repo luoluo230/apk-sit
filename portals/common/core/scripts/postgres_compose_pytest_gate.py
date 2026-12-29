@@ -49,6 +49,8 @@ def main() -> int:
                 return 1
         if _run([sys.executable, "-m", "pytest", "-q", "tests/test_project_storage_contract.py"], CORE, pg_env):
             return 1
+        if _run([sys.executable, "-X", "utf8", "scripts/portal_pg_workers.py"], CORE, pg_env):
+            return 1
     finally:
         cleanup = _run([*compose, "down", "--volumes"])
     if cleanup:
