@@ -157,7 +157,7 @@ def render_approval_page(username, selected_project_id, get_csrf_token, detail=N
     mine_table = table(mine, "mine_page", "我的申请", "apMineTable",
                        "申请时间 类型 对象 状态".split(), "暂无申请记录")
     return f'''
-    <link rel="stylesheet" href="/static/admin/records.css?v=20261230-2">
+    <link rel="stylesheet" href="/static/admin/records.css?v=20261230-4">
     <section class="record-page approval-page">
       <div class="record-heading">
         <h1>审批中心</h1>

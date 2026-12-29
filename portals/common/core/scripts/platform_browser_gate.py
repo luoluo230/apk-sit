@@ -411,6 +411,10 @@ def main(out):
                 from platform_setting_cases import check_settings
                 check_settings(page, base, out)
                 return
+            if "--approval-board" in sys.argv:
+                from platform_approval_board import check_approval_board
+                check_approval_board(browser, page, base, out)
+                return
             if "--records" in sys.argv:
                 from platform_record_cases import check_records
                 check_records(page, base, out)

@@ -67,6 +67,14 @@
 .record-pager [aria-disabled] {opacity:.5}
 .ap-decision {margin-top:12px}
 .ap-note {color:#526481;margin:-10px 0 14px}
+.approval-page .record-filter select {
+  appearance:none;padding-right:35px;
+  background:#fff url(../project_ui/svg/global_chevron_down.svg) right 14px center/17px no-repeat
+}
+.approval-page .record-filter [name=urgent] {width:133px}
+@media(forced-colors:active) {
+  .approval-page .record-filter select {appearance:auto;background:none;padding-right:4px}
+}
 .approval-page .record-filter .primary {margin-left:auto}
 .approval-page #apMineTable {min-width:660px}
 .approval-page #approvalDetail,.approval-page #createApprovalForm {margin-bottom:22px}
