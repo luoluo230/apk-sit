@@ -6,12 +6,16 @@ from __future__ import annotations
 from flask import jsonify, request, session
 
 from services.authz import admin_required
+from repositories.admin import versions_repo
 
 
 def register_routes(bp):
     @bp.route("/api/admin/projects/<project_id>/version-groups/platform-config", methods=["GET", "PUT"])
     @admin_required("projects")
     def api_version_group_platform_config(project_id):
+        allowed = versions_repo.can_view if request.method in ("GET", "HEAD") else versions_repo.can_edit
+        if not allowed(project_id, session.get("user")):
+            return jsonify(ok=False, error="无项目配置权限"), 403
         from services.admin import version_service as vs
         from services.build.platform_signing_service import (
             assess_ios_signing_setup,
@@ -20,7 +24,7 @@ def register_routes(bp):
             sanitize_ios_signing_for_api,
         )
 
-        if request.method == "GET":
+        if request.method in ("GET", "HEAD"):
             data = request.args
             meta = vs.get_version_group_meta(
                 project_id,
@@ -59,11 +63,13 @@ def register_routes(bp):
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
         ios_signing = sanitize_ios_signing_for_api(updated.get("ios_signing"))
-        return jsonify({"ok": True, "meta": updated, "ios_signing": ios_signing})
+        return jsonify({"ok": True, "meta": {**updated, "ios_signing": ios_signing}, "ios_signing": ios_signing})
 
     @bp.route("/api/admin/projects/<project_id>/version-groups/ios-signing/validate", methods=["POST"])
     @admin_required("projects")
     def api_ios_signing_validate(project_id):
+        if not versions_repo.can_edit(project_id, session.get("user")):
+            return jsonify(ok=False, error="无项目配置权限"), 403
         from services.admin import version_service as vs
         from services.build.platform_signing_service import assess_ios_signing_setup, normalize_ios_signing
 

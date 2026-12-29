@@ -6,9 +6,6 @@
 
   var projectId = root.getAttribute("data-project-id") || "";
   var envKey = root.getAttribute("data-env-key") || "production";
-  var pollTimer = null;
-  var loading = false;
-  var API_TIMEOUT_MS = 15000;
   var serviceFilters = {
     service_q: "",
     service_cluster: "",
@@ -67,26 +64,6 @@
     });
     var text = p.toString();
     return text ? "?" + text : "";
-  }
-
-  async function api(path) {
-    var controller = new AbortController();
-    var timer = window.setTimeout(function () {
-      controller.abort();
-    }, API_TIMEOUT_MS);
-    try {
-      var r = await fetch(path, { credentials: "same-origin", signal: controller.signal });
-      var ct = r.headers.get("content-type") || "";
-      if (!ct.includes("application/json")) throw new Error("请求失败 (" + r.status + ")");
-      var d = await r.json();
-      if (!d.ok) throw new Error((d.error && (d.error.message || d.error)) || "加载失败");
-      return d.data;
-    } catch (err) {
-      if (err && err.name === "AbortError") throw new Error("加载超时，请稍后重试");
-      throw err;
-    } finally {
-      window.clearTimeout(timer);
-    }
   }
 
   function formatMetric(value, unit) {
@@ -974,18 +951,9 @@
     });
   }
 
-  async function loadRuntime() {
-    if (loading) return;
-    loading = true;
-    try {
-      var data = await api(
-        "/api/projects/" +
-          encodeURIComponent(projectId) +
-          "/environments/" +
-          encodeURIComponent(envKey) +
-          "/runtime-overview" +
-          queryString()
-      );
+  var loadRuntime = window.createEnvironmentFeed({
+    projectId, envKey, query: queryString, failed: renderErrorState,
+    render(data) {
       populateFilters(data);
       renderHeader(data);
       renderQuality(data);
@@ -994,13 +962,8 @@
       renderClientHealth(data.client_health || {});
       renderServices(data);
       renderSidebar(data);
-    } catch (err) {
-      renderErrorState(err.message || "加载失败");
-      throw err;
-    } finally {
-      loading = false;
     }
-  }
+  });
 
   var refreshBtn = document.getElementById("p16RefreshBtn");
   if (refreshBtn) {
@@ -1053,13 +1016,5 @@
   });
   loadRuntime().catch(function (e) {
     toast(e.message, "error");
-  });
-
-  pollTimer = window.setInterval(function () {
-    loadRuntime().catch(function () {});
-  }, 30000);
-
-  window.addEventListener("beforeunload", function () {
-    if (pollTimer) window.clearInterval(pollTimer);
   });
 })();

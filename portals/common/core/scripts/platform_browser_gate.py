@@ -85,12 +85,16 @@ def check_members(page, peer, base, password, out):
     assert invited.value.ok, invited.value.json().get("error")
     role.wait_for()
     check_role("viewer", 200, 403)
+    config_url = f"/api/admin/projects/{PID}/version-groups/platform-config"
+    assert peer.request.get(base + config_url).status == 200
     change = {"id": PID, "member_change": {"username": USER, "previous": "viewer", "role": "editor"}}
     def post_change(actor):
         return actor.evaluate("""async data => (await fetch('/admin/projects/update', {
             method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
         })).status""", change)
     peer.goto(base + "/admin/projects/" + PID + "/settings?tab=members")
+    assert peer.evaluate("""async url => (await fetch(url, {method:'PUT',
+        headers:{'Content-Type':'application/json'}, body:'{}'})).status""", config_url) == 403
     assert post_change(peer) == 403
     with page.expect_response("**/admin/projects/update") as updated:
         role.select_option("editor")
@@ -110,6 +114,7 @@ def check_members(page, peer, base, password, out):
     assert removed.value.ok
     role.wait_for(state="detached")
     check_role("removed", 403, 403)
+    assert peer.request.get(base + config_url).status == 403
     assert get_project(PID)["detail"] == "保留详情" and get_project(PID)["phase"] == "alpha"
 
 
@@ -275,6 +280,38 @@ def check_release_scope(page, peer, base, out):
 
 
 
+def check_build_settings(page, base, out):
+    project = f"/admin/projects/{PID}"
+    page.goto(base + "/admin/jenkins")
+    payload = dict(version_name="2.0.0", env_key="development", platform="wechat_minigame")
+    record = page.evaluate("""async data => (await fetch('/admin/projects/teamqa/version-groups/create', {
+        method: 'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data)
+    })).json()""", payload)
+    assert not record.get("error"), record.get("error")
+    from urllib.parse import urlencode
+    url = base + project + "/version-groups/build-config?" + urlencode(payload)
+    with page.expect_response("**/version-groups/platform-config?**", timeout=9000) as loaded:
+        page.goto(url)
+    assert loaded.value.ok
+    page.click('[data-section-tab="artifact"]')
+    page.fill("#wxProjectNameInput", "隔离小游戏")
+    with page.expect_response("**/version-groups/platform-config", timeout=9000) as saved:
+        page.click("#btnSaveBuildConfig")
+    assert saved.value.ok, saved.value.status
+    page.reload()
+    page.wait_for_function("document.querySelector('#wxProjectNameInput').value === '隔离小游戏'")
+    page.screenshot(path=out / "build.png")
+    print("WeChat version group settings saved and reloaded", flush=True)
+    for env in ("development", "testing"):
+        with page.expect_response("**/environments/" + env + "/runtime-overview**") as overview:
+            page.goto(base + project + "/environments/" + env + "/runtime")
+        assert overview.value.ok, overview.value.status
+        assert page.locator("[data-runtime-page]").get_attribute("data-env-key") == env
+        with page.expect_response("**/environments/" + env + "/runtime-overview**"):
+            page.click("#p16RefreshBtn")
+    print("runtime development and testing refresh", flush=True)
+
+
 def check_surfaces(page, base, out):
     # Only pages that may run with a disposable local project and no external credentials.
     paths = ["/admin/" + part for part in (
@@ -341,6 +378,7 @@ def main(out):
             check_admin_flows(page, base)
             check_release_scope(page, peer, base, out)
             check_editor(page, base, out)
+            check_build_settings(page, base, out)
             if "--matrix" in sys.argv:
                 check_surfaces(page, base, out)
         except Exception:
