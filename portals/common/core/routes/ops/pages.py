@@ -245,5 +245,11 @@ def ops_platform_change_governance_page(project_id: str = ""):
     project_id, env_key, _, redirect_resp = _page_scope(project_id)
     if redirect_resp is not None:
         return redirect_resp
-    content = ops_helpers._render_local_template("ops_change_governance_page.html", project_id=project_id, env_key=env_key)
+    from services.authz import can_access_module
+    from services.baas.project_nav_policy import visible_nav_item_ids
+    content = ops_helpers._render_local_template(
+        "ops_change_governance_page.html", project_id=project_id, env_key=env_key,
+        topology_enabled="agent-control" in visible_nav_item_ids(project_id),
+        approval_allowed=can_access_module("approval"),
+    )
     return ops_helpers._render_ops_page(content, "发布与变更治理", active_page="change-governance", project_id=project_id, env_key=env_key, breadcrumb_module="治理与审计")

@@ -51,3 +51,62 @@
   .op-home .op-topology {margin-left:0}
   .op-tiles article {padding:16px;gap:8px}
 }
+
+.op-view [hidden] {display:none!important}
+.op-tabs {display:flex;align-items:stretch;padding:0 24px;gap:32px;min-height:62px;overflow-x:auto}
+.op-tabs button {font:inherit;color:#526481;font-size:16px;background:none;border:0;border-bottom:3px solid transparent;padding:0;cursor:pointer;white-space:nowrap}
+.op-tabs button:hover,.op-tabs button[aria-selected=true] {color:#2059d3}
+.op-tabs button[aria-selected=true] {border-color:#2059d3;font-weight:bold}
+.op-tabs button:focus-visible {outline-offset:-2px}
+.op-cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.op-view .op-box {display:flex;flex-direction:column;gap:18px;padding:24px;overflow-wrap:anywhere}
+.op-view .op-box h2 {margin:0;padding:0}
+.op-fields {display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.op-fields label {font-size:13px;color:#526481}
+.op-fields :is(input,select,textarea) {display:block;width:100%;min-width:0;height:40px;margin-top:7px;padding:0 14px;font:14px/22px "Microsoft YaHei",sans-serif;color:#324767;border:1px solid #ccd8ea;border-radius:8px;background:white}
+.op-fields textarea {height:72px;padding-block:8px}
+.op-fields [readonly] {background:#f4f6fa}
+.op-box summary {cursor:pointer;color:#526481;font-weight:bold}
+.op-box details[open] summary {margin-bottom:14px}
+.op-actions .op-repairs {justify-content:flex-end}
+.op-note {border-radius:8px;background:#f5f7fb;color:#526481;padding:16px}
+.op-note[data-error=true],.op-note[data-tone=error],#actRisk[data-level=high],.ops-exec-event .err {color:#b72837;background:#fff0f0}
+.op-note[data-tone=ok],.ops-exec-event .ok {color:#087157;background:#e3f6ef}
+.op-note[data-tone=warn],#actRisk[data-level=medium],.ops-exec-event .warn {color:#915300;background:#fff4dc}
+#actRisk {padding:10px;border-radius:8px;color:#526481;background:#f5f7fb}
+#execSummary {overflow:auto}
+#execSummary dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;margin:0;padding-bottom:24px;border-bottom:1px solid #e5ebf4}
+#execSummary dd {text-align:right;margin:0}
+#execOutput {max-height:340px;overflow:auto;white-space:pre-wrap}
+#execEvents {overflow:auto;max-height:310px}
+#execEvents .ops-exec-event {border-bottom:1px solid #e5ebf4;padding:10px 0}
+#execEvents .badge {display:inline-block;margin-left:12px;font-weight:bold;padding:2px 8px;border-radius:14px}
+.op-actions .ops-act-panel {margin:0}
+#policyResult {white-space:normal;overflow-wrap:anywhere}
+@media(max-width:960px) {
+  .op-cols {grid-template-columns:minmax(0,1fr);gap:0}
+}
+@media(max-width:600px) {
+  .op-tabs {gap:16px;padding:0 12px}
+  .op-tabs button {font-size:14px}
+  .op-view .op-box {padding:16px}
+  .op-actions .op-repairs {gap:6px}
+  .op-actions .op-repairs button {padding:0 10px}
+}
+
+.op-view .record-heading .back::before {display:none}
+#govMetrics>:first-child {--symbol:url(../project_ui/svg/nav_change_governance.svg)}
+#govMetrics>:last-child {--symbol:url(../project_ui/svg/nav_audit_log.svg)}
+.gov-row {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.op-governance .op-box a:not(.record-btn) {text-decoration:none;color:#2059d3;font-weight:bold}
+.op-governance .op-box a:hover {text-decoration:underline}
+#govWindow {display:grid;gap:16px}
+.op-governance .chip {font-size:13px;font-weight:bold;border-radius:18px;padding:5px 10px}
+.op-governance .chip.high {color:#a8071a;background:#fff1f0;border:1px solid #ffa39e}
+.op-governance .chip.mid {color:#874d00;background:#fffbe6;border:1px solid #ffe58f}
+.op-governance .chip.low {color:#237804;background:#f6ffed;border:1px solid #b7eb8f}
+#govFlowMeta[data-error=true] {color:#a8071a}
+#govFootnote,#govFlowMeta {color:#526481}
+#govEvents table {min-width:620px}
+#govEvents td:not(:last-child) {max-width:380px;padding-block:8px;white-space:normal;overflow-wrap:anywhere}
+#govEvents summary {cursor:pointer}

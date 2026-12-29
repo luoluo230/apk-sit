@@ -20,7 +20,7 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
         events = []
     recent = [x for x in events if event_in_scope(x, pid, env)]
     now = datetime.now(timezone.utc)
-    high_risk = failed = change_evt = 0
+    high_risk = failed = succeeded = change_evt = samples = 0
     for item in recent:
         try:
             instant = datetime.fromisoformat(str(item.get("time") or "").replace("Z", "+00:00"))
@@ -30,11 +30,13 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
             continue
         level = str(item.get("risk") or item.get("level") or item.get("severity") or "").lower()
         action = str(item.get("action") or "").lower()
-        ok = bool(item.get("ok", True))
+        samples += 1
         if level in ("high", "critical"):
             high_risk += 1
-        if not ok:
+        if item.get("ok") is False:
             failed += 1
+        elif item.get("ok") is True:
+            succeeded += 1
         if any(k in action for k in ("deploy", "migration", "release", "rollback")):
             change_evt += 1
     pending_approvals = 0
@@ -45,7 +47,12 @@ def build_summary(project_id: str = "", env_key: str = "production") -> Dict[str
             if item.get("project_id") != pid or approval_expired(item):
                 continue
             pending_approvals += 1
+    reported = succeeded + failed
     metrics = {
+        "recorded_events_24h": samples,
+        "reported_results_24h": reported,
+        "success_rate_24h": round(succeeded * 100 / reported, 1) if reported else None,
+        "failure_rate_24h": round(failed * 100 / reported, 1) if reported else None,
         "pending_approvals": pending_approvals,
         "high_risk_actions_24h": high_risk,
         "failed_actions_24h": failed,

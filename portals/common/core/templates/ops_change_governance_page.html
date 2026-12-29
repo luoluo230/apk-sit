@@ -1,19 +1,39 @@
-<link rel="stylesheet" href="/static/project_ops_workspace.css?v=20260613-1">
-<style>
-#govWindow .chip.high{color:#a8071a;background:#fff1f0;border:1px solid #ffa39e}
-#govWindow .chip.mid{color:#874d00;background:#fffbe6;border:1px solid #ffe58f}
-#govWindow .chip.low{color:#237804;background:#f6ffed;border:1px solid #b7eb8f}
-#govWindow,#govEvents{overflow-wrap:anywhere}
-#govWindow .row{display:flex}
-#govWindow button:disabled{opacity:.55;cursor:not-allowed}
-#govEvents .gov-event-heading{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}
-#govEvents .gov-event-heading.failed,#govFlowMeta[data-error="true"]{color:#a8071a}
-</style>
-<section class="project-ops-page project-ops-mount ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
-  <header class="project-ops-head"><div class="project-ops-head-copy"><span class="project-ops-head-icon"><img src="/static/project_ui/svg/nav_change_governance.svg" alt=""></span><div><h1>变更治理</h1><p>统一管理高风险动作审批、变更窗口、冻结策略与治理事件。</p></div></div><div class="project-ops-actions"><a class="project-ops-btn" href="/admin/projects/{{ project_id }}/actions?env_key={{ env_key }}"><img src="/static/project_ui/svg/nav_execute.svg" alt="">运行执行</a><a class="project-ops-btn" href="/admin/projects/{{ project_id }}/diagnostics?env_key={{ env_key }}"><img src="/static/project_ui/svg/nav_performance.svg" alt="">节点诊断</a><button id="btnRefreshGov" class="project-ops-btn primary" type="button"><img src="/static/project_ui/svg/action_refresh.svg" alt="">刷新</button></div></header>
-  <section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>治理概览</h2><p>项目审批与冻结状态，以及当前环境的高风险动作。</p></div></div><div class="project-ops-panel-body"><div id="govMetrics" class="metric"></div></div></section>
-  <div class="project-ops-grid"><section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>审批与高风险动作</h2><p>所有高风险操作必须有明确审批记录。</p></div></div><div class="project-ops-panel-body"><div id="govApprovals"></div></div></section><section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>变更窗口与建议</h2><p>冻结适用于项目全部环境，启停仅作用于当前环境的默认拓扑。</p></div></div><div class="project-ops-panel-body"><div id="govWindow"></div></div></section></div>
-  <section class="project-ops-panel"><div class="project-ops-panel-head"><div><h2>最近治理事件</h2><p>审批、冻结、发布与运维动作审计记录。</p></div></div><div class="project-ops-panel-body"><div id="govEvents"></div></div></section>
-  <input type="hidden" id="govTopologyId" value=""><input type="hidden" id="govEnvKey" value="{{ env_key }}">
+<link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-4">
+{% set base = "/admin/projects/" ~ project_id ~ "/" %}
+{% set query = "?env_key=" ~ (env_key|urlencode) %}
+<section class="record-page op-view op-governance ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-topology="{{ 'yes' if topology_enabled else 'no' }}">
+  <div class="record-heading">
+    <h1>变更治理</h1>
+    {% if topology_enabled %}<a class="record-btn back" href="{{ base }}diagnostics{{ query }}">节点诊断</a>{% endif %}
+    <button id="btnRefreshGov" class="record-btn primary op-refresh" type="button">刷新</button>
+  </div>
+  <div class="insight-metrics" id="govMetrics">
+    {% for label in ('项目待审批','成功率（24h）','失败率（24h）','运维事件（24h）') %}
+    <div class="record-card"><i aria-hidden="true"></i><div>{{ label }}<strong>—</strong></div></div>
+    {% endfor %}
+  </div>
+  <div class="op-cols">
+    <section class="record-card op-box">
+      <h2>审批与风险联动</h2>
+      {% if approval_allowed %}
+      <div class="gov-row">审批中心<a href="/admin/approval{{ query }}&amp;project_id={{ project_id|urlencode }}">打开审批中心　›</a></div>
+      {% endif %}
+      <div class="op-note">核对变更对象、审批结果和目标环境，确认后再执行变更。</div>
+      {% if topology_enabled %}<a href="{{ base }}actions{{ query }}">打开动作执行中心　›</a>{% endif %}
+    </section>
+    <section class="record-card op-box">
+      <h2>全局窗口与冻结</h2>
+      <div id="govWindow">正在读取变更状态…</div>
+    </section>
+  </div>
+  <section class="record-card">
+    <h2>最近治理操作</h2>
+    <div id="govEvents" class="record-scroll"></div>
+  </section>
+  <p id="govFootnote" role="status"></p>
+  <input type="hidden" id="govTopologyId"><input type="hidden" id="govEnvKey">
 </section>
-<script src="/static/ops_platform_api.js?v=20261229-events1"></script><script src="/static/ops_platform_change_governance.js?v=20261229-events3"></script>
+<script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
+<script src="/static/ops_platform_change_governance.js?v=20261230-2"></script>

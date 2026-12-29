@@ -38,6 +38,9 @@ def check_governance(admin, tabs, base, out):
                 assert {"audit-0", "audit-4", "older"} <= ids and ids.isdisjoint({"audit-1","audit-2","audit-3"}), ids
             if key == "change-governance/summary":
                 assert data["metrics"]["change_events_24h"] == 2, data["metrics"]
+                assert data["metrics"]["reported_results_24h"] == 2, data["metrics"]
+                assert data["metrics"]["success_rate_24h"] == 0
+                assert data["metrics"]["failure_rate_24h"] == 100
                 assert data["can_edit"] == (name in ("admin", "editor"))
                 assert data["window"]["topology_id"] == "default-qa", data["window"]
         if name != "admin":
@@ -56,9 +59,12 @@ def check_governance(admin, tabs, base, out):
                                  wait_until="domcontentloaded", timeout=18000)
             assert response.status == expected, (name, path, response.status)
             if path == "actions" and name != "outside":
+                page.locator("#execEvents").get_by_text("deploy", exact=False).first.wait_for(timeout=5000)
+                assert page.locator("#btnExecute").is_disabled()
+                page.select_option("#actTargetKey", "topology:" + node)
+                assert page.input_value("#actTarget") == node
                 assert page.locator("#btnExecute").is_disabled() == (name == "reader")
                 assert page.locator("#btnSavePolicy").count() == int(name == "admin")
-                page.locator("#execEvents").get_by_text("deploy", exact=False).first.wait_for(timeout=5000)
         print("Governance", name, expected, "overview, diagnostics, actions, logs, freeze", flush=True)
         if name == "outside":
             continue

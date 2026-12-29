@@ -1,69 +1,55 @@
 <link rel="stylesheet" href="/static/project_ops_workspace.css?v=20261030-actions-w5">
-<section class="project-ops-page project-ops-mount ops-page ops-actions-app ops-workspace-app" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-ops-actions-page>
-  <header class="ops-page-head">
-    <div class="ops-page-head-main">
-      <span class="ops-page-head-icon"><img src="/static/project_ui/svg/nav_execute.svg" alt=""></span>
-      <div class="ops-page-head-text">
-        <h1>动作执行</h1>
-        <p>选目标、跑动作、看结果。策略与队列按需切换。</p>
-      </div>
-    </div>
-    <div class="ops-page-head-actions">
-      <a class="pm-btn pm-btn--compact" href="/admin/projects/{{ project_id }}/agents?env_key={{ env_key }}"><img src="/static/project_ui/svg/nav_agent_server.svg" alt="">Agent</a>
-      <a class="pm-btn pm-btn--compact" href="/admin/projects/{{ project_id }}/change-governance?env_key={{ env_key }}"><img src="/static/project_ui/svg/nav_change_governance.svg" alt="">变更治理</a>
-    </div>
-  </header>
-
-  <nav class="ops-act-tabs" role="tablist" aria-label="动作执行分区">
-    <button type="button" class="ops-act-tab is-active" role="tab" aria-selected="true" data-ops-act-tab="run">执行</button>
-    <button type="button" class="ops-act-tab" role="tab" aria-selected="false" data-ops-act-tab="queue">任务队列</button>
-    <button type="button" class="ops-act-tab" role="tab" aria-selected="false" data-ops-act-tab="policy">执行策略</button>
-  </nav>
-
-  <div class="ops-act-panel is-active" data-ops-act-panel="run">
-    <div class="project-ops-grid ops-act-run-grid">
-      <section class="project-ops-panel env-panel">
-        <div class="project-ops-panel-head env-panel-head"><h2>创建动作</h2></div>
-        <div class="project-ops-panel-body">
-          <div class="project-ops-form">
-            <label class="project-ops-field"><span>目标类型</span><select id="actTargetType"><option value="" selected>全部</option><option value="service">服务</option><option value="topology">拓扑</option><option value="agent">Agent</option><option value="node">节点</option></select></label>
-            <label class="project-ops-field"><span>动作目标</span><select id="actTargetKey"></select></label>
-            <div id="actTargetMeta" class="project-ops-note project-ops-field wide is-hidden"></div>
-            <label class="project-ops-field"><span>动作类型</span><select id="actType"></select></label>
-            <label class="project-ops-field"><span>目标 ID</span><input id="actTarget"></label>
-            <details class="ops-act-advanced project-ops-field wide">
-              <summary>审批与变更单（高危动作时填写）</summary>
-              <div class="ops-act-advanced-body">
-                <label class="project-ops-field"><span>变更单</span><input id="actTicket" placeholder="OPS-20260613"></label>
-                <label class="project-ops-field"><span>审批人</span><input id="actApprover"></label>
-                <label class="project-ops-field wide"><span>原因</span><textarea id="actReason" rows="2"></textarea></label>
-              </div>
-            </details>
-            <div class="project-ops-form-actions">
-              <button id="btnValidate" {% if not can_execute %}disabled title="当前账号仅可查看"{% endif %} class="pm-btn pm-btn--compact" type="button">预校验</button>
-              <button id="btnCreateApproval" {% if not can_execute %}disabled title="当前账号仅可查看"{% endif %} class="pm-btn pm-btn--compact" type="button">发起审批</button>
-              <button id="btnExecute" {% if not can_execute %}disabled title="当前账号仅可查看"{% endif %} class="pm-btn pm-btn--primary pm-btn--compact" type="button">执行</button>
-            </div>
+<link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/operations.css?v=20261230-4">
+<section class="record-page op-view op-actions ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}"
+  data-ops-actions-page data-can-execute="{{ 'yes' if can_execute else 'no' }}">
+  <div class="record-heading">
+    <h1>动作执行</h1>
+    <a class="record-btn back" href="/admin/projects/{{ project_id }}/agents?env_key={{ env_key|urlencode }}">Agent</a>
+    <a class="record-btn back" href="/admin/projects/{{ project_id }}/change-governance?env_key={{ env_key|urlencode }}">变更治理</a>
+  </div>
+  <div class="op-tabs record-card" role="tablist" aria-label="动作执行分区">
+    {% for key, label in [('run','执行'),('queue','任务队列'),('policy','执行策略')] %}
+    <button type="button" role="tab" aria-selected="{{ 'true' if key=='run' else 'false' }}" data-ops-act-tab="{{ key }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+  <div class="op-cols" data-ops-act-panel="run">
+    <section class="record-card op-box">
+      <h2>单节点执行</h2>
+      <div class="op-fields" id="opFields">
+        <label>动作类型<select id="actType"></select></label>
+        <label>目标类型<select id="actTargetType"><option value="">全部</option><option value="service">服务</option><option value="topology">拓扑</option><option value="agent">Agent</option><option value="node">节点</option></select></label>
+        <label>动作目标<select id="actTargetKey"></select></label>
+        <label>目标 ID<input id="actTarget" readonly></label>
+        <div id="actTargetMeta" role="status" class="op-note">正在获取操作目标…</div>
+        <details id="actTicketForm">
+          <summary>审批与变更单（高危动作时填写）</summary>
+          <div class="op-fields">
+            <label>变更单<input id="actTicket" placeholder="OPS-20260613"></label>
+            <label>审批人<input id="actApprover"></label>
+            <label>原因<textarea id="actReason" rows="2"></textarea></label>
           </div>
-        </div>
-      </section>
-
-      <section class="project-ops-panel env-panel">
-        <div class="project-ops-panel-head env-panel-head"><h2>执行结果</h2></div>
-        <div class="project-ops-panel-body">
-          <div id="execMeta" class="project-ops-note is-hidden"></div>
-          <div id="execSummary" class="ops-exec-summary"></div>
-          <div id="execEvents"></div>
-          <details class="ops-exec-raw" id="execRawWrap">
-            <summary>原始响应</summary>
-            <pre id="execOutput" class="project-ops-output"></pre>
-          </details>
-        </div>
-      </section>
-    </div>
+        </details>
+      </div>
+      {% if not can_execute %}<p>当前账号仅可查看</p>{% endif %}
+      <div class="op-repairs">
+        <button id="btnValidate" class="record-btn" type="button" disabled>预检查</button>
+        <button id="btnCreateApproval" class="record-btn" type="button" disabled>发起审批</button>
+        <button id="btnExecute" class="record-btn primary" type="button" disabled>执行</button>
+      </div>
+    </section>
+    <section class="record-card op-box">
+      <h2>执行结果</h2>
+      <div id="execMeta" role="status" class="op-note">请选择动作和目标，执行前请先预检查。</div>
+      <div id="execSummary"></div>
+      <h2>风险评估</h2>
+      <div id="actRisk">等待选择动作</div>
+      <details id="execRawWrap" hidden><summary>原始响应</summary><pre id="execOutput"></pre></details>
+      <h2>最近事件</h2><div id="execEvents"></div>
+    </section>
   </div>
 
-  <div class="ops-act-panel" data-ops-act-panel="queue" hidden>
+  <div class="project-ops-page project-ops-mount ops-actions-app ops-workspace-app ops-act-panel" data-ops-act-panel="queue" hidden>
     <section class="project-ops-panel env-panel">
       <div class="project-ops-panel-head env-panel-head">
         <h2>任务队列</h2>
@@ -79,7 +65,7 @@
     </section>
   </div>
 
-  <div class="ops-act-panel" data-ops-act-panel="policy" hidden>
+  <div class="project-ops-page project-ops-mount ops-actions-app ops-workspace-app ops-act-panel" data-ops-act-panel="policy" hidden>
     <div class="project-ops-grid ops-act-policy-grid">
       {% if can_manage_policy %}
       <section class="project-ops-panel env-panel">
@@ -94,7 +80,7 @@
           <label class="project-ops-field"><span>通道</span><input id="polChannel" placeholder="stable"></label>
           <label class="project-ops-field"><span>比例%</span><input id="polPercent" type="number" min="0" max="100"></label>
           <label class="project-ops-field wide"><span>白名单</span><input id="polAllowIds" placeholder="逗号分隔"></label>
-          <div class="project-ops-form-actions"><button id="btnSavePolicy" class="pm-btn pm-btn--primary pm-btn--compact" type="button">保存策略</button></div>
+          <p id="policyResult" role="status"></p><div class="project-ops-form-actions"><button id="btnSavePolicy" disabled class="pm-btn pm-btn--primary pm-btn--compact" type="button">保存策略</button></div>
         </div></div>
       </section>
       {% endif %}
@@ -105,26 +91,6 @@
     </div>
   </div>
 </section>
-<script src="/static/ops_platform_api.js?v=20261229-events1"></script>
-<script src="/static/ops_platform_actions.js?v=20261229-events2"></script>
-<script>
-(function(){
-  var root=document.querySelector('[data-ops-actions-page]');
-  if(!root) return;
-  function showTab(key){
-    root.querySelectorAll('[data-ops-act-tab]').forEach(function(btn){
-      var on=btn.getAttribute('data-ops-act-tab')===key;
-      btn.classList.toggle('is-active',on);
-      btn.setAttribute('aria-selected',on?'true':'false');
-    });
-    root.querySelectorAll('[data-ops-act-panel]').forEach(function(panel){
-      var on=panel.getAttribute('data-ops-act-panel')===key;
-      panel.classList.toggle('is-active',on);
-      if(on) panel.removeAttribute('hidden'); else panel.setAttribute('hidden','');
-    });
-  }
-  root.querySelectorAll('[data-ops-act-tab]').forEach(function(btn){
-    btn.addEventListener('click',function(){ showTab(btn.getAttribute('data-ops-act-tab')); });
-  });
-})();
-</script>
+<script src="/static/ops_platform_api.js?v=20261230-diagram-v13"></script>
+<script src="/static/admin/action_selection.js?v=20261230-4"></script>
+<script src="/static/ops_platform_actions.js?v=20261230-2"></script>

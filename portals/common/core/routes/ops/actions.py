@@ -229,7 +229,7 @@ def ops_platform_actions_approval():
 
     validation = ops_helpers._validate_ops_request(payload, node)
     if not validation.get("require_approval"):
-        return jsonify({"ok": False, "error": "approval_not_required", "message": "Approval is not required for this action"}), 400
+        return jsonify({"ok": False, "error": "approval_not_required", "message": "该动作不需要审批"}), 400
 
     if not validation.get("ok"):
         return jsonify(ok=False, error="validation_failed", missing=validation.get("missing")), 400
@@ -246,7 +246,7 @@ def ops_platform_actions_approval():
 
     return jsonify({
         "ok": True,
-        "message": "Approval request created. Execute after it is approved.",
+        "message": "审批已发起，请在审批通过后执行。",
         "approval_id": aid,
         "approval_target_id": validation.get("approval_target_id"),
         "approval_center": "/admin/approval",

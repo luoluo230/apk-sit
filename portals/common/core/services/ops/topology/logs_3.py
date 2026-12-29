@@ -155,16 +155,10 @@ def _resolve_topology_context(project_id: str = "", env_key: str = "", topology_
             from services.ops.topology_service import TopologyMismatch
             raise TopologyMismatch(tid)
     if target is None:
-        preferred_tid = _runtime_default_topology_id(pid, env or "production")
-        for item in rows:
-            if str(item.get("topology_id") or "") == preferred_tid:
-                target = item
-                break
+        target = next((item for item in rows if item.get("is_default")), None)
     if target is None:
-        for item in rows:
-            if item.get("is_default"):
-                target = item
-                break
+        preferred_tid = _runtime_default_topology_id(pid, env or "production")
+        target = next((item for item in rows if item.get("topology_id") == preferred_tid), None)
     if target is None and rows:
         target = rows[0]
     if target is None:

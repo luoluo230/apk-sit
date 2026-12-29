@@ -10,16 +10,21 @@ from services.ops import deps as ops_helpers
 
 def list_catalog() -> List[Dict[str, Any]]:
     rows = [
-        {"groupId": "observe", "group": "Observe", "value": "health_check", "label": "健康检查", "risk": "low"},
-        {"groupId": "observe", "group": "Observe", "value": "ready_check", "label": "就绪检查", "risk": "low"},
-        {"groupId": "observe", "group": "Observe", "value": "status", "label": "运行快照", "risk": "low"},
-        {"groupId": "observe", "group": "Observe", "value": "runtime_snapshot", "label": "运行态详情", "risk": "low"},
-        {"groupId": "lifecycle", "group": "Lifecycle", "value": "start", "label": "启动节点", "risk": "high"},
-        {"groupId": "lifecycle", "group": "Lifecycle", "value": "stop", "label": "停止节点", "risk": "high"},
-        {"groupId": "lifecycle", "group": "Lifecycle", "value": "restart", "label": "重启节点", "risk": "high"},
-        {"groupId": "special", "group": "Special Job", "value": "smoke_test", "label": "冒烟测试", "risk": "medium"},
-        {"groupId": "special", "group": "Special Job", "value": "stress_test", "label": "压力测试", "risk": "high"},
+        {"groupId": "observe", "group": "Observe", "value": "health_check", "label": "健康检查"},
+        {"groupId": "observe", "group": "Observe", "value": "ready_check", "label": "就绪检查"},
+        {"groupId": "observe", "group": "Observe", "value": "status", "label": "运行快照"},
+        {"groupId": "observe", "group": "Observe", "value": "runtime_snapshot", "label": "运行态详情"},
+        {"groupId": "lifecycle", "group": "Lifecycle", "value": "start", "label": "启动节点"},
+        {"groupId": "lifecycle", "group": "Lifecycle", "value": "stop", "label": "停止节点"},
+        {"groupId": "lifecycle", "group": "Lifecycle", "value": "restart", "label": "重启节点"},
+        {"groupId": "special", "group": "Special Job", "value": "smoke_test", "label": "冒烟测试"},
+        {"groupId": "special", "group": "Special Job", "value": "stress_test", "label": "压力测试"},
     ]
+    from services.ops.diagnostics import ops_gateway
+
+    for row in rows:
+        risk, required, _ = ops_gateway.inspect_risk(row["value"])
+        row.update(risk=risk, require_approval=required)
     return rows
 
 

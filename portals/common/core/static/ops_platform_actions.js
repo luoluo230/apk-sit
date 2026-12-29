@@ -36,44 +36,8 @@
     TIMEOUT:'超时',
     PASS:'通过'
   };
-  const TARGET_TYPE_ZH={service:'服务实例',topology:'拓扑节点',agent:'Agent',node:'配置节点'};
-
-  function statusBadge(status){
-    const s=String(status||'').toUpperCase();
-    const cls=(s==='ONLINE'||s==='SUCCESS'||s==='PASS')?'state-ok':((s==='RUNNING'||s==='PENDING'||s==='DEGRADED')?'state-warn':'state-err');
-    return '<span class="state-pill '+cls+'">'+esc(STATUS_ZH[s]||s||'-')+'</span>';
-  }
-
-  function selectedTarget(){
-    const key=String(($('actTargetKey')||{}).value||'').trim();
-    return state.targets.find(t=>String(t.target_key||'')===key)||null;
-  }
-
-  function renderTargetOptions(filterType){
-    const ft=String(filterType||'').trim();
-    const list=state.targets.filter(t=>!ft||String(t.target_type||'')===ft);
-    const sel=$('actTargetKey');
-    if(!sel) return;
-    const cur=sel.value;
-    sel.innerHTML=list.map(t=>'<option value="'+esc(t.target_key)+'" data-type="'+esc(t.target_type)+'">'+esc(t.label||t.target_key)+'</option>').join('');
-    if(cur && list.some(t=>t.target_key===cur)) sel.value=cur;
-    else if(list.length) sel.value=list[0].target_key;
-    syncTargetMeta();
-  }
-
-  function syncTargetMeta(){
-    const t=selectedTarget();
-    const meta=$('actTargetMeta');
-    if(!meta) return;
-    if(!t){
-      meta.textContent='';
-      meta.classList.add('is-hidden');
-      return;
-    }
-    meta.classList.remove('is-hidden');
-    meta.textContent=(TARGET_TYPE_ZH[t.target_type]||t.target_type)+' · '+String(t.node_id||'-')+' · '+String(t.agent_id||'-');
-    if($('actTarget')) $('actTarget').value=String(t.service_id||t.node_id||'');
-  }
+  const controls = actionSelection(state, run);
+  let queueRevision = 0;
 
   function renderCatalog(){
     const actions=state.catalog||[];
@@ -93,14 +57,14 @@
         const val=String(a.value||a.action||a.action_type||'');
         const label=ACTION_ZH[val]||a.label||val;
         const risk=String(a.risk||'low');
-        return '<option value="'+esc(val)+'" data-risk="'+esc(risk)+'">'+esc(label)+'</option>';
+        return '<option value="'+esc(val)+'" data-risk="'+esc(risk)+'" data-approval="'+String(a.require_approval === true)+'">'+esc(label)+'</option>';
       }).join('');
       return '<optgroup label="'+esc(GROUP_ZH[gid]||first.group||gid)+'">'+opts+'</optgroup>';
     }).join('');
   }
 
   function buildRequest(extra){
-    const t=selectedTarget();
+    const t=controls.target();
     const req={
       project_id:state.projectId,
       env_key:state.envKey,
@@ -129,13 +93,16 @@
     ]);
     state.targets=(targetsResp&&targetsResp.targets)||[];
     state.catalog=(catalog.actions||catalog.catalog||catalog.data||[]);
-    renderTargetOptions(($('actTargetType')||{}).value||'');
     renderCatalog();
-    applyUrlPrefill();
+    controls.initialize(targetsResp.ok && catalog.ok);
     const list=$('execEvents'); list.innerHTML='';
     const items=(events.events||[]).slice(0,12);
+    if(!events.ok) {
+      list.textContent = "事件加载失败，请刷新重试";
+      return;
+    }
     if(!items.length){
-      list.innerHTML='<div class="ops-workspace-empty"><strong>暂无执行事件</strong><span>预校验或执行动作后，结果与事件将显示在这里。</span></div>';
+      list.innerHTML='<div class="ops-workspace-empty"><strong>暂无执行事件</strong><span>预检查或执行动作后，结果与事件将显示在这里。</span></div>';
       return;
     }
     items.forEach(it=>{
@@ -149,17 +116,6 @@
     });
   }
 
-  function applyUrlPrefill(){
-    const qs=new URLSearchParams(window.location.search);
-    const tk=String(qs.get('target_key')||'').trim();
-    const at=String(qs.get('action_type')||'').trim();
-    const tt=String(qs.get('target_type')||'').trim();
-    if(tt && $('actTargetType')){ $('actTargetType').value=tt; renderTargetOptions(tt); }
-    if(tk && $('actTargetKey')) $('actTargetKey').value=tk;
-    if(at && $('actType')) $('actType').value=at;
-    syncTargetMeta();
-  }
-
   async function run(mode){
     const req=buildRequest();
     const d=mode==='validate'?await OpsApi.validateAction(req):(mode==='approval'?await OpsApi.createActionApproval(req):await OpsApi.executeAction(req));
@@ -170,20 +126,15 @@
       out.className='ops-exec-output ops-exec-output--'+tone;
       out.textContent=raw;
     }
-    var statusLabel = d.ok ? '成功' : '失败';
-    if (d.degraded) statusLabel = '降级执行';
-    var metaText = statusLabel+' · '+(d.message||d.error||mode)+(d.trace_id?(' · trace '+d.trace_id):'')+(d.approval_id?(' · approval '+d.approval_id):'');
-    const execMeta=$('execMeta');
-    if(execMeta){
-      execMeta.textContent=metaText;
-      execMeta.classList.remove('is-hidden');
-      if (d.degraded) {
-        execMeta.style.cssText='background:#ff9f1a;color:#fff;padding:6px 10px;border-radius:6px';
-      } else if (d.ok) {
-        execMeta.style.cssText='background:#f6ffed;color:#389e0d;padding:6px 10px;border-radius:6px;border:1px solid #b7eb8f';
-      } else {
-        execMeta.style.cssText='background:#fff2f0;color:#cf1322;padding:6px 10px;border-radius:6px;border:1px solid #ffccc7';
-      }
+    $("execRawWrap").hidden = false;
+    const status = d.degraded ? "降级执行" : d.ok ? "成功" : "失败";
+    const labels = {ticket_id:"变更单", reason:"原因", approver:"审批人", target:"目标"};
+    const missing = (d.missing || []).map(field => labels[field] || field).join("、");
+    const detail = missing ? "请补充" + missing : d.message || d.error || "请查看原始响应";
+    $("execMeta").textContent = [status, detail, d.trace_id, d.approval_id].filter(Boolean).join(" · ");
+    $("execMeta").dataset.tone = d.degraded ? "warn" : d.ok ? "ok" : "error";
+    if (d.require_approval) {
+      $("actRisk").textContent = d.approved ? "当前目标与变更单的审批已通过。" : "高风险，当前变更尚未通过审批。";
     }
     const sum=$('execSummary');
     if(sum){
@@ -196,17 +147,31 @@
       }).join('');
       sum.innerHTML = rows
         ? '<table class="ops-exec-table"><thead><tr><th>步骤</th><th>结果</th><th>说明</th></tr></thead><tbody>'+rows+'</tbody></table>'
-        : '<div class="project-ops-note">'+(esc(d.message||d.error||'无分步结果，见原始响应'))+'</div>';
+        : '<dl><dt>目标节点</dt><dd>'+esc(req.node_id || req.agent_id)+'</dd>'
+          +'<dt>动作类型</dt><dd>'+esc($("actType").selectedOptions[0].text)+'</dd>'
+          +'<dt>操作</dt><dd>'+esc(({validate:"预检查",approval:"发起审批",execute:"执行"})[mode])+'</dd>'
+          +'<dt>返回结果</dt><dd>'+esc(status)+'</dd></dl>';
     }
     if(mode==='execute' && d.ok) await loadAgentRegistryAndQueue();
+    return d;
   }
 
   function parseBool(v){return String(v)==='true'||v===true;}
   function toNum(v,d){const n=Number(v);return Number.isFinite(n)?n:d;}
 
+  let policyRevision = 0;
   async function loadPolicy(){
+    const revision = ++policyRevision;
+    $("btnSavePolicy").disabled = true;
     const d=await OpsApi.agentPolicy();
-    const p=(d&&d.policy)||{};
+    if (revision !== policyRevision) return;
+    if (!d.ok || !d.policy) {
+      $("policyResult").textContent = "策略读取失败，请刷新后再保存";
+      return;
+    }
+    $("policyResult").textContent = "";
+    $("btnSavePolicy").disabled = false;
+    const p = d.policy;
     const r=(p.rollout&&typeof p.rollout==='object')?p.rollout:{};
     $('polMtls').value=String(!!p.mtls_required);
     $('polConc').value=String(p.default_node_concurrency??1);
@@ -233,19 +198,26 @@
         allow_ids: String($('polAllowIds').value||'').split(',').map(x=>x.trim()).filter(Boolean)
       }
     };
-    const d=await OpsApi.updateAgentPolicy(payload);
-    const execMeta=$('execMeta');
-    if(execMeta){
-      execMeta.textContent=(d.ok?'策略已保存':'保存失败')+(d.error?(' · '+d.error):'');
-      execMeta.classList.remove('is-hidden');
-      execMeta.style.cssText='';
+    const fields = [...document.querySelectorAll("[data-ops-act-panel=policy] input,[data-ops-act-panel=policy] select,#btnSavePolicy,#btnRefreshPolicy")];
+    fields.forEach(field => { field.disabled = true; });
+    try {
+      const d = await OpsApi.updateAgentPolicy(payload);
+      $("policyResult").textContent = d.ok ? "策略已保存" : "策略保存失败，已保留输入，请检查后重试";
+    } finally {
+      fields.forEach(field => { field.disabled = false; });
     }
-    if ($('btnRefreshPolicy')) await loadPolicy();
   }
 
   async function loadAgentRegistryAndQueue(){
+    const revision = ++queueRevision;
     const status=String($('qStatus').value||'').trim();
     const d=await OpsApi.agentJobs('',status,120,state.projectId,state.envKey);
+    if (revision !== queueRevision) return;
+    if (!d.ok) {
+      $("queueSummary").replaceChildren();
+      $("queueTableWrap").textContent = $("agentRegistryWrap").textContent = "队列读取失败，请刷新重试";
+      return;
+    }
     const jobs=Array.isArray(d.jobs)?d.jobs:[];
     const agents=(d.agents && typeof d.agents==='object')?d.agents:{};
     const regWrap=$('agentRegistryWrap');
@@ -297,11 +269,16 @@
     state.projectId=page.dataset?.projectId||'';
     state.envKey=page.dataset?.envKey||document.querySelector('.ops-shell-app')?.dataset?.envKey||'production';
     state.jobStatus=(new URLSearchParams(window.location.search).get('job_status')||'').trim().toUpperCase();
-    $('btnValidate').onclick=()=>run('validate');
-    $('btnExecute').onclick=()=>run('execute');
-    if($('btnCreateApproval')) $('btnCreateApproval').onclick=()=>run('approval');
-    if($('actTargetType')) $('actTargetType').onchange=function(){ renderTargetOptions(this.value); };
-    if($('actTargetKey')) $('actTargetKey').onchange=syncTargetMeta;
+    const tabs = [...page.querySelectorAll("[data-ops-act-tab]")];
+    function showTab(key) {
+      for (const button of tabs) button.setAttribute("aria-selected", String(button.dataset.opsActTab === key));
+      for (const panel of page.querySelectorAll("[data-ops-act-panel]")) panel.hidden = panel.dataset.opsActPanel !== key;
+    }
+    for (const button of tabs) button.onclick = () => {
+      showTab(button.dataset.opsActTab);
+      history.replaceState(null, "", "#" + button.dataset.opsActTab);
+    };
+    if (tabs.some(button => "#" + button.dataset.opsActTab === location.hash)) showTab(location.hash.slice(1));
     if ($('btnRefreshPolicy')) $('btnRefreshPolicy').onclick=loadPolicy;
     if ($('btnSavePolicy')) $('btnSavePolicy').onclick=savePolicy;
     $('btnRefreshAgents').onclick=loadAgentRegistryAndQueue;

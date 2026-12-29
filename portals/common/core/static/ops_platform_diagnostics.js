@@ -10,6 +10,7 @@
   function actionHref(action) {
     if (action.href) return action.href;
     const query = new URLSearchParams({project_id:projectId, env_key:envKey});
+    if (action.topology_id) query.set("topology_id", action.topology_id);
     if (action.target_key) query.set("target_key", action.target_key);
     if (action.action_type) query.set("action_type", action.action_type);
     return "/admin/projects/" + encodeURIComponent(projectId) + "/actions?" + query;

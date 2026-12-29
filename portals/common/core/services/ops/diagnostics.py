@@ -127,9 +127,31 @@ def _resolve_action_target_from_payload(payload: Dict[str, Any]) -> Tuple[Option
     payload["target"] = str(payload.get("target") or payload["node_id"])
     return node, ""
 
+def _current_action_selection(payload):
+    """Recheck a selection against the catalogue that the actions page consumes."""
+    key = str(payload.get("target_key") or "").strip()
+    if not key:
+        return True
+    matches = [target for target in _list_action_targets(payload.get("project_id"), payload.get("env_key"))
+               if target["target_key"] == key]
+    if len(matches) != 1:
+        return False
+    target = matches[0]
+    if target["target_type"] == "topology" and not payload.get("topology_id"):
+        return False
+    for field in ("target_type", "node_id", "service_id", "agent_id", "topology_id"):
+        actual = str(target.get(field) or "")
+        if field in payload and str(payload[field] or "") != actual:
+            return False
+    return True
+
+
 def _action_target_or_400(payload: Dict[str, Any]):
     from services.ops.agent_scope import owned_by, same_scope
 
+    if not _current_action_selection(payload):
+        return None, (jsonify(ok=False, error="action_target_changed",
+                              message="目标已失效或绑定已变更，请重新选择"), 409)
     node, reason = _resolve_action_target_from_payload(payload)
     body = payload.get("payload") if isinstance(payload.get("payload"), dict) else {}
     if node and (not owned_by(node, payload) or not same_scope(node, body)):
@@ -283,6 +305,10 @@ def _diagnostics_fix_actions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
         actions.append({"label": "绑定 Agent", "href": f"/admin/projects/{row.get('project_id') or ''}/agents?{qs}", "risk": "low"})
     if any("ops_base_url" in str(x) for x in issues):
         actions.append({"label": "拓扑编排", "href": f"/admin/projects/{row.get('project_id') or ''}/topologies?{qs}", "risk": "low"})
+    if target_key.startswith("topology:") and row.get("topology_id"):
+        for action in actions:
+            if action.get("target_key"):
+                action["topology_id"] = row["topology_id"]
     return actions
 
 def _build_diagnostics_summary(project_id: str = "", env_key: str = "production", *, overview=None) -> Dict[str, Any]:

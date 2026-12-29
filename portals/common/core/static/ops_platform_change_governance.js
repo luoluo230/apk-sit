@@ -5,32 +5,53 @@
 
   function chip(t,cls){return '<span class="chip '+cls+'">'+esc(t)+'</span>';}
 
+  const topology = document.querySelector(".op-governance").dataset.topology === "yes";
+  const percent = n => Number.isFinite(n) ? n + "%" : "—";
+
+  function renderMetrics(metrics) {
+    const values = [metrics.pending_approvals, percent(metrics.success_rate_24h),
+      percent(metrics.failure_rate_24h), metrics.recorded_events_24h];
+    document.querySelectorAll("#govMetrics strong").forEach((node,i) => { node.textContent = values[i] ?? "—"; });
+    $("govFootnote").textContent = "当前环境近 24 小时高风险 " + metrics.high_risk_actions_24h
+      + " 次，失败 " + metrics.failed_actions_24h + " 次，变更 " + metrics.change_events_24h
+      + " 次。成功率和失败率按有明确结果的 " + metrics.reported_results_24h + " 条事件计算。";
+  }
+
+  function renderEvents(events) {
+    const rows = events.map(item => {
+      const result = item.ok === true ? chip("成功","low") : item.ok === false ? chip("失败","high") : "—";
+      const stamp = new Date(item.time);
+      const time = item.time && Number.isFinite(stamp.getTime()) ? stamp.toLocaleString("sv-SE") : "—";
+      const action = esc(item.action || item.title || item.type || "—");
+      const message = item.message ? "<details><summary>" + action + "</summary>" + esc(item.message) + "</details>" : action;
+      return "<tr><td>" + esc(time) + "</td><td>" + esc(item.actor || item.operator || "—")
+        + "</td><td>" + message + "</td><td>" + result + "</td></tr>";
+    }).join("");
+    $("govEvents").innerHTML = '<table aria-label="最近治理操作"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>结果</th></tr></thead><tbody>'
+      + (rows || '<tr><td class="record-empty" colspan="4">暂无治理事件</td></tr>') + "</tbody></table>";
+  }
+
   async function load(message = "") {
     const refresh = $("btnRefreshGov");
     if (refresh.disabled) return;
     refresh.disabled = true;
+    $("govWindow").textContent = "正在读取变更状态…";
+    $("govEvents").replaceChildren();
+    $("govFootnote").textContent = "";
+    $("govTopologyId").value = "";
+    document.querySelectorAll("#govMetrics strong").forEach(node => { node.textContent = "—"; });
     const d = await OpsApi.changeGovernanceSummary(state.projectId, state.envKey);
     refresh.disabled = false;
-    if (!d.ok) {
-      $("govMetrics").textContent = d.message || "加载失败，请刷新重试";
-      for (const id of ["govWindow", "govApprovals", "govEvents"]) $(id).replaceChildren();
+    if (!d.ok || !d.metrics || !d.window) {
+      $("govWindow").textContent = (message ? message + "。" : "") + "读取状态失败，请刷新重试。";
       return;
     }
-    state.scope = {project_id: state.projectId, env_key: state.envKey, topology_id: d.window?.topology_id || ""};
+    state.scope = {project_id:state.projectId,env_key:state.envKey,topology_id:d.window.topology_id || ""};
     $("govTopologyId").value = state.scope.topology_id;
     $("govEnvKey").value = state.envKey;
-    const m=d.metrics||{};
-    state.window=d.window||{};
-    $('govMetrics').innerHTML=''
-      +'<div class="m"><div class="n">项目待审批</div><div class="v">'+esc(m.pending_approvals??0)+'</div></div>'
-      +'<div class="m"><div class="n">高风险动作(24h)</div><div class="v">'+esc(m.high_risk_actions_24h??0)+'</div></div>'
-      +'<div class="m"><div class="n">失败动作(24h)</div><div class="v">'+esc(m.failed_actions_24h??0)+'</div></div>'
-      +'<div class="m"><div class="n">变更事件(24h)</div><div class="v">'+esc(m.change_events_24h??0)+'</div></div>';
-
-    $('govApprovals').innerHTML=''
-      +'<div style="font-size:12px;color:#334155;margin-bottom:8px">审批中心：<a href="/admin/approval" style="color:#1d4ed8">/admin/approval</a></div>'
-      +'<div style="font-size:12px;color:#64748b;margin-bottom:8px">高危动作在动作执行中心发起 → 创建审批 → 审批通过后执行。</div>'
-      +'<a class="project-ops-btn" href="/admin/projects/'+encodeURIComponent(state.projectId)+'/actions?env_key='+encodeURIComponent(state.envKey)+'">打开动作执行中心</a>';
+    state.window = d.window;
+    renderMetrics(d.metrics);
+    renderEvents(Array.isArray(d.events) ? d.events : []);
 
     const frozen=!!(state.window&&state.window.freeze_active);
     const runtimeActive=!!(state.window&&state.window.runtime_active);
@@ -46,37 +67,38 @@
     else if (runtimeActive) runtimeChip = chip("探活未通过", "mid");
     else if (reason === "stopped_after_start") runtimeChip = chip("已停止", "low");
     else if (reason === "start_failed" || reason === "stop_failed") runtimeChip = chip("执行失败", "high");
-    $('govWindow').innerHTML=''
-      +'<div style="margin-bottom:8px">项目冻结（全部环境）：'+(frozen?chip('冻结中','high'):chip('可变更','low'))+'</div>'
-      +'<div style="margin-bottom:8px">拓扑运行：'+esc(state.scope.topology_id)+' '+runtimeChip+'</div>'
-      +'<div style="font-size:12px;color:#64748b;margin-bottom:8px">'+esc(state.window.freeze_reason||'可通过下方按钮开启/解除冻结窗口。')+'</div>'
-      +'<div class="row" style="gap:8px;flex-wrap:wrap">'
-      +'<button id="btnFreezeOn" class="project-ops-btn">开启冻结</button>'
-      +'<button id="btnFreezeOff" class="project-ops-btn">解除冻结</button>'
-      +'<button id="btnFlowStart" class="project-ops-btn success">拓扑启动</button>'
-      +'<button id="btnFlowStop" class="project-ops-btn danger">拓扑停止</button>'
-      +'<a class="project-ops-btn" href="/admin/projects/'+encodeURIComponent(state.projectId)+'/topologies?env_key='+encodeURIComponent(state.scope.env_key||state.envKey)+'&topology_id='+encodeURIComponent(state.scope.topology_id||'')+'">进入拓扑资产</a>'
-      +'</div>'
-      +'<div id="govFlowMeta" class="ops-note" style="margin-top:8px"></div>';
+    const base = "/admin/projects/" + encodeURIComponent(state.projectId) + "/topologies";
+    const params = new URLSearchParams({env_key:state.envKey});
+    if (state.scope.topology_id) params.set("topology_id", state.scope.topology_id);
+    const canvas = base + (state.scope.topology_id ? "/canvas?" : "?") + params;
+    $("govWindow").innerHTML = '<div class="gov-row">变更冻结（项目全部环境）'
+      + (frozen ? chip("冻结中","high") : chip("可变更","low")) + '</div>'
+      + (topology ? '<div class="gov-row">拓扑运行　' + esc(state.scope.topology_id) + runtimeChip + '</div>' : '')
+      + (state.window.freeze_reason ? '<div class="op-note">' + esc(state.window.freeze_reason) + '</div>' : '')
+      + '<div class="op-repairs">'
+      + '<button id="btnFreezeOn" class="record-btn danger">开启冻结</button>'
+      + '<button id="btnFreezeOff" class="record-btn">解除冻结</button>'
+      + (topology ? '<a class="record-btn" href="' + esc(canvas) + '">' + (state.scope.topology_id ? '进入拓扑编排' : '选择拓扑') + '</a>' : '')
+      + '</div><div class="op-repairs"' + (topology ? '' : ' hidden') + '>'
+      + '<button id="btnFlowStart" class="record-btn primary">拓扑启动</button>'
+      + '<button id="btnFlowStop" class="record-btn danger">拓扑停止</button></div>'
+      + '<div id="govFlowMeta" role="status"></div>';
 
-    const disabled = !d.can_edit || !state.scope.topology_id || transitioning;
+    const disabled = !topology || !d.can_edit || !state.scope.topology_id || transitioning;
+    $("btnFreezeOn").hidden = frozen;
+    $("btnFreezeOff").hidden = !frozen;
     $("btnFreezeOn").disabled = !d.can_edit || frozen;
     $("btnFreezeOff").disabled = !d.can_edit || !frozen;
     $("btnFlowStart").disabled = disabled || frozen || runtimeLive || runtimeActive;
     $("btnFlowStop").disabled = disabled || !state.window.runtime_run_id || reason === "stopped_after_start";
     $("govFlowMeta").setAttribute("role", "status");
     $("govFlowMeta").textContent = message || (!d.can_edit ? "当前账号仅可查看" :
-      !state.scope.topology_id ? "请在拓扑资产中设置默认拓扑" : frozen ? "冻结期间无法启动拓扑" : "启停仅影响当前环境的默认拓扑");
+      !topology ? "冻结适用于全部环境" : !state.scope.topology_id ? "请在拓扑资产中设置默认拓扑" : frozen ? "冻结期间无法启动拓扑" : "启停仅影响当前环境的默认拓扑");
     $('btnFreezeOn').onclick=()=>setFreeze(true);
     $('btnFreezeOff').onclick=()=>setFreeze(false);
     $('btnFlowStart').onclick=()=>runFlow('start');
     $('btnFlowStop').onclick=()=>runFlow('stop');
 
-    const events=Array.isArray(d.events)?d.events:[];
-    if(!events.length){$('govEvents').innerHTML='<div class="preset-empty">暂无治理事件</div>';return;}
-    $('govEvents').innerHTML=events.map(it=>'<div style="border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;padding:8px;margin-bottom:8px">'
-      +'<div class="gov-event-heading '+(it.ok===false||it.severity==='critical'?'failed':'')+'"><b>'+esc(it.action||it.title||it.type||'-')+'</b><span style="font-size:11px;color:#64748b">'+esc(it.time||'-')+'</span></div>'
-      +'<div style="font-size:12px;color:#475569">'+esc(it.message||'')+'</div></div>').join('');
   }
 
   async function change(request, success) {
