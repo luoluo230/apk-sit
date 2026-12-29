@@ -15,6 +15,10 @@ window.TaskNavigation = (() => {
     target = params.get("task_id") || "";
     page = Math.max(1, parseInt(params.get("page"), 10) || 1);
     window._showOnlyMine = params.get("mine") === "1";
+    window._taskViewMode = params.get("view") === "cards" ? "thumb" : "list";
+    if (["urgency", "overdue", "sort"].some(k => params.has(k) && params.get(k) !== "default")) {
+      document.querySelector(".task-filter-more").open = true;
+    }
     for (const [key, id] of Object.entries(fields)) {
       const field = byId(id);
       if (params.has(key)) field.value = params.get(key);
@@ -38,6 +42,9 @@ window.TaskNavigation = (() => {
   function reset() { turn(1); }
 
   function error(message) {
+    window._allTasks = [];
+    byId("btnOpenCreateTask").hidden = true;
+    byId("btnBatchDelete").classList.add("hidden");
     byId("taskList").replaceChildren();
     byId("taskStats").textContent = "";
     byId("taskPage").hidden = true;
@@ -59,7 +66,7 @@ window.TaskNavigation = (() => {
     byId("btnMyTasks").classList.toggle("pm-btn--primary", window._showOnlyMine);
     byId("btnAllTasks").classList.toggle("pm-btn--primary", !window._showOnlyMine);
     const url = new URL(location.href);
-    const values = { task_id: target, page, mine: window._showOnlyMine ? "1" : "" };
+    const values = { task_id: target, page, view: window._taskViewMode === "thumb" ? "cards" : "", mine: window._showOnlyMine ? "1" : "" };
     for (const [key, id] of Object.entries(fields)) values[key] = byId(id).value;
     for (const [key, value] of Object.entries(values)) {
       if (value) url.searchParams.set(key, value);

@@ -103,7 +103,7 @@ def list_tasks(project_id: str, username: str) -> Tuple[Dict[str, Any], int]:
             t["current_assignee"] = role_to_first_assignee(project_id, t.get("current_role"))
         t["can_delete"] = can_change and t.get("created_by") == username
         cur = t.get("current_assignee")
-        t["can_edit"] = username in editors
+        t["can_edit"] = can_change and username in editors
         t["can_edit_status_assignee"] = can_change and (t.get("created_by") == username or cur == username)
         t["can_handoff"] = can_change and cur == username
         t["flow_log"] = _history(t)
@@ -114,18 +114,22 @@ def list_tasks(project_id: str, username: str) -> Tuple[Dict[str, Any], int]:
             stats[s] += 1
         else:
             stats["in_progress"] += 1
+        t["deadline_state"] = "closed" if s in ("done", "abandoned") else "normal"
         et = t.get("end_time")
         if et and s not in ("done", "abandoned"):
             try:
                 dt = datetime.strptime(et[:10], "%Y-%m-%d")
-                if dt < now:
+                days = (dt.date() - now.date()).days
+                if days < 0:
+                    t["deadline_state"] = "overdue"
                     stats["overdue"] += 1
-                elif (dt - now).days <= soon_days:
+                elif days <= soon_days:
+                    t["deadline_state"] = "soon"
                     stats["soon_overdue"] += 1
             except Exception:
                 pass
 
-    return {"tasks": out, "my_username": username, "participants": members, "stats": stats}, 200
+    return {"tasks": out, "can_create": can_change, "my_username": username, "participants": members, "stats": stats}, 200
 
 
 @tasks_repo.mutate

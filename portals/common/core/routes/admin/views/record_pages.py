@@ -24,14 +24,14 @@ def href(path, params):
     return path + ("?" + escape(query) if query else "")
 
 
-def pager(path, label, params, key, page, total, size=8):
+def pager(path, label, params, key, page, total, size=8, *, base=0):
     pages = max(1, (total + size - 1) // size)
     start = max(0, min(page - 2, pages - 5))
 
     def link(number, text, title):
         if not 0 <= number < pages:
             return f'<span aria-disabled="true" aria-label="{title}">{text}</span>'
-        url = href(path, {**params, key: number})
+        url = href(path, {**params, key: number + base})
         current = ' aria-current="page"' if number == page else ''
         return f'<a href="{url}" aria-label="{title}"{current}>{text}</a>'
 

@@ -66,9 +66,17 @@ def check_tasks(page, peer, base, out, pid, username):
 
     peer.set_default_timeout(9000)
     peer.goto(base + "/admin/notifications?type=task_assign")
-    peer.get_by_text("下一页", exact=True).click()
-    assert "page=2" in peer.url and peer.get_by_text("下一页", exact=True).is_disabled()
-    peer.get_by_text("上一页", exact=True).click()
+    pager = peer.get_by_label("消息分页")
+    with peer.expect_navigation():
+        pager.get_by_label("下一页").click()
+    assert "page=2" in peer.url and peer.locator("tbody tr").count() == 8
+    with peer.expect_navigation():
+        pager.get_by_label("下一页").click()
+    assert "page=3" in peer.url and not pager.get_by_label("下一页").get_attribute("href")
+    with peer.expect_navigation():
+        pager.get_by_label("上一页").click()
+    with peer.expect_navigation():
+        pager.get_by_label("上一页").click()
     link = peer.locator(f'a[href="{deep}"]')
     mark = peer.locator("tr").filter(has=link).get_by_text("标为已读", exact=True)
     peer.route("**/notifications/*/read", lambda route: route.abort(), times=1)
@@ -77,7 +85,8 @@ def check_tasks(page, peer, base, out, pid, username):
     with peer.expect_navigation():
         mark.click()
     assert next(n for n in get_notifications_for_user(username) if n.get("related_id") == tid)["read_at"]
-    peer.get_by_text("下一页", exact=True).click()
+    with peer.expect_navigation():
+        pager.get_by_label("第 3 页").click()
     link.click()
     peer.locator(selector).wait_for()
     assert peer.evaluate("document.activeElement.dataset.taskId") == tid
@@ -87,7 +96,12 @@ def check_tasks(page, peer, base, out, pid, username):
     with peer.expect_response("**/" + tid + "/update-status") as updated:
         peer.locator("#statusModal").get_by_text("确认", exact=True).click()
     assert updated.value.ok and current()["status"] == "pending_review"
-    post(peer, item + "/comment", {"content": "已核对客户端版本"})
+    literal = "已核对客户端版本 <b>原文</b> & '引号'"
+    post(peer, item + "/comment", {"content": literal})
+    peer.reload()
+    peer.locator(selector).get_by_text("评论 (1)", exact=True).click()
+    assert literal in peer.locator("#commentList").inner_text()
+    assert not peer.locator("#commentList b").count()
     assert any(n.get("link") == deep for n in get_notifications_for_user("林遥", "task_comment"))
     peer.goto(base + "/admin/my-tasks")
     plan = peer.locator(f'select[data-tid="{tid}"]')
@@ -101,7 +115,12 @@ def check_tasks(page, peer, base, out, pid, username):
     peer.locator("#taskNotice").get_by_text("未找到对应任务", exact=False).wait_for()
     member.update(previous="editor", role="viewer")
     post(page, "/admin/projects/update", {"id": pid, "member_change": member})
-    assert peer.request.get(base + deep).status == 200
+    assert peer.goto(base + deep).status == 200
+    peer.locator(selector).wait_for()
+    assert not peer.is_visible("#btnOpenCreateTask")
+    assert not peer.locator(selector).get_by_text("流转", exact=True).count()
+    peer.locator(selector).get_by_text("评论 (1)", exact=True).click()
+    assert not peer.is_visible("#btnAddComment")
     post(peer, item + "/handoff", {"passed_to_user": "林遥"}, 403)
     post(peer, item + "/update-status", {"status": "done"}, 403)
     member.update(previous="viewer", role="remove")
@@ -111,3 +130,111 @@ def check_tasks(page, peer, base, out, pid, username):
     post(peer, "/admin/my-tasks/set-plan", {"project_id": pid, "task_id": tid, "plan_type": "backlog"}, 403)
     assert current()["status"] == "pending_review" and len(current()["flow_log"]) == 2
     print("Notifications, paging, focus, comment, planning and membership removal PASS", flush=True)
+
+
+def check_task_controls(page, peer, base, out, pid, username):
+    from datetime import date, timedelta
+    from data.notifications import add_notification, get_notifications_for_user
+
+    route = "/admin/projects/" + pid + "/tasks"
+    today = date.today()
+    for days in (-1, 0, 3, 4):
+        post(page, route + "/create", {"title": f"任务 {days}", "assign_to_user": "林遥",
+                                       "end_time": (today + timedelta(days=days)).isoformat()})
+    page.goto(base + route)
+    page.locator("#taskList .team-task").first.wait_for()
+    page.locator(".task-filter-more summary").click()
+    for state, count in (("overdue", 1), ("soon", 2), ("normal", 1)):
+        page.select_option("#taskFilterOverdue", state)
+        assert page.locator("#taskList .team-task").count() == count
+    page.select_option("#taskFilterOverdue", "")
+    page.locator(".task-filter-more summary").click()
+    page.click("#btnViewThumb")
+    page.reload()
+    page.locator("#taskList.task-cards .team-task").first.wait_for()
+    page.click("#btnViewList")
+    for width in (1920, 1440, 1280, 1024, 768, 390, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        if width in (1440, 375):
+            page.screenshot(path=out / f"task-list-{width}.png")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto(base + route + "/stats")
+    page.locator("#statsContent").wait_for()
+    assert page.inner_text("#statOverdue") == "1" and page.inner_text("#statSoonOverdue") == "2"
+    page.goto(base + route)
+    page.click("#btnOpenCreateTask")
+    title = "检查原文 <b>样本</b>"
+    page.fill("#newTaskTitle", title)
+    page.select_option("#newTaskAssignUser", "林遥")
+    proof = "附件内容核验".encode()
+    with page.expect_response("**/tasks/upload") as uploaded:
+        page.set_input_files("#newTaskFileInput", {"name": "检查_01.txt", "mimeType": "text/plain", "buffer": proof})
+    assert uploaded.value.ok
+    file_url = uploaded.value.json()["url"]
+    page.locator("#newTaskAttachmentList").get_by_text("检查_01.txt", exact=False).wait_for()
+    assert page.request.get(base + file_url).body() == proof
+    assert peer.request.get(base + file_url).status == 403
+    membership = {"username": username, "previous": "", "role": "viewer"}
+    post(page, "/admin/projects/update", {"id": pid, "member_change": membership})
+    assert peer.request.get(base + file_url).body() == proof
+    code = peer.evaluate("""async url => {
+        const form = new FormData();
+        form.append("file", new Blob(["viewer"]), "viewer.txt");
+        return (await fetch(url, {method:"POST", body:form})).status
+    }""", route + "/upload")
+    assert code == 403, code
+    membership.update(previous="viewer", role="remove")
+    post(page, "/admin/projects/update", {"id": pid, "member_change": membership})
+    assert peer.request.get(base + file_url).status == 403
+    print("Task attachment edit upload, viewer read only, removed read denied PASS", flush=True)
+    page.route("**/tasks/create", lambda r: r.fulfill(status=502, body="Unavailable"), times=1)
+    page.click("#btnCreateTask")
+    page.locator(".p7-notice[role=alert]").wait_for()
+    assert page.is_visible("#createTaskModal") and page.input_value("#newTaskTitle") == title
+    with page.expect_response("**/tasks/create") as response:
+        page.locator("#btnCreateTask").evaluate("el => {el.click();el.click()}")
+    assert response.value.ok
+    task_id = response.value.json()["task_id"]
+    card = page.locator(f'#taskList > li[data-task-id="{task_id}"]')
+    card.wait_for()
+    assert page.locator("#taskList strong").filter(has_text=title).count() == 1
+    assert card.locator(".task-file").get_attribute("href") == file_url
+    card.get_by_text("编辑", exact=True).click()
+    page.fill("#editTaskTitle", "重命名后的测试")
+    page.locator("#editTaskModal .pm-modal-foot").get_by_text("保存", exact=True).click()
+    card.get_by_text("重命名后的测试", exact=True).wait_for()
+    card.get_by_text("评论 (0)", exact=True).click()
+    page.fill("#newCommentContent", "看板 <b>文字</b>")
+    page.click("#btnAddComment")
+    page.locator("#commentList").get_by_text("看板 <b>文字</b>", exact=False).wait_for()
+    page.reload()
+    card.get_by_text("评论 (1)", exact=True).wait_for()
+    card.get_by_text("删除", exact=True).click()
+    page.locator("dialog.p7-confirm").get_by_text("取消").click()
+    assert card.count() == 1
+    card.get_by_text("删除", exact=True).click()
+    page.locator("dialog.p7-confirm button[data-tone=danger]").click()
+    card.wait_for(state="detached")
+    page.locator(".task-filter-more summary").click()
+    for i in range(2):
+        page.locator("#taskList .task-check").nth(i).check()
+    page.click("#btnBatchDelete")
+    with page.expect_response("**/tasks/batch-delete") as batch:
+        page.locator("dialog.p7-confirm button[data-tone=danger]").click()
+    assert batch.value.ok and len(page.request.get(base + route + "/list").json()["tasks"]) == 2
+    print("Task due dates, stats, views, bad response, single create, edit, comment, cancel, delete and batch PASS", flush=True)
+    foreign = add_notification(username, "project", "其他账号的项目消息")
+    add_notification("林遥", "announcement", "非站内地址", link="https://example.invalid/")
+    page.goto(base + "/admin/notifications")
+    assert not page.locator('a[href="https://example.invalid/"]').count()
+    post(page, "/admin/notifications/" + foreign + "/read", {}, 404)
+    page.select_option("#noticeType", "project")
+    page.wait_for_url("**/notifications?type=project")
+    with page.expect_navigation():
+        page.click("#markAllNotices")
+    assert not page.locator("button[data-notice]").count()
+    assert page.locator("#markAllNotices").is_disabled()
+    assert all(msg["read_at"] for msg in get_notifications_for_user("林遥"))
+    assert not next(n for n in get_notifications_for_user(username) if n["id"] == foreign)["read_at"]
+    print("Read all across types, own account only, external target inert and foreign mark rejected PASS", flush=True)

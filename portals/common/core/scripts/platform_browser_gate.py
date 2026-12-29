@@ -435,6 +435,14 @@ def main(out):
             replacement = check_account(page, base, password, out)
             peer = browser.new_page()
             check_members(page, peer, base, replacement, out)
+            if "--task-controls" in sys.argv:
+                from task_browser_cases import check_task_controls
+                check_task_controls(page, peer, base, out, PID, USER)
+                return
+            if "--tasks" in sys.argv:
+                from task_browser_cases import check_tasks
+                check_tasks(page, peer, base, out, PID, USER)
+                return
             from document_browser_cases import check_documents
             check_documents(page, peer, base, out, USER)
             if "--documents" in sys.argv:

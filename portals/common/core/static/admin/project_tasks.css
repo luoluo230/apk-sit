@@ -1,0 +1,52 @@
+.team-tasks {margin:4px 8px}
+.team-tasks [hidden] {display:none!important}
+.team-tasks .task-tools,.team-tasks .task-meta,.team-tasks .task-head,.team-tasks .task-foot,.team-tasks .task-actions {
+  display:flex;align-items:center;flex-wrap:wrap;gap:12px;
+}
+.team-tasks .record-heading a::before {display:none}
+.team-tasks .record-filter {overflow:visible;margin-bottom:14px}
+.team-tasks .record-filter input[type=search] {background:white url(../project_ui/svg/global_search.svg) 14px center/17px no-repeat!important}
+.team-tasks .record-filter button,.task-filter-more summary {
+  color:#2059d3;min-height:40px;padding:0 14px;font:inherit;font-weight:bold;
+  border-radius:8px;border:1px solid #ccd8ea;cursor:pointer;background:white;
+}
+.team-tasks .record-filter button:hover,.task-filter-more summary:hover {background:#eaf1ff}
+.team-tasks .record-filter .pm-btn--primary:hover {background:#174ab6;color:white}
+.team-tasks .record-filter .pm-btn--primary {background:#2059d3;color:white;border-color:#2059d3}
+.team-tasks #btnBatchDelete {color:#b72837}
+.team-tasks .task-filter-more summary {display:flex;align-items:center;list-style:none}
+.team-tasks .task-filter-more[open] {width:100%}
+.team-tasks .task-filter-more[open] summary {width:fit-content}
+.team-tasks .task-filter-more-body {display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.team-tasks #taskStats span {white-space:nowrap}
+.team-tasks #taskStats {display:flex;gap:4px 14px;flex-wrap:wrap;margin:0 2px 12px;color:#526481}
+.team-tasks #taskList {display:grid;margin:0;padding:0;gap:20px;list-style:none}
+.team-tasks #taskList.task-cards {grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr))}
+.team-tasks .team-task {
+  min-width:0;border:1px solid #dce4f0;background:white;border-radius:12px;padding:24px;
+  display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere;
+}
+.team-tasks .team-task:hover {border-color:#b2c8ed}
+.team-tasks .team-task:has(.task-check:checked) {border-color:#2059d3;background:#f8faff}
+.team-tasks .task-head {flex-wrap:nowrap}
+.team-tasks .task-head strong {font-weight:bold;font-size:18px;line-height:26px;margin-right:auto;min-width:0}
+.team-tasks .task-head .task-check {width:16px;height:16px;flex:none;accent-color:#2059d3}
+.team-tasks .record-tag.muted {background:#edf2fa;color:#526481}
+.team-tasks .task-description {color:#526481;margin:0;white-space:pre-wrap}
+.team-tasks .task-description.short {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.team-tasks .task-foot {justify-content:space-between;margin-top:auto}
+.team-tasks .task-meta {gap:10px;color:#526481}
+.team-tasks .task-avatar {display:grid;place-items:center;width:32px;height:32px;background:#e1ebff;color:#2059d3;border-radius:50%;font-weight:bold}
+.team-tasks .task-actions button,.team-tasks .task-file {color:#2059d3;background:none;font:inherit;font-weight:bold;padding:0;border:0;cursor:pointer}
+.team-tasks .task-actions button:hover {text-decoration:underline}
+.team-tasks .task-actions button.remove {color:#b72837}
+.team-tasks #taskPage:not([hidden]) {display:flex;justify-content:center;gap:16px;align-items:center;margin:20px auto;flex-wrap:wrap}
+.team-tasks #flowLogContent,.team-tasks #commentList {overflow-wrap:anywhere}
+@media(max-width:760px) {
+  .team-tasks {margin:0}
+  .team-tasks .record-heading {flex-wrap:wrap}
+  .team-tasks .record-filter button,.team-tasks .task-filter-more summary {padding:0 9px}
+  .team-tasks .team-task {padding:16px}
+  .team-tasks .task-head strong {font-size:16px}
+  .team-tasks .task-actions button {min-height:32px}
+}

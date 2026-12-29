@@ -82,3 +82,16 @@
   .record-pager :is(a,span[aria-disabled]) {padding:4px}
   .record-card h2 {padding:16px}
 }
+
+.notice-page .record-heading .record-btn::before {display:none}
+.notice-page .record-tag.muted {background:#edf2fa;color:#526481}
+.notice-page .record-scroll table {min-width:660px;table-layout:fixed}
+.notice-page th:first-child {width:24%}
+.notice-page th:nth-child(2) {width:16%}
+.notice-page th:last-child {width:18%}
+.notice-page .record-scroll td:nth-child(3) {white-space:normal;overflow-wrap:anywhere;padding-block:10px}
+.notice-page .record-scroll tr:not(.is-unread) a {color:inherit;font-weight:400}
+.notice-page [data-notice] {font:inherit;font-weight:700;color:#2059d3;background:none;border:none;cursor:pointer;padding:0}
+.notice-page [data-notice]:hover {text-decoration:underline}
+.notice-page small {color:#526481;font-size:13px}
+.notice-page #noticeError:not(:empty) {margin-bottom:16px;color:#b72837}

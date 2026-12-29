@@ -63,8 +63,8 @@ fetch("/admin/projects/"+PROJECT_ID_STATS+"/tasks/list", { credentials: "same-or
   if(d.error){ document.getElementById("statsLoading").textContent=d.error; return; }
   document.getElementById("statsLoading").classList.add("is-hidden");
   document.getElementById("statsContent").classList.remove("is-hidden");
-  var tasks=d.tasks||[]; var now=new Date(); now.setHours(0,0,0,0); var in3=new Date(now); in3.setDate(in3.getDate()+3);
-  var byStatus={}; var byAssignee={}; var overdue=0, soonOverdue=0, done=0;
+  var tasks=d.tasks||[];
+  var byStatus=Object.create(null); var byAssignee=Object.create(null); var overdue=0, soonOverdue=0, done=0;
   STATUS_LIST.forEach(function(s){ byStatus[s.id]=0; });
   tasks.forEach(function(t){
     var s=t.status||"not_started"; if(s in byStatus) byStatus[s]++; else byStatus[s]=1;
@@ -76,7 +76,8 @@ fetch("/admin/projects/"+PROJECT_ID_STATS+"/tasks/list", { credentials: "same-or
     else if(s==="done") byAssignee[u].done++;
     else byAssignee[u].other++;
     if(["done","abandoned"].indexOf(s)>=0) done++;
-    else if(t.end_time){ var et=new Date(t.end_time.slice(0,10)); et.setHours(0,0,0,0); if(et<now) overdue++; else if(et<=in3) soonOverdue++; }
+    else if (t.deadline_state === "overdue") overdue++;
+    else if (t.deadline_state === "soon") soonOverdue++;
   });
   document.getElementById("statTotal").textContent=tasks.length;
   document.getElementById("statOverdue").textContent=overdue;
@@ -92,29 +93,30 @@ fetch("/admin/projects/"+PROJECT_ID_STATS+"/tasks/list", { credentials: "same-or
   var assignees = Object.keys(byAssignee);
   document.getElementById("assigneeTable").innerHTML = assignees.length ? assignees.map(function(u){
     var row=byAssignee[u];
-    return "<tr><td>"+u+"</td><td>"+row.total+"</td><td>"+row.in_progress+"</td><td>"+row.pending_review+"</td><td>"+row.done+"</td><td>"+row.other+"</td></tr>";
+    var name = document.createElement("span");
+    name.textContent = u;
+    return "<tr><td>"+name.innerHTML+"</td><td>"+row.total+"</td><td>"+row.in_progress+"</td><td>"+row.pending_review+"</td><td>"+row.done+"</td><td>"+row.other+"</td></tr>";
   }).join("") : '<tr><td colspan="6"><div class="pm-placeholder-page"><h2>暂无任务</h2><p>创建任务后这里会显示负责人分布。</p><a class="pm-btn pm-btn--primary" href="/admin/projects/'+PROJECT_ID_STATS+'/tasks">去任务列表</a></div></td></tr>';
-});
+}).catch(function(){ document.getElementById("statsLoading").textContent="统计读取失败，请刷新重试"; });
 </script>
 '''
 
 
-def _project_tasks_html(project_id, project_name, status_opts, participants_opts):
+def _project_tasks_html(project_id, status_opts, participants_opts):
     return '''
-<div class="studio-page">
-    <header class="pm-page-head">
-        <div class="pm-page-head-copy"><div>
-            <h1>项目任务</h1>
-            <p>''' + project_name + ''' · 需求、Bug 与协作事项在此流转。</p>
-        </div></div>
-        <div class="pm-page-head-actions">
-            <a class="pm-btn" href="/admin/projects/''' + project_id + '''/tasks/stats">任务统计</a>
-            <button type="button" id="btnOpenCreateTask" class="pm-btn pm-btn--primary">创建任务</button>
+<link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/project_tasks.css?v=20261230-2">
+<div class="record-page team-tasks">
+    <div class="record-heading">
+        <h1>项目任务</h1>
+        <div class="task-tools">
+            <a class="record-btn" href="/admin/projects/''' + project_id + '''/tasks/stats">任务统计</a>
+            <button type="button" id="btnOpenCreateTask" class="record-btn primary" hidden>创建任务</button>
         </div>
-    </header>
-    <div class="pm-filter-bar">
-        <div class="pm-filter-search"><input type="text" id="taskFilter" placeholder="筛选任务名称、内容…"></div>
-        <select id="taskFilterStatus"><option value="">全部状态</option>''' + status_opts + '''</select>
+    </div>
+    <div class="record-filter">
+        <input type="search" id="taskFilter" aria-label="搜索任务名称、内容" placeholder="搜索任务名称、内容">
+        <select aria-label="任务状态" id="taskFilterStatus"><option value="">全部状态</option>''' + status_opts + '''</select>
         <button type="button" id="btnMyTasks" class="pm-btn pm-btn--primary pm-btn--compact">仅我的任务</button>
         <button type="button" id="btnAllTasks" class="pm-btn pm-btn--compact">全部任务</button>
         <button type="button" id="btnViewList" class="pm-btn pm-btn--compact">列表</button>
@@ -136,13 +138,7 @@ def _project_tasks_html(project_id, project_name, status_opts, participants_opts
           </div>
         </details>
     </div>
-    <style>
-    .task-filter-more{border:1px solid #dce4f2;border-radius:6px;background:#fff;padding:4px 8px}
-    .task-filter-more>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:#475467}
-    .task-filter-more>summary::-webkit-details-marker{display:none}
-    .task-filter-more-body{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
-    </style>
-    <div id="taskStats" class="studio-section-head"><span class="text-sm text-gray-500"></span></div>
+    <div id="taskStats" role="status">正在加载任务…</div>
     <div id="createTaskModal" class="pm-modal-root is-hidden" onclick="if(event.target===this) this.classList.add('is-hidden')">
         <div class="pm-modal-mask"></div>
         <div id="createTaskModalContent" class="pm-modal pm-modal--720" onclick="event.stopPropagation()">
@@ -238,110 +234,52 @@ def _project_tasks_html(project_id, project_name, status_opts, participants_opts
         <div class="pm-modal-foot"><button type="button" class="pm-btn" onclick="document.getElementById('editTaskModal').classList.add('hidden')">取消</button><button type="button" class="pm-btn pm-btn--primary" onclick="saveEditTask()">保存</button></div>
     </div>
 </div>
-<script src="/static/admin/task_navigation.js?v=20261229-1"></script>
+<script src="/static/admin/task_navigation.js?v=20261230-2"></script>
+<script src="/static/admin/project_task_actions.js?v=20261230-2"></script>
+<script src="/static/admin/project_task_list.js?v=20261230-2"></script>
 <script>
 var PROJECT_ID = ''' + json.dumps(project_id).replace('<', '\\u003c') + ''';
 var STATUS_LABELS = ''' + json.dumps(dict(TASK_STATUSES)).replace('<', '\\u003c') + ''';
 function escAttr(s){ var x=(s||"").toString(); return x.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-function escJs(s){ var x=(s||"").toString(); return x.replace(/\\\\/g,"\\\\\\\\").replace(/'/g,"\\\\'"); }
+var taskRevision = 0;
 function loadTasks(){
+    var version = ++taskRevision;
     return fetch('/admin/projects/'+PROJECT_ID+'/tasks/list', { credentials:'same-origin' }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, data: d }; }).catch(function(){ return { ok: false, data: { error: "解析失败" } }; }); }).then(function(res){
+        if (version !== taskRevision) return;
         var d = res.data;
-        if(!res.ok || d.error){ TaskNavigation.error(d.error); return; }
+        if(!res.ok || d.error || !Array.isArray(d.tasks)){ TaskNavigation.error(d.error); return; }
         window._allTasks = d.tasks||[]; window._myUsername = d.my_username||''; window._participants = d.participants||[];
+        document.getElementById("btnOpenCreateTask").hidden = !d.can_create;
+        window._canComment = !!d.can_create;
         renderTasks(window._allTasks);
-        var s = d.stats||{}; document.getElementById('taskStats').innerHTML = '<span class="text-sm text-gray-500">共 '+s.total+' 个任务 · 进行中 '+(s.in_progress||0)+' · 待验收 '+(s.pending_review||0)+' · 已超时 '+(s.overdue||0)+' · 即将超时 '+(s.soon_overdue||0)+'</span>';
+        var s = d.stats || {};
+        var parts = ["共 " + s.total + " 个任务", "进行中 " + s.in_progress, "待验收 " + s.pending_review,
+                     "已超时 " + s.overdue, "即将超时 " + s.soon_overdue];
+        document.getElementById("taskStats").replaceChildren(...parts.map(function(text){
+            var span = document.createElement("span");
+            span.textContent = text;
+            return span;
+        }));
         var hasDel = (window._allTasks||[]).some(function(t){ return t.can_delete; }); document.getElementById('btnBatchDelete').classList.toggle('hidden', !hasDel);
-    }).catch(function(){ TaskNavigation.error(); });
+    }).catch(function(){ if (version === taskRevision) TaskNavigation.error(); });
 }
-function taskRowBgAndProgress(t){
-    var status=t.status||'not_started'; var bg='bg-white';
-    var statusBg={ abandoned:'bg-gray-100', not_started:'bg-slate-50', in_progress:'bg-blue-50', pending_review:'bg-violet-50', review_passed:'bg-green-50', review_failed:'bg-orange-50' };
-    bg=statusBg[status]||bg; var progressLabel='';
-    if(status==='in_progress'&&t.end_time){ var now=new Date(); now.setHours(0,0,0,0); var et=new Date(t.end_time.slice(0,10)); et.setHours(0,0,0,0);
-        if(et<now){ var days=(now-et)/86400000; bg=days>=7?'bg-red-200':'bg-red-50'; progressLabel=days>=7?'严重超时':'超时'; }
-        else{ var days=(et-now)/86400000; if(days<=3){ bg='bg-amber-50'; progressLabel='即将超时'; } else{ bg='bg-emerald-50'; progressLabel='正常'; } }
-    }
-    return { bg: bg, progress: progressLabel };
-}
-function renderTasks(tasks){
-    var list = document.getElementById('taskList');
-    var filter = (document.getElementById('taskFilter')||{}).value.toLowerCase();
-    var statusFilter = (document.getElementById('taskFilterStatus')||{}).value;
-    var urgencyFilter = (document.getElementById('taskFilterUrgency')||{}).value;
-    var overdueFilter = (document.getElementById('taskFilterOverdue')||{}).value;
-    var sortBy = (document.getElementById('taskSortBy')||{}).value || 'default';
-    var showOnlyMine = window._showOnlyMine;
-    var myUser = window._myUsername||'';
-    var now = new Date(); now.setHours(0,0,0,0);
-    var in3 = new Date(now); in3.setDate(in3.getDate()+3);
-    var arr = (tasks||[]).filter(function(t){
-        if(showOnlyMine && t.current_assignee !== myUser) return false;
-        if(filter && (t.title||'').toLowerCase().indexOf(filter)<0 && (t.content||'').toLowerCase().indexOf(filter)<0) return false;
-        if(statusFilter && t.status!==statusFilter) return false;
-        if(urgencyFilter){ var u=Number(t.urgency)||1; if(u!==Number(urgencyFilter)) return false; }
-        if(overdueFilter&&t.status!=='done'&&t.status!=='abandoned'){ var et=t.end_time?new Date(t.end_time.slice(0,10)):null; if(et) et.setHours(0,0,0,0);
-            if(overdueFilter==='normal'){ if(!t.end_time) return true; if(et<now) return false; if(et<=in3) return false; }
-            else if(overdueFilter==='soon'){ if(!t.end_time) return false; if(et<now||et>in3) return false; }
-            else if(overdueFilter==='overdue'){ if(!t.end_time) return false; if(et>=now) return false; }
-        }
-        return true;
-    });
-    arr.sort(function(a,b){
-        if(sortBy==='status') return (a.status||'').localeCompare(b.status||'');
-        if(sortBy==='urgency') return (b.urgency||1) - (a.urgency||1);
-        if(sortBy==='start_time') return (a.start_time||'').localeCompare(b.start_time||'');
-        if(sortBy==='remaining'){
-            var ea = a.end_time ? new Date(a.end_time).getTime() : 0; var eb = b.end_time ? new Date(b.end_time).getTime() : 0;
-            return ea - eb;
-        }
-        if(sortBy==='role') return (a.current_assignee||'').localeCompare(b.current_assignee||'');
-        return 0;
-    });
-    var viewMode = window._taskViewMode || 'list';
-    var cardCls = viewMode==='thumb' ? 'is-card' : '';
-    list.className = viewMode==='thumb' ? 'studio-project-grid' : 'studio-todo-list';
-    list.innerHTML = TaskNavigation.slice(arr).map(function(t){
-        var overdue = t.end_time && new Date(t.end_time) < new Date() && t.status!=='done' && t.status!=='abandoned';
-        var rowStyle = taskRowBgAndProgress(t);
-        var statusLabel = STATUS_LABELS[t.status] || t.status;
-        var overdueBadge = '';
-        if(rowStyle.progress==='超时'||rowStyle.progress==='严重超时') overdueBadge = '<span class="pm-tag pm-tag--danger">'+(rowStyle.progress==='严重超时'?'严重超时':'已超时')+'</span>';
-        else if(rowStyle.progress==='即将超时') overdueBadge = '<span class="pm-tag pm-tag--warning">即将超时</span>';
-        else if(rowStyle.progress==='正常'&&t.status==='in_progress') overdueBadge = '<span class="pm-tag pm-tag--success">正常</span>';
-        var isAssignee = t.can_handoff;
-        var urgencyVal = Math.max(1, Math.min(5, parseInt(t.urgency,10)||1));
-        var urgencyCls = urgencyVal >= 5 ? 'pm-tag--danger' : (urgencyVal >= 4 ? 'pm-tag--warning' : (urgencyVal >= 3 ? 'pm-tag--official' : 'pm-tag--muted'));
-        var actions = [];
-        if(t.can_edit){ actions.push('<button type="button" onclick="openEditTask(\\''+escJs(t.id)+'\\')" class="pm-btn pm-btn--compact">编辑</button>'); }
-        if(isAssignee){ actions.push('<button type="button" onclick="openStatusModal(\\''+escJs(t.id)+'\\')" class="pm-btn pm-btn--compact">标记状态</button>'); actions.push('<button type="button" onclick="openHandoffModal(\\''+escJs(t.id)+'\\')" class="pm-btn pm-btn--compact">流转</button>'); }
-        if(t.can_delete){ actions.push('<button type="button" onclick="deleteTask(\\''+escJs(t.id)+'\\')" class="pm-btn pm-btn--compact pm-btn--danger">删除</button>'); }
-        actions.push('<button type="button" onclick="showFlowLog(\\''+escJs(t.id)+'\\')" class="pm-btn pm-btn--compact">流转日志</button>');
-        actions.push('<button type="button" onclick="showComments(\\''+escJs(t.id)+'\\')" class="pm-btn pm-btn--compact">评论 ('+((t.comments||[]).length||0)+')</button>');
-        var assigneeRole = ''; for(var i=0;i<(window._participants||[]).length;i++){ var p=window._participants[i]; if(p.user===t.current_assignee){ assigneeRole=p.role; break; } }
-        var assigneeText = t.current_assignee ? (t.current_assignee+(assigneeRole?' ('+assigneeRole+')':'')) : '暂无';
-        var attHtml = (t.attachments||[]).length ? '<div class="text-xs mt-1">附件: '+ (t.attachments||[]).map(function(a){ return '<a href="'+escAttr(a.url)+'" target="_blank">'+escAttr(a.name)+'</a>'; }).join(' ') +'</div>' : '';
-        var contentPreview = viewMode==='thumb' ? (t.content||'').slice(0,60)+(t.content&&t.content.length>60?'…':'') : (t.content||'');
-        var riskCls = (rowStyle.progress==='超时'||rowStyle.progress==='严重超时') ? ' is-overdue' : (rowStyle.progress==='即将超时' ? ' is-soon' : '');
-        return '<li data-task-id="'+escAttr(t.id)+'" class="studio-task-card'+riskCls+' '+cardCls+'"><label class="studio-task-card-inner"><input type="checkbox" class="task-check" data-task-id="'+escAttr(t.id)+'" '+(t.can_delete?'':'disabled')+' style="display:'+(t.can_delete?'inline-block':'none')+'"><div class="studio-task-card-body"><div class="studio-task-card-head"><strong>'+escAttr(t.title||'')+'</strong><span class="pm-tag pm-tag--muted">'+escAttr(statusLabel)+(overdue?' · 超时':'')+'</span>'+overdueBadge+'</div><div class="studio-task-card-meta"><span class="pm-tag '+urgencyCls+'">紧急 '+urgencyVal+'</span><span>'+escAttr(assigneeText)+'</span></div><div class="studio-task-card-content">'+escAttr(contentPreview||'暂无描述')+'</div>'+attHtml+'<div class="studio-task-card-time">'+(t.start_time||'暂无')+' ~ '+(t.end_time||'暂无')+'</div><div class="pm-table-actions">'+actions.join('')+'</div></div></label></li>';
-    }).join('') || '<li class="studio-empty"><strong>暂无任务</strong><span>请检查筛选条件或稍后再试。</span></li>';
-    TaskNavigation.focusTarget();
-}
+function renderTasks(tasks){ TaskCards.render(tasks); }
 var btnOpenCreate = document.getElementById('btnOpenCreateTask');
 if(btnOpenCreate) btnOpenCreate.onclick=function(){ document.getElementById('newTaskTitle').value=''; document.getElementById('newTaskContent').value=''; var s=document.getElementById('newTaskStart'); var e=document.getElementById('newTaskEnd'); if(s)s.value=''; if(e)e.value=''; var createContent=document.getElementById('createTaskModalContent')||document.querySelector('#createTaskModalContent'); setUrgencyStars(createContent, '.urgency-star', 1, 'newTaskUrgencyVal'); window._newTaskAttachments=[]; var list=document.getElementById('newTaskAttachmentList'); if(list) list.innerHTML=''; document.getElementById('createTaskModal').classList.remove('is-hidden'); };
 var btnCreateTask = document.getElementById('btnCreateTask');
 if(btnCreateTask) btnCreateTask.onclick=function(){
     var title = document.getElementById('newTaskTitle').value.trim();
     var assignUser = (document.getElementById('newTaskAssignUser')||{}).value.trim();
-    if(!title){ alert('请输入任务名称'); return; }
-    if(!assignUser){ alert('请选择流转给的参与人'); return; }
+    if(!title){ PortalUI.notify('请输入任务名称', 'error'); return; }
+    if(!assignUser){ PortalUI.notify('请选择流转给的参与人', 'error'); return; }
     var startEl = document.getElementById('newTaskStart'); var endEl = document.getElementById('newTaskEnd');
     var urgencyEl = document.getElementById('newTaskUrgencyVal'); var urgency = urgencyEl ? Math.max(1, Math.min(5, parseInt(urgencyEl.value,10)||1)) : 1;
     var payload = { title: title, content: document.getElementById('newTaskContent').value.trim(), assign_to_user: assignUser, start_time: startEl ? startEl.value : '', end_time: endEl ? endEl.value : '', urgency: urgency, attachments: window._newTaskAttachments || [] };
-    fetch('/admin/projects/'+PROJECT_ID+'/tasks/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload), credentials:'same-origin' }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, data: d }; }).catch(function(){ return { ok: false, data: {} }; }); }).then(function(res){ var d=res.data; if(d.error){ alert(d.error); return; } document.getElementById('createTaskModal').classList.add('is-hidden'); document.getElementById('newTaskTitle').value=''; document.getElementById('newTaskContent').value=''; if(startEl) startEl.value=''; if(endEl) endEl.value=''; window._newTaskAttachments=[]; var list=document.getElementById('newTaskAttachmentList'); if(list) list.innerHTML=''; loadTasks().then(function(){ alert('已创建'); }); });
+    return TaskActions.create(payload);
 };
 var btnBatchDelete = document.getElementById('btnBatchDelete');
-if(btnBatchDelete) btnBatchDelete.onclick=function(){ var ids=[]; document.querySelectorAll('.task-check:checked').forEach(function(c){ ids.push(c.getAttribute('data-task-id')); }); if(!ids.length){ alert('请勾选要删除的任务'); return; } if(!confirm('确定删除 '+ids.length+' 个任务？')) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/batch-delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({task_ids: ids}), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已删除'); if(!d.error) loadTasks(); }); };
+btnBatchDelete.onclick = () => TaskActions.remove(
+  Array.from(document.querySelectorAll('#taskList .task-check:checked'), input => input.dataset.taskId));
 var btnViewList = document.getElementById('btnViewList');
 if(btnViewList) btnViewList.onclick=function(){ window._taskViewMode='list'; document.getElementById('btnViewList').classList.add('pm-btn--primary'); document.getElementById('btnViewThumb').classList.remove('pm-btn--primary'); renderTasks(window._allTasks||[]); };
 var btnViewThumb = document.getElementById('btnViewThumb');
@@ -350,16 +288,38 @@ function setUrgencyStars(contentEl, starSelector, value, hiddenId){ if(!contentE
 function bindUrgencyStarsCapture(overlayId, contentSelector, starSelector, hiddenId){ var overlay=document.getElementById(overlayId); if(!overlay) return; overlay.addEventListener('click', function(e){ var star=e.target.closest(starSelector); if(!star) return; var content=document.querySelector(contentSelector); if(!content||!content.contains(star)) return; var u=parseInt(star.getAttribute('data-urgency'),10)||1; setUrgencyStars(content, starSelector, u, hiddenId); }, true); }
 bindUrgencyStarsCapture('createTaskModal','#createTaskModalContent','.urgency-star','newTaskUrgencyVal');
 bindUrgencyStarsCapture('editTaskModal','#editTaskModalContent','.edit-urgency-star','editTaskUrgencyVal');
-function showFlowLog(taskId){ var t=(window._allTasks||[]).find(function(x){ return x.id===taskId; }); if(!t) return; var log = t.flow_log||[]; var labels = window.STATUS_LABELS||{}; document.getElementById('flowLogContent').innerHTML = log.length ? log.map(function(e){ var st = e.status ? (labels[e.status]||e.status) : ''; return '<div class="py-1 border-b border-gray-100">'+(e.at?e.at.slice(0,19):'')+' · '+e.from_user+' → '+e.to_user+(st ? ' ['+st+']' : '')+'</div>'; }).join('') : '<div class="text-gray-500">暂无流转记录</div>'; document.getElementById('flowLogModal').classList.remove('hidden'); }
-function showComments(taskId){ window._commentTaskId=taskId; var t=(window._allTasks||[]).find(function(x){ return x.id===taskId; }); if(!t) return; var c = t.comments||[]; document.getElementById('commentList').innerHTML = c.length ? c.map(function(e){ return '<div class="py-1"><span class="font-medium">'+e.user+'</span> <span class="text-gray-400 text-xs">'+e.at+'</span><br>'+e.content+'</div>'; }).join('') : '<div class="text-gray-500">暂无评论</div>'; document.getElementById('newCommentContent').value=''; document.getElementById('commentModal').classList.remove('hidden'); }
+function showFlowLog(taskId){ var t=(window._allTasks||[]).find(function(x){ return x.id===taskId; }); if(!t) return; var log = t.flow_log||[]; var labels = window.STATUS_LABELS||{}; document.getElementById('flowLogContent').innerHTML = log.length ? log.map(function(e){ var st = e.status ? (labels[e.status]||e.status) : ''; return '<div class="py-1 border-b border-gray-100">'+(e.at?e.at.slice(0,19):'')+' · '+escAttr(e.from_user)+' → '+escAttr(e.to_user)+(st ? ' ['+escAttr(st)+']' : '')+'</div>'; }).join('') : '<div class="text-gray-500">暂无流转记录</div>'; document.getElementById('flowLogModal').classList.remove('hidden'); }
+function showComments(taskId){ window._commentTaskId=taskId; var t=(window._allTasks||[]).find(function(x){ return x.id===taskId; }); if(!t) return; var c = t.comments||[]; document.getElementById('commentList').innerHTML = c.length ? c.map(function(e){ return '<div class="py-1"><span class="font-medium">'+escAttr(e.user)+'</span> <span class="text-gray-400 text-xs">'+escAttr(e.at)+'</span><br>'+escAttr(e.content)+'</div>'; }).join('') : '<div class="text-gray-500">暂无评论</div>'; document.getElementById('newCommentContent').value=''; document.getElementById('newCommentContent').parentElement.hidden=!window._canComment; document.getElementById('commentModal').classList.remove('hidden'); }
 var btnAddComment = document.getElementById('btnAddComment');
-if(btnAddComment) btnAddComment.onclick=function(){ var content=(document.getElementById('newCommentContent')||{}).value.trim(); if(!content){ alert('请输入评论'); return; } var tid=window._commentTaskId; if(!tid) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+tid+'/comment', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({content: content}), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已添加'); if(!d.error){ var t=(window._allTasks||[]).find(function(x){ return x.id===tid; }); if(t){ t.comments=t.comments||[]; t.comments.push({user: d.user||'', content: content, at: d.at||''}); } showComments(tid); loadTasks(); } }); };
+btnAddComment.onclick = () => TaskActions.comment(false);
 function openStatusModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._statusModalTaskId=id; var sel=document.getElementById('statusModalSelect'); sel.innerHTML=''; for(var k in STATUS_LABELS){ var opt=document.createElement('option'); opt.value=k; opt.textContent=STATUS_LABELS[k]; if(t.status===k) opt.selected=true; sel.appendChild(opt); } document.getElementById('statusModal').classList.remove('hidden'); }
-function confirmStatusChange(){ var id=window._statusModalTaskId; var v=(document.getElementById('statusModalSelect')||{}).value; if(!id||!v) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+id+'/update-status', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status: v}), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已更新'); if(!d.error){ loadTasks(); document.getElementById('statusModal').classList.add('hidden'); } }); }
+function confirmStatusChange(){ return TaskActions.status(); }
 function openHandoffModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._handoffModalTaskId=id; document.getElementById("handoffError").textContent=""; var sel=document.getElementById('handoffModalSelect'); sel.innerHTML='<option value="">选择参与人</option>'; (window._participants||[]).filter(function(p){ return p.user!==window._myUsername; }).forEach(function(p){ var opt=document.createElement('option'); opt.value=p.user; opt.textContent=p.user+' ('+p.role+')'; sel.appendChild(opt); }); document.getElementById('handoffModal').classList.remove('hidden'); }
-function deleteTask(id){ if(!confirm('确定删除该任务？')) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+id, { method:'DELETE', credentials:'same-origin' }).then(r=>r.json()).then(function(d){ alert(d.error||'已删除'); if(!d.error) loadTasks(); }); }
+function deleteTask(id){ return TaskActions.remove([id]); }
 window._newTaskAttachments = [];
-function uploadTaskFile(file, taskId, isNew, callback){ var fd=new FormData(); fd.append('file', file); var url='/admin/projects/'+PROJECT_ID+'/tasks/upload'; if(taskId) fd.append('task_id', taskId); fetch(url, { method:'POST', body: fd, credentials:'same-origin' }).then(r=>r.json()).then(function(d){ if(d.url){ if(callback) callback(d.url, d.name||file.name); } else alert(d.error||'上传失败'); }).catch(function(){ alert('上传失败'); }); }
+async function uploadTaskFile(file, taskId, isNew, callback){
+    var body = new FormData();
+    body.append("file", file);
+    if (taskId) body.append("task_id", taskId);
+    var save = isNew ? document.getElementById("btnCreateTask")
+                     : document.querySelector("#editTaskModal .pm-modal-foot .pm-btn--primary");
+    var selected = isNew ? window._newTaskAttachments : window._editTaskAttachments;
+    save.dataset.uploading = String(Number(save.dataset.uploading || 0) + 1);
+    save.disabled = true;
+    try {
+        var data = await PortalUI.request("/admin/projects/" + encodeURIComponent(PROJECT_ID) + "/tasks/upload",
+            {method:"POST", body:body});
+        if(!data.url) throw new Error("上传失败");
+        if(selected === (isNew ? window._newTaskAttachments : window._editTaskAttachments)){
+            callback(data.url, data.name || file.name);
+        }
+    } catch (error) {
+        PortalUI.notify(error.message, "error");
+    } finally {
+        save.dataset.uploading = String(Number(save.dataset.uploading) - 1);
+        save.disabled = Number(save.dataset.uploading) > 0;
+    }
+}
 var newFileEl = document.getElementById('newTaskFileInput');
 if(newFileEl) newFileEl.onchange=function(){
   var files=this.files; if(!files||!files.length) return;
@@ -369,7 +329,7 @@ if(newFileEl) newFileEl.onchange=function(){
       window._newTaskAttachments.push({name:name, url:url});
       var list=document.getElementById('newTaskAttachmentList');
       if(list){ var span=document.createElement('span'); span.className='block';
-        span.innerHTML=name+' <a href="#" class="text-red-500">移除</a>';
+        span.innerHTML=escAttr(name)+' <a href="#" class="text-red-500">移除</a>';
         span.querySelector('a').onclick=function(){ window._newTaskAttachments=window._newTaskAttachments.filter(function(x){return x.url!==url;}); span.remove(); return false; };
         list.appendChild(span);
       }
@@ -410,6 +370,7 @@ function openEditTask(id){
   (window._editTaskAttachments||[]).forEach(function(a){
     var span=document.createElement('span'); span.className='block';
     span.setAttribute('data-url', a.url);
+    if(!TaskCards.fileUrl(a.url)) return;
     span.innerHTML='<a href="'+escAttr(a.url)+'" target="_blank" class="text-blue-600">'+escAttr(a.name)+'</a> <a href="#" class="text-red-500 text-xs">移除</a>';
     var link=span.querySelector('a[href="#"]');
     if(link){ link.onclick=function(){ window._editTaskAttachments=window._editTaskAttachments.filter(function(x){return x.url!==a.url;}); span.remove(); return false; }; }
@@ -419,7 +380,7 @@ function openEditTask(id){
   setTimeout(function(){ setUrgencyStars(contentEl, '.edit-urgency-star', u, 'editTaskUrgencyVal'); }, 0);
 }
 var editTaskBtnComment=document.getElementById('editTaskBtnComment');
-if(editTaskBtnComment) editTaskBtnComment.onclick=function(){ var content=(document.getElementById('editTaskNewComment')||{}).value.trim(); if(!content){ alert('请输入评论'); return; } var tid=window._editTaskId; if(!tid) return; fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+tid+'/comment', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({content: content}), credentials:'same-origin' }).then(function(r){ return r.json(); }).then(function(d){ if(d.error){ alert(d.error); return; } var t=(window._allTasks||[]).find(function(x){ return x.id===tid; }); if(t){ t.comments=t.comments||[]; t.comments.push({user: d.user||'', content: content, at: d.at||''}); } renderEditTaskComments(t.comments); document.getElementById('editTaskNewComment').value=''; }); };
+editTaskBtnComment.onclick = () => TaskActions.comment(true);
 var editFileEl=document.getElementById('editTaskFileInput');
 if(editFileEl) editFileEl.onchange=function(){
   var files=this.files; if(!files||!files.length) return;
@@ -443,7 +404,7 @@ function saveEditTask(){
   var urgencyEl=document.getElementById('editTaskUrgencyVal'); var urgency=urgencyEl ? Math.max(1, Math.min(5, parseInt(urgencyEl.value,10)||1)) : 1;
   var payload={ title: document.getElementById('editTaskTitle').value.trim(), content: document.getElementById('editTaskContent').value.trim(), start_time: document.getElementById('editTaskStart').value, end_time: document.getElementById('editTaskEnd').value, urgency: urgency, attachments: window._editTaskAttachments||[] };
   if(task&&task.can_edit_status_assignee){ payload.status=document.getElementById('editTaskStatus').value; payload.current_assignee=document.getElementById('editTaskAssignee').value; }
-  fetch('/admin/projects/'+PROJECT_ID+'/tasks/'+id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload), credentials:'same-origin' }).then(r=>r.json()).then(function(d){ if(d.error){ alert(d.error); return; } var task=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(task){ task.urgency=urgency; task.title=payload.title; task.content=payload.content; task.start_time=payload.start_time; task.end_time=payload.end_time; if(payload.status!==undefined) task.status=payload.status; if(payload.current_assignee!==undefined) task.current_assignee=payload.current_assignee; task.attachments=payload.attachments||[]; } document.getElementById('editTaskModal').classList.add('hidden'); loadTasks(); alert('已保存'); });
+  return TaskActions.edit(id, payload);
 }
 TaskNavigation.init();
 loadTasks();
@@ -464,7 +425,7 @@ def render_project_tasks_page(project_id, username):
     participants_opts = "".join(
         '<option value="%s">%s (%s)</option>' % (escape(p["user"]), escape(p["user"]), escape(p["role"])) for p in participants
     )
-    content = _project_tasks_html(project_id, proj.get("name", project_id), status_opts, participants_opts)
+    content = _project_tasks_html(project_id, status_opts, participants_opts)
     title = "项目任务 - %s" % proj.get("name", project_id)
     return content, title, None
 
@@ -473,6 +434,6 @@ def render_project_tasks_stats_page(project_id, username):
     proj = get_project(project_id)
     if not proj or not can_view_project(project_id, username):
         return None, "无权限或项目不存在", 403
-    content = _project_tasks_stats_html(project_id, proj.get("name", project_id))
+    content = _project_tasks_stats_html(project_id, escape(proj.get("name", project_id)))
     title = "任务统计 - %s" % proj.get("name", project_id)
     return content, title, None

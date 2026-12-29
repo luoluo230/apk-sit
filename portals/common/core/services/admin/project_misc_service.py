@@ -71,11 +71,12 @@ def validate_icon_filename(filename: str) -> str | None:
 
 
 def upload_task_file(project_id: str, username: str, file_storage: Any) -> Tuple[Dict[str, Any], int]:
-    if project_id not in projects_db or not can_view_project(project_id, username):
+    if not tasks_repo.has_project(project_id) or not tasks_repo.can_edit(project_id, username):
         return {"error": "无权限"}, 403
     if not file_storage or not getattr(file_storage, "filename", ""):
         return {"error": "未选择文件"}, 400
     safe_name = re.sub(r"[^\w\-.]", "", os.path.basename(file_storage.filename))[:80] or "file"
+    safe_name = re.sub(r"[.]{2,}", ".", safe_name).strip(".") or "file"
     name = f"{project_id}_{secrets.token_hex(4)}_{safe_name}"
     subdir = os.path.join(TASK_UPLOADS_DIR, project_id)
     os.makedirs(subdir, exist_ok=True)
@@ -88,7 +89,7 @@ def upload_task_file(project_id: str, username: str, file_storage: Any) -> Tuple
 
 
 def validate_task_file(project_id: str, filename: str, username: str) -> Tuple[Dict[str, Any], int]:
-    if project_id not in projects_db or not can_view_project(project_id, username):
+    if not tasks_repo.has_project(project_id) or not tasks_repo.can_view(project_id, username):
         return {"error": "无权限"}, 403
     if not filename or ".." in filename or "/" in filename or "\\" in filename:
         return {"error": "not_found"}, 404
@@ -97,7 +98,7 @@ def validate_task_file(project_id: str, filename: str, username: str) -> Tuple[D
     if not os.path.isfile(path) or not os.path.abspath(path).startswith(os.path.abspath(subdir)):
         return {"error": "not_found"}, 404
     is_image = filename.lower().endswith(IMAGE_EXTS)
-    download_name = filename.split("_", 2)[-1] if "_" in filename else filename
+    download_name = filename.removeprefix(project_id + "_").partition("_")[2] or filename
     return {"subdir": subdir, "filename": filename, "is_image": is_image, "download_name": download_name}, 200
 
 
