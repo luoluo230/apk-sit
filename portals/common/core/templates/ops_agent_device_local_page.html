@@ -5,13 +5,13 @@
       <div class="title title-row"><span class="ops-ico ico-title ico-agent">D</span>设备 Agent 组</div>
       <div class="sub">本机 Agent 视图：编辑名称、端口、描述、状态并回推平台</div>
     </div>
-    <div class="top-right" style="min-width:580px">
+    <div class="top-right" style="min-width:0;width:min(580px,100%)">
       <div class="top-nav-row">
         <a class="btn" href="/admin/projects/{{ project_id }}/agents?env_key={{ env_key }}">返回 Agent 控制面</a>
         <a class="btn" href="/admin/projects/{{ project_id }}/topologies?env_key={{ env_key }}">返回拓扑管理</a>
       </div>
       <div class="top-tool-row">
-        <input id="deviceIdInput" class="inp top-project" value="{{ device_id }}" placeholder="device_id">
+        <input id="deviceIdInput" class="inp top-project" value="{{ device_id }}" aria-label="设备编号" placeholder="设备编号">
         <button id="btnRefreshDevice" class="btn primary">刷新设备组</button>
       </div>
     </div>
@@ -42,7 +42,7 @@
 
   async function load(){
     const did = String(($('deviceIdInput') && $('deviceIdInput').value) || state.deviceId || '').trim();
-    if(!did){ $('deviceAgentList').innerHTML = '<div class="card"><div class="d">缺少 device_id</div></div>'; return; }
+    if(!did){ $('deviceAgentList').innerHTML = '<div class="card"><div class="d">请输入设备编号后刷新设备组。</div></div>'; return; }
     state.deviceId = did;
     const res = await OpsApi.agentDevices(state.projectId);
     if(!res.ok){ $('deviceAgentList').innerHTML = '<div class="card"><div class="d">加载失败：'+esc(res.message || res.error)+'</div></div>'; return; }
@@ -89,6 +89,3 @@
   load();
 })();
 </script>
-
-
-

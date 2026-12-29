@@ -10,7 +10,19 @@ from typing import Any, Dict, Tuple
 
 from flask import send_file
 
-from repositories.admin import reports_repo
+from repositories.admin import reports_repo, users_repo
+from data.projects import can_view_project, has_project
+
+
+def template_scope(item):
+    config = item.get("config")
+    nested = config.get("project_id") if isinstance(config, dict) else ""
+    top = str(item.get("project_id") or "").strip()
+    nested = str(nested or "").strip()
+    if top and nested and top != nested:
+        return None
+    project_id = top or nested
+    return project_id if not project_id or has_project(project_id) else None
 
 
 def create_template(username: str, data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
@@ -18,10 +30,12 @@ def create_template(username: str, data: Dict[str, Any]) -> Tuple[Dict[str, Any]
     if not name:
         return {"error": "模板名称不能为空"}, 400
 
-    project_id = reports_repo.resolve_project((data.get("project_id") or ((data.get("config") or {}).get("project_id")) or "").strip()) or ""
-    config = data.get("config") or {}
-    if not isinstance(config, dict):
-        config = {}
+    project_id = template_scope(data)
+    if project_id is None:
+        return {"error": "项目无效，请重新选择"}, 400
+    if project_id and not can_view_project(project_id, username):
+        return {"error": "无权查看该项目"}, 403
+    config = dict(data["config"]) if isinstance(data.get("config"), dict) else {}
     if project_id:
         config["project_id"] = project_id
 
@@ -139,22 +153,37 @@ def run_template(username: str, template_id: str):
     if not tpl:
         return "模板不存在", 404
 
-    template_project_id = reports_repo.resolve_project((((tpl.get("config") or {}).get("project_id")) or tpl.get("project_id") or "").strip()) or ""
+    template_project_id = template_scope(tpl)
+    if template_project_id is None:
+        return "报表项目已失效，请重新选择", 409
+    if template_project_id and not can_view_project(template_project_id, username):
+        return "无权查看该项目", 403
+    admin = (users_repo.get_user(username) or {}).get("role") in ("admin", "super_admin")
+    visibility = {}
+
+    def includes(filename):
+        project = reports_repo.parse_project(filename)
+        if project not in visibility:
+            pid = reports_repo.resolve_project(project)
+            if template_project_id:
+                visibility[project] = pid == template_project_id
+            else:
+                visibility[project] = admin or (bool(pid) and can_view_project(pid, username))
+        return visibility[project]
+
     buf = io.StringIO()
     w = csv_module.writer(buf)
     w.writerow(["文件名", "项目", "版本", "下载次数", "统计时间"])
 
     for fname, count in sorted(reports_repo.download_stats_items(), key=lambda x: -x[1]):
-        resolved_name_project = reports_repo.resolve_project(reports_repo.parse_project(fname)) or ""
-        if template_project_id and resolved_name_project != template_project_id:
+        if not includes(fname):
             continue
         w.writerow([fname, reports_repo.parse_project(fname), reports_repo.parse_version(fname), count, datetime.now().strftime("%Y-%m-%d %H:%M")])
 
     buf.write("\n下载事件明细（最近）\n")
     w.writerow(["日期", "文件名", "来源", "IP"])
     for e in reports_repo.load_events()[-5000:]:
-        event_project_id = reports_repo.resolve_project(reports_repo.parse_project(e.get("filename", ""))) or ""
-        if template_project_id and event_project_id != template_project_id:
+        if not includes(e.get("filename", "")):
             continue
         w.writerow([e.get("date", ""), e.get("filename", ""), e.get("source", ""), e.get("ip", "")])
 

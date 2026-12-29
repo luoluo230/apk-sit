@@ -2,6 +2,7 @@
 """Admin approval page."""
 
 import html
+from data.approvals import approval_expired
 
 from models.data import (
     APPROVAL_TYPES,
@@ -117,7 +118,9 @@ def render_approval_page(username, selected_project_id, get_csrf_token):
 
     def row_my(a):
         status = a.get('status', '')
-        status_labels = {'pending': '待审批', 'approved': '已通过', 'rejected': '已驳回'}
+        if status == 'pending' and approval_expired(a):
+            status = 'expired'
+        status_labels = {'pending': '待审批', 'approved': '已通过', 'rejected': '已驳回', 'expired': '已过期'}
         status_text = status_labels.get(status, status)
         tag = (
             'pm-tag--success' if status == 'approved'

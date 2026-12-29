@@ -58,20 +58,27 @@ def import_users_csv(file_storage: Any, min_password_len: int) -> Tuple[Dict[str
         return {"error": "CSV 为空"}, 400
 
     header = [h.strip() for h in rows[0]]
-    username_idx = next((i for i, h in enumerate(header) if "用户" in h or "username" in h.lower()), 0)
-    password_idx = next((i for i, h in enumerate(header) if "密码" in h or "password" in h.lower()), 1)
-    role_idx = next((i for i, h in enumerate(header) if "角色" in h or "role" in h.lower()), 2)
+    def column(*names):
+        return next((i for i, h in enumerate(header) if h.lower() in names), None)
+
+    username_idx = column("用户名", "用户", "username")
+    password_idx = column("密码", "初始密码", "password")
+    role_idx = column("角色", "role")
+    if username_idx is None or password_idx is None:
+        return {"error": "CSV 表头须包含用户名和密码（username、password）"}, 400
 
     users = users_repo.list_users()
     created = 0
     skipped = 0
     for row in rows[1:]:
         if len(row) <= max(username_idx, password_idx):
+            skipped += 1
             continue
         username = str(row[username_idx] or "").strip()
         password = str(row[password_idx] or "").strip()
-        role = str(row[role_idx] or "user").strip() if role_idx < len(row) else "user"
+        role = row[role_idx].strip() if role_idx is not None and role_idx < len(row) else "user"
         if not username:
+            skipped += 1
             continue
         if username in ("admin",) or users.get(username, {}).get("role") == "super_admin":
             skipped += 1
@@ -91,6 +98,7 @@ def import_users_csv(file_storage: Any, min_password_len: int) -> Tuple[Dict[str
         if role == "user":
             payload["allowed_modules"] = ["*"]
         users_repo.upsert_user(username, payload)
+        users[username] = payload
         created += 1
 
     users_repo.audit("users_import", f"created={created} skipped={skipped}")

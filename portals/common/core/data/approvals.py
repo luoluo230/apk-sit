@@ -3,6 +3,7 @@
 
 import uuid
 from datetime import datetime
+from threading import RLock
 
 from data._store import APPROVALS_FILE, APPROVAL_RECORDS_FILE, load_document, save_document
 from data.projects import resolve_project_id
@@ -15,6 +16,18 @@ def _user_role(username: str) -> str:
 
 approvals_db = load_document(APPROVALS_FILE, [])
 approval_records_db = load_document(APPROVAL_RECORDS_FILE, {})
+_decision_lock = RLock()
+
+
+def approval_expired(approval):
+    value = approval.get('expires_at')
+    if value is None or value == '':
+        return False
+    try:
+        deadline = datetime.fromisoformat(str(value).strip().replace('Z', '+00:00'))
+    except ValueError:
+        return True
+    return deadline <= datetime.now(deadline.tzinfo)
 
 APPROVAL_TYPES = [
     ('version_publish', '版本发布'),
@@ -42,7 +55,8 @@ def get_approved_approval(atype, target_id):
     tid = (target_id or '').strip()
     for a in approvals_db:
         if a.get('type') == atype and (a.get('target_id') or '').strip() == tid and a.get('status') == 'approved':
-            return a
+            if not approval_expired(a):
+                return a
     return None
 
 
@@ -73,7 +87,7 @@ def get_pending_approvals_for_user(username):
     is_admin_user = role in ('super_admin', 'admin')
     out = []
     for a in approvals_db:
-        if a.get('status') != 'pending':
+        if a.get('status') != 'pending' or approval_expired(a):
             continue
         if is_admin_user:
             out.append(a)
@@ -87,10 +101,17 @@ def get_pending_approvals_for_user(username):
 
 def approve_or_reject(approval_id, username, action, comment=''):
     """审批通过或驳回。返回 (True, None) 或 (False, error_msg)。"""
+    with _decision_lock:
+        return _decide(approval_id, username, action, comment)
+
+
+def _decide(approval_id, username, action, comment):
     for a in approvals_db:
         if a.get('id') == approval_id:
             if a.get('status') != 'pending':
                 return False, '该申请已处理'
+            if approval_expired(a):
+                return False, '该申请已过期，请重新提交'
             a['status'] = 'approved' if action == 'approve' else 'rejected'
             a['updated_at'] = datetime.now().isoformat()
             rec = {'approver': username, 'action': action, 'comment': comment or '', 'at': datetime.now().isoformat()}

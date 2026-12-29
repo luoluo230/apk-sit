@@ -34,6 +34,8 @@ def check_account(page, base, password, out):
     edit = page.locator(f'tr[data-username="{USER}"] button[onclick^="editUser"]')
     edit.click()
     page.check('#editModulesList input[value="gm_ops"]')
+    page.check('#editModulesList input[value="docs"]')
+    page.check('#editModulesList input[value="reports"]')
     with page.expect_response("**/admin/users/update") as saved:
         page.click('button[onclick="saveEditUser()"]')
     assert saved.value.ok, saved.value.status
@@ -180,6 +182,14 @@ def check_admin_flows(page, base):
 
 def check_editor(page, base, out):
     page.goto(base + "/admin/site-config/editor/dev")
+    before = page.locator("article.editor-card").count()
+    assert before > 0
+    page.click("#cloneModuleBtn")
+    assert page.locator("article.editor-card").count() == before + 1
+    page.get_by_text("返回站点配置", exact=True).first.click()
+    page.goto(base + "/admin/site-config/editor/dev")
+    assert page.locator("article.editor-card").count() == before
+    print("editor preview, clone, leave without saving", flush=True)
     mode = page.locator("#layoutMode")
     next_mode = "flow" if mode.input_value() == "visual" else "visual"
     mode.select_option(next_mode)
@@ -312,7 +322,7 @@ def check_build_settings(page, base, out):
     print("runtime development and testing refresh", flush=True)
 
 
-def check_surfaces(page, base, out):
+def check_surfaces(page, base, out, document):
     # Only pages that may run with a disposable local project and no external credentials.
     paths = ["/admin/" + part for part in (
         "api-docs approval audit-log build-nodes channels infra-nodes jenkins members my-tasks "
@@ -320,8 +330,11 @@ def check_surfaces(page, base, out):
         "site-config/editor/dev users"
     ).split()] + [f"/admin/projects/{PID}/" + part for part in (
         "actions activities agents audit-log change-governance channel-bindings channels diagnostics docs "
-        "download-center members ops server-management settings tasks test-devices topologies topology-bindings"
-    ).split()] + ["/docs", "/docs/new"]
+        "download-center members ops server-management settings tasks tasks/stats test-devices topologies topology-bindings"
+    ).split()] + ["/docs", "/docs/new", document, document + "/edit", document + "/permissions",
+                  "/workspace", "/admin/products/qa-product/edit",
+                  "/admin/jenkins/edit", "/admin/jenkins/instance-log",
+                  f"/admin/projects/{PID}/agent-detail", f"/admin/projects/{PID}/agent-device-local"]
     results = []
     errors = []
     page.on("pageerror", lambda error: errors.append(type(error).__name__))
@@ -333,6 +346,8 @@ def check_surfaces(page, base, out):
         try:
             response = page.goto(base + path, wait_until="domcontentloaded", timeout=10000)
             row.update(status=response.status, destination=page.url.split("?")[0].removeprefix(base))
+            if path.startswith("/admin/jenkins/"):
+                assert "缺少实例编号" in page.locator("body").inner_text()
             page.wait_for_timeout(300)
             row["dom_ms"] = page.evaluate("Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)")
             for width in (1440, 1280, 1920, 768, 375, 390):
@@ -363,6 +378,8 @@ def main(out):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root, sync_playwright() as pw:
         password = secrets.token_urlsafe()
         app, db = isolated_site(Path(root), password)
+        from config import Config
+        Config.WORKSPACE_BASE_DIR = str(Path(root) / "workspaces")
         server = make_server("127.0.0.1", 0, app, threaded=True)
         base = f"http://127.0.0.1:{server.server_port}"
         Thread(target=server.serve_forever, daemon=True).start()
@@ -379,8 +396,10 @@ def main(out):
             check_release_scope(page, peer, base, out)
             check_editor(page, base, out)
             check_build_settings(page, base, out)
+            from platform_admin_cases import check_admin_cases
+            document = check_admin_cases(page, peer, base, out, PID, USER)
             if "--matrix" in sys.argv:
-                check_surfaces(page, base, out)
+                check_surfaces(page, base, out, document)
         except Exception:
             page.screenshot(path=out / "failure.png")
             raise

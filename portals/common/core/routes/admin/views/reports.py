@@ -5,6 +5,7 @@ import html
 
 from models.data import export_records_db, projects_db, report_templates_db, resolve_project_id
 from routes.admin.views.common import clean_display_text, visible_project_choices
+from services.admin.report_service import template_scope
 
 
 def render_reports_page(username, selected_project_id):
@@ -18,18 +19,17 @@ def render_reports_page(username, selected_project_id):
             resolved_id or project_id or '全部项目',
         )
 
-    def template_project_id(item):
-        return resolve_project_id((((item.get('config') or {}).get('project_id')) or item.get('project_id') or '').strip()) or ''
-
-    all_templates = list(report_templates_db)
+    visible_ids = {item['id'] for item in project_choices} | {''}
+    all_templates = [item for item in report_templates_db
+                     if isinstance(item, dict) and template_scope(item) in visible_ids]
     template_project_map = {
-        str(item.get('id') or '').strip(): template_project_id(item)
+        str(item.get('id') or '').strip(): template_scope(item)
         for item in all_templates
         if isinstance(item, dict)
     }
     templates = list(all_templates)
     if selected_project_id:
-        templates = [item for item in templates if template_project_id(item) == selected_project_id]
+        templates = [item for item in templates if template_scope(item) == selected_project_id]
     templates.sort(key=lambda x: x.get('created_at') or '', reverse=True)
     recs = [r for r in export_records_db if r.get('user') == username][-50:]
 
@@ -55,7 +55,7 @@ def render_reports_page(username, selected_project_id):
     trows = ''.join(
         '<tr>'
         f'<td>{html.escape(t.get("name") or "")}</td>'
-        f'<td>{html.escape(project_label(template_project_id(t)))}</td>'
+        f'<td>{html.escape(project_label(template_scope(t)))}</td>'
         f'<td>{html.escape((t.get("created_at") or "")[:19])}</td>'
         f'<td><a class="pm-btn pm-btn--compact" href="/admin/reports/run/{t.get("id")}">一键生成</a></td>'
         '</tr>'

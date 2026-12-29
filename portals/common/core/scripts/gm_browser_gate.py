@@ -82,6 +82,16 @@ def exercise(page, base, password, keys, out):
     with page.expect_response(lambda r: r.request.method == "POST" and "/login" in r.url):
         page.locator('[name="password"]').press("Enter")
     page.wait_for_load_state("load")
+    routes = ["casual-services", "casual-services/" + TARGET, "baas-gm"]
+    for route in routes:
+        path = "/admin/projects/cloudcape/" + route + "?env_key=production"
+        response = page.request.get(base + path)
+        assert response.ok and TARGET in response.text(), (path, response.status)
+        print("GET", path, response.status, flush=True)
+    if "--standalone" in sys.argv:
+        response = page.request.get(base + "/admin/baas")
+        assert response.ok and "cloudcape" in response.text(), response.status
+        print("GET /admin/baas", response.status, flush=True)
     url = base + "/admin/projects/cloudcape/baas-gm/" + TARGET + "?env_key=production"
     assert page.goto(url).ok, errors
     page.wait_for_selector("#gmMaintSaveBtn:enabled, #gmMaintError:not([hidden])")

@@ -30,6 +30,12 @@ def _jm_layout(content: str, title: str):
     )
 
 
+def _instance_error(title, message):
+    return _jm_layout(
+        f'<p role="alert" style="color:#cf1322">{html.escape(message)}</p>'
+        '<a class="pm-btn" href="/admin/jenkins">返回 Jenkins 管理</a>', title)
+
+
 @bp.route('/admin/jenkins')
 @admin_required('jenkins')
 def jenkins_manage_page():
@@ -292,10 +298,10 @@ def jenkins_edit_page():
     """编辑实例：任务名与多渠道通知 Webhook。"""
     instance_id = request.args.get('instance_id', '').strip()
     if not instance_id:
-        return _jm_layout('<p class="jm-hint" style="color:#cf1322">缺少 instance_id</p>', '编辑实例')
+        return _instance_error('编辑实例', '缺少实例编号，请重新选择。')
     inst = jm.get_instance_by_id(instance_id)
     if not inst:
-        return _jm_layout('<p class="jm-hint" style="color:#cf1322">未找到该实例</p>', '编辑实例')
+        return _instance_error('编辑实例', '未找到该实例，请重新选择。')
     content = _jenkins_edit_html(instance_id, inst)
     return _jm_layout(content, '编辑 Jenkins 实例')
 
@@ -307,14 +313,14 @@ def instance_log_page():
     """查看指定 Jenkins 实例的运行日志（stdout/stderr），便于出问题时定位。"""
     instance_id = request.args.get('instance_id', '').strip()
     if not instance_id:
-        return _jm_layout('<p class="jm-hint" style="color:#cf1322">缺少 instance_id</p>', 'Jenkins 运行日志')
+        return _instance_error('Jenkins 运行日志', '缺少实例编号，请重新选择。')
     inst = jm.get_instance_by_id(instance_id)
     if not inst:
-        return _jm_layout('<p class="jm-hint" style="color:#cf1322">未找到该实例</p>', 'Jenkins 运行日志')
+        return _instance_error('Jenkins 运行日志', '未找到该实例，请重新选择。')
     jenkins_home = jm.resolve_jenkins_home(inst)
     if not jenkins_home or not os.path.isdir(jenkins_home):
         return _jm_layout(
-            '<p class="jm-hint" style="color:#cf1322">实例目录不存在：%s</p>' % html.escape(jenkins_home or '(空)'),
+            '<p role="alert" style="color:#cf1322">实例目录不存在：%s</p>' % html.escape(jenkins_home or '(空)'),
             'Jenkins 运行日志',
         )
     jm.refresh_instance_env_and_scripts(instance_id)
@@ -341,7 +347,7 @@ def instance_log_page():
             content = f.read()
     except Exception as e:
         return _jm_layout(
-            '<p class="jm-hint" style="color:#cf1322">读取失败: %s</p>' % html.escape(str(e)),
+            '<p role="alert" style="color:#cf1322">读取失败，%s</p>' % html.escape(str(e)),
             'Jenkins 运行日志',
         )
     max_chars = 512 * 1024
