@@ -423,6 +423,10 @@ def main(out):
                 from favorite_browser_cases import check_favorites
                 check_favorites(page, base, password, out)
                 return
+            if "--editor-board" in sys.argv:
+                from editor_board_cases import check_editor_board
+                check_editor_board(page, base, out)
+                return
             if "--editor-home" in sys.argv:
                 from editor_layout_cases import check_home
                 check_home(page, base, out)

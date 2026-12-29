@@ -1,4 +1,4 @@
-body {margin:0;background:#0e172b;color:#f0f5ff;font:14px/22px "Microsoft YaHei",sans-serif}
+body.text-slate-100 {margin:0;background:#0e172b;color:#f0f5ff;font:14px/22px "Microsoft YaHei",sans-serif}
 header>div,main {max-width:1800px;margin:auto}
 body>header[class] {background:#111d36;border:0;border-bottom:1px solid #283852}
 body>header>div[class] {min-height:95px;padding:12px 32px;flex-wrap:wrap}
@@ -25,11 +25,11 @@ button:not(:disabled):hover,header a:hover,.editor-jump:hover {border-color:#a5b
 #moduleList {display:grid;gap:10px;margin-top:18px}
 #moduleList .module-item {
     display:flex;align-items:center;gap:12px;width:100%;min-height:48px;border:1px solid transparent;border-radius:8px;
-    text-align:left;background:#1c2b47;color:#d4dff3;padding:8px 14px;margin:0;overflow-wrap:anywhere
+    font-size:16px;text-align:left;background:#1c2b47;color:#d4dff3;padding:8px 13px;margin:0;overflow-wrap:anywhere
 }
 .module-item::before {content:"";flex:none;width:20px;height:20px;background:currentColor;mask:url(../project_ui/svg/global_menu.svg) center/contain no-repeat}
 #moduleList .module-item:hover {border-color:#a5b4fc}
-#moduleList .module-item.is-active {background:#224586;border-color:#5589ed;color:white}
+#moduleList .module-item.is-active {padding-inline:14px;font-weight:700;background:#224586;border-color:#5589ed;color:white}
 #moduleList .is-inactive {color:#fbbf24;white-space:nowrap;font-size:12px;margin-left:auto}
 .library-grid {display:grid;gap:10px;margin-top:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
 .library-button {justify-content:flex-start;font-weight:400}
@@ -38,8 +38,9 @@ button:not(:disabled):hover,header a:hover,.editor-jump:hover {border-color:#a5b
 .editor-config-heading {justify-content:space-between;margin-bottom:11px}
 .editor-config-heading h2 {margin-bottom:18px}
 .editor-fields {display:grid;gap:11px}
-.panel-label {margin-bottom:7px;color:#aebfda;font:13px/22px "Microsoft YaHei",sans-serif;letter-spacing:normal;text-transform:none}
+.panel-label {margin-bottom:7px;color:#aebfda;font:14px/22px "Microsoft YaHei",sans-serif;letter-spacing:normal;text-transform:none}
 .portal-input,.portal-select,.portal-textarea {display:block;background:#0f192d;border:1px solid #354563;color:#ecf3ff;border-radius:8px;font:inherit;padding:8px 14px;height:40px}
+.portal-input {padding-block:7px 9px}
 .portal-textarea {resize:vertical;min-height:40px;max-height:280px;height:auto;field-sizing:content}
 #module_description {height:auto;min-height:40px}
 .editor-layout [hidden],.local-image-picker>div:empty,#moduleInspector .local-image-picker button[hidden] {display:none}
@@ -66,6 +67,13 @@ button:not(:disabled):hover,header a:hover,.editor-jump:hover {border-color:#a5b
 .editor-canvas.is-flow .editor-card {min-height:240px;cursor:pointer}
 .editor-canvas.is-flow .resize-handle {display:none}
 #layoutMode {width:auto}
+@media (forced-colors:none) {
+    #layoutMode:has(option[value="flow"]:checked) {width:119px}
+    #layoutMode,#module_type {
+        appearance:none;padding-right:40px;
+        background:#0f192d url(../project_ui/svg/global_chevron_down.svg) right 14px center / 17px no-repeat;
+    }
+}
 .editor-card:not(.hero-card) {color:#334155}
 .editor-card:not(.hero-card) .text-slate-400 {color:#526179}
 .editor-card-surface .module-pill {align-self:flex-start}
