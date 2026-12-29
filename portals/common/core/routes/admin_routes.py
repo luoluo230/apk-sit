@@ -121,7 +121,11 @@ def _get_csrf_token():
 
 
 def _studio_active_page():
+    from services.ops.platform_nav import STUDIO_ROUTES
+
     path = request.path or ""
+    if path in STUDIO_ROUTES:
+        return STUDIO_ROUTES[path]
     if path.startswith("/admin/notifications"):
         return "message-center"
     if path.startswith("/admin/users"):

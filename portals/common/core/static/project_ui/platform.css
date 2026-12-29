@@ -195,3 +195,35 @@
     & .ops-shell-profile { padding: 0; }
   }
 }
+
+/* Management and operations workspaces, with the project/environment picker retained. */
+.p7-platform { font-size: 14px; line-height: 22px; color: #17243d; }
+.p7-platform .ops-shell-app { background: #f4f6fa; }
+.p7-platform .ops-shell-brand { border-bottom: 0; color: #17243d; }
+.p7-platform .ops-shell-brand strong { font-size: 23px; }
+.p7-platform .workspace-switch summary { gap: 12px; padding: 0 12px; background: #f5f7fb; border-radius: 8px; font-size: 16px; }
+.p7-platform .ops-shell-nav-group-toggle b { color: #526481; letter-spacing: 0; }
+.p7-platform .ops-shell-nav-group a { color: #374c6d; margin-block: 3px; }
+.p7-platform .ops-shell-nav-group a img { width: 20px; height: 20px; }
+.p7-platform .ops-shell-nav-group a.active { color: #2059d3; background: #eaf1ff; }
+.p7-platform .ops-shell-nav-group a:hover { background: #f1f5ff; color: #2059d3; }
+.p7-platform .ops-shell-app:not(.sidebar-collapsed) .ops-shell-nav-group a { padding-inline: 14px; }
+@media (min-width: 981px) {
+  .p7-platform .ops-shell-nav-tree { padding-block: 16px 0; }
+  .p7-platform .ops-shell-nav-group { padding-bottom: 12px; }
+  .p7-platform .ops-shell-nav-group-toggle { height: 29px; }
+  .p7-platform .ops-shell-content { padding-top: 28px; }
+}
+@media (min-width: 1281px) {
+  .p7-platform .ops-shell-topbar { padding-inline: 32px; }
+}
+
+.p7-platform .pm-page-head-actions { min-width: 0; max-width: 100%; flex-shrink: 1; }
+.p7-platform :is(.record-page, .account-directory, .team-tasks) { margin: 0; }
+.p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-shell-breadcrumb { gap: 8px; }
+@media (min-width: 1281px) and (max-width: 1540px) {
+  .p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-shell-top-actions { gap: 8px; }
+  .p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-shell-search { width: 210px; }
+  .p7-platform .ops-shell-topbar:has(.ops-env-switch) .ops-env-switch > span { display: none; }
+  .p7-platform .ops-shell-breadcrumb a:nth-of-type(2) { min-width: 0; max-width: 7em; overflow: hidden; }
+}

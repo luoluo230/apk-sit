@@ -135,5 +135,62 @@ def run_role_matrix(browser, base, password, out):
             for suffix in ("members?env_key=removed", "channels?env_key=testing&env_key=production",
                            "overview?project_id=anotherqa", "environments/testing/runtime?env_key=production"):
                 assert page.request.get(base + prefix + suffix, max_redirects=0).status == 400, suffix
+        check_sidebar(page, base, actor, prefix)
+        assert not errors, (actor, errors)
         print(actor, len(results), "project links, environment and account module PASS", flush=True)
         page.close()
+
+
+def check_sidebar(page, base, actor, prefix):
+    from repositories.admin.users_repo import upsert_user
+
+    tree = page.locator(".ops-shell-nav-tree")
+    active = tree.locator('[aria-current="page"]')
+    if actor != "outside":
+        assert page.goto(base + prefix + "ops?env_key=testing").ok
+        assert active.all_inner_texts() == ["项目运维总览"], actor
+        hrefs = tree.locator("a").evaluate_all("links => links.map(a => a.getAttribute('href'))")
+        project = [href for href in hrefs if href.startswith(prefix)]
+        assert len(project) == (5 if actor == "ops" else 8), (actor, project)
+        assert all(parse_qs(urlsplit(h).query)["env_key"] == ["testing"] for h in project)
+        assert page.locator(".workspace-switch a[href*='audit-log']").count() == int(actor == "林遥")
+        for href in project:
+            assert page.request.get(base + href).ok, (actor, href)
+        if actor == "ops":
+            assert tree.locator("a[href='/admin/projects']").count() == 0
+            return
+    response = page.goto(base + "/admin/reports?project_id=canvasqa")
+    if actor == "outside":
+        assert response.status == 403, response.status
+        response = page.goto(base + "/admin/reports")
+    assert response.ok, (actor, response.status)
+    assert active.all_inner_texts() == ["报表中心"], actor
+    assert page.locator(".ops-shell-app").get_attribute("data-project-id") == ""
+    assert page.locator(".ops-shell-nav a[href^='/admin/projects/']").count() == 0
+    paths = tree.locator("a").evaluate_all("links => links.map(a => a.getAttribute('href'))")
+    authorized = ["/admin", "/admin/projects", "/admin/my-tasks", "/docs", "/admin/reports"]
+    if actor == "林遥":
+        authorized[2:2] = ["/admin/notifications", "/admin/users", "/admin/approval",
+                           "/admin/audit-log", "/admin/settings"]
+        authorized.insert(-1, "/dashboard")
+        page.click(".workspace-help")
+        page.click(".ui-page-help-close")
+        page.click('[data-nav-group="平台管理"] button')
+        assert not tree.locator("a[href='/admin/users']").is_visible()
+        page.click('[data-nav-group="平台管理"] button')
+        tree.locator("a[href='/admin/users']").click()
+        page.wait_for_url("**/admin/users")
+        assert active.all_inner_texts() == ["成员"]
+    assert paths == authorized, (actor, paths)
+    for path in paths:
+        assert page.request.get(base + path).ok, (actor, path)
+    if actor == "reader":
+        upsert_user(actor, {"allowed_modules": ["projects", "docs"]})
+        assert page.reload().status == 403
+        assert page.request.get(base + prefix + "ops?env_key=testing").status == 403
+        assert page.goto(base + prefix + "tasks?env_key=testing").ok
+        assert active.all_inner_texts() == ["项目任务"]
+        assert page.locator(".ops-shell-nav a[href*='/actions'],.ops-shell-nav a[href*='/ops']").count() == 0
+        assert page.goto(base + "/docs").ok
+        assert tree.locator("a[href='/admin/reports']").count() == 0
+    print(actor, "scoped menu, active link and destinations PASS", flush=True)

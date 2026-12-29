@@ -466,9 +466,13 @@ def main(out):
             if "--matrix" in sys.argv:
                 check_surfaces(page, base, out, document)
         except Exception:
-            if "peer" in locals() and not peer.is_closed():
-                peer.screenshot(path=out / "peer-failure.png")
-            page.screenshot(path=out / "failure.png")
+            for tab, name in ((locals().get("peer"), "peer-failure"), (page, "failure")):
+                if tab is None or tab.is_closed():
+                    continue
+                try:
+                    tab.screenshot(path=out / (name + ".png"), timeout=10000)
+                except Exception as capture_error:
+                    print(name, "screenshot failed", type(capture_error).__name__, flush=True)
             raise
         finally:
             browser.close()

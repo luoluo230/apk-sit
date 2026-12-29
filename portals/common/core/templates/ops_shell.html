@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="/static/artifact_download.css?v={{ ops_shell_asset_ver }}">
   {% if extra_css %}{{ extra_css|safe }}{% endif %}
 </head>
-<body{% if workstation %} class="p7-shell"{% endif %}>
-{% set nav_project = (request.view_args.get('project_id') if request.view_args else '') or request.args.get('project_id') or '' %}
+<body{% if workstation %} class="p7-shell{% if platform_nav %} p7-platform{% endif %}"{% endif %}>
+{% set nav_project = project_id if platform_nav else (request.view_args.get('project_id') if request.view_args else '') or request.args.get('project_id') or '' %}
 <div class="ops-shell-app" data-page="{{ active_page }}" data-project-id="{{ project_id }}" data-env-key="{{ env_key or 'development' }}" {% if topology_id %}data-topology-id="{{ topology_id }}"{% endif %}>
   {% include '_ops_sidebar.html' %}
   <main class="ops-shell-main">
@@ -19,7 +19,7 @@
       <nav class="ops-shell-breadcrumb" aria-label="当前位置">
         <button class="ops-shell-menu-button" type="button" aria-label="收起或展开导航"><img src="/static/project_ui/svg/global_menu.svg" alt=""></button>
         {% set wizard = request.path == '/admin/projects/new/wizard' %}
-        {% for crumb in shell_breadcrumb(project_id if workstation else nav_project, project_name, active_page, env_key) %}
+        {% for crumb in platform_crumbs or shell_breadcrumb(project_id if workstation else nav_project, project_name, active_page, env_key) %}
         {% if not loop.first %}<b aria-hidden="true">›</b>{% endif %}
         {% set label = {'发版工作台': '项目交付', 'GM': 'GM 管理', '功能配置': '休闲服务'}.get(crumb.label, crumb.label) if workstation else crumb.label %}
         {% if crumb.href and not loop.last %}<a href="{{ crumb.href }}">{{ label }}</a>{% elif loop.last and wizard %}<a href="/admin/projects">{{ label }}</a><b>›</b><strong>新建项目</strong>{% elif loop.last %}<strong>{{ label }}</strong>{% else %}<span>{{ label }}</span>{% endif %}
@@ -40,7 +40,7 @@
           </div>
         </div>
         {% endif %}
-        {% if nav_project and show_projects and not workstation %}
+        {% if nav_project and show_projects and (platform_nav or not workstation) %}
         <label class="ops-env-switch">
           <span>环境</span>
           <select data-env-switch data-env-project="{{ nav_project }}" aria-label="环境">

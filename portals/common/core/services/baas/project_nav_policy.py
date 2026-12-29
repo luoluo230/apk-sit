@@ -70,6 +70,8 @@ def _authorized_ids(allowed: set[str]) -> set[str]:
             result.update(allowed & ids)
         else:
             result.difference_update(ids)
+    if "audit_log" not in modules:
+        result.discard("audit-log")
     if "build" in modules:
         result.add("builds")
     return result
