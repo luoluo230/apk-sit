@@ -63,6 +63,15 @@ def check_links(page, base, out):
     assert response.status == 409 and response.json()["error"] == "topology_mismatch"
     default = page.request.get(api + "topology", params=SCOPE).json()
     assert default["topology_id"] == "default-qa"
+    for nodes, edges in [
+        ([{"id": "a"}, {"id": "a"}], []),
+        ([{"id": "a"}, {"id": "b", "server_id": "A"}], []),
+        ([{"id": "a"}], [{"from": "a", "to": "b"}]),
+        ([{"id": "a"}], [{"from": "a", "to": "a"}]),
+    ]:
+        bad = page.request.post(api + "topology/save", data={
+            **SCOPE, "topology_id": "default-qa", "topology": dict(nodes=nodes, edges=edges)})
+        assert bad.status == 400 and bad.json()["error"] == "topology_contract_invalid"
     for tid in ("old-qa", "test-qa", "other-qa"):
         scope = {**SCOPE, "topology_id": tid}
         assert page.request.get(api + "topology", params=scope).status == 409
@@ -166,6 +175,8 @@ def check_canvas(page, out):
         page.locator("#toolSave").click()
     print("save", saved.value.status, saved.value.json().get("message"))
     assert saved.value.ok and saved.value.json()["registry"]["topology_id"] == "default-qa"
+    assert saved.value.json()["sync"]["ok"] is False
+    page.locator("#modeLog .warn").filter(has_text="拓扑已保存，服务器未同步").first.wait_for()
     page.reload()
     page.locator("#nodeLayer > *").first.wait_for()
     actual = page.locator(f'[data-graph-node="{node_id}"]').evaluate("el=>[el.style.left,el.style.top]")

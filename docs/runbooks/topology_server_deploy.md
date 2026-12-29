@@ -12,6 +12,18 @@ powershell -ExecutionPolicy Bypass -File scripts\Start-DevStack.ps1 -SkipGameSer
 
 ## 环境变量
 
+开发栈通过 `GAME_SERVER_REPO` 定位 `E:\maclient\Server`。运维下发需要项目、环境和启用的 Ops 地址一致。优先选择绑定该拓扑的地址，未绑定时仅允许同一项目环境下唯一的通用地址。保存前检查图结构，下发前读取现网配置，失败时保留画布并提示未同步。处理告警时检查绑定、读写权限、监听地址和集群状态，修正后重新保存并核对回执。
+
+### Windows 隔离验证
+
+在仓库根目录运行。准备 .NET Framework 4.8 构建产物、MongoDB、Memurai、Chrome、Playwright 与 requirements-dev.txt。示例使用本机的 Unity 版本。执行时会创建临时数据库、临时密钥和仅监听回环的集群。省略 `--unity` 可跳过 Editor 检查，省略 `--canvas` 可跳过 Chrome。禁止使用生产集群或生产密钥作为测试目标。
+
+```powershell
+py -3 portals/common/core/scripts/isolated_gameserver_gate.py --repo E:\maclient\Server --server-bin E:\maclient\Server\game-server\bin\Debug --canvas --unity "C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Unity.exe"
+```
+
+在已有本地集群上只读检查可设置 `GAMESERVER_CLUSTER_GATE_STRICT=1` 后运行 `scripts/gameserver_cluster_gate.py --cluster <cluster.json>`（相对 portals/common/core）。检查 Gateway WebSocket、Ops 健康与就绪、Auth 和 Game 的中继监听。中继端口可达仅说明监听存在。
+
 | 变量 | 说明 |
 |------|------|
 | `PORTAL_SERVER_FRAMEWORKS=topology` | 仅加载拓扑服务端框架 |

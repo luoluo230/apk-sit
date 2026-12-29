@@ -32,6 +32,7 @@ def bootstrap_response(
         "scope_id": bundle.get("scope_id"),
         "active_bundle_id": bundle.get("bundle_id"),
         "release_order_id": bundle.get("release_order_id"),
+        "profile_source": "published_bundle",
         "topology_id": server.get("topology_id"),
         "runtime_run_id": server.get("runtime_run_id"),
         "network_profile": server.get("network_profile_snapshot") or {},

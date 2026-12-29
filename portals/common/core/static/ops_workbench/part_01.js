@@ -246,11 +246,25 @@
       state.topology.meta.layout_spacing_customized = true;
       state.topology.meta.layout_locked = true;
     }
-    const d = await OpsApi.saveTopology(Object.assign(currentScope(), { topology: state.topology }));
-    if (d && d.ok !== false && d.topology && d.topology.meta) {
+    const scope = queryStringForScope();
+    const graph = state.topology;
+    const d = await OpsApi.saveTopology(currentScope({ topology: graph }));
+    if (scope !== queryStringForScope() || state.topology !== graph) return null;
+    if (!d || !d.ok) {
+      if (d?.error !== "topology_mismatch") {
+        toast(d?.message || "保存失败", "error");
+        logMode(d?.message || "保存失败", "error");
+      }
+      return null;
+    }
+    if (d.topology && d.topology.meta) {
       state.topology.meta = Object.assign({}, state.topology.meta || {}, d.topology.meta || {});
       syncLayoutSpacingControls();
     }
+    const synced = d.sync?.ok === true;
+    const message = synced ? "拓扑已保存并同步" : "拓扑已保存，服务器未同步";
+    toast(message, synced ? "ok" : "warn");
+    logMode(message, synced ? "info" : "warn");
     return d;
   }
 

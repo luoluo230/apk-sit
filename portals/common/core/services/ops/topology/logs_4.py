@@ -141,17 +141,26 @@ def _save_topology_scoped(project_id: str, env_key: str, topology_id: str, topol
     return saved
 
 
-def _topology_gateway_node(project_id: str = "", env_key: str = "") -> Dict[str, Any]:
-    return (
-        _resolve_node(project_id=str(project_id or "").strip(), env=_normalize_env_key(env_key))
-        or _resolve_node(project_id=str(project_id or "").strip())
-        or _resolve_node()
-        or {}
-    )
+def _topology_gateway_node(project_id: str = "", env_key: str = "", topology_id: str = "") -> Dict[str, Any]:
+    pid = str(project_id or "").strip()
+    if not pid or not env_key:
+        return {}
+    candidates = [
+        node for node in _load_nodes()
+        if node.get("enabled") and node.get("project_id") == pid and node.get("env")
+        and _normalize_env_key(node["env"]) == _normalize_env_key(env_key)
+        and node.get("ops_base_url")
+        and (not node.get("topology_id") or node["topology_id"] == topology_id)
+    ]
+    scoped = [node for node in candidates if node.get("topology_id")]
+    candidates = scoped or candidates
+    if len({n["ops_base_url"].rstrip("/") for n in candidates}) != 1:
+        return {}
+    return next((n for n in candidates if n.get("role") in ("ops", "admin")), candidates[0])
 
 
 def _build_runtime_node_from_topology_node(project_id: str, env_key: str, topo_node: Dict[str, Any], topology_id: str = "") -> Dict[str, Any]:
-    base = dict(_topology_gateway_node(project_id, env_key))
+    base = dict(_topology_gateway_node(project_id, env_key, topology_id))
     node = topo_node if isinstance(topo_node, dict) else {}
     node_id = str(node.get("id") or "").strip()
     base["id"] = node_id
@@ -187,23 +196,34 @@ def _build_runtime_node_from_topology_node(project_id: str, env_key: str, topo_n
 
 
 def _sync_topology_to_game_server(project_id: str, env_key: str, topology_id: str, actor: str) -> Dict[str, Any]:
-    gateway_node = _topology_gateway_node(project_id, env_key)
+    gateway_node = _topology_gateway_node(project_id, env_key, topology_id)
     if not gateway_node:
         return {"ok": False, "error": "missingops_gateway_node", "message": "未找到可用的 Ops 网关节点"}
-    payload = _topology_to_cluster_payload(project_id, env_key, topology_id)
+    ticket = "OPS-TOPO-" + uuid.uuid4().hex[:8]
+    snapshot = ops_gateway.cluster(gateway_node, actor=actor, reason="topology preflight", ticket_id=ticket)
+    live = snapshot.get("data") or {}
+    if not snapshot.get("success") or not isinstance(live, dict) or not live.get("Servers"):
+        return {"ok": False, "error": "cluster_unavailable", "message": "无法读取服务器现有配置"}
+    try:
+        payload = _topology_to_cluster_payload(project_id, env_key, topology_id, live)
+    except ValueError as exc:
+        return {"ok": False, "error": "topology_contract_invalid", "message": str(exc)}
     result = ops_gateway.apply_topology(
         gateway_node,
         payload=payload,
         actor=actor,
         reason="topology save sync",
-        ticket_id="OPS-TOPO-" + uuid.uuid4().hex[:8],
+        ticket_id=ticket,
     )
+    receipt = result.get("data") if isinstance(result.get("data"), dict) else {}
+    keys = ("project_id", "env_key", "topology_id", "server_count")
+    matched = all(receipt.get(key) == payload[key] for key in keys[:3])
+    matched = matched and receipt.get("server_count") == len(payload["cluster"]["Servers"])
     return {
-        "ok": bool(result.get("success")),
+        "ok": bool(result.get("success") and matched),
         "message": str(result.get("message") or ""),
         "status": int(result.get("status") or 0),
-        "data": result.get("data") if isinstance(result.get("data"), dict) else {},
-        "payload": payload,
+        "data": {key: receipt[key] for key in keys if key in receipt},
     }
 
 

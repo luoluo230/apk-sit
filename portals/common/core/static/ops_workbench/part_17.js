@@ -49,9 +49,7 @@
 
     const toolSaveEl = $("toolSave");
     if (toolSaveEl) toolSaveEl.onclick = async () => {
-      const d = await saveTopologyNow();
-      toast((d && d.ok !== false) ? "拓扑已保存" : ((d && d.message) || "保存失败"), (d && d.ok !== false) ? "ok" : "error");
-      if (d && d.ok !== false) logMode("拓扑保存成功");
+      await saveTopologyNow();
     };
 
 

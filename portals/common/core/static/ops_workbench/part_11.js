@@ -271,7 +271,7 @@
       if (n) {
         n.ui.x = Math.round(worldPos.x / 8) * 8;
         n.ui.y = Math.round(worldPos.y / 8) * 8;
-        await saveTopologyNow();
+        if (!await saveTopologyNow()) return;
         redrawGraph(); renderRuntimeNodeList();
         logMode("新增节点成功: " + d.node.id);
       }

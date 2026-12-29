@@ -220,7 +220,42 @@ def _build_daemon_metadata(
     meta["ExecutionModel"] = execution_model
     return meta
 
+def _index_topology_graph(topo):
+    nodes, edges = topo.get("nodes"), topo.get("edges", [])
+    if not isinstance(nodes, list) or not isinstance(edges, list):
+        raise ValueError("拓扑节点和连线必须为列表")
+    server_ids, used = {}, set()
+    for node in nodes:
+        if not isinstance(node, dict):
+            raise ValueError("节点格式无效")
+        key = str(node.get("id") or "").strip()
+        server = str(node.get("server_id") or key).strip()
+        if not key or key in server_ids:
+            raise ValueError("节点 ID 为空或重复")
+        if not server or server.casefold() in used:
+            raise ValueError("服务器 ID 为空或重复")
+        server_ids[key] = server
+        used.add(server.casefold())
+    incoming, outgoing = {}, {}
+    for edge in edges:
+        if not isinstance(edge, dict):
+            raise ValueError("连线格式无效")
+        source, target = (str(edge.get(k) or "").strip() for k in ("from", "to"))
+        if source not in server_ids or target not in server_ids:
+            raise ValueError("连线引用的节点不存在，请重新选择")
+        if source == target:
+            raise ValueError("连线不能指向节点自身")
+        # Multiple logical routes to the same peer share one cluster link.
+        outgoing.setdefault(source, {})[server_ids[target]] = None
+        incoming.setdefault(target, {})[server_ids[source]] = None
+    return server_ids, incoming, outgoing
+
+
 def _validate_topology_contract(topo: Dict[str, Any]) -> Tuple[bool, List[str]]:
+    try:
+        _index_topology_graph(topo)
+    except ValueError as exc:
+        return False, [str(exc)]
     errors: List[str] = []
     nodes = topo.get("nodes") if isinstance(topo.get("nodes"), list) else []
     for node in nodes:
@@ -244,7 +279,7 @@ def _validate_topology_contract(topo: Dict[str, Any]) -> Tuple[bool, List[str]]:
             errors.append(f"节点 {node_id} 缺少 StartCommand（请在检查器填写 daemon 启动命令）")
     return (len(errors) == 0, errors)
 
-def _topology_to_cluster_payload(project_id: str, env_key: str, topology_id: str) -> Dict[str, Any]:
+def _topology_to_cluster_payload(project_id: str, env_key: str, topology_id: str, live=None) -> Dict[str, Any]:
     scoped = _load_topology_scoped(project_id, env_key, topology_id)
     topo = {
         "nodes": scoped.get("nodes") if isinstance(scoped.get("nodes"), list) else [],
@@ -253,29 +288,14 @@ def _topology_to_cluster_payload(project_id: str, env_key: str, topology_id: str
     }
     row = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
     nodes = topo.get("nodes") if isinstance(topo.get("nodes"), list) else []
-    edges = topo.get("edges") if isinstance(topo.get("edges"), list) else []
+    server_ids, edge_in, edge_out = _index_topology_graph(topo)
+    live = live or {}
+    running = {n["ServerId"]: n for n in live.get("Servers", [])}
     agent_bindings = _load_scope_agent_bindings(topology_id)
     service_bindings = _load_scope_service_bindings(topology_id)
     services = _services_for_project(project_id)
     services_map = {str(x.get("service_id") or "").strip(): x for x in services if isinstance(x, dict)}
     agents_map = {str(x.get("agent_id") or "").strip(): x for x in _agents_v2_for_project(project_id) if isinstance(x, dict)}
-    edge_in: Dict[str, List[str]] = {}
-    edge_out: Dict[str, List[str]] = {}
-    for edge in edges:
-        if not isinstance(edge, dict):
-            continue
-        frm = str(edge.get("from") or "").strip()
-        to = str(edge.get("to") or "").strip()
-        if not frm or not to:
-            continue
-        edge_out.setdefault(frm, []).append(to)
-        edge_in.setdefault(to, []).append(frm)
-
-    def _resolve_server_id(target_node: Optional[Dict[str, Any]]) -> str:
-        if not isinstance(target_node, dict):
-            return ""
-        return str(target_node.get("server_id") or target_node.get("id") or "").strip()
-
     cluster_servers: List[Dict[str, Any]] = []
     for node in nodes:
         if not isinstance(node, dict):
@@ -300,6 +320,9 @@ def _topology_to_cluster_payload(project_id: str, env_key: str, topology_id: str
         remote_port = service_port
         runtime_status = str((service or {}).get("status") or (service or {}).get("run_state") or (agent or {}).get("status") or (agent or {}).get("run_state") or "UNKNOWN").upper()
         cluster_type = _cluster_type_for_contract(contract, role)
+        current = running.get(server_ids[node_id], {})
+        if role == "transport" and current.get("Type") in ("Tcp", "Kcp", "HttpTransport"):
+            cluster_type = current["Type"]
         probe_host = _resolve_agent_probe_host(agent, service, node)
         if probe_host in ("0.0.0.0", "*", ""):
             probe_host = endpoint_host or DEFAULT_LOOPBACK
@@ -330,30 +353,33 @@ def _topology_to_cluster_payload(project_id: str, env_key: str, topology_id: str
             cluster_type,
             role,
         )
+        # Saving a diagram must not turn an unsampled node off, rebind a listener,
+        # or replace an existing relay or WebSocket path with a role default.
+        previous = current.get("Metadata") or {}
+        metadata = {**previous, **metadata}
+        for key in ("ClusterRelayPort", "ClusterRelayToken", "WebSocketPath"):
+            if key in previous:
+                metadata[key] = previous[key]
+        if current:
+            bind_host = current.get("Host") or bind_host
+            probe_host = current.get("ProbeHost") or probe_host
+            service_port = service_port or current.get("Port")
+            metadata["ProbeHost"] = probe_host
+        state = "Online" if runtime_status in ("ONLINE", "READY", "RUNNING", "SUCCESS") else "Offline"
         cluster_servers.append(
             {
-                "ServerId": str(node.get("server_id") or node_id),
+                "ServerId": server_ids[node_id],
                 "DisplayName": str(node.get("name") or node_id),
                 "Type": cluster_type,
                 "Role": role,
                 "Category": _cluster_category_for_role(role),
                 "Description": str(node.get("desc") or ""),
-                "UpstreamServerIds": [
-                    sid for sid in [
-                        _resolve_server_id(next((x for x in nodes if isinstance(x, dict) and str(x.get("id") or "") == upstream_id), None))
-                        for upstream_id in (edge_in.get(node_id) or [])
-                    ] if sid
-                ],
-                "DownstreamServerIds": [
-                    sid for sid in [
-                        _resolve_server_id(next((x for x in nodes if isinstance(x, dict) and str(x.get("id") or "") == downstream_id), None))
-                        for downstream_id in (edge_out.get(node_id) or [])
-                    ] if sid
-                ],
+                "UpstreamServerIds": list(edge_in.get(node_id, ())),
+                "DownstreamServerIds": list(edge_out.get(node_id, ())),
                 "Host": bind_host,
                 "ProbeHost": probe_host,
                 "Port": service_port,
-                "State": "Online" if runtime_status in ("ONLINE", "READY", "RUNNING", "SUCCESS") else "Offline",
+                "State": current.get("State", state),
                 "Metadata": metadata,
             }
         )
@@ -364,8 +390,8 @@ def _topology_to_cluster_payload(project_id: str, env_key: str, topology_id: str
         "topology_name": str(row.get("name") or ""),
         "version_label": str(row.get("version_label") or ""),
         "cluster": {
-            "MaintenanceMessage": "Managed by Ops topology workbench.",
-            "EnableHotReload": True,
+            "MaintenanceMessage": live.get("MaintenanceMessage", "Managed by Ops topology workbench."),
+            "EnableHotReload": live.get("EnableHotReload", True),
             "Servers": cluster_servers,
         },
     }

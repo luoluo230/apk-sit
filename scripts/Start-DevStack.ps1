@@ -96,11 +96,15 @@ if (-not $MaclientRoot) {
     $MaclientRoot = Resolve-RepoRoot "" @($env:MACLIENT_ROOT, $env:UNITY_PROJECT_PATH, "E:\maclient")
 }
 if (-not $GameServerRoot) {
-    if ($MaclientRoot) {
-        $GameServerRoot = Join-Path $MaclientRoot "game-server"
-    }
-    if (-not (Test-Path $GameServerRoot)) {
-        $GameServerRoot = "E:\maclient\game-server"
+    $GameServerRoot = $env:GAME_SERVER_REPO
+    if (-not $GameServerRoot -and $MaclientRoot) {
+        foreach ($name in @("Server", "game-server")) {
+            $candidate = Join-Path $MaclientRoot $name
+            if (Test-Path -LiteralPath (Join-Path $candidate "scripts\Start-GameServer.ps1") -PathType Leaf) {
+                $GameServerRoot = $candidate
+                break
+            }
+        }
     }
 }
 
@@ -113,7 +117,12 @@ $StartPortalScript = Join-Path $scriptRoot "Start-Portal5003.ps1"
 $StopPortalScript = Join-Path $scriptRoot "Stop-Portal5003.ps1"
 $PortalLib = Join-Path $Core "scripts\portal5003_lib.ps1"
 $SyncScript = Join-Path $scriptRoot "Sync-DevStackClientConfig.ps1"
-$StartGameServerScript = Join-Path $GameServerRoot "scripts\Start-GameServer.ps1"
+if ($GameServerRoot) {
+    $StartGameServerScript = Join-Path $GameServerRoot "scripts\Start-GameServer.ps1"
+    $env:GAME_SERVER_REPO = $GameServerRoot
+} elseif (-not $SkipGameServer) {
+    throw "GameServer not found. Set -GameServerRoot to the directory containing GameServer.sln."
+}
 $SeedScript = Join-Path $Core "scripts\seed_release_gate_fixture.py"
 $portal = ($(if ($PortalBaseUrl) { $PortalBaseUrl } else { "" })).Trim().TrimEnd("/")
 

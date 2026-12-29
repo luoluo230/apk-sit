@@ -8,6 +8,32 @@ from unittest.mock import patch
 
 
 class TopologyRegistryTests(unittest.TestCase):
+    def test_gateway_must_be_unambiguous_and_scoped(self):
+        from services.ops import topology_registry as registry
+
+        gateway = dict(enabled=True, project_id="p", env="dev", topology_id="a", ops_base_url="http://localhost:1")
+        rows = [dict(gateway, **diff) for diff in (
+            {"project_id": "q"}, {"env": "production"}, {"topology_id": "b"}, {"enabled": False}, {"env": ""}
+        )]
+        with patch.object(registry, "_load_nodes", return_value=rows):
+            resolve = lambda: registry._topology_gateway_node("p", "development", "a")
+            self.assertEqual(resolve(), {})
+            rows.append(gateway)
+            self.assertEqual(resolve(), gateway)
+            rows.append(dict(gateway, ops_base_url="http://localhost:2"))
+            self.assertEqual(resolve(), {})
+
+    def test_parallel_edges_keep_one_link_per_peer(self):
+        from services.ops.topology_contracts import _index_topology_graph
+
+        ids, incoming, outgoing = _index_topology_graph({
+            "nodes": [{"id": "a", "server_id": "gateway"}, {"id": "b", "server_id": "auth"}],
+            "edges": [{"from": "a", "to": "b", "id": name} for name in ("login", "logout")],
+        })
+        self.assertEqual(ids["a"], "gateway")
+        self.assertEqual(list(incoming["b"]), ["gateway"])
+        self.assertEqual(list(outgoing["a"]), ["auth"])
+
     def test_stale_release_binding_has_no_default_network_profile(self):
         from services.release.scope_resolver import resolve_network_profile
         from services.ops import topology_registry as registry

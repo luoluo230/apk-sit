@@ -15,7 +15,7 @@
 | 部署压缩包 | `dist/topology-server-architecture.zip` |
 | 客户端网络模块 | 独立 ZIP，按需导入 Unity，基础工程只保留 Gate 桩 |
 
-**不包含**：Casual BaaS（`:5004`）、GameServer 二进制（需 maclient/game-server 另行部署）。
+**不包含** Casual BaaS（`:5004`）和 GameServer 二进制（从 `maclient/Server/game-server` 另行构建）。
 
 ---
 
@@ -38,7 +38,7 @@
 
 | 软件 | 用途 |
 |------|------|
-| .NET SDK 8+ | 编译/运行 GameServer |
+| VS 2022 MSBuild、.NET Framework 4.8 开发包 | 构建 Server/game-server/GameServerApp.csproj |
 | MongoDB | GameServer 持久化（DevStack 默认） |
 | Redis | 会话/缓存（DevStack 默认） |
 | Docker Desktop | 可选，替代本机 Mongo/Redis |
@@ -166,11 +166,12 @@ Invoke-WebRequest -Uri http://127.0.0.1:5003/health -UseBasicParsing
 
 ### 6.2 方式 B — 完整 DevStack（Portal + GameServer + 客户端同步）
 
-需 maclient 与 game-server 路径可用：
+默认依次查找 maclient 下的 Server 和 game-server，也可显式设置 GAME_SERVER_REPO 指向包含 GameServer.sln、config 和 scripts 的目录。
 
 ```powershell
 cd E:\apk-site
 $env:MACLIENT_ROOT = "E:\maclient"
+$env:GAME_SERVER_REPO = "E:\maclient\Server"
 powershell -ExecutionPolicy Bypass -File scripts\Start-DevStack.ps1 -SkipSeed
 ```
 
@@ -251,7 +252,7 @@ powershell -ExecutionPolicy Bypass -File scripts\Import-ClientNetworkModule.ps1 
 
 ### 9.3 Unity 编译验证
 
-1. 打开 Unity Hub → 项目 `E:\maclient`
+1. 打开 Unity Hub → 项目 `E:\maclient\Client`
 2. 等待脚本编译无 error
 3. 确认程序集 `MAClient.Network.Topology` 已加载
 4. `ClientNetworkModuleGate.HasTopologyModule == true`
