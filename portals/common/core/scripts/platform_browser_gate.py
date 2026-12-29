@@ -415,6 +415,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--audit-board" in sys.argv:
+                from audit_board_cases import check_audit_board
+                check_audit_board(page, base, out)
+                return
             if "--report-board" in sys.argv:
                 from report_board_cases import check_report_board
                 check_report_board(page, base, out)

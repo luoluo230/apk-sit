@@ -1,0 +1,42 @@
+.audit-page .record-empty [role=alert] {color:#b72837}
+.audit-page .record-scroll table {background:transparent}
+.audit-page .record-heading .export::before {display:none}
+.audit-page .record-filter .audit-date {margin:0;color:inherit;font:inherit;display:flex;min-width:0}
+.audit-page .audit-date span {display:none}
+@media (forced-colors:none) and (min-width:761px) {
+  .audit-page .record-filter .audit-dates {gap:14px}
+  .audit-page .record-filter .audit-date:has(span:not(:empty)):not(:focus-within) {
+    display:grid;cursor:pointer;align-items:center;min-height:34px;
+  }
+  .audit-page .audit-date:not(:focus-within) span:not(:empty) {display:block;grid-area:1/1}
+  .audit-page .audit-date:has(span:not(:empty)):not(:focus-within) input[type=date] {
+    grid-area:1/1;width:100%;contain:inline-size;min-width:0;opacity:0;cursor:pointer;
+  }
+}
+@media (max-width:760px) {
+  .audit-page .record-filter .audit-date {flex:1}
+}
+.audit-page .record-scroll td:nth-child(2) {max-width:16em;white-space:normal;overflow-wrap:anywhere}
+.ops-shell-app:has(.audit-page) .ops-shell-breadcrumb strong {padding-inline:2px;margin-inline:-2px}
+.audit-page .record-filter input[type=search][name=keyword] {
+  border:1px solid #ccd8ea;
+  padding:0 14px 2px 39px;
+  background:white var(--audit-search) 14px center/17px no-repeat!important;
+  font:inherit;
+}
+.audit-page .record-filter input[type=search]::placeholder {color:#637592}
+@media (forced-colors:none) and (min-width:761px) {
+  .audit-page .record-filter select {
+    appearance:none;padding-right:35px;width:119px;
+    background:white var(--audit-arrow) right 14px center/17px no-repeat;
+  }
+  @supports (field-sizing:content) {
+    .audit-page .record-filter select {field-sizing:content;width:auto;min-width:119px;max-width:16em}
+  }
+}
+@media(min-width:761px) {
+  .audit-page .record-pager :is(a,span[aria-disabled]) {
+    height:auto;padding:4px 11px;min-width:0;color:inherit;opacity:1;
+  }
+  .audit-page .record-pager a[aria-current] {border-color:#2059d3;color:#2059d3}
+}

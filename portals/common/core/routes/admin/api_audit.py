@@ -13,8 +13,9 @@ from services.admin import audit_service
 def audit_export_response():
     user_filter = (request.args.get("user") or "").strip()
     action_filter = (request.args.get("action") or "").strip()
-    date_from = (request.args.get("date_from") or "").strip()[:10]
-    date_to = (request.args.get("date_to") or "").strip()[:10]
+    date_from, date_to, error = audit_service.date_range(request.args)
+    if error:
+        return {"error": error}, 400
     keyword = (request.args.get("keyword") or "").strip()
     data, filename = audit_service.export_csv(user_filter, action_filter, date_from, date_to, keyword)
     return send_file(io.BytesIO(data), as_attachment=True, download_name=filename, mimetype="text/csv")

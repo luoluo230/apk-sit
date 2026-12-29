@@ -118,4 +118,7 @@ def check_records(page, base, out):
     with page.expect_navigation():
         page.locator(".record-filter a").click()
     assert page.url == path and page.locator("tbody tr").count() == 8
+    from audit_board_cases import check_invalid_dates
+    check_invalid_dates(page, path)
+    print("Audit invalid date and export rejection PASS", flush=True)
     print("Audit Chinese action, actor, date, invalid page, end, reset, all 57 CSV rows and page 2 PASS", flush=True)

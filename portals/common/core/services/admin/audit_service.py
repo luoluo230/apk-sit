@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Dict, List, Tuple
 
 from repositories.admin import audit_repo
@@ -27,7 +27,9 @@ AUDIT_ACTION_ZH = {
     "create_project_version": "创建版本",
     "change_password": "修改密码",
     "approval_create": "发起审批",
-    "approval_approve": "通过审批",
+    "approval_approve": "审批通过",
+    "version_publish": "版本发布",
+    "task_upload": "上传附件",
     "approval_reject": "驳回审批",
     "channel_create": "创建渠道",
     "channel_update": "更新渠道",
@@ -40,6 +42,30 @@ AUDIT_ACTION_ZH = {
     "login": "登录",
     "logout": "退出登录",
 }
+
+
+def date_range(args):
+    """Reject ambiguous or malformed bounds instead of silently widening the export."""
+    values = []
+    errors = []
+    for key, label in (("date_from", "开始日期"), ("date_to", "结束日期")):
+        supplied = args.getlist(key)
+        value = (args.get(key) or "").strip()
+        if len(supplied) > 1:
+            errors.append(f"{label}只能指定一次")
+            value = ""
+        if value:
+            try:
+                if len(value) != 10 or date.fromisoformat(value).isoformat() != value:
+                    raise ValueError
+            except ValueError:
+                errors.append(f"{label}无效，请重新选择")
+                value = ""
+        values.append(value)
+    start, end = values
+    if start and end and start > end:
+        errors.append("开始日期不能晚于结束日期")
+    return start, end, "，".join(errors)
 
 
 def action_label(action: str) -> str:
@@ -62,7 +88,8 @@ def filter_entries(entries: List[Dict[str, Any]], user_filter: str, action_filte
     if keyword and keyword.strip():
         kw = keyword.strip().lower()
         out = [e for e in out if any(kw in str(field or "").lower() for field in (
-            e.get("user"), e.get("action"), action_label(e.get("action")), e.get("details"), e.get("ip")
+            e.get("user"), e.get("action"), action_label(e.get("action")), e.get("details"), e.get("ip"),
+            "通过审批" if e.get("action") == "approval_approve" else ""
         ))]
     return out
 

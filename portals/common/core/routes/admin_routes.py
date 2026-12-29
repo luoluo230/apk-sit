@@ -225,7 +225,10 @@ def project_tasks_stats_page(project_id):
 @admin_required('audit_log')
 def admin_audit_log_page():
     from repositories.admin.audit_repo import list_entries
-    return _admin_layout(render_audit_log_page(request, list_entries()), '操作日志')
+    from services.admin.audit_service import date_range
+    dates = date_range(request.args)
+    page = render_audit_log_page(request, list_entries(), dates)
+    return _admin_layout(page, '操作日志'), 400 if dates[2] else 200
 
 
 @bp.route('/admin/notifications')

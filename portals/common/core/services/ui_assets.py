@@ -9,7 +9,7 @@ PLATFORM_ASSET_VERSION = "20261230-p7.18"
 ICON_COLORS = {"nav": b"#374c6d", "active": b"#2059d3", "text": b"#17243d", "search": b"#637592", "field": b"#324767",
                "success": b"#087157", "warning": b"#915300", "white": b"#ffffff"}
 PLATFORM_ICONS = {"global_menu", "global_help", "global_bell", "global_search", "global_chevron_down", "action_next",
-                  "action_add", "action_favorite", "global_user", "kpi_change"}
+                  "action_add", "action_export", "action_favorite", "global_user", "kpi_change"}
 
 
 @lru_cache(maxsize=80)
