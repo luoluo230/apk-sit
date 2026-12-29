@@ -217,6 +217,7 @@
 
         <aside class="topology-right-panel">
           <div id="nodeInspectorCard" class="topology-inspector-card is-empty" data-inspector-layout="tools">
+            <h2 class="topology-inspector-heading">节点属性</h2>
             <div class="topology-inspector-header">
               <div class="topology-inspector-header-main">
                 <div class="topology-inspector-avatar" id="inspectorNodeBadge">拓</div>
@@ -384,10 +385,10 @@
   </div>
 </div>
 
-<div id="topologyManagerModal" class="topology-modal hidden">
+<div id="topologyManagerModal" class="topology-modal hidden" role="dialog" aria-modal="true" aria-labelledby="topologyManagerTitle">
   <div class="topology-modal-card topology-modal-xl">
     <div class="topology-modal-header">
-      <div><div class="topology-modal-title">拓扑图管理</div></div>
+      <div><div class="topology-modal-title" id="topologyManagerTitle">拓扑图管理</div></div>
       <button id="btnCloseTopologyManager" class="topology-modal-close" type="button" aria-label="关闭"><img src="/static/project_ui/svg/action_close.svg" alt=""></button>
     </div>
     <div class="topology-manager-tabs">

@@ -159,6 +159,10 @@ def capture_workspace(page, out, state):
             assert abs(card["y"] - .073 * 900) <= 1
             assert abs(width - card["x"] - card["width"] - .012 * width) <= 1
             continue
+        if state in ("tools", "nodes"):
+            heading = page.get_by_role("heading", name="节点属性", exact=True)
+            assert heading.is_visible() and page.locator("#inspectorTitle").inner_text() != "节点属性"
+            assert heading.bounding_box()["y"] < page.locator("#inspectorTitle").bounding_box()["y"]
         if state == "tools":
             assert page.locator("#btnSaveNodeTools").is_enabled()
             assert page.evaluate("""() => {
@@ -197,7 +201,7 @@ def check_canvas(page, out):
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-diagram-v18'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-diagram-v20'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeSvg .edge-remove").count() == 0

@@ -1,8 +1,15 @@
   function bindEventsActions() {
     $("btnManageBlueprints").onclick = toggleBlueprintOptions;
+    $("topologyManagerModal").addEventListener("keydown", handleManagerKey);
     $("topologyCreateEnv").onchange = refreshCopySources;
     $("topologyCopySource").onchange = (event) => {
-      if (event.target.value) $("topologyCreateBlueprint").value = "";
+      const source = event.target;
+      if (source.value) $("topologyCreateBlueprint").value = "";
+      if (source.dataset.reselect && source.selectedIndex > 0) {
+        delete source.dataset.reselect;
+        source.options[0].remove();
+        $("topologyCreateError").textContent = "";
+      }
     };
     $("topologyCreateBlueprint").onchange = (event) => {
       if (event.target.value) $("topologyCopySource").value = "";

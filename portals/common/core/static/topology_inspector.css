@@ -34,7 +34,8 @@
 .ops-topology-app .topology-inspector-tabs {
   gap: 6px;
   justify-content: space-between;
-  padding-bottom: 4px;
+  padding-bottom: 0;
+  margin-top: 10px;
 }
 .ops-topology-app .topology-inspector-tab { font-size: 12px; white-space: nowrap; }
 .ops-topology-app .topology-inspector-body { scrollbar-width: thin; }
@@ -71,7 +72,16 @@
 .ops-topology-app .topology-inspector-card { container-type: inline-size; }
 .ops-topology-app .topology-inspector-card.is-empty #btnSaveNodeTools { display: none; }
 .ops-topology-app #btnSaveNodeTools { align-self: center; flex: none; padding-inline: 8px; color: var(--tw-primary); }
+.ops-topology-app .topology-inspector-heading {
+  margin: 0 0 10px;
+  color: #17233b;
+  font: 600 14px/20px "Microsoft YaHei", sans-serif;
+}
+.ops-topology-app .is-empty > .topology-inspector-heading { display: none; }
 .ops-topology-app .topology-inspector-head-text { overflow-wrap: anywhere; }
+.ops-topology-app .topology-inspector-header-main { align-items: center; }
+.ops-topology-app .topology-inspector-title { font-weight: 600; }
+.ops-topology-app .topology-inspector-idline { margin: 0; line-height: 18px; }
 .ops-topology-app .topology-basic-grid .topology-field-label { margin: 0; }
 .ops-topology-app .topology-basic-grid .topology-field { margin-bottom: 0; }
 .ops-topology-app .topology-tools-agent-inline .topology-field { gap: 6px; }
@@ -242,7 +252,7 @@
   .ops-topology-app .mode-btn svg { display: none; }
 }
 .ops-topology-app ~ #topologyManagerModal .topology-field small { color: #667085; font-size: 12px; line-height: 16px; }
-.ops-topology-app ~ #topologyManagerModal #topologyCreateNameCount { top: 33px; bottom: auto; }
+.ops-topology-app ~ #topologyManagerModal #topologyCreateNameCount { top: 30px; bottom: auto; margin: 0; line-height: 16px; }
 @media (min-width: 769px) {
   .ops-topology-app ~ #topologyManagerModal .topology-form-grid {
     background: linear-gradient(#edf0f5, #edf0f5) center / 1px calc(100% - 32px) no-repeat;
@@ -298,5 +308,17 @@
   }
   .ops-topology-app ~ #topologyManagerModal .topology-modal-card > * { flex-shrink: 0; }
   .ops-topology-app ~ #topologyManagerModal #topologyManagerListPane { flex-grow: 1; }
-  .ops-topology-app ~ #topologyManagerModal .topology-form-grid { padding-block: 18px; row-gap: 16px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-manager-table th { height: 45px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-manager-table td { height: 49px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-form-grid { padding: 10px 18px; gap: 7px 54px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-field > span:first-child { line-height: 18px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-modal-header { padding-bottom: 6px; }
+  .ops-topology-app ~ #topologyManagerModal #topologyCreateDesc { flex: none; height: 72px; min-height: 72px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-modal-card { padding: 16px 20px 36px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-modal-footer { padding-right: 18px; margin-top: 8px; }
+  .ops-topology-app ~ #topologyManagerModal .btn.primary { background: #075dec; border-color: #075dec; }
+  .ops-topology-app ~ #topologyManagerModal .btn.primary:hover:not(:disabled) {
+    background: #084bc4;
+    border-color: #084bc4;
+  }
 }

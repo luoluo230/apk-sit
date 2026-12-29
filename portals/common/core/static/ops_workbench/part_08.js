@@ -172,6 +172,10 @@
     const source = $("topologyCopySource");
     const env = $("topologyCreateEnv").value;
     source.replaceChildren(new Option("请选择要复制的拓扑（可选）", ""));
+    if (source.dataset.reselect) {
+      source.options[0].textContent = "来源已失效，请重新选择";
+      source.add(new Option("不复制，创建新拓扑", ""));
+    }
     source.disabled = state.readOnly || env !== state.envKey || !state.managerTopologies;
     if (env !== state.envKey) {
       source.options[0].textContent = "仅支持复制当前环境内的拓扑";
@@ -274,10 +278,15 @@
     document.body.classList.toggle("topology-modal-open", !!open);
   }
 
+  let managerOpener;
+  let managerRequest = 0;
   function openTopologyManager() {
+    const request = ++managerRequest;
+    managerOpener = document.activeElement;
     const modal = $("topologyManagerModal");
-    if (modal) modal.classList.remove("hidden");
+    modal.classList.remove("hidden");
     setModalOpen(true);
+    $("btnCloseTopologyManager").focus();
     const body = $("topologyRegistryRows");
     $("topologyCreateError").textContent = "";
     state.managerTopologies = null;
@@ -285,6 +294,7 @@
     refreshCopySources();
     if (body) body.innerHTML = '<tr><td colspan="9">正在加载拓扑列表...</td></tr>';
     OpsApi.loadTopologies({ project_id: state.projectId, env_key: state.envKey }).then((resp) => {
+      if (request !== managerRequest) return;
       if (resp && resp.ok !== false && Array.isArray(resp.topologies)) {
         state.managerTopologies = resp.topologies.filter(item => item.env_key === state.envKey);
         refreshCopySources();
@@ -298,8 +308,42 @@
 
   function closeTopologyManager() {
     const modal = $("topologyManagerModal");
-    if (modal) modal.classList.add("hidden");
+    ++managerRequest;
+    modal.classList.add("hidden");
     setModalOpen(false);
+    managerOpener?.focus();
+    managerOpener = null;
+  }
+
+  function handleManagerKey(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeTopologyManager();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const controls = [...event.currentTarget.querySelectorAll("button, input, select, textarea")]
+      .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
+
+  function invalidateCopySource(id) {
+    const other = item => item.topology_id !== id;
+    state.managerTopologies = (state.managerTopologies || []).filter(other);
+    state.topologies = (state.topologies || []).filter(other);
+    for (const option of [...$("topologySelector").options]) {
+      if (option.value === id) option.remove();
+    }
+    renderTopologyManagerList();
+    const source = $("topologyCopySource");
+    source.dataset.reselect = "true";
+    refreshCopySources();
+    source.focus();
   }
 
   function switchScope(next) {
@@ -326,6 +370,11 @@
       description: $("topologyCreateDesc").value.trim() };
     const copySource = $("topologyCopySource").value;
     const blueprintId = $("topologyCreateBlueprint").value;
+    if (!copySource && !blueprintId && $("topologyCopySource").dataset.reselect) {
+      hint.textContent = "复制来源已失效，请重新选择拓扑、蓝图或明确选择不复制";
+      $("topologyCopySource").focus();
+      return;
+    }
     if (copySource && blueprintId) {
       hint.textContent = "请单独选择复制来源或蓝图";
       return;
@@ -336,6 +385,9 @@
         ? await OpsApi.copyTopology({...payload, source_topology_id: copySource})
         : await OpsApi.createTopology({...payload, blueprint_id: blueprintId});
       if (!resp?.ok || !resp.topology_id) {
+        if (copySource && resp?.error === "topology_mismatch" && resp.topology_id === copySource) {
+          invalidateCopySource(copySource);
+        }
         hint.textContent = resp?.message || "创建拓扑失败，请刷新列表后重试";
         submit.disabled = false;
         return;

@@ -245,3 +245,13 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 
 - Chrome /admin/projects/canvasqa/diagnostics?env_key=development 实际读取 /api/ops-platform/diagnostics/summary，operations.css、ops_platform_diagnostics.js 为 20261230-8。移除 product_polish.css 的旧诊断表格覆盖，保留其他页面样式，公共资源改为 pp8。04C/diagnostics6 与 diagnostics8 同一批七个隔离节点，整图不同像素 127,908→49,466，正文 99,880→21,438。表头区域和六列定位通过，严重指标红色、实际告警、节点、时间、顶栏及导航有差异，严格视觉 PARTIAL。
 - diagnostics8 的键盘 Enter 打开节点、Esc 关闭并恢复焦点、详情按钮、真实修复链接、筛选刷新、CSV、无结果、断网恢复和六档均通过。隔离断连节点和未采样节点按实显示。suite95 的 296 项、5 个子用例通过，20 条弃用警告。
+
+## 04C.2 节点标题与管理表单
+
+基线 024e3a1 已推送。沿用 topology-workbench-{tools-mode,nodes-mode,test-mode,manager-modal}-reference.png 和十一维清单，增量处理。按 1600×900 复核四行实际拓扑。保留 P7 导航、真实状态及环境、页码、蓝图预览与保存。选中后右栏上方显示独立的节点属性标题，下为图标、真实节点名、状态和 ID。空态标题不重复，测试态仍显示运行状态。工具栏五项操作及地址可见，标签和状态不压住名称。管理弹层 63vw×90dvh，表头约45、行高49，蓝色主操作与分页，创建名称计数不压输入，左右列分隔。底部保留取消与创建的可见留白，窄屏保持单列、表格局部滚动，复测键盘和各操作。
+
+补查交互。管理弹层聚焦关闭按钮，Tab 和 Shift+Tab 留在可见控件内，Escape 返回触发按钮。列表关闭后返回的请求不可覆盖重新打开的列表。复制失效后剔除旧来源，保留名称和说明，焦点回到来源，未重新选择时阻止提交；主动选择另一拓扑或蓝图后才允许继续。手工新建仍可选择不复制。
+
+- 04C/manager7，Chrome 1600×900 实测四行管理窗顶边 66、高810，表头 y181 高45、各行49，创建表单 y521、主操作 y807 高32，距底37。七档宽度无弹窗整体溢出。键盘正反遍历、关闭回焦、重新打开后丢弃迟到响应、四种蓝图、复制与分页通过。实际删除来源后，第一次 POST /api/ops-platform/topologies/copy 返回409。列表与两处选择器移除来源，焦点回到复制项，再点创建无写入，重选后保留名称与说明，新副本六节点六连线读回通过。
+- canvas61 加载 /admin/projects/canvasqa/topologies/canvas 的 diagram-v20，工具与节点态标题、工具按钮、通信地址、上下连线、日志和七档布局、四角色隔离、心跳更新与缺样通过。inspector12 复验断网保留回执、相同服务 ID 跨环境拒绝和启动重启派单。suite97 通过 296 项及 5 子测试，20 条弃用警告。
+- review61/wide.png 和 review61/manager-pair.png 左右核对。标题、状态区、图标、管理窗轮廓及表单和操作位置已对齐。使用 P7 外壳与当前环境真实记录，网格密度、字号、列表列距、属性控件和管理蓝图入口仍有可见差异。严格对图 PARTIAL。
