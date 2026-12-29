@@ -22,12 +22,12 @@ CORE = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 
 
-def isolated_site(root, password):
+def isolated_site(root, password, *, portal_mode="admin"):
     sys.path.insert(0, str(CORE))
     os.environ.update(
         RELEASE_FEISHU_NOTIFY="0",
         UNITY_PROJECT_PATH=str(root / "unity"),
-        DATABASE_URL="sqlite://", USE_SQLITE="true", APP_PORTAL_MODE="admin",
+        DATABASE_URL="sqlite://", USE_SQLITE="true", APP_PORTAL_MODE=portal_mode,
         BAAS_STANDALONE="0", PORTAL_SERVER_FRAMEWORKS="all", APK_DEBUG="false",
         ENABLE_DOWNLOAD_FILE_SERVICE="false", ENABLE_BACKGROUND_SCHEDULER="false",
     )

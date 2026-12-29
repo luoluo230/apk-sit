@@ -128,25 +128,32 @@
         }
     </style>
     {% if portal_kind == 'dev' %}
-    <link rel="stylesheet" href="/static/admin/dev_editor.css?v=20261229-2">
+    <link rel="stylesheet" href="/static/admin/dev_editor.css?v=20261230-2">
     <script src="/static/admin/dev_editor.js?v=20261229-1"></script>
     {% endif %}
 </head>
 <body class="min-h-screen text-slate-100">
     <header class="border-b border-white/10 bg-slate-950/70 backdrop-blur-xl">
         <div class="mx-auto flex max-w-[1800px] items-center justify-between gap-4 px-4 py-4 lg:px-8">
+{% if portal_kind == 'dev' %}
+            <div><small>{{ company_name }}　 /　 站点外观</small><h1>{{ portal_label }}可视化编辑器</h1></div>
+{% else %}
             <div>
                 <p class="text-xs font-extrabold uppercase tracking-[0.24em] text-indigo-300">Visual Editor</p>
                 <h1 class="mt-2 text-2xl font-bold text-white">{{ portal_label }}可视化编辑器</h1>
                 <p class="mt-2 text-sm text-slate-400">{{ company_name }} · 拖拽、缩放、层级、内容属性一体化编辑</p>
             </div>
+{% endif %}
             <div class="flex flex-wrap items-center gap-3">
+{% if portal_kind == 'dev' %}
+                <div id="saveStatus" role="status" aria-live="polite">未保存</div>
+{% endif %}
                 <a href="/admin/site-config" class="rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-100">返回站点配置</a>
                 {% if portal_kind == 'dev' and not can_save_editor %}
                 <span role="status">仅可预览，修改不会保存</span>
                 {% endif %}
                 <button id="saveLayoutBtn" {% if portal_kind == 'dev' and not can_save_editor %}disabled{% endif %} type="button" class="rounded-full bg-indigo-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20">
-                    保存可视化布局
+                    {{ '保存当前站点配置' if portal_kind == 'dev' else '保存可视化布局' }}
                 </button>
             </div>
         </div>
@@ -155,6 +162,19 @@
     <main class="mx-auto max-w-[1800px] px-4 py-6 lg:px-8 lg:py-8">
         <div class="editor-layout grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)_360px]">
             <aside class="space-y-6">
+{% if portal_kind == 'dev' %}
+                <section class="glass-panel module-tree">
+                    <h2>页面模块</h2>
+                    <div id="moduleList"></div>
+                    <a class="editor-jump" href="#editorCanvas">查看画布 ↓</a>
+                    <h2>添加展示模块</h2>
+                    <div class="library-grid">
+                        {% for item in module_types %}
+                        <button type="button" class="library-button" data-add-type="{{ item.type }}">＋ {{ item.label }}</button>
+                        {% endfor %}
+                    </div>
+                </section>
+{% else %}
                 <section class="glass-panel rounded-[28px] p-5">
                     <div>
                         <p class="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-400">模块库</p>
@@ -175,18 +195,39 @@
                         <p class="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-400">模块树</p>
                         <h2 class="mt-2 text-lg font-bold text-white">当前页面模块</h2>
                     </div>
-                    {% if portal_kind == 'dev' %}
-                    <div class="editor-order">
-                        <button type="button" id="moveEarlier">上移顺序</button>
-                        <button type="button" id="moveLater">下移顺序</button>
-                    </div>
-                    {% endif %}
                     <div id="moduleList" class="mt-4 space-y-3"></div>
                 </section>
+{% endif %}
             </aside>
 
             <section class="space-y-6">
                 <section class="glass-panel rounded-[28px] p-5">
+{% if portal_kind == 'dev' %}
+                    <div class="editor-config-heading">
+                        <h2>官网基础配置</h2>
+                        <select id="layoutMode" class="portal-select" aria-label="布局模式">
+                            <option value="visual" {% if (portal_content.layout_mode or 'visual') == 'visual' %}selected{% endif %}>可视化画布</option>
+                            <option value="flow" {% if portal_content.layout_mode == 'flow' %}selected{% endif %}>传统模式</option>
+                        </select>
+                    </div>
+                    <div class="editor-fields">
+                        {% for key, label in [('site_name','站点名称'),('site_subtitle','副标题'),('hero_title','首页主标题'),('hero_description','首页副标题'),('primary_button','主按钮文案'),('primary_link','主按钮链接'),('secondary_button','次按钮文案'),('secondary_link','次按钮链接')] %}
+                        <div><label class="panel-label" for="{{ key }}">{{ label }}</label>
+                            {% if key in ('hero_title','hero_description') %}
+                            <textarea id="{{ key }}" class="portal-textarea" rows="1">{{ portal_content.get(key) or '' }}</textarea>
+                            {% else %}
+                            <input id="{{ key }}" class="portal-input" value="{{ portal_content.get(key) or '' }}"{% if key.endswith('_link') %} placeholder="{{ '#games' if key == 'primary_link' else '/download-center' }}" maxlength="2048"{% endif %}>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <details class="editor-advanced">
+                    <summary>媒体、导航与产品配置</summary>
+                    <div class="mt-4 grid gap-4 md:grid-cols-2">
+                        <div class="panel-block"><label class="panel-label" for="logo_icon">Logo 图标</label><input id="logo_icon" class="portal-input" value="{{ portal_content.logo_icon or 'fa-gamepad' }}"></div>
+                        <div class="panel-block"><label class="panel-label" for="hero_badge">Hero 徽标</label><input id="hero_badge" class="portal-input" value="{{ portal_content.hero_badge or '' }}"></div>
+                    </div>
+{% else %}
                     <div class="flex flex-wrap items-center justify-between gap-4">
                         <div>
                             <p class="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-400">门户信息</p>
@@ -210,6 +251,7 @@
                         <div class="panel-block"><label class="panel-label" for="hero_title">Hero 标题</label><textarea id="hero_title" class="portal-textarea" rows="3">{{ portal_content.hero_title or '' }}</textarea></div>
                         <div class="panel-block"><label class="panel-label" for="hero_description">Hero 描述</label><textarea id="hero_description" class="portal-textarea" rows="3">{{ portal_content.hero_description or '' }}</textarea></div>
                     </div>
+{% endif %}
                     <div class="mt-4 grid gap-4 lg:grid-cols-3">
                         <div class="panel-block"><label class="panel-label" for="hero_image_url">Hero 本地图片</label><input id="hero_image_url" class="portal-input" value="{{ portal_content.hero_image_url or '' }}" readonly></div>
                         <div class="panel-block"><label class="panel-label" for="hero_video_url">Hero 本地视频</label><input id="hero_video_url" class="portal-input" value="{{ portal_content.hero_video_url or '' }}" readonly></div>
@@ -231,10 +273,6 @@
                         <div class="panel-block"><label class="panel-label" for="nav_welfare">福利中心导航</label><input id="nav_welfare" class="portal-input" value="{{ portal_content.nav_welfare or '' }}"></div>
                         <div class="panel-block"><label class="panel-label" for="nav_forum">玩家论坛导航</label><input id="nav_forum" class="portal-input" value="{{ portal_content.nav_forum or '' }}"></div>
                         <div class="panel-block"><label class="panel-label" for="nav_download">下载中心导航</label><input id="nav_download" class="portal-input" value="{{ portal_content.nav_download or '' }}"></div>
-                    </div>
-                    <div class="mt-4 grid gap-4 lg:grid-cols-2">
-                        <div class="panel-block"><label class="panel-label" for="primary_button">主按钮文案</label><input id="primary_button" class="portal-input" value="{{ portal_content.primary_button or '' }}"></div>
-                        <div class="panel-block"><label class="panel-label" for="secondary_button">次按钮文案</label><input id="secondary_button" class="portal-input" value="{{ portal_content.secondary_button or '' }}"></div>
                     </div>
                     <div class="mt-4 grid gap-4 lg:grid-cols-3">
                         <div class="panel-block"><label class="panel-label" for="workspace_badge">工作台徽标</label><input id="workspace_badge" class="portal-input" value="{{ portal_content.workspace_badge or '' }}"></div>
@@ -262,6 +300,7 @@
                             </select>
                         </div>
                     </div>
+                    {% if portal_kind == 'dev' %}</details>{% endif %}
                 </section>
 
                 <section class="glass-panel rounded-[32px] p-5">
@@ -271,7 +310,11 @@
                             <h2 class="mt-2 text-lg font-bold text-white">桌面端首页画布</h2>
                             <p class="mt-2 text-sm text-slate-400">{% if portal_kind == 'dev' %}画布模式可在桌面拖动和缩放。流式模式按模块树顺序预览。{% else %}拖动模块改位置，右下角缩放模块尺寸；右侧面板可调层级和内容。{% endif %}</p>
                         </div>
+{% if portal_kind == 'dev' %}
+                        <a class="editor-jump" href="#moduleInspector">编辑模块属性</a>
+{% else %}
                         <div id="saveStatus" class="text-sm font-medium text-slate-400">未保存</div>
+{% endif %}
                     </div>
                     <div id="editorCanvas" class="editor-canvas mt-5"></div>
                 </section>
@@ -279,6 +322,9 @@
 
             <aside class="space-y-6">
                 <section class="glass-panel rounded-[28px] p-5">
+{% if portal_kind == 'dev' %}
+                    <h2>模块属性</h2>
+{% else %}
                     <div class="flex items-center justify-between gap-3">
                         <div>
                             <p class="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-400">Inspector</p>
@@ -289,6 +335,7 @@
                             <button id="deleteModuleBtn" type="button" class="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">删除</button>
                         </div>
                     </div>
+{% endif %}
                     <div id="emptyInspector" class="mt-5 rounded-2xl border border-dashed border-slate-700 px-4 py-10 text-center text-sm text-slate-500">选择一个模块开始编辑</div>
                     <div id="moduleInspector" class="mt-5 hidden">
                         <div class="panel-block">
@@ -303,6 +350,41 @@
                             <label class="panel-label" for="module_description">模块描述</label>
                             <textarea id="module_description" class="portal-textarea" rows="4"></textarea>
                         </div>
+{% if portal_kind == 'dev' %}
+                        <div class="editor-fields">
+                            <div class="panel-block">
+                                <label class="panel-label" for="module_cta_text">按钮文案</label>
+                                <input id="module_cta_text" class="portal-input">
+                            </div>
+                            <div class="panel-block">
+                                <label class="panel-label" for="module_cta_link">按钮链接</label>
+                                <input id="module_cta_link" class="portal-input">
+                            </div>
+                        </div>
+                        <div class="editor-order">
+                            <button type="button" id="moveEarlier" title="上移顺序">上移</button>
+                            <button type="button" id="moveLater" title="下移顺序">下移</button>
+                        </div>
+                        <div class="editor-order">
+                            <button id="cloneModuleBtn" type="button" class="rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-100">复制</button>
+                            <button id="deleteModuleBtn" type="button" class="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">删除</button>
+                        </div>
+                        <div class="editor-note">主视觉模块的标题、描述和按钮优先于首页配置。</div>
+                        <div class="grid gap-4 md:grid-cols-2">
+                            <div class="panel-block">
+                                <label class="panel-label" for="module_image_url">本地图片</label>
+                                <input id="module_image_url" class="portal-input" readonly>
+                            </div>
+                            <div class="panel-block">
+                                <label class="panel-label" for="module_video_url">本地视频</label>
+                                <input id="module_video_url" class="portal-input" readonly>
+                            </div>
+                        </div>
+                        <div class="panel-block">
+                            <label class="panel-label" for="module_media_urls">本地图集</label>
+                            <textarea id="module_media_urls" class="portal-textarea" rows="3" readonly></textarea>
+                        </div>
+{% else %}
                         <div class="grid gap-4 md:grid-cols-2">
                             <div class="panel-block">
                                 <label class="panel-label" for="module_image_url">本地图片</label>
@@ -327,6 +409,7 @@
                                 <input id="module_cta_link" class="portal-input">
                             </div>
                         </div>
+{% endif %}
                         <div class="grid gap-4 md:grid-cols-2">
                             <div class="panel-block">
                                 <label class="panel-label" for="module_source">数据源</label>
@@ -667,7 +750,7 @@
                 .split(',')
                 .map((item) => item.trim())
                 .filter(Boolean);
-            ['nav_about', 'nav_games', 'nav_showcase', 'nav_news', 'nav_welfare', 'nav_forum', 'nav_download', 'hero_button', 'primary_button', 'secondary_button', 'workspace_badge', 'workspace_title', 'workspace_intro'].forEach((key) => {
+            ['nav_about', 'nav_games', 'nav_showcase', 'nav_news', 'nav_welfare', 'nav_forum', 'nav_download', 'hero_button', 'primary_button', 'primary_link', 'secondary_button', 'secondary_link', 'workspace_badge', 'workspace_title', 'workspace_intro'].forEach((key) => {
                 const element = document.getElementById(key);
                 if (element) state.portal[key] = element.value || '';
             });
@@ -700,11 +783,11 @@
                 return `
                     <div class="editor-card-surface">
                         <div class="module-pill bg-white/12 text-white">Hero</div>
-                        <div class="mt-4 text-3xl font-black leading-tight">${escapeHtml(state.portal.hero_title || module.title || '首页主视觉')}</div>
-                        <div class="mt-3 max-w-2xl text-sm leading-7 text-white/88">${escapeHtml(state.portal.hero_description || module.description || '用主视觉和核心文案定义第一页。')}</div>
+                        <div class="mt-4 text-3xl font-black leading-tight">${escapeHtml((devEditor && module.title) || state.portal.hero_title || module.title || '首页主视觉')}</div>
+                        <div class="mt-3 max-w-2xl text-sm leading-7 text-white/88">${escapeHtml((devEditor && module.description) || state.portal.hero_description || module.description || '用主视觉和核心文案定义第一页。')}</div>
                         <div class="mt-auto flex flex-wrap gap-3 pt-5">
-                            <span class="rounded-full bg-amber-300 px-4 py-2 text-xs font-extrabold text-slate-900">${escapeHtml(module.cta_text || '主按钮')}</span>
-                            <span class="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white">${escapeHtml(state.portal.site_name || '站点名称')}</span>
+                            <span class="rounded-full bg-amber-300 px-4 py-2 text-xs font-extrabold text-slate-900">${escapeHtml(module.cta_text || (devEditor && state.portal.primary_button) || '主按钮')}</span>
+                            <span class="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white">${escapeHtml((devEditor && state.portal.secondary_button) || state.portal.site_name || '站点名称')}</span>
                         </div>
                     </div>
                 `;
@@ -857,7 +940,11 @@
                 item.type = 'button';
                 item.className = 'module-item w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:border-indigo-300/60 hover:bg-indigo-500/10';
                 if (module.id === state.selectedId) item.classList.add('is-active');
-                item.innerHTML = `
+                if (devEditor) {
+                    item.textContent = module.title || moduleTypes.find(entry => entry.type === module.type)?.label || module.type;
+                    item.title = item.textContent + ' · 层级 ' + module.layout.z;
+                    item.setAttribute("aria-pressed", String(module.id === state.selectedId));
+                } else item.innerHTML = `
                     <div class="flex items-center justify-between gap-3">
                         <div>
                             <div class="text-xs font-extrabold uppercase tracking-[0.18em] text-slate-400">${escapeHtml(module.type)}</div>
@@ -1095,7 +1182,7 @@
             });
         });
 
-        ['site_name', 'site_subtitle', 'logo_icon', 'hero_badge', 'hero_title', 'hero_description', 'hero_image_url', 'hero_video_url', 'hero_gallery_urls', 'nav_about', 'nav_games', 'nav_showcase', 'nav_news', 'nav_welfare', 'nav_forum', 'nav_download', 'hero_button', 'primary_button', 'secondary_button', 'workspace_badge', 'workspace_title', 'workspace_intro', 'visible_product_ids', 'featured_product_ids'].forEach((id) => {
+        ['site_name', 'site_subtitle', 'logo_icon', 'hero_badge', 'hero_title', 'hero_description', 'hero_image_url', 'hero_video_url', 'hero_gallery_urls', 'nav_about', 'nav_games', 'nav_showcase', 'nav_news', 'nav_welfare', 'nav_forum', 'nav_download', 'hero_button', 'primary_button', 'primary_link', 'secondary_button', 'secondary_link', 'workspace_badge', 'workspace_title', 'workspace_intro', 'visible_product_ids', 'featured_product_ids'].forEach((id) => {
             const el = document.getElementById(id);
             if (!el) return;
             el.addEventListener('input', () => {

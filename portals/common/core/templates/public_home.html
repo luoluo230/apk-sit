@@ -105,16 +105,16 @@
             {% set hero_video = hero_module.video_url or portal_content.hero_video_url %}
             {% set hero_gallery = hero_module.media_urls if hero_module.media_urls else (portal_content.hero_gallery_urls or (featured.gallery if featured else [])) %}
             {% set hero_primary_text = hero_module.cta_text or portal_content.primary_button or portal_content.hero_button or '查看游戏' %}
-            {% set hero_primary_link = hero_module.cta_link or '#games' %}
+            {% set hero_primary_link = hero_module.cta_link or portal_content.primary_link or '#games' %}
             {% set hero_secondary_text = portal_content.secondary_button or '进入下载中心' %}
-            {% set hero_secondary_link = '/download-center' %}
+            {% set hero_secondary_link = portal_content.secondary_link or '/download-center' %}
             <section class="hero overflow-hidden rounded-[36px] px-6 py-8 shadow-[0_30px_80px_rgba(31,35,64,0.18)] sm:px-10 lg:px-12 lg:py-12">
                 <div class="relative z-10 grid items-center gap-10 lg:grid-cols-[1.02fr_0.98fr]">
                     <div>
                         <div class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-4 py-2 text-sm font-bold text-white">
                             <span class="h-2.5 w-2.5 rounded-full bg-emerald-300 shadow-[0_0_14px_rgba(110,231,183,0.95)]"></span>{{ hero_badge }}
                         </div>
-                        <h1 class="font-display mt-5 max-w-3xl text-5xl leading-[0.94] text-white sm:text-6xl lg:text-7xl">{{ hero_title|replace('\n', '<br>')|safe }}</h1>
+                        <h1 class="font-display mt-5 max-w-3xl text-5xl leading-[0.94] text-white sm:text-6xl lg:text-7xl">{{ hero_title|e|replace('\n', '<br>'|safe) }}</h1>
                         <p class="mt-6 max-w-2xl text-base leading-8 text-white/90 sm:text-lg">{{ hero_desc }}</p>
                         <div class="mt-8 flex flex-wrap gap-4">
                             <a href="{{ hero_primary_link }}" class="inline-flex items-center gap-2 rounded-full bg-amber-300 px-6 py-4 text-sm font-extrabold text-slate-900 shadow-lg shadow-amber-300/30">

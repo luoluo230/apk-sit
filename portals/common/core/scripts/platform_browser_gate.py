@@ -396,7 +396,7 @@ def main(out):
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root, sync_playwright() as pw:
         password = secrets.token_urlsafe()
-        app, db = isolated_site(Path(root), password)
+        app, db = isolated_site(Path(root), password, portal_mode="all" if "--editor-home" in sys.argv else "admin")
         from config import Config
         Config.DOCS_ATTACHMENTS_DIR = str(Path(root) / "attachments")
         Config.WORKSPACE_BASE_DIR = str(Path(root) / "workspaces")
@@ -428,6 +428,10 @@ def main(out):
             if "--favorites" in sys.argv:
                 from favorite_browser_cases import check_favorites
                 check_favorites(page, base, password, out)
+                return
+            if "--editor-home" in sys.argv:
+                from editor_layout_cases import check_home
+                check_home(page, base, out)
                 return
             if "--editor" in sys.argv:
                 check_editor(page, base, out)

@@ -116,3 +116,55 @@ def check_layout(page, out):
     for body in inline:
         subprocess.run(["node", "--check", "-"], input=body, encoding="utf-8", check=True)
     print("Editor flow, move, hide, restore, clone, delete, pointer drag, resize, Z0, invalid saves and six widths PASS", flush=True)
+
+
+def check_home(page, base, out):
+    """Use the combined deployment to read the actual homepage after saving."""
+    page.route("https://**/*", lambda route: route.abort())
+    url = base + "/admin/site-config/editor/dev"
+    assert page.goto(url).ok
+    assert page.locator("#module_type").input_value() == "hero"
+    assert page.locator("#hero_title").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
+    page.fill("#primary_link", "/docs")
+    page.fill("#secondary_link", "/dashboard")
+    page.fill("#primary_button", "查看文档")
+    page.fill("#secondary_button", "分析看板")
+    page.fill("#module_title", "首页配置验收")
+    for mode in ("flow", "visual"):
+        page.select_option("#layoutMode", mode)
+        with page.expect_response(url + "/save") as saved:
+            page.click("#saveLayoutBtn")
+        assert saved.value.ok
+        data = saved.value.request.post_data_json
+        assert data["primary_link"] == "/docs" and data["secondary_link"] == "/dashboard"
+        page.goto(base + "/")
+        assert ("portal-visual-hero" in page.content()) == (mode == "visual"), page.url
+        assert "首页配置验收" in page.inner_text("body")
+        for name, path in (("查看文档", "/docs"), ("分析看板", "/dashboard")):
+            link = page.get_by_role("link", name=name, exact=True)
+            assert link.get_attribute("href") == path
+            with page.expect_navigation() as target:
+                link.click()
+            assert target.value.ok and page.url == base + path
+            page.goto(base + "/")
+        page.screenshot(path=out / ("home-" + mode + ".png"))
+        page.goto(url)
+        assert page.input_value("#primary_link") == "/docs"
+        assert page.input_value("#secondary_link") == "/dashboard"
+    page.fill("#module_cta_text", "进入工作台")
+    page.fill("#module_cta_link", "/admin")
+    with page.expect_response(url + "/save") as saved:
+        page.click("#saveLayoutBtn")
+    assert saved.value.ok
+    page.goto(base + "/")
+    assert page.locator(".portal-visual-hero a").first.get_attribute("href") == "/admin"
+    page.goto(url)
+    page.fill("#secondary_link", "//example.invalid")
+    with page.expect_response(url + "/save") as invalid:
+        page.click("#saveLayoutBtn")
+    assert invalid.value.status == 400
+    page.locator("#saveStatus").get_by_text("站内路径", exact=False).wait_for()
+    assert page.input_value("#secondary_link") == "//example.invalid"
+    page.reload()
+    assert page.input_value("#secondary_link") == "/dashboard"
+    print("Editor flow and visual homepage links, module override, invalid input and reload PASS", flush=True)

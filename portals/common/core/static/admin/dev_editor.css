@@ -1,23 +1,57 @@
-body {margin:0;font-family:system-ui,"Microsoft YaHei",sans-serif}
-header>div, main {max-width:1800px;margin:auto}
-header>div, .editor-layout .flex {flex-wrap:wrap}
-.editor-layout {grid-template-columns:minmax(0,1fr)}
-.editor-layout > *, .editor-layout .flex > * {min-width:0;max-width:100%}
-.glass-panel {border-radius:28px;overflow-wrap:anywhere}
-button, input, textarea, select {font:inherit;max-width:100%;min-width:0}
-button, header a {cursor:pointer;border:1px solid #ffffff26}
-header a[href], .module-item, #moduleInspector button, #cloneModuleBtn, .editor-order button {
-    color:#f1f5f9;background:rgba(255,255,255,.05);text-decoration:none
+body {margin:0;background:#0e172b;color:#f0f5ff;font:14px/22px "Microsoft YaHei",sans-serif}
+header>div,main {max-width:1800px;margin:auto}
+body>header[class] {background:#111d36;border:0;border-bottom:1px solid #283852}
+body>header>div[class] {min-height:95px;padding:12px 32px;flex-wrap:wrap}
+body main[class] {padding:24px}
+header small {font:13px/22px "Microsoft YaHei",sans-serif;color:#aebfda}
+header h1,.editor-layout h2 {margin:0;font:bold 24px/32px "Microsoft YaHei",sans-serif;color:inherit}
+.editor-layout h2 {font-size:18px;line-height:26px}
+.editor-layout {grid-template-columns:minmax(0,1fr);gap:24px}
+.editor-layout .flex {flex-wrap:wrap}
+.editor-layout > *, .editor-layout .flex > *,header>div>* {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.editor-layout .glass-panel {border-radius:12px;overflow-wrap:anywhere;background:#142039;border:1px solid #2a3956;padding:24px;box-shadow:none;backdrop-filter:none}
+button,input,textarea,select {font:inherit;max-width:100%;min-width:0}
+button,header a,summary {cursor:pointer}
+header a[href],#saveLayoutBtn,#moduleInspector button,.library-button,.editor-jump {
+    display:inline-flex;align-items:center;justify-content:center;min-height:40px;color:#ecf3ff;background:#0f192d;
+    font:inherit;font-weight:bold;border-radius:8px;padding:0 14px;border:1px solid #354563;text-decoration:none;box-shadow:none
 }
-#deleteModuleBtn {background:#701a35;color:#ffe4e6}
+#saveStatus {font-size:13px;max-width:240px}
+#saveLayoutBtn {background:#2059d3;color:white;border-color:#2059d3}
+#moduleInspector #deleteModuleBtn {background:#701a35;color:#ffe4e6}
 button:disabled {opacity:.45;cursor:not-allowed}
-button:not(:disabled):hover, header a:hover {border-color:#a5b4fc}
+button:not(:disabled):hover,header a:hover,.editor-jump:hover {border-color:#a5b4fc;filter:brightness(1.12)}
 :focus-visible {outline:2px solid #a5b4fc;outline-offset:2px}
-.module-item {width:100%;display:block;text-align:left;margin-top:10px;overflow-wrap:anywhere}
-.module-item .rounded-full {background:#ffffff1a}
-#moduleList .is-inactive {color:#fbbf24}
-.editor-order {display:flex;gap:8px;margin-top:14px}
-.editor-order button {padding:7px 14px;border-radius:16px;font-size:13px}
+#moduleList {display:grid;gap:10px;margin-top:18px}
+#moduleList .module-item {
+    display:flex;align-items:center;gap:12px;width:100%;min-height:48px;border:1px solid transparent;border-radius:8px;
+    text-align:left;background:#1c2b47;color:#d4dff3;padding:8px 14px;margin:0;overflow-wrap:anywhere
+}
+.module-item::before {content:"";flex:none;width:20px;height:20px;background:currentColor;mask:url(../project_ui/svg/global_menu.svg) center/contain no-repeat}
+#moduleList .module-item:hover {border-color:#a5b4fc}
+#moduleList .module-item.is-active {background:#224586;border-color:#5589ed;color:white}
+#moduleList .is-inactive {color:#fbbf24;white-space:nowrap;font-size:12px;margin-left:auto}
+.library-grid {display:grid;gap:10px;margin-top:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.library-button {justify-content:flex-start;font-weight:400}
+.editor-jump {margin:16px 0 24px}
+.editor-config-heading,.editor-order {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.editor-config-heading {justify-content:space-between;margin-bottom:11px}
+.editor-config-heading h2 {margin-bottom:18px}
+.editor-fields {display:grid;gap:11px}
+.panel-label {margin-bottom:7px;color:#aebfda;font:13px/22px "Microsoft YaHei",sans-serif;letter-spacing:normal;text-transform:none}
+.portal-input,.portal-select,.portal-textarea {display:block;background:#0f192d;border:1px solid #354563;color:#ecf3ff;border-radius:8px;font:inherit;padding:8px 14px;height:40px}
+.portal-textarea {resize:vertical;min-height:40px;max-height:280px;height:auto;field-sizing:content}
+#module_description {height:auto;min-height:40px}
+#moduleInspector {margin-top:29px}
+#moduleInspector>*+*,.panel-block+.panel-block {margin-top:11px}
+.editor-fields>.panel-block+.panel-block,.editor-advanced .grid>.panel-block,.glass-panel .grid>.panel-block {margin-top:0}
+.editor-note {font-size:13px;color:#bfcef0;background:#1e3151;padding:10px;border-radius:8px}
+.editor-advanced {margin-top:24px}
+.editor-advanced summary {color:#bfcef0;font-weight:bold;padding:8px 0}
+.editor-advanced .portal-textarea {height:84px}
+.portal-select[multiple] {height:130px}
+#moduleInspector .grid {gap:10px;margin-block:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))}
+#moduleInspector .grid>* {min-width:0}
 .editor-canvas.is-flow {display:flex;flex-direction:column;min-height:auto}
 .editor-canvas.is-flow .editor-card {min-height:240px;cursor:pointer}
 .editor-canvas.is-flow .resize-handle {display:none}
@@ -39,7 +73,8 @@ button:not(:disabled):hover, header a:hover {border-color:#a5b4fc}
     .editor-layout .md\:grid-cols-2 {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(min-width:1281px) {
-    .editor-layout {grid-template-columns:280px minmax(0,1fr) 360px;align-items:start}
+    .editor-layout>*>.glass-panel:first-child {min-height:756px}
+    .editor-layout {grid-template-columns:256px minmax(0,1fr) 340px;align-items:start}
 }
 @media(max-width:1024px) {
     .editor-card {cursor:pointer}
@@ -48,5 +83,9 @@ button:not(:disabled):hover, header a:hover {border-color:#a5b4fc}
 @media(max-width:540px) {
     .editor-layout .grid-cols-3,.editor-layout .grid-cols-2 {grid-template-columns:minmax(0,1fr)}
     .editor-layout .glass-panel {padding:14px}
-    header>div {gap:12px}
+    body>header>div[class] {padding:14px;gap:12px}
+    body main[class] {padding:14px}
+    #saveStatus {width:100%;max-width:none}
+    header a[href],#saveLayoutBtn {padding:0 10px;font-size:13px}
+    #moduleInspector .grid {grid-template-columns:minmax(0,1fr)}
 }

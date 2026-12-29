@@ -59,6 +59,8 @@ DEFAULT_DEV_PORTAL = {
     "hero_title": "打造让玩家\n一眼记住的游戏世界",
     "hero_description": "用更成熟的视觉包装、内容运营与发布链路，承接 Android / iOS 游戏产品、版本节奏和玩家社区。",
     "primary_button": "查看游戏",
+    "primary_link": "",
+    "secondary_link": "",
     "secondary_button": "进入下载中心",
     "workspace_badge": "Studio Workspace",
     "workspace_title": "为项目、运营与发布准备的统一工作台。",
@@ -103,8 +105,19 @@ def get_player_portal_content():
     return _sanitize_portal_media_fields(merged)
 
 
+def valid_home_link(value):
+    if not isinstance(value, str) or len(value) > 2048:
+        return False
+    if any(ord(ch) < 32 or ch.isspace() or ch == "\\" for ch in value):
+        return False
+    return not value or value.startswith("#") or (value.startswith("/") and not value.startswith("//"))
+
+
 def get_dev_portal_content():
     merged = _merge(DEFAULT_DEV_PORTAL, load_json(DEV_PORTAL_FILE, DEFAULT_DEV_PORTAL))
+    for key in ("primary_link", "secondary_link"):
+        if not valid_home_link(merged[key]):
+            merged[key] = ""
     return _sanitize_portal_media_fields(merged)
 
 

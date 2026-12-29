@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, Tuple
 
 from repositories.admin import site_config_repo
+from services.portal_content import valid_home_link
 from services.media_library import normalize_local_media_url, normalize_local_media_urls
 
 
@@ -13,10 +14,18 @@ def save_company(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     return {"ok": True}, 200
 
 
+def _valid_buttons(payload):
+    return isinstance(payload, dict) and all(
+        valid_home_link(payload.get(key, "")) for key in ("primary_link", "secondary_link")
+    )
+
+
 def save_portal(portal_kind: str, payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     if portal_kind == "player":
         site_config_repo.save_player_portal(payload)
     elif portal_kind == "dev":
+        if not _valid_buttons(payload):
+            return {"error": "首页按钮链接请填写站内路径或锚点"}, 400
         site_config_repo.save_dev_portal(payload)
     else:
         return {"error": "未知官网类型"}, 400
@@ -30,6 +39,8 @@ def save_visual_editor(portal_kind: str, payload: Dict[str, Any], normalize_modu
     if portal_kind == "dev":
         if not isinstance(payload, dict) or payload.get("layout_mode", "visual") not in ("visual", "flow"):
             return {"error": "请选择有效布局模式"}, 400
+        if not _valid_buttons(payload):
+            return {"error": "首页按钮链接请填写站内路径或锚点"}, 400
         raw = payload.get("home_modules")
         if not isinstance(raw, list) or not raw:
             return {"error": "至少保留一个模块"}, 400
@@ -66,6 +77,8 @@ def save_visual_editor(portal_kind: str, payload: Dict[str, Any], normalize_modu
         "nav_download",
         "hero_badge",
         "primary_button",
+        "primary_link",
+        "secondary_link",
         "secondary_button",
         "workspace_badge",
         "workspace_title",
