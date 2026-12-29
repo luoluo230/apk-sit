@@ -3,7 +3,7 @@
 
 import os
 
-from flask import abort, redirect, request
+from flask import abort, current_app, has_app_context, redirect, request
 
 from config import Config
 
@@ -60,9 +60,22 @@ _MODE_ALIASES = {
 }
 
 
+def portal_setting(key, default=None):
+    if has_app_context() and key in current_app.config:
+        return current_app.config[key]
+    return getattr(Config, key, default)
+
+
+def normalize_portal_mode(value):
+    raw = str(value or "all").strip().lower()
+    if raw not in _MODE_ALIASES:
+        raise ValueError(f"Unsupported APP_PORTAL_MODE: {raw}")
+    return _MODE_ALIASES[raw]
+
+
 def current_portal_mode():
-    raw = (os.getenv("APP_PORTAL_MODE") or getattr(Config, "PORTAL_MODE", "all") or "all").strip().lower()
-    return _MODE_ALIASES.get(raw, raw)
+    configured = os.getenv("APP_PORTAL_MODE") or Config.PORTAL_MODE
+    return normalize_portal_mode(portal_setting("APP_PORTAL_MODE", configured))
 
 
 def _host_matches(configured_host):
@@ -86,19 +99,19 @@ def _matches_prefix(path, prefixes):
 
 def _host_guard_for_mode(mode):
     if mode == "player":
-        return getattr(Config, "PLAYER_DOMAIN", "") or ""
+        return portal_setting("PLAYER_DOMAIN", "") or ""
     if mode == "forum":
-        return getattr(Config, "FORUM_DOMAIN", "") or ""
+        return portal_setting("FORUM_DOMAIN", "") or ""
     if mode == "admin":
-        return getattr(Config, "ADMIN_DOMAIN", "") or ""
+        return portal_setting("ADMIN_DOMAIN", "") or ""
     return ""
 
 
 def _default_admin_base():
-    configured = (getattr(Config, "ADMIN_PUBLIC_URL", "") or "").strip().rstrip("/")
+    configured = (portal_setting("ADMIN_PUBLIC_URL", "") or "").strip().rstrip("/")
     if configured:
         return configured
-    return f"http://127.0.0.1:{getattr(Config, 'ADMIN_PORT', 5003)}"
+    return f"http://127.0.0.1:{portal_setting('ADMIN_PORT', 5003)}"
 
 
 def _forward_to_admin(path):

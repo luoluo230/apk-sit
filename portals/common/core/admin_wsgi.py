@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-"""Admin portal WSGI entry (split bundle / production)."""
+"""Standalone admin portal WSGI entry."""
+from services.application import create_app
+from utils import setup_logging
 
-import os
-
-os.environ.setdefault("APP_PORTAL_MODE", "admin")
-
-from app_new import app  # noqa: E402
+setup_logging()
+app = create_app({"APP_PORTAL_MODE": "admin"})

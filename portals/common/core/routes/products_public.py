@@ -24,7 +24,7 @@ from models.data import (
 from services.company_profile import get_company_profile
 from services.media_library import normalize_local_media_url, normalize_local_media_urls
 from services.player_content import get_active_welfare, get_forum_posts, get_latest_news
-from services.portal import current_portal_mode
+from services.portal import current_portal_mode, portal_setting
 from services.product_downloads import product_brand, product_downloads
 from services.portal_content import (
     DEFAULT_DEV_PORTAL,
@@ -54,11 +54,11 @@ def _portal_links(project_id=""):
     admin_base = (project_urls.get("admin_public_url") or "").strip().rstrip("/")
 
     if not player_base and mode not in ("player", "all"):
-        player_base = f"http://127.0.0.1:{getattr(Config, 'PLAYER_PORT', 5004)}"
+        player_base = f"http://127.0.0.1:{portal_setting('PLAYER_PORT', 5004)}"
     if not admin_base and mode not in ("admin", "all"):
-        admin_base = f"http://127.0.0.1:{getattr(Config, 'ADMIN_PORT', 5003)}"
+        admin_base = f"http://127.0.0.1:{portal_setting('ADMIN_PORT', 5003)}"
     if not forum_base and mode not in ("forum", "all"):
-        forum_base = f"http://127.0.0.1:{getattr(Config, 'FORUM_PORT', 5005)}"
+        forum_base = f"http://127.0.0.1:{portal_setting('FORUM_PORT', 5005)}"
 
     def _join(base, path):
         return (base + path) if base else path

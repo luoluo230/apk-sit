@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 
-from flask import Flask, jsonify, redirect, render_template, request, session
+from flask import Flask, jsonify, redirect, request, session
 
 from config import Config, load_dotenv
 from utils import setup_logging
@@ -15,16 +15,13 @@ logger = setup_logging()
 
 
 def create_baas_app() -> Flask:
-    os.environ.setdefault("BAAS_STANDALONE", "1")
-    os.environ.setdefault("PORTAL_SERVER_FRAMEWORKS", "baas")
-    os.environ.setdefault("APP_PORTAL_MODE", "admin")
-
     _core_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     app = Flask(
         __name__,
         template_folder=os.path.join(_core_dir, "templates"),
         static_folder=os.path.join(_core_dir, "static"),
     )
+    app.config.update(BAAS_STANDALONE=True, PORTAL_SERVER_FRAMEWORKS="baas", APP_PORTAL_MODE="admin")
     app.secret_key = Config.get_secret_key()
     app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
     app.config["BAAS_PUBLIC_MAX_BODY_BYTES"] = int(os.getenv("BAAS_PUBLIC_MAX_BODY_BYTES") or str(1024 * 1024))

@@ -1,7 +1,6 @@
 """P7-03 player download routing, authorization and accounting on a disposable database."""
 
 import logging
-import sys
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -125,6 +124,6 @@ def test_internal_access_limits(portal, monkeypatch):
         assert ("内部测试下载" in body) == (user == "viewer")
         assert ("/download/star_1.2.4.ipa" in body) == (user == "viewer")
     assert client.get("/download/star_1.2.4.ipa").data == b"ios"
-    monkeypatch.setenv("APP_PORTAL_MODE", "player")
+    monkeypatch.setitem(portal.config, "APP_PORTAL_MODE", "player")
     assert "内部测试下载" not in client.get("/product/empty").text
     assert client.get("/download/star_1.2.4.ipa").status_code == 404

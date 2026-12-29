@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 
-from flask import g, jsonify, request, session
+from flask import current_app, g, jsonify, request, session
 
 from models.data import projects_db
 from routes.baas.access import baas_service_required, project_access_required
@@ -66,9 +66,7 @@ def register_baas_qualify_routes(bp) -> None:
         use_local = bool(body.get("use_local_app"))
         http = None
         if use_local:
-            from app_new import app
-
-            http = FlaskClientAdapter(app.test_client())
+            http = FlaskClientAdapter(current_app.test_client())
             base_url = "http://local.test"
         report = run_contract(
             base_url=base_url,
@@ -105,9 +103,7 @@ def register_baas_qualify_routes(bp) -> None:
         proj = projects_db.get(project_id) or {}
         flask_client = None
         if body.get("use_local_app"):
-            from app_new import app
-
-            flask_client = app.test_client()
+            flask_client = current_app.test_client()
             base_url = "http://local.test"
         duration_override = body.get("duration_override")
         report = run_load(

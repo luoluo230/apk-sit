@@ -11,30 +11,27 @@ CORE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'common
 if CORE_DIR not in sys.path:
     sys.path.insert(0, CORE_DIR)
 
-os.environ['APP_PORTAL_MODE'] = 'admin'
-os.environ['APK_PORT'] = os.getenv('ADMIN_PORT', os.getenv('APK_PORT', '5003'))
-os.environ['ENABLE_DOWNLOAD_FILE_SERVICE'] = 'true'
-os.environ['ENABLE_BACKGROUND_SCHEDULER'] = 'true'
-os.environ['RUNTIME_ENTRYPOINT'] = 'portals/intranet/wsgi.py'
-os.environ['RUNTIME_ENTRY_VERSION'] = '2026-05-23-3folder-contract-v1'
-
-from app_new import app  # noqa: E402,F401
-from utils import setup_logging  # noqa: E402
+from services.application import create_app
+from utils import setup_logging
 
 logger = setup_logging()
-logger.info('ENTRYPOINT_SIGNATURE portal=%s port=%s entry=%s version=%s ts=%s',
-            os.environ.get('APP_PORTAL_MODE'),
-            os.environ.get('APK_PORT'),
-            os.environ.get('RUNTIME_ENTRYPOINT'),
-            os.environ.get('RUNTIME_ENTRY_VERSION'),
+app = create_app({
+    "APP_PORTAL_MODE": "admin",
+    "APK_PORT": os.getenv("ADMIN_PORT") or os.getenv("APK_PORT") or "5003",
+    "RUNTIME_ENTRYPOINT": "portals/intranet/wsgi.py",
+    "RUNTIME_ENTRY_VERSION": "2026-05-23-3folder-contract-v1",
+})
+logger.info("ENTRYPOINT_SIGNATURE portal=%s port=%s entry=%s version=%s ts=%s",
+            app.config["APP_PORTAL_MODE"], app.config["APK_PORT"],
+            app.config["RUNTIME_ENTRYPOINT"], app.config["RUNTIME_ENTRY_VERSION"],
             datetime.utcnow().isoformat())
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--port', type=int, default=int(os.getenv('APK_PORT', '5003')))
+    parser.add_argument('--port', type=int, default=int(app.config["APK_PORT"]))
     args = parser.parse_args()
-    os.environ['APK_PORT'] = str(args.port)
+    app.config["APK_PORT"] = str(args.port)
     app.run(host=os.getenv('APK_HOST', '0.0.0.0'), port=args.port, debug=False)
 
 

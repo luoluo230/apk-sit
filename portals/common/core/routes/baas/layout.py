@@ -8,13 +8,14 @@ import os
 from flask import render_template, request, session
 
 from models.data import projects_db
+from services.portal import portal_setting
 from services.ui_assets import PLATFORM_ASSET_VERSION
 
 BAAS_SHELL_ASSET_VER = BAAS_CONSOLE_ASSET_VER = PLATFORM_ASSET_VERSION
 
 
 def is_baas_standalone() -> bool:
-    return str(os.getenv("BAAS_STANDALONE") or "").strip().lower() in ("1", "true", "yes")
+    return str(portal_setting("BAAS_STANDALONE", os.getenv("BAAS_STANDALONE")) or "").strip().lower() in ("1", "true", "yes")
 
 
 def _baas_csrf_token() -> str:

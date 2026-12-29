@@ -5,7 +5,6 @@ import os
 import re
 from difflib import SequenceMatcher
 
-from config import Config
 from repositories.admin import users_repo as _users_repo
 from repositories.registry._proxies import ProjectsDbProxy
 from repositories.registry.accessors import get_project, has_project, list_projects, mirror_projects_json
@@ -87,17 +86,19 @@ def normalize_public_url(value):
 
 def get_project_portal_urls(project_ref=''):
     """Resolve project-level portal domains with global config fallback."""
+    from services.portal import portal_setting
+
     project_id, project = get_project_record(project_ref)
     project = project or {}
     player_public_url = normalize_public_url(project.get('player_public_url'))
     forum_public_url = normalize_public_url(project.get('forum_public_url'))
     admin_public_url = normalize_public_url(project.get('admin_public_url'))
     if not player_public_url:
-        player_public_url = normalize_public_url(getattr(Config, 'PLAYER_PUBLIC_URL', ''))
+        player_public_url = normalize_public_url(portal_setting('PLAYER_PUBLIC_URL', ''))
     if not forum_public_url:
-        forum_public_url = normalize_public_url(getattr(Config, 'FORUM_PUBLIC_URL', ''))
+        forum_public_url = normalize_public_url(portal_setting('FORUM_PUBLIC_URL', ''))
     if not admin_public_url:
-        admin_public_url = normalize_public_url(getattr(Config, 'ADMIN_PUBLIC_URL', ''))
+        admin_public_url = normalize_public_url(portal_setting('ADMIN_PUBLIC_URL', ''))
     return {
         'project_id': project_id or '',
         'player_public_url': player_public_url,

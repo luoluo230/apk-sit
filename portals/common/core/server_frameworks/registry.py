@@ -74,7 +74,10 @@ _ALL_FLAGS = {"topology", "baas", "all", "topology_server", "casual_baas_server"
 
 
 def _parse_enabled_flags() -> Set[str]:
-    raw = str(os.getenv("PORTAL_SERVER_FRAMEWORKS") or "all").strip().lower()
+    from services.portal import portal_setting
+
+    configured = portal_setting("PORTAL_SERVER_FRAMEWORKS", os.getenv("PORTAL_SERVER_FRAMEWORKS"))
+    raw = str(configured or "all").strip().lower()
     if not raw or raw == "all":
         return {"topology", "baas"}
     parts = {p.strip() for p in raw.replace(";", ",").split(",") if p.strip()}
