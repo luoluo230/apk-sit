@@ -109,6 +109,10 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
         page.locator("#runtimeStatusPill").filter(has_text="运行中").wait_for()
         assert probe({"gateway": cluster["gateway"]})["gateway_ws"]
         print("Gateway UI running, interrupted, recovered PASS", flush=True)
+        if agent:
+            from online_agent_gate import restart_from_inspector
+            restart_from_inspector(page, base, agent, service_id, scope, cluster)
+            page.locator('[data-topology-left-tab="mode"]').click()
         toggle("stop")
         page.locator("#runtimeStatusPill").filter(has_text="已停止").wait_for(timeout=15000)
         print("Agent-owned Gateway lifecycle PASS" if agent else "Portal-owned Gateway lifecycle PASS", flush=True)

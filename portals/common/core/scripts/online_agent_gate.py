@@ -104,7 +104,7 @@ def verify_result(handle, action, service_id):
                     children.append(child)
             except psutil.NoSuchProcess:
                 pass
-        if action == "start" and service.get("pid") in [p.pid for p in children]:
+        if action in ("start", "restart") and [service.get("pid")] == [p.pid for p in children]:
             break
         if action == "stop" and not children and not service.get("pid"):
             break
@@ -113,3 +113,65 @@ def verify_result(handle, action, service_id):
         raise AssertionError(("Agent PID readback", action, service.get("status"), service.get("pid"), [p.pid for p in children]))
     print("ServerAgent action, job, actual child PID", action, job["job_id"], service.get("pid"), flush=True)
     return job["job_id"]
+
+
+def restart_from_inspector(page, base, handle, service_id, scope, cluster):
+    from playwright.sync_api import expect
+    from gameserver_cluster_gate import probe
+    from services.ops import helpers
+
+    def pid():
+        services = helpers._load_agent_registry_v2()[AGENT]["services"]
+        return next(s["pid"] for s in services if s["service_id"] == service_id)
+
+    previous = pid()
+    assert previous and psutil.Process(previous).ppid() == handle[0].pid
+    page.locator('[data-topology-left-tab="tools"]').click()
+    page.locator(f'[data-graph-node="{service_id}"]').click()
+    with page.context.expect_page() as opened:
+        page.click("#btnRestartNode")
+    tab = opened.value
+    api = base + "/api/ops-platform/actions/"
+    try:
+        expect(tab.locator("#actTargetKey")).to_have_value("topology:" + service_id)
+        expect(tab.locator("#actType")).to_have_value("restart")
+        tab.fill("#actTicket", "QA-LOCAL-RESTART")
+        tab.fill("#actApprover", "review-restart")
+        tab.fill("#actReason", "本机隔离网关重启验证")
+        with tab.expect_response(api + "approval") as approval:
+            tab.click("#btnCreateApproval")
+        assert approval.value.ok, approval.value.status
+        approve(page, base, approval.value.json()["approval_id"], "restart")
+        with tab.expect_response(api + "validate") as checked:
+            tab.click("#btnValidate")
+        assert checked.value.json()["approved"] and pid() == previous
+        with tab.expect_response(api + "execute") as executed:
+            tab.click("#btnExecute")
+            tab.get_by_role("button", name="确认执行", exact=True).click()
+        assert executed.value.ok, executed.value.status
+        request = executed.value.request.post_data_json
+        assert all(request[k] == v for k, v in scope.items())
+        job_id = executed.value.json()["data"]["job_id"]
+        expect(tab.locator("#execMeta")).to_contain_text("已入队")
+        expect(tab.locator("#execEvents")).to_contain_text(job_id)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            job = next(j for j in helpers._load_agent_jobs() if j["job_id"] == job_id)
+            if job["status"] not in ("PENDING", "RUNNING", "LEASED"):
+                break
+            tab.wait_for_timeout(300)
+        assert job["status"] == "SUCCESS", (job["status"], str(job.get("message"))[:130])
+        assert verify_result(handle, "restart", service_id) == job_id
+        assert pid() != previous and not psutil.pid_exists(previous)
+        tab.click('[data-ops-act-tab="queue"]')
+        tab.click("#btnRefreshQueue")
+        expect(tab.locator(".ops-queue-card").filter(has_text=job_id)).to_contain_text("成功")
+        for _ in range(30):
+            if probe({"gateway": cluster["gateway"]})["gateway_ws"]:
+                break
+            tab.wait_for_timeout(300)
+        else:
+            raise AssertionError("No gateway handshake after restart")
+        print("Approved inspector restart verified via queue, WS and PID", previous, "->", pid(), flush=True)
+    finally:
+        tab.close()

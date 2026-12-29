@@ -225,3 +225,9 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 
 - 04C/inspector11/queued.png 验证重启从画布进入动作页，审批和确认后只有一条任务。执行时中断队列读取，已入队回执仍保留，刷新后任务与事件编号相同。actions11/actions.png 检查预检时间与服务端响应相同，换单清除回执，发起审批保持待审批，六档宽度通过。与参考图对照，右栏状态、键值对和语义色已显示。实际状态、审批表、事件和文案仍有差异，严格对图 PARTIAL。
 - suite93.log 296 项及 5 个子用例通过，20 条弃用警告。notice10.log 在库存过滤变更后复测本机七节点、跨项目隔离、画布实写、两种部署公告、写入开关与网关停启、Unity 握手，隔离进程退出。实际运行与上述审批入队为两组独立测试。
+
+## 04C.3 本机在线 Agent 通过属性栏重启
+
+- 5ff0348 后将画布单节点操作与实际 ServerAgent 连通。04C/restart1.log 中可见控制台记录的是未退出的命令解释器 PID，非真实网关进程，退出后仍显示在线。首次临时目录未完全清除，相关控制台已关闭。
+- maclient 19d94ca7 直接启动服务程序，dotnet build ServerAgent.csproj 0 警告、0 错误。04C/restart2.log 使用隔离数据库、临时端口、真实 Chrome、独立审批会话，网关 gateway-cn-1 从画布启动为 PID 19724，属性栏重启 job-89e7cfb08a12452c 后 Agent 子进程为 37092。旧进程退出、队列成功、WebSocket 握手及随后停服清空 PID 均通过。七节点回读、公告、写入与断线、Unity 编辑器握手通过，隔离进程已退出。此项验证限定本机开发环境。
+- 复核命令为 scripts/isolated_gameserver_gate.py --server-bin <隔离构建目录> --agent-bin <新构建的ServerAgent.exe> --unity <Unity.exe> --canvas --broadcast <证据目录>。从门户 core 目录运行，使用本机 MongoDB、Redis 兼容服务、Chrome 和隔离工程。
