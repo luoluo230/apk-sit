@@ -488,9 +488,9 @@ def main(out):
             login(governance, base, password)
             governance.set_default_timeout(10000)
             check_governance(governance, tabs, base, out)
-            governance.close()
             from agent_scope_cases import check_agent_scope
-            check_agent_scope(page, tabs, base, out)
+            check_agent_scope(governance, tabs, base, out)
+            governance.close()
             check_sample(page, base, out)
             browser.close()
         finally:

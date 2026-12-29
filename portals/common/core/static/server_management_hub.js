@@ -14,6 +14,7 @@
     projects: [],
     editing: null,
     pollTimer: null,
+    cardRevision: 0,
     runtime: null,
   };
 
@@ -147,10 +148,13 @@
       var current = host.value || root.dataset.filterProject || lockedProject || '';
       host.innerHTML = host === sel ? '<option value="">全部项目</option>' : '';
       state.projects.forEach(function (p) {
+        if (host === formSel && !p.can_manage) return;
         host.innerHTML += '<option value="' + esc(p.id) + '">' + esc(p.name || p.id) + '</option>';
       });
       if (current) host.value = current;
     });
+    var create = document.getElementById('smCreateBtn');
+    if (create) create.disabled = !state.projects.some(function (project) { return project.can_manage; });
     var envEl = document.getElementById('smEnv');
     var statusEl = document.getElementById('smStatus');
     if (envEl && root.dataset.filterEnv) envEl.value = root.dataset.filterEnv;
@@ -164,14 +168,19 @@
   }
 
   function loadCards(silent) {
+    var revision = ++state.cardRevision;
     if (!silent) document.getElementById('smGrid').innerHTML = '<div class="ops-workspace-empty">正在加载…</div>';
     return api(endpointList(), { method: 'GET', headers: { 'Content-Type': 'application/json' } })
       .then(function (data) {
+        if (revision !== state.cardRevision) return;
         state.items = (data && data.items) || [];
         render();
         syncUrl();
       })
       .catch(function (e) {
+        if (revision !== state.cardRevision) return;
+        state.items = [];
+        renderMeta();
         document.getElementById('smGrid').innerHTML = '<div class="ops-workspace-empty">加载失败：' + esc(e.message) + '</div>';
       });
   }
@@ -258,6 +267,11 @@
     renderMeta();
     var host = document.getElementById('smGrid');
     host.innerHTML = state.items.length ? state.items.map(renderCard).join('') : '<div class="ops-workspace-empty">无匹配服务器</div>';
+    state.items.forEach(function (item, index) {
+      if (state.projects.some(p => p.id === item.project.id && p.can_manage)) return;
+      host.children[index].querySelectorAll('button[data-edit], button[data-toggle], button[data-delete]')
+        .forEach(button => { button.disabled = true; button.title = '当前项目仅可查看'; });
+    });
     host.querySelectorAll('[data-edit]').forEach(function (btn) {
       btn.addEventListener('click', function () { openEdit(btn.getAttribute('data-edit')); });
     });
@@ -299,10 +313,11 @@
     setIconPreview(iconUrl);
     var iconFile = document.getElementById('smIconFile');
     if (iconFile) iconFile.value = '';
-    form.env_key.value = item ? (item.env_key || 'development') : 'development';
+    form.env_key.value = item ? item.env_key : document.getElementById('smEnv').value || 'development';
     form.env_key.disabled = isEdit;
     if (lockedProject) form.project_id.value = lockedProject;
     else form.project_id.value = item ? ((item.project && item.project.id) || '') : (document.getElementById('smProject').value || '');
+    form.project_id.disabled = isEdit || !!lockedProject;
     document.querySelector('.sm-project-field').style.display = lockedProject ? 'none' : '';
     document.getElementById('smDialogFeedback').textContent = '';
     state.editing = item || null;
@@ -315,9 +330,12 @@
   }
 
   function detailPath(id) {
+    const item = state.editing?.id === id ? state.editing : state.items.find(row => row.id === id);
+    if (!item) throw new Error('该拓扑已失效，请重新选择');
+    const scope = '?' + new URLSearchParams({project_id: item.project.id, env_key: item.env_key});
     return state.tab === 'baas'
       ? '/api/server-management/baas-services/' + encodeURIComponent(id)
-      : '/api/server-management/topologies/' + encodeURIComponent(id);
+      : '/api/server-management/topologies/' + encodeURIComponent(id) + scope;
   }
 
   function openEdit(id) {
@@ -345,9 +363,10 @@
   function submitForm(ev) {
     ev.preventDefault();
     var form = ev.target;
+    const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled) return;
     var fb = document.getElementById('smDialogFeedback');
     var payload = {
-      name: form.name.value.trim(),
       description: form.description.value.trim(),
       icon_url: (document.getElementById('smIconUrl').value || defaultIconUrl()).trim(),
       env_key: form.env_key.value,
@@ -358,9 +377,11 @@
       ? (state.tab === 'baas' ? '/api/server-management/baas-services' : '/api/server-management/topologies')
       : detailPath(form.resource_id.value.trim());
     if (mode === 'create') {
+      payload.name = form.name.value.trim();
       if (state.tab === 'baas') payload.service_id = form.resource_id.value.trim();
       else payload.topology_id = form.resource_id.value.trim();
     }
+    submit.disabled = true;
     api(path, { method: mode === 'create' ? 'POST' : 'PATCH', body: JSON.stringify(payload) })
       .then(function (data) {
         if (data && data.api_secret) {
@@ -368,10 +389,17 @@
           loadCards();
           return;
         }
+        if (mode === 'create') {
+          document.getElementById('smEnv').value = payload.env_key;
+          document.getElementById('smProject').value = payload.project_id;
+          document.getElementById('smSearch').value = '';
+          document.getElementById('smStatus').value = '';
+        }
         closeDialog();
         loadCards();
       })
-      .catch(function (e) { fb.textContent = e.message; });
+      .catch(function (e) { fb.textContent = e.message; })
+      .finally(function () { submit.disabled = false; });
   }
 
   function bindEvents() {
@@ -418,7 +446,9 @@
 
   function startPoll() {
     if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = setInterval(function () { loadCards(true); }, 25000);
+    state.pollTimer = setInterval(function () {
+      if (!document.hidden && document.getElementById("smDialog").hidden) loadCards(true);
+    }, 25000);
   }
 
   var qualifyPanel = window.ServerManagementQualify
@@ -906,4 +936,18 @@
     startPoll();
   }
   loadBaasMonitor();
+  window.addEventListener("pagehide", function () {
+    clearInterval(state.pollTimer);
+    state.cardRevision++;
+    monitorRevision++;
+  });
+  window.addEventListener("pageshow", function (event) {
+    if (!event.persisted) return;
+    if (cardsMode) {
+      loadCards();
+      startPoll();
+    } else {
+      loadBaasMonitor();
+    }
+  });
 })();

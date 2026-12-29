@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import re
+
 from services.ops.agent_scope import job_in_scope, owned_by, same_scope
 from services.ops import shared_bootstrap as _boot
 
@@ -173,16 +175,17 @@ def _build_agent_detail(
             return False
         if not same_scope({"project_id": project_id, "env_key": env_key}, item):
             return False
-        if not item.get("project_id") or not (item.get("env_key") or item.get("env")):
-            return any(_value_contains_token(item, aid) for aid in member_agent_ids)
-        for key in ("agent_id", "node_id", "device_id", "host_ip", "service_id", "target", "desired_service_id", "desired_server_id"):
-            value = str(item.get(key) or "").strip()
-            if value and value in scope_tokens:
-                return True
-        for token in scope_tokens:
-            if _value_contains_token(item, token):
-                return True
-        return False
+        explicit = str(item.get("agent_id") or item.get("desired_agent_id") or "").strip()
+        if explicit:
+            return explicit in member_agent_ids
+        complete = item.get("project_id") and (item.get("env_key") or item.get("env"))
+        allowed = scope_tokens if complete else member_agent_ids
+        if complete:
+            for key in ("node_id", "device_id", "host_ip", "service_id", "target", "desired_service_id", "desired_server_id"):
+                if str(item.get(key) or "").strip() in allowed:
+                    return True
+        text = " ".join(str(item.get(key) or "") for key in ("message", "details", "title", "target"))
+        return any(re.search(r"(?<![\w.-])" + re.escape(token) + r"(?![\w.-])", text) for token in allowed)
 
     events: List[Dict[str, Any]] = []
     if want_events or _agent_detail_include_wants(include_set, "all"):

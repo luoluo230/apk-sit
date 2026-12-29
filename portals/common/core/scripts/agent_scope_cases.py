@@ -28,6 +28,9 @@ def check_agent_scope(admin, tabs, base, out):
         assert obj["status"] != "ONLINE" and not obj["last_seen"] and obj["env_key"] == owner["env_key"]
         _save_scope_agent_binding(tid, "same-node", aid)
         _save_scope_service_binding(tid, "same-node", "same-service")
+    from server_hub_cases import check_hub, check_events
+    check_hub(admin, tabs, base, out)
+    check_events(admin, tabs, base, out)
     post(admin, "agents/upsert", dict(data, agent_id="bad-port", port="bad", create_if_missing=True), 400)
     post(admin, "agents/cleanup-expired", {"project_id": "canvasqa"}, 400)
     post(admin, "agents/probe", dict(data, host_name="127.0.0.1", port=port+1), 409)

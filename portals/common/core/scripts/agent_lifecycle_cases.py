@@ -7,10 +7,10 @@ def check_lifecycle(tab, out):
            "/agent/detail?" in req.url else None)
     for resource in ("api", "agent_tables", "agent_panels", "agent_actions", "agent_detail", "agent_boot", "agent_logs"):
         url = tab.locator(f'script[src*="ops_platform_{resource}.js"]').get_attribute("src")
-        assert "20261229-lifecycle-1" in url, url
+        assert "20261229-lifecycle-2" in url, url
     for resource in ("services", "metrics", "charts"):
         url = tab.locator(f'script[src*="ops_platform_agent_{resource}.js"]').get_attribute("src")
-        assert "20261229-lifecycle-1" in url, url
+        assert "20261229-lifecycle-2" in url, url
     tab.locator("#detailMetaLine").get_by_text("开发环境", exact=False).wait_for(timeout=5500)
     assert "初始化失败" not in tab.inner_text("#detailFlash")
     assert tab.locator("#detailEditBtn").is_enabled()
@@ -38,8 +38,14 @@ def check_lifecycle(tab, out):
     with tab.expect_response(lambda r: "/services/logs?" in r.url) as retry:
         tab.click("#serviceLogRefresh")
     assert retry.value.status == 404
-    tab.fill("#serviceLogSearch", "取消检索")
-    tab.click("#serviceLogClose")
+    # Deliver input and dismissal within one browser task, before the debounce
+    # deadline even when the browser and the test runner are both under load.
+    tab.locator("#serviceLogSearch").evaluate("""input => {
+        input.value = '取消检索';
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+        document.getElementById('serviceLogClose').click();
+    }""")
+    tab.locator("#serviceLogModal").wait_for(state="hidden")
     tab.wait_for_timeout(550)
     assert len([url for url in calls if "/services/logs?" in url]) == 2
     # Keep the first real response pending while the operator dismisses the modal.

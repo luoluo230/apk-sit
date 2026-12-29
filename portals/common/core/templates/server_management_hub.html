@@ -68,7 +68,8 @@
     </div>
     <div class="sm-hub-meta" id="smMeta"></div>
     {% endif %}
-    <div class="sm-baas-monitor" id="smBaasMonitor"{% if not monitor_only %} hidden{% endif %}>
+    {% if monitor_only %}
+    <div class="sm-baas-monitor" id="smBaasMonitor">
       <section class="sm-mon-card">
         <div class="sm-mon-card-head">
           <div>
@@ -161,7 +162,7 @@
         </div>
       </form>
     </div>
-    {% if not monitor_only %}
+    {% else %}
     <div class="env-line-cards-wrap">
       <div class="env-line-cards sm-hub-grid" id="smGrid"><div class="ops-workspace-empty">正在加载…</div></div>
     </div>

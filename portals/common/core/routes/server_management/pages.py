@@ -15,6 +15,7 @@ from server_frameworks.registry import is_module_enabled
 def _hub_page_context(locked_project_id: str = ""):
     locked = str(locked_project_id or "").strip()
     from services.baas.project_nav_policy import hub_tab_flags
+    from services.server_mode import is_topology_project
 
     flags = hub_tab_flags(locked)
     show_topology = bool(flags.get("show_topology_tab")) and is_module_enabled("topology_server")
@@ -36,7 +37,8 @@ def _hub_page_context(locked_project_id: str = ""):
         "filter_status": str(request.args.get("status") or "").strip(),
         "filter_query": str(request.args.get("q") or "").strip(),
         "projects_json": [
-            {"id": pid, "name": str(row.get("name") or pid)}
+            {"id": pid, "name": str(row.get("name") or pid),
+             "can_manage": bool(can_edit_project(pid, session["user"]) and is_topology_project(pid))}
             for pid, row in sorted((projects_db or {}).items(), key=lambda x: str((x[1] or {}).get("name") or x[0]))
             if (not locked or locked == pid) and can_view_project(pid, session["user"])
         ],
@@ -50,10 +52,10 @@ def register_server_management_page_routes(bp) -> None:
         ctx = _hub_page_context("")
         content = _render_local_template("server_management_hub.html", **ctx)
         css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms1">'
+        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms2">'
         js = (
-            '<script src="/static/server_management_qualify.js?v=20261229-realms1"></script>'
-            '<script src="/static/server_management_hub.js?v=20261229-realms1"></script>'
+            '<script src="/static/server_management_qualify.js?v=20261229-realms2"></script>'
+            '<script src="/static/server_management_hub.js?v=20261229-realms2"></script>'
         )
         return _render_ops_page(
             content,
@@ -75,10 +77,10 @@ def register_server_management_page_routes(bp) -> None:
         ctx = _hub_page_context(pid)
         content = _render_local_template("server_management_hub.html", **ctx)
         css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms1">'
+        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms2">'
         js = (
-            '<script src="/static/server_management_qualify.js?v=20261229-realms1"></script>'
-            '<script src="/static/server_management_hub.js?v=20261229-realms1"></script>'
+            '<script src="/static/server_management_qualify.js?v=20261229-realms2"></script>'
+            '<script src="/static/server_management_hub.js?v=20261229-realms2"></script>'
         )
         return _render_ops_page(
             content,

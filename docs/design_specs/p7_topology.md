@@ -144,3 +144,9 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 复用现有项目壳、十一维清单与服务器管理卡片。服务模式决定拓扑或 BaaS 区服入口，读取、编辑、刷新和 GM 跳转均锁定当前项目及环境。只读账号不得编辑、轮换密钥或执行压测。保留状态语义色，表格在窄屏内独立滚动。加载及失败移除旧数据和链接。核对新开、修改容量、改名、取消、删除与真实读取结果，双标签跨环境隔离。无独立区服像素稿，功能结果与正式视觉分开记录。
 
 本机 Chrome 使用 scripts/gm_browser_gate.py --realms 在隔离进程中启动集成站点和独立 BaaS 监听端口，证据 04C/realm5.log、realm5/hub-reader.png、realm5/offline.png、suite64.log。/admin/projects/cloudcape/server-management 调用 /api/projects/cloudcape/baas/runtime-status、services/{id}/realms 和 qualify/status，均显式指定环境。双标签页、六档、四角色、增改删、取消、重复提交、失败刷新与真实回读通过。服务关闭后 health、ready、基础设施均失败，合格为 false。无报告显示未测。压测套件的本地 S 档合格样例另验任一探针失败时撤回合格。272 项回归及 5 个子测试通过。本项不代表生产承载能力。
+
+### 04C.3 拓扑服务器和告警 · 165d681
+
+沿用服务器卡片、Agent 告警表、十一维核对清单。查看者保留只读入口，禁用创建或改写。创建表单继承已选环境，修改和删除带项目、环境与拓扑，刷新后复核。告警级别严重、警告、提示分红、橙、蓝。按项目、环境、Agent 和逻辑设备筛选，显式 Agent 优先于同名服务或文本，历史无范围事件要求完整账号标识。核对跨环境、相近编号、重复提交、取消与拒绝反馈。
+
+本地 04C/canvas47.log、review47/manager-reader.png、review47/alerts-editor.png、realm6.log、suite66.log。GameServer 管理页六档、四角色，区服与拓扑分别渲染。创建继承测试环境，编辑只传可修改字段，刷新回显、禁用再启用、跨环境拒绝、删除取消及实际删除已验。agent/detail 的告警使用临时测试记录，明确 Agent、相似编号、同服务不同环境和历史独立标识分开验证，三级语义色不同。非成员 403。首次组合回归发现检索与关闭的测试调度跨过防抖时限、管理测试复用了画布标签页。改为同一浏览器事件循环输入并关闭检索，另用治理会话核对服务器，完整复跑通过。回归 282 项加 5 个子测试。

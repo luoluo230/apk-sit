@@ -82,7 +82,7 @@
         const content = humanizeEvent(item);
         return "" +
           "<tr>" +
-            "<td>" + esc(severityMap[severity] || "提示") + "</td>" +
+            '<td class="agent-event-level" data-level="' + esc(severity) + '">' + esc(severityMap[severity] || "提示") + "</td>" +
             "<td>" + esc(content) + "</td>" +
             "<td>" + esc(formatDate(item.time || item.updated_at || item.timestamp)) + "</td>" +
             "<td>" + renderStatusPill(item.status || item.state || "open", "event", item) + "</td>" +

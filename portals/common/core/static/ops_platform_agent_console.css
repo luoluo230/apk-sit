@@ -1901,3 +1901,7 @@ button {
 .agent-screen--detail .agent-log-lines:empty {
   display: none;
 }
+
+.agent-detail-page td.agent-event-level { color: #175cd3; font-weight: 600; }
+.agent-detail-page td.agent-event-level:is([data-level="warn"], [data-level="warning"]) { color: #b54708; }
+.agent-detail-page td.agent-event-level:is([data-level="critical"], [data-level="error"]) { color: #b42318; }

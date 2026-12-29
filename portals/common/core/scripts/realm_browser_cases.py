@@ -72,7 +72,7 @@ def check_scopes(browser, base, password, prod, dev, out):
         assert tab.locator("#smBaasMonitorBody .sm-kpi").filter(has_text="Health").locator(".val").inner_text() == "OK"
         assert tab.locator("#smBaasMonitorBody .sm-kpi").filter(has_text="Ready").locator(".val").inner_text() == "OK"
         assert tab.locator("#smQualifyBody .sm-qualify-check .sm-pill").all_inner_texts()[:2] == ["未测", "未测"]
-        assert "realms1" in tab.locator('script[src*="server_management_hub.js"]').get_attribute("src")
+        assert "realms2" in tab.locator('script[src*="server_management_hub.js"]').get_attribute("src")
         assert dev in tab.locator("#smOpenGm").get_attribute("href")
         assert "env_key=development" in tab.locator("#smOpenCasual").get_attribute("href")
         assert not tab.locator('a[href*="/cloudcape/agents"]').count()
