@@ -137,7 +137,17 @@ def sample(page, base, name, out, mode, repeat):
             assert record["zoom"] == 2
         record["overflow"] = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         started = page.evaluate("performance.now()")
-        if mode == "selection":
+        if mode == "directory":
+            field = page.locator("#userSearch")
+            record["rows"] = page.locator("#usersTable tr[data-username]").count()
+            for suffix in ("0000", "0999", "0420"):
+                username = "长中文账号验收测试" + suffix
+                field.fill(username)
+                assert page.locator("#usersTable tr[data-username]").count() == 1
+                assert page.locator("#usersTable tr").get_attribute("data-username") == username
+                field.fill("")
+                assert page.locator("#usersTable tr[data-username]").count() == record["rows"]
+        elif mode == "selection":
             cdp = page.context.new_cdp_session(page)
             cdp.send("Performance.enable")
             def metrics():
@@ -159,7 +169,9 @@ def sample(page, base, name, out, mode, repeat):
         record.update(page.evaluate("""() => {
             const res = performance.getEntriesByType('resource');
             return {resources:res.length, bytes:res.reduce((s,i)=>s+i.transferSize,0),
-                    scripts:res.filter(i=>i.initiatorType==='script').length};
+                    scripts:res.filter(i=>i.initiatorType==='script').length,
+                    requests:res.filter(i=>["fetch","xmlhttprequest"].includes(i.initiatorType))
+                        .map(i=>({path:new URL(i.name).pathname,ms:Math.round(i.duration)}))};
         }"""))
         if repeat == 0:
             target = out / f"{mode}-{name}.png"
@@ -192,12 +204,22 @@ def measure(browser, base, password, out, samples, profile):
     login.fill("[name=password]", password)
     with login.expect_navigation(wait_until="domcontentloaded"):
         login.press("[name=password]", "Enter")
+    if "directory" in profile:
+        csv = "username,password,role\n" + "".join(
+            f"长中文账号验收测试{i:04d},{secrets.token_urlsafe()},user\n" for i in range(1000))
+        login.goto(base + "/admin/users")
+        with login.expect_response("**/admin/users/import", timeout=60000) as event:
+            login.set_input_files("#importFile", {"name": "directory.csv", "mimeType": "text/csv",
+                                                  "buffer": csv.encode()})
+        result = event.value
+        assert result.ok and result.json()["created"] == 1000, result.status
     state = login.context.storage_state()
     login.close()
     rows = []
     for mode in profile:
-        for repeat in range(samples if mode in ("normal", "selection") else 1):
-            for name in (["topology"] if mode == "selection" else CASES):
+        for repeat in range(samples if mode in ("normal", "selection", "directory") else 1):
+            names = {"selection": ["topology"], "directory": ["accounts"]}.get(mode, CASES)
+            for name in names:
                 context = browser if mode == "zoom" else browser.new_context(
                     storage_state=state, viewport={"width": 1440, "height": 900})
                 page = context.new_page()
@@ -221,7 +243,7 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--core", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--samples", type=int, default=3)
-    parser.add_argument("--profile", nargs="+", choices=["normal", "slow", "zoom", "selection"], default=["normal", "slow", "zoom"])
+    parser.add_argument("--profile", nargs="+", choices=["normal", "slow", "zoom", "selection", "directory"], default=["normal", "slow", "zoom"])
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -246,6 +268,8 @@ def main():
             browser = pw.chromium.launch(channel="chrome")
             info = dict(version=browser.version, tracked_changes=subprocess.check_output(
                 ["git", "diff", "--name-only", "HEAD", "--", "."], text=True).splitlines(),
+                untracked=subprocess.check_output(
+                ["git", "ls-files", "--others", "--exclude-standard", "--", "."], text=True).splitlines(),
                 commit=subprocess.check_output(
                 ["git", "rev-parse", "HEAD"], text=True).strip(), projects=2, nodes=nodes)
             print(info, flush=True)

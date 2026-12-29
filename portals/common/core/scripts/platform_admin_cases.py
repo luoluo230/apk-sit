@@ -166,3 +166,109 @@ def check_platform_readback(page, peer, base, out, pid, username):
     post(page, "/admin/projects/update", {"id": pid, "member_change": member})
     assert peer.request.get(url).status == 403
     print("iOS group write, viewer readback, removal", flush=True)
+
+
+def check_directory(page, base, out):
+    from repositories.admin.users_repo import get_user
+    names = ["顾南", "周晓雨", "徐帆", "许安", "陆衡", "夏晨", "陈梦", "qa-'<样本>", *[f"验收{i}" for i in range(8)]]
+    for name in names:
+        post(page, "/admin/users/create", {"username": name, "password": secrets.token_urlsafe(),
+                                         "role": "user", "allowed_modules": ["projects", "docs"]})
+    post(page, "/admin/users/update", {"username": "夏晨", "disabled": True})
+    page.goto(base + "/admin/users")
+    table = page.locator("#usersTable")
+    rows = table.locator("tr[data-username]")
+    search = page.locator("#userSearch")
+    pager = page.locator(".account-pager")
+    pager.get_by_text("共 18 条").wait_for()
+    assert rows.count() == 8 and pager.get_by_label("上一页").is_disabled()
+    assert not table.locator('[data-username="admin"] button').count()
+    assert page.locator("#importFile").is_hidden()
+    page.screenshot(path=out / "directory.png")
+    for width in (1920, 1440, 1280, 1024, 768, 390, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        if width in (1440, 375):
+            if width == 1440:
+                print(page.evaluate("""() => ['.account-heading','.account-filter','.account-card',
+                    '.account-scroll th','.account-scroll td','.account-pager'].map(s => {
+                    const e=document.querySelector(s), r=e.getBoundingClientRect();
+                    return [s,r.x,r.y,r.width,r.height]})"""), flush=True)
+            summary = rows.last.locator("summary")
+            summary.click()
+            menu = rows.last.locator(".account-menu")
+            menu.wait_for()
+            page.wait_for_function("""() => document.querySelector('details[open] .account-menu')?.style.top""")
+            rect = menu.bounding_box()
+            assert rect["x"] >= 0 and rect["x"] + rect["width"] <= width and rect["y"] + rect["height"] <= 900, rect
+            page.screenshot(path=out / f"menu-{width}.png")
+            page.keyboard.press("Escape")
+            assert not menu.is_visible() and summary.evaluate("el => el === document.activeElement")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    pager.get_by_label("下一页").click()
+    assert rows.count() == 8
+    pager.get_by_label("下一页").click()
+    assert rows.count() == 2 and pager.get_by_label("下一页").is_disabled()
+    search.fill("普通用户")
+    assert rows.count() == 8 and pager.get_by_label("上一页").is_disabled()
+    search.fill("无匹配样本")
+    assert "没有匹配" in table.inner_text()
+    search.fill("qa-")
+    assert rows.count() == 1 and rows.locator("strong").inner_text() == names[7]
+    search.fill("")
+    delayed = []
+    url = "**/admin/users/get/**"
+    page.route(url, lambda route: delayed.append(route) if not delayed else route.continue_())
+    for name in names[:2]:
+        table.locator(f'[data-username="{name}"] [data-action="edit"]').click()
+        if name == names[0]:
+            page.wait_for_timeout(80)
+            assert delayed
+    page.locator("#editUserModal").wait_for()
+    with page.expect_response(url):
+        delayed[0].continue_()
+    page.wait_for_load_state("networkidle")
+    page.unroute(url)
+    assert page.locator("#editUserName").inner_text() == names[1]
+    page.check('#editModulesList input[value="reports"]')
+    with page.expect_response("**/admin/users/update") as response:
+        page.click('button[onclick="saveEditUser()"]')
+    assert response.value.ok
+    assert "reports" in get_user(names[1])["allowed_modules"]
+    assert "reports" not in get_user(names[0])["allowed_modules"]
+    page.route("**/admin/users/list", lambda route: route.abort(), times=1)
+    page.reload()
+    table.get_by_text("重试").click()
+    pager.get_by_text("共 18 条").wait_for()
+    print("Directory 7 widths, paging, menu, literal name, reversed reads, permission writeback and retry PASS", flush=True)
+
+    search.fill("顾南")
+    row = table.locator('[data-username="顾南"]')
+
+    def pick(action):
+        row.locator("summary").click()
+        row.locator(f'[data-action="{action}"]').click()
+
+    page.route("**/admin/users/update", lambda route: route.abort(), times=1)
+    pick("toggle")
+    page.locator(".p7-notice[role=alert]").get_by_text("关闭").first.wait_for()
+    assert not get_user(names[0]).get("disabled")
+    assert "正常" in row.inner_text()
+    page.locator(".p7-notice[role=alert]").get_by_text("关闭").first.click()
+    for disabled in (True, False):
+        with page.expect_response("**/admin/users/update") as changed:
+            pick("toggle")
+        assert changed.value.ok
+        row.get_by_text("停用" if disabled else "正常", exact=True).wait_for()
+        assert bool(get_user(names[0])["disabled"]) == disabled
+    pick("delete")
+    dialog = page.locator("dialog.p7-confirm")
+    assert names[0] in dialog.inner_text()
+    dialog.get_by_text("取消").click()
+    assert get_user(names[0])
+    pick("delete")
+    with page.expect_response("**/admin/users/delete/*") as removed:
+        dialog.get_by_role("button", name="删除", exact=True).click()
+    assert removed.value.ok and not get_user(names[0])
+    table.get_by_text("没有匹配", exact=False).wait_for()
+    print("Offline write rejected, disable, enable, cancel, delete and readback PASS", flush=True)

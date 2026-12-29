@@ -30,7 +30,7 @@ def check_account(page, base, password, out):
         page.click("#addUserForm button[type=submit]")
     assert created.value.ok, created.value.status
     page.fill("#userSearch", USER)
-    edit = page.locator(f'tr[data-username="{USER}"] button[onclick^="editUser"]')
+    edit = page.locator(f'tr[data-username="{USER}"] button[data-action="edit"]')
     edit.click()
     page.check('#editModulesList input[value="gm_ops"]')
     page.check('#editModulesList input[value="docs"]')
@@ -49,7 +49,7 @@ def check_account(page, base, password, out):
     page.reload()
     row = page.locator(f'tr[data-username="{USER}"]')
     row.locator("summary").click()
-    row.locator('button[onclick^="openResetPwd"]').click()
+    row.locator('button[data-action="password"]').click()
     replacement = secrets.token_urlsafe(22)
     page.fill("#resetPwdNew", replacement)
     with page.expect_response("**/admin/users/reset-password") as reset:
@@ -411,6 +411,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--accounts" in sys.argv:
+                from platform_admin_cases import check_directory
+                check_directory(page, base, out)
+                return
             if "--favorites" in sys.argv:
                 from favorite_browser_cases import check_favorites
                 check_favorites(page, base, password, out)

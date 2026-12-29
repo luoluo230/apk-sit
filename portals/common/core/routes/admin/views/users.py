@@ -2,22 +2,22 @@
 """Admin users management page template."""
 
 USERS_PAGE = '''
-<header class="pm-page-head">
-    <div class="pm-page-head-copy"><div>
-        <h1>成员</h1>
-        <p>管理平台账号、模块权限与高风险操作权限。</p>
-    </div></div>
-    <div class="pm-page-head-actions">
-        <button type="button" class="pm-btn pm-btn--primary" onclick="document.getElementById('addUserForm').classList.toggle('is-hidden')">添加用户</button>
-        <a class="pm-btn" href="/admin/users/export">导出 CSV</a>
-        <form id="importUserForm" class="inline" enctype="multipart/form-data">
-            <input type="file" name="file" accept=".csv" id="importFile" class="hidden">
-            <button type="button" class="pm-btn" onclick="document.getElementById('importFile').click()">批量导入</button>
+<link rel="stylesheet" href="/static/admin/accounts.css?v=20261230-2">
+<section class="account-directory" aria-labelledby="accountsTitle">
+<div class="account-heading">
+    <h1 id="accountsTitle">成员</h1>
+    <div class="account-tools">
+        <form id="importUserForm" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".csv" id="importFile" hidden>
+            <button type="button" onclick="document.getElementById('importFile').click()"><i class="upload"></i>批量导入</button>
         </form>
+        <a href="/admin/users/export"><i class="export"></i>导出 CSV</a>
+        <button type="button" class="add" aria-expanded="false" aria-controls="addUserForm"
+          onclick="this.setAttribute('aria-expanded', !document.getElementById('addUserForm').classList.toggle('is-hidden'))"><i></i>添加用户</button>
     </div>
-</header>
-<div class="pm-filter-bar">
-    <div class="pm-filter-search"><input type="text" id="userSearch" placeholder="搜索用户名、角色…"></div>
+</div>
+<div class="account-filter">
+    <input type="search" id="userSearch" aria-label="搜索用户名、角色" placeholder="搜索用户名、角色">
 </div>
 <div id="addUserForm" class="studio-config-panel is-hidden">
     <h3>添加用户</h3>
@@ -40,17 +40,21 @@ USERS_PAGE = '''
         </div>
     </form>
 </div>
-<div class="pm-table-panel overflow-x-auto">
-    <table class="pm-table">
+<div class="account-card">
+    <div class="account-scroll">
+    <table aria-label="平台成员">
         <thead>
             <tr>
                 <th>用户名</th><th>角色</th><th>模块权限</th><th>操作权限</th>
-                <th>状态</th><th>最后登录</th><th>创建时间</th><th>操作</th>
+                <th>状态</th><th>最后登录</th><th>操作</th>
             </tr>
         </thead>
         <tbody id="usersTable"></tbody>
     </table>
+    </div>
+    <nav class="account-pager" aria-label="成员分页" hidden></nav>
 </div>
+</section>
 <div id="editUserModal" class="pm-modal-root is-hidden" onclick="if(event.target===this) this.classList.add('is-hidden')">
     <div class="pm-modal-mask"></div>
     <div class="pm-modal pm-modal--720" onclick="event.stopPropagation()">
@@ -149,7 +153,8 @@ document.getElementById('importFile').onchange=function(){
     if(!this.files||!this.files[0]) return;
     var fd=new FormData();
     fd.append('file', this.files[0]);
-    fetch('/admin/users/import', { method:'POST', body: fd, credentials:'same-origin' }).then(function(r){ return r.json(); }).then(function(d){ alert(d.error||('导入完成：新增 '+d.created+' 人，跳过 '+d.skipped+' 条')); if(!d.error) loadUsers(); this.value=''; }.bind(this));
+    accountWrite('import', fd, d => '已导入 ' + d.created + ' 人，跳过 ' + d.skipped + ' 条',
+        document.querySelector('#importUserForm button')).finally(() => {this.value = '';});
 };
 function collectNewUserModules(){
     if(document.getElementById('newUserAllModules').checked) return ['*'];
@@ -158,50 +163,6 @@ function collectNewUserModules(){
 function collectNewUserScopes(){
     return Array.from(document.querySelectorAll('#newUserScopesList .new-scope-cb:checked')).map(function(c){ return c.value; });
 }
-var allUsersCache = [];
-function renderUsersTable(users){
-    var t=document.getElementById('usersTable');
-    var q=(document.getElementById('userSearch')||{}).value||'';
-    q=q.trim().toLowerCase();
-    var list = q ? users.filter(function(u){ return (u.username||'').toLowerCase().indexOf(q)>=0 || (u.role||'').toLowerCase().indexOf(q)>=0; }) : users;
-    var rows = list.map(function(u, i){
-        var roleKey = u.role || 'user';
-        var roleLabel = roleKey === 'super_admin' ? '超级管理员' : (roleKey === 'admin' ? '管理员' : '普通用户');
-        var roleHtml = '<span class="pm-role-tag pm-role-tag--'+roleKey+'">'+roleLabel+'</span>';
-        var permText = u.role==='user' ? (u.allowed_modules&&u.allowed_modules.indexOf('*')>=0 ? '全部(除用户管理)' : (u.allowed_modules||[]).join(', ') || '无') : '全部';
-        var scopeText = u.role==='user' ? ((u.allowed_scopes||[]).length ? (u.allowed_scopes||[]).map(function(s){ return (SCOPE_NAMES[s]||s).slice(0,8); }).join(', ') : '-') : '全部';
-        var status = u.disabled ? '<span class="pm-tag pm-tag--danger">已禁用</span>' : '<span class="pm-tag pm-tag--success">正常</span>';
-        var lastLoginStr = (u.last_login||'').slice(0,19).replace('T',' ') || '-';
-        var actions = [];
-        var isBootstrap = u.username === 'admin';
-        var isSelf = CURRENT_USER && u.username === CURRENT_USER;
-        if (!isBootstrap) {
-            actions.push('<button type="button" onclick="editUser(\\''+u.username+'\\')" class="pm-btn pm-btn--compact pm-btn--primary">权限</button>');
-            var more = ['<button type="button" onclick="openResetPwd(\\''+u.username+'\\')" class="pm-btn pm-btn--compact">重置密码</button>'];
-            if (!isSelf) {
-                more.push(u.disabled
-                    ? '<button type="button" onclick="toggleUser(\\''+u.username+'\\', false)" class="pm-btn pm-btn--compact">启用</button>'
-                    : '<button type="button" onclick="toggleUser(\\''+u.username+'\\', true)" class="pm-btn pm-btn--compact">禁用</button>');
-                more.push('<button type="button" onclick="deleteUser(\\''+u.username+'\\')" class="pm-btn pm-btn--compact pm-btn--danger">删除</button>');
-            } else {
-                more.push('<span class="studio-hint">当前账号不可禁用/删除</span>');
-            }
-            actions.push('<details class="pm-row-more"><summary>更多</summary><div class="pm-row-more-menu">'+more.join('')+'</div></details>');
-        } else {
-            actions.push('<span class="studio-hint">受保护</span>');
-        }
-        var dateStr = (u.created_at||'').slice(0,19).replace('T',' ');
-        return '<tr data-username="'+u.username+'"><td><strong>'+u.username+'</strong></td><td>'+roleHtml+'</td><td title="'+permText+'">'+permText+'</td><td title="'+((u.allowed_scopes||[]).join(', ')||scopeText)+'">'+scopeText+'</td><td>'+status+'</td><td>'+lastLoginStr+'</td><td>'+dateStr+'</td><td><div class="pm-table-actions">'+actions.join('')+'</div></td></tr>';
-    }).join('') || '<tr><td colspan="8"><div class="pm-placeholder-page"><h2>暂无成员</h2><p>点击右上角「添加用户」创建账号。</p></div></td></tr>';
-    t.innerHTML = rows;
-}
-function loadUsers(){
-    fetch('/admin/users/list').then(r=>r.json()).then(d=>{
-        allUsersCache = d.users||[];
-        renderUsersTable(allUsersCache);
-    });
-}
-var searchEl = document.getElementById('userSearch'); if(searchEl) searchEl.oninput = function(){ renderUsersTable(allUsersCache); };
 var resetPwdUsername = null;
 function openResetPwd(name){
     resetPwdUsername=name;
@@ -210,21 +171,31 @@ function openResetPwd(name){
     document.getElementById('resetPwdTip').classList.add('is-hidden');
     document.getElementById('resetPwdModal').classList.remove('is-hidden');
 }
-function genRandomPwd(){
-    var s='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-    var p='';
-    for(var i=0;i<12;i++) p+=s.charAt(Math.floor(Math.random()*s.length));
-    var el=document.getElementById('resetPwdNew');
-    el.value=p;
-    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(p).then(function(){ alert('已生成并复制到剪贴板：'+p); }); }
-    else { alert('已生成新密码（请手动复制）：'+p); }
+async function genRandomPwd(){
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const bytes = crypto.getRandomValues(new Uint8Array(Math.max(20, {{PASSWORD_MIN}})));
+    const password = Array.from(bytes, n => alphabet[n & 63]).join('');
+    document.getElementById('resetPwdNew').value = password;
+    try {
+        await navigator.clipboard.writeText(password);
+        PortalUI.notify('新密码已复制，请确认重置。');
+    } catch {
+        PortalUI.notify('剪贴板不可用，请手动复制新密码。', 'error');
+    }
     document.getElementById('resetPwdTip').classList.remove('is-hidden');
 }
 function submitResetPwd(){
     if(!resetPwdUsername) return;
     var pwd=document.getElementById('resetPwdNew').value.trim();
-    if(!pwd){ alert('请输入新密码'); return; }
-    fetch('/admin/users/reset-password', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username: resetPwdUsername, new_password: pwd })}).then(r=>r.json()).then(d=>{ alert(d.error||'密码已重置'); if(!d.error) { document.getElementById('resetPwdModal').classList.add('is-hidden'); loadUsers(); } });
+    if(!pwd){ PortalUI.notify('请输入新密码', 'error'); return; }
+    const name = resetPwdUsername;
+    accountWrite('reset-password', {username: name, new_password: pwd}, '密码已重置',
+        document.querySelector('#resetPwdModal .pm-btn--primary')).then(ok => {
+        if (ok && name === resetPwdUsername) {
+            document.getElementById('resetPwdModal').classList.add('is-hidden');
+            document.getElementById('resetPwdNew').value = '';
+        }
+    });
 }
 function addUser(e){ e.preventDefault();
     var role=document.getElementById('newRole').value;
@@ -234,7 +205,12 @@ function addUser(e){ e.preventDefault();
         var scopes=collectNewUserScopes();
         if(scopes.length) payload.allowed_scopes=scopes;
     }
-    fetch('/admin/users/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)}).then(r=>r.json()).then(d=>{ alert(d.error||'添加成功'); if(!d.error) { loadUsers(); document.getElementById('addUserForm').classList.add('is-hidden'); } });
+    accountWrite('create', payload, '添加成功', e.submitter).then(ok => {
+        if (!ok) return;
+        document.getElementById('addUserForm').classList.add('is-hidden');
+        document.querySelector('.account-tools .add').setAttribute('aria-expanded','false');
+        document.getElementById('newPassword').value = '';
+    });
     return false;
 }
 var editingUsername = null;
@@ -243,11 +219,14 @@ function syncEditRolePanels(){
     var panels = document.getElementById('editPermPanels');
     if (panels) panels.style.display = role === 'user' ? '' : 'none';
 }
+var editRequest = 0;
 function editUser(name){
-    editingUsername=name;
-    fetch('/admin/users/get/'+encodeURIComponent(name)).then(r=>r.json()).then(d=>{
-        var u = (d && (d.user || (d.data && d.data.user))) || d.user;
-        if(!u){ alert((d && d.error) || '用户不存在'); return; }
+    var request = ++editRequest;
+    PortalUI.request('/admin/users/get/'+encodeURIComponent(name)).then(d=>{
+        if (request !== editRequest) return;
+        var u = d && (d.user || (d.data && d.data.user));
+        if (!u || u.username !== name) throw new Error('成员信息不匹配，请刷新后重试。');
+        editingUsername = u.username;
         document.getElementById('editUserName').textContent=u.username;
         var roleEl = document.getElementById('editRole');
         if (roleEl) roleEl.value = u.role || 'user';
@@ -263,6 +242,8 @@ function editUser(name){
         document.getElementById('editDisabled').checked=!!u.disabled;
         syncEditRolePanels();
         document.getElementById('editUserModal').classList.remove('is-hidden');
+    }).catch(err => {
+        if (request === editRequest) PortalUI.notify(err.message, 'error');
     });
 }
 document.getElementById('editRole').onchange = syncEditRolePanels;
@@ -281,22 +262,19 @@ function saveEditUser(){
     var scopes = role === 'user'
       ? Array.from(document.querySelectorAll('#editScopesList .edit-scope-cb:checked')).map(function(c){ return c.value; })
       : [];
-    fetch('/admin/users/update', {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ username: editingUsername, role: role, allowed_modules: allowed, allowed_scopes: scopes, disabled: disabled })
-    }).then(r=>r.json()).then(d=>{
-      var err = d.error || (d.ok === false ? (d.message || '保存失败') : '');
-      alert(err || '已保存');
-      if(!err) { loadUsers(); document.getElementById('editUserModal').classList.add('is-hidden'); }
+    const name = editingUsername;
+    accountWrite('update', {username: name, role, allowed_modules: allowed, allowed_scopes: scopes, disabled},
+        '已保存', document.querySelector('#editUserModal .pm-btn--primary')).then(ok => {
+        if (ok && editingUsername === name) document.getElementById('editUserModal').classList.add('is-hidden');
     });
 }
 function toggleUser(name, disable){
-    fetch('/admin/users/update', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username: name, disabled: disable })}).then(r=>r.json()).then(d=>{ alert(d.error||'已更新'); if(!d.error) loadUsers(); });
+    return accountWrite('update', {username: name, disabled: disable}, disable ? '已停用' : '已启用');
 }
-function deleteUser(name){
-    if(!confirm('确定删除用户 '+name+'？')) return;
-    fetch('/admin/users/delete/'+encodeURIComponent(name), { method:'DELETE' }).then(r=>r.json()).then(d=>{ alert(d.error||'已删除'); if(!d.error) loadUsers(); });
+async function deleteUser(name){
+    if (!await PortalUI.confirmAction({title: '删除用户', message: '删除后无法恢复该账号。', action: '删除',
+        details: {'用户名': name}})) return;
+    return accountWrite('delete/' + encodeURIComponent(name), null, '已删除');
 }
 (function(){
     var list=document.getElementById('editModulesList');
@@ -332,8 +310,8 @@ function deleteUser(name){
         scopesWrap.appendChild(label);
     });
 })();
-loadUsers();
 </script>
+<script src="/static/admin/accounts.js?v=20261230-2"></script>
 <style>
 .studio-hint{margin:.25rem 0 0;font-size:12px;color:#667085;line-height:1.45}
 .perm-module-grid{display:flex;flex-direction:column;gap:12px}
@@ -347,11 +325,6 @@ loadUsers();
 .perm-check--scope b{font-weight:600}
 .perm-check--scope em{font-style:normal;font-size:12px;color:#667085}
 @media(max-width:720px){.perm-module-group-items{grid-template-columns:1fr}}
-.pm-table-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.pm-row-more{position:relative}
-.pm-row-more>summary{list-style:none;cursor:pointer;font-size:12px;font-weight:600;color:#475467;padding:6px 10px;border:1px solid #dce4f2;border-radius:6px;background:#fff}
-.pm-row-more>summary::-webkit-details-marker{display:none}
-.pm-row-more-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:140px;padding:8px;border:1px solid #e5eaf3;border-radius:8px;background:#fff;box-shadow:0 8px 20px rgba(16,24,40,.12);display:flex;flex-direction:column;gap:6px}
 </style>
 '''
 
@@ -367,7 +340,7 @@ def render_users_page(password_min: int) -> str:
     module_names = json.dumps(
         dict((m[0], m[1]) for m in ADMIN_MODULES if m[0] != "user_management")
     )
-    current_user = json.dumps(str(session.get("user") or ""))
+    current_user = json.dumps(str(session.get("user") or "")).replace("<", r"\u003c")
     return (
         USERS_PAGE.replace("{{PASSWORD_MIN}}", str(password_min))
         .replace("{{MODULE_IDS}}", module_ids)
