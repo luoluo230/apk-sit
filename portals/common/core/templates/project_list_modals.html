@@ -1,4 +1,4 @@
-<div id="createProjectModal" class="p01-modal-root delivery-dialog is-hidden" role="dialog" aria-modal="true" aria-labelledby="createProjectTitle">
+<dialog id="createProjectModal" class="p01-modal-root" aria-labelledby="createProjectTitle">
   <div class="p01-modal-card p01-modal-card--create">
     <div class="p01-modal-head">
       <div class="p01-modal-head__copy">
@@ -85,9 +85,9 @@
       <button type="button" class="pm-btn pm-btn--primary" id="addProjectBtn">创建项目</button>
     </footer>
   </div>
-</div>
+</dialog>
 
-<div id="channelManageModal" class="p01-modal-root delivery-dialog is-hidden" role="dialog" aria-modal="true">
+<dialog id="channelManageModal" class="p01-modal-root" aria-label="渠道管理">
   <div class="p01-modal-card">
     <div class="p01-modal-head">
       <div class="p01-modal-head__copy"><h3>渠道管理</h3></div>
@@ -119,9 +119,9 @@
       <p id="channelEmptyTip" class="p01-hint p01-center is-hidden">暂无渠道，可在上方添加。</p>
     </div>
   </div>
-</div>
+</dialog>
 
-<div id="participantRoleModal" class="p01-modal-root delivery-dialog is-hidden" role="dialog" aria-modal="true">
+<dialog id="participantRoleModal" class="p01-modal-root" aria-label="设定角色">
   <div class="p01-modal-card p01-modal-card--sm">
     <div class="p01-modal-head">
       <div class="p01-modal-head__copy"><h3>设定角色</h3><p>用户：<strong id="roleModalUsername"></strong></p></div>
@@ -135,9 +135,9 @@
       <button type="button" class="pm-btn pm-btn--primary" id="btnConfirmParticipantRole">确认</button>
     </footer>
   </div>
-</div>
+</dialog>
 
-<div id="editProjectModal" class="p01-modal-root delivery-dialog is-hidden" role="dialog" aria-modal="true">
+<dialog id="editProjectModal" class="p01-modal-root" aria-label="编辑项目">
   <div class="p01-modal-card p01-modal-card--edit">
     <div class="p01-modal-head">
       <div class="p01-modal-head__copy">
@@ -236,6 +236,4 @@
       <button type="button" class="pm-btn pm-btn--primary" id="btnSaveEditProject">保存更改</button>
     </footer>
   </div>
-</div>
-
-<div id="p01CardMenu" class="p01-card-menu is-hidden" role="menu"></div>
+</dialog>

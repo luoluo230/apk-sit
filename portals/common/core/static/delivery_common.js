@@ -50,6 +50,7 @@
   };
 
   const api = async (path, options = {}) => {
+    if (window.PortalUI) return (await window.PortalUI.request(path, options)).data;
     const response = await fetch(path, { ...options, credentials: "same-origin" });
     const result = await parseJsonResponse(response);
     if (!response.ok || result.ok === false) {
@@ -59,6 +60,7 @@
   };
 
   const toast = (message, type = "success") => {
+    if (window.PortalUI) return window.PortalUI.notify(message, type);
     if (window.DeliveryScopeToast) {
       window.DeliveryScopeToast(message, type);
       return;

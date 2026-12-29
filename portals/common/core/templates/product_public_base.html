@@ -1,0 +1,75 @@
+{% macro icon(kind, size=18) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+  {% if kind == 'back' %}<path d="m15 5-7 7 7 7"/>
+  {% elif kind == 'more' %}<g fill="currentColor" stroke="none"><circle cx="4.8" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19.2" cy="12" r="1.8"/></g>
+  {% elif kind == 'next' %}<path d="m9 5 7 7-7 7"/>
+  {% elif kind == 'warn' %}<path d="M12 2 23 21H1ZM12 8v6m0 2v2"/>
+  {% elif kind == 'retry' %}<path stroke-width="2.5" d="M20.5 13.5a8 8 0 1 1-2-7M13 6.5h6.5V0"/>
+  {% elif kind == 'download' %}<path d="M12 2v13M6 9l6 6 6-6M3 14v7h18v-7"/>
+  {% endif %}
+</svg>
+{%- endmacro %}
+{% macro channel_url(item) -%}
+{{ url_for('products_public.product_download', product_id=product.id, channel=item.key) }}
+{%- endmacro %}
+{% macro channel_list() %}
+  {% for item in store_links %}
+    <a href="{{ channel_url(item) }}">{{ item.platform }} · {{ item.channel }}{% if item.version %} · {{ item.version }}{% endif %}</a>
+  {% endfor %}
+{% endmacro %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <link rel="stylesheet" href="/static/project_ui/design-tokens.css?v=20261228-p7.1">
+  <link rel="stylesheet" href="/static/project_ui/platform.css?v=20261228-p7.1">
+  <link rel="stylesheet" href="/static/product_public/product.css?v=20261228-m1">
+  <script defer src="/static/project_ui/feedback.js?v=20261228-p7.1"></script>
+  <script defer src="/static/product_public/product.js?v=20261228-m1"></script>
+</head>
+<body class="p7-shell game-page">
+  <main class="game-{{ 'download' if download_page else 'detail' }}">
+    <nav aria-label="页面导航">
+      {% if download_page %}
+        <a href="/product/{{ product.id|urlencode }}" aria-label="返回游戏详情">{{ icon('back', 21) }}</a>
+        <h1>游戏下载</h1>
+      {% else %}
+        <a href="{{ home_url }}" aria-label="返回首页">{{ icon('back', 21) }}</a>
+      {% endif %}
+      <button type="button" aria-label="更多" aria-haspopup="dialog" data-dialog="game-menu">{{ icon('more', 20) }}</button>
+    </nav>
+    {% block content %}{% endblock %}
+    <footer>
+      {% if package %}
+        {% block action %}{% endblock %}
+      {% else %}
+        <button type="button" class="p7-button" disabled>暂无可下载版本</button>
+      {% endif %}
+    </footer>
+  </main>
+  <dialog id="game-menu" aria-labelledby="game-menu-title">
+    <form method="dialog"><h2 id="game-menu-title">{{ product.name }}</h2><button>关闭</button></form>
+    <a href="{{ home_url }}">返回首页</a>
+    <a href="{{ company_url }}">{{ company_name }}</a>
+    {% if store_links %}
+      <h3>玩家下载与商店入口</h3>
+      {{ channel_list() }}
+    {% endif %}
+    {% if show_internal_downloads %}
+      <h3>内部测试下载</h3>
+      {% for item in internal_downloads %}
+        <a href="{{ item.download_url }}">{{ item.platform_label }} · {{ item.basename }}</a>
+      {% endfor %}
+    {% endif %}
+    {% if current_user %}<a href="{{ download_center_url }}">下载中心</a>{% endif %}
+    {% for title, base, rows in [('新闻公告', news_url, related_news), ('福利中心', welfare_url, related_welfare), ('玩家论坛', forum_entry_url, related_posts)] %}
+      <a href="{{ base }}{% if base == forum_entry_url %}?product_id={{ product.project_id|urlencode }}{% endif %}">{{ title }} {{ icon('next', 15) }}</a>
+      {% for row in rows %}
+        <a class="game-related" href="{{ base }}/{{ row.id|urlencode }}">{{ row.title }}</a>
+      {% endfor %}
+    {% endfor %}
+  </dialog>
+</body>
+</html>

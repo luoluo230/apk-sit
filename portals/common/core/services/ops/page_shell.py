@@ -12,6 +12,7 @@ from services.authz import can_access_module, has_scope, is_admin
 from services.ops.shared_bootstrap import OPS_COMPACT_CSS, OPS_SHELL_ASSET_VER, PM_UI_CSS
 from services.ops.topology_registry import _resolve_ops_env_key, _resolve_ops_project_id
 from services.ops.topology_service import _env_label
+from services.ops.workstation_nav import workstation_context
 
 
 def _session_username(default: str = "system") -> str:
@@ -72,7 +73,9 @@ def _render_ops_page(
     extra_js: str = "",
 ):
     """Unified page wrapper — all ops pages use the shared sidebar shell."""
-    if not project_id:
+    if active_page == "projects":
+        project_id = ""
+    elif not project_id:
         project_id = _resolve_ops_project_id(request.args.get("project_id") or "")
     if project_id:
         session["ops_last_project"] = project_id
@@ -113,11 +116,14 @@ def _render_ops_page(
         avatar_text=(user_name[:1] or "A").upper(),
         user_name=user_name,
         unread_notification_count=unread_notification_count,
+        show_notifications=can_access_module("notifications"),
+        show_projects=can_access_module("projects"),
         breadcrumb_module=breadcrumb_module or "项目工作区",
         extra_css=PM_UI_CSS + OPS_COMPACT_CSS + extra_css,
         extra_js=extra_js,
         csrf_token=_ops_csrf_token(),
         ops_shell_asset_ver=OPS_SHELL_ASSET_VER,
+        **workstation_context(project_id, env_key, active_page, request.path),
     )
 
 

@@ -1,301 +1,143 @@
-/**
- * 项目列表 — 过滤 / 分页 / 表格与栅格渲染。
- */
-(function (global) {
+window.ProjectListView = function (el, cards) {
   "use strict";
+  const controls = {
+    q: el("p01Search"), status: el("p01FilterStatus"), platform: el("p01Platform"),
+    sort: el("p01Sort"), owner: el("p01FilterOwner"), health: el("p01FilterHealth"),
+  };
+  const grid = el("p01CardGrid"), table = el("p01TablePanel"), pager = el("p01Pagination");
+  const box = el("p01Message"), reset = el("p01ResetFilters"), clear = el("p01ClearFilters");
+  const query = new URLSearchParams(location.search);
+  let page = Math.max(1, parseInt(query.get("page"), 10) || 1);
+  const sizes = [6, 12, 24, 48];
+  let size = sizes.includes(+query.get("size")) ? +query.get("size") : 6;
+  let view = query.get("view") === "table" ? "table" : "card";
+  const owners = new Map();
+  let pending, ready = false;
+  const state = {projects: []};
 
-  function create(ctx) {
-    var el = ctx.el;
-    var escapeHtml = ctx.escapeHtml;
-    var DL = ctx.DL || {};
-    var getCache = ctx.getCache || function () { return []; };
-    var setCache = ctx.setCache || function () {};
-    var getState = ctx.getState || function () { return {}; };
-    var renderCard = ctx.renderCard || function () { return ""; };
-
-  function filteredProjects() {
-    var q = getState().search.trim().toLowerCase();
-    return getCache().filter(function (p) {
-      if (getState().owner && String(p.owner || p.created_by || "") !== getState().owner) return false;
-      if (getState().health === "archived" && p.status !== "archived") return false;
-      if (getState().health && getState().health !== "archived" && String(p.health_state || "") !== getState().health) return false;
-      if (!q) return true;
-      return (
-        String(p.id || "")
-          .toLowerCase()
-          .indexOf(q) >= 0 ||
-        String(p.name || "")
-          .toLowerCase()
-          .indexOf(q) >= 0 ||
-        String(p.name_en || "")
-          .toLowerCase()
-          .indexOf(q) >= 0 ||
-        String(p.owner || p.created_by || "")
-          .toLowerCase()
-          .indexOf(q) >= 0 ||
-        String(p.intro || "")
-          .toLowerCase()
-          .indexOf(q) >= 0
-      );
-    });
+  function options(control, label, values) {
+    const unique = new Set(values.filter(Boolean));
+    control.replaceChildren(new Option(label, ""), ...Array.from(unique, v => new Option(v, v)));
   }
 
-  function paginatedProjects(list) {
-    var total = list.length;
-    var pages = Math.max(1, Math.ceil(total / getState().pageSize));
-    if (getState().page > pages) getState().page = pages;
-    var start = (getState().page - 1) * getState().pageSize;
-    return { rows: list.slice(start, start + getState().pageSize), total: total, pages: pages };
-  }
-
-  function renderOwnerOptions() {
-    var select = el("p01FilterOwner");
-    if (!select) return;
-    var owners = [];
-    getCache().forEach(function (p) {
-      var o = String(p.owner || p.created_by || "").trim();
-      if (o && owners.indexOf(o) < 0) owners.push(o);
-    });
-    owners.sort();
-    var html = "<option value=''>负责人：全部</option>";
-    owners.forEach(function (o) {
-      html += "<option value='" + escapeHtml(o) + "'" + (getState().owner === o ? " selected" : "") + ">" + escapeHtml(o) + "</option>";
-    });
-    select.innerHTML = html;
-  }
-
-  function renderFilterRail(list, totalAll) {
-    var rail = el("p01RailFilter");
-    var chips = el("p01FilterChips");
-    var empty = el("p01RailEmpty");
-    var hasFilter = getState().search || getState().owner || getState().health || getState().status === "archived";
-    if (!rail) return;
-    if (!hasFilter) {
-      rail.classList.add("is-hidden");
-      return;
+  function updateQuery() {
+    const url = new URL(location.href);
+    for (const [key, control] of Object.entries(controls)) {
+      if (control.value && control.value !== "updated") url.searchParams.set(key, control.value);
+      else url.searchParams.delete(key);
     }
-    rail.classList.remove("is-hidden");
-    var chipHtml = "";
-    if (getState().status === "archived") chipHtml += "<span class='p01-chip'>状态: 已归档<button type='button' data-clear-filter='status'>×</button></span>";
-    if (getState().health) {
-      var healthLabel = el("p01FilterHealth").selectedOptions[0] ? el("p01FilterHealth").selectedOptions[0].textContent.replace("健康状态：", "") : getState().health;
-      chipHtml += "<span class='p01-chip'>健康状态: " + escapeHtml(healthLabel) + "<button type='button' data-clear-filter='health'>×</button></span>";
-    }
-    if (getState().owner) chipHtml += "<span class='p01-chip'>负责人: " + escapeHtml(getState().owner) + "<button type='button' data-clear-filter='owner'>×</button></span>";
-    if (getState().search) chipHtml += "<span class='p01-chip'>搜索: " + escapeHtml(getState().search) + "<button type='button' data-clear-filter='search'>×</button></span>";
-    if (chips) chips.innerHTML = chipHtml;
-    if (empty) empty.style.display = list.length === 0 ? "block" : "none";
-    if (el("p01TotalCount")) el("p01TotalCount").textContent = String(totalAll);
+    for (const [key, value] of Object.entries({view, page, size})) url.searchParams.set(key, value);
+    history.replaceState(null, "", url);
   }
 
-  function renderTableRow(p) {
-    var archived = p.status === "archived";
-    var statusInfo = DL.cardStatus
-      ? DL.cardStatus(archived ? "archived" : p.card_status || "running", p.card_status_label)
-      : { label: p.card_status_label || p.status };
-    var actions =
-      "<a href='/admin/projects/" +
-      encodeURIComponent(p.id) +
-      "'>进入</a>";
-    if (p.can_edit) {
-      actions +=
-        "<button type='button' data-edit-project='" +
-        escapeHtml(p.id) +
-        "'>编辑</button>";
-      actions +=
-        "<button type='button' class='danger' data-delete-project='" +
-        escapeHtml(p.id) +
-        "'>删除</button>";
-      if (!archived) {
-        actions +=
-          "<button type='button' data-archive-project='" +
-          escapeHtml(p.id) +
-          "' data-archive='1'>归档</button>";
-      } else {
-        actions +=
-          "<button type='button' data-archive-project='" +
-          escapeHtml(p.id) +
-          "' data-archive='0'>取消归档</button>";
+  function filterRows() {
+    const {q, status, platform, owner, health, sort} = controls;
+    const term = q.value.trim().toLowerCase();
+    const rows = state.projects.filter(p =>
+      (!status.value || status.value === p.label || (status.value === "仅活跃" && p.status !== "archived")) &&
+      (!platform.value || p.platforms.includes(platform.value)) &&
+      (!owner.value || owner.value === p.owner) && (!health.value || health.value === p.health_state) &&
+      (!term || [p.id, p.name, p.name_en, p.intro, p.owner].some(v => v?.toLowerCase().includes(term))));
+    const key = sort.value === "created" ? "created_at" : "updated_at";
+    return rows.sort((a, b) => sort.value === "name" ? a.name.localeCompare(b.name, "zh-CN")
+      : (Date.parse(b[key]) || 0) - (Date.parse(a[key]) || 0));
+  }
+
+  function message(title, text, label, callback) {
+    grid.hidden = table.hidden = pager.hidden = true;
+    box.hidden = false;
+    box.querySelector("h2").textContent = title;
+    box.querySelector("p").textContent = text;
+    reset.hidden = !callback;
+    reset.textContent = label || "";
+    reset.onclick = callback || null;
+  }
+
+  function paginate(count, pages) {
+    pager.replaceChildren(`共 ${count} 个项目`);
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "每页项目数");
+    for (const n of sizes) select.add(new Option(`每页 ${n} 个`, n, false, size === n));
+    select.onchange = () => { size = +select.value; first(); };
+    pager.append(select);
+    function button(text, label, go) {
+      const b = document.createElement("button");
+      b.setAttribute("aria-label", label);
+      b.textContent = text;
+      b.disabled = go < 1 || go > pages;
+      if (go === page) b.setAttribute("aria-current", "page");
+      b.onclick = () => { page = go; render(); };
+      pager.append(b);
+    }
+    button("‹", "上一页", page - 1);
+    for (let i = Math.max(1, page - 2); i <= Math.min(pages, page + 2); i++) button(i, `第 ${i} 页`, i);
+    button("›", "下一页", page + 1);
+    if (pages > 5) {
+      const jump = document.createElement("input");
+      Object.assign(jump, {type: "number", min: 1, max: pages, value: page});
+      jump.setAttribute("aria-label", "跳至页码");
+      jump.onchange = () => { if (jump.checkValidity() && jump.value) { page = +jump.value; render(); } };
+      pager.append(jump);
+    }
+  }
+
+  function render() {
+    document.querySelectorAll(".pl-views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
+    if (!ready) return;
+    const rows = filterRows(), pages = Math.ceil(rows.length / size);
+    page = Math.max(1, Math.min(page, pages));
+    updateQuery();
+    clear.hidden = !controls.owner.value && !controls.health.value;
+    clear.textContent = [controls.owner.value, controls.health.value && controls.health.selectedOptions[0].text, "清除筛选"].filter(Boolean).join(" · ");
+    if (!state.projects.length) return message("暂无可见项目", "新建项目，或联系负责人授予访问权限。", "新建项目", () => el("p01New").click());
+    if (!rows.length) return message("没有匹配的项目", "试试其他关键词，或清除筛选查看全部项目。", "清除筛选", () => resetFilters());
+    const items = rows.slice((page - 1) * size, page * size);
+    box.hidden = true;
+    pager.hidden = false;
+    grid.hidden = view !== "card";
+    table.hidden = !grid.hidden;
+    grid.replaceChildren(...(grid.hidden ? [] : items.map(p => cards.card(p, owners))));
+    el("p01TableBody").replaceChildren(...(table.hidden ? [] : items.map(cards.tableRow)));
+    paginate(rows.length, pages);
+  }
+
+  function first() { page = 1; render(); }
+  function resetFilters(status = "") {
+    for (const key of ["q", "status", "platform", "owner", "health"]) controls[key].value = "";
+    controls.status.value = status;
+    first();
+  }
+
+  async function loadProjects() {
+    pending?.abort();
+    const controller = pending = new AbortController();
+    ready = false;
+    message("正在加载项目…", "");
+    try {
+      const {projects} = await PortalUI.request("/api/admin/projects/cards", {signal: controller.signal});
+      if (controller.signal.aborted) return;
+      state.projects = projects.map(cards.prepare);
+      const all = state.projects;
+      owners.clear();
+      for (const p of all) if (!owners.has(p.owner)) owners.set(p.owner, ["info", "dev", "success", "warning", "muted"][owners.size % 5]);
+      const params = new URLSearchParams(location.search);
+      options(controls.owner, "全部负责人", owners.keys() && [...owners.keys()]);
+      options(controls.status, "全部状态", ["仅活跃", "已归档", ...all.map(p => p.label)]);
+      options(controls.platform, "全部平台", all.flatMap(p => p.platforms));
+      for (const [key, c] of Object.entries(controls)) {
+        if (key !== "q" && params.has(key) && [...c.options].some(o => o.value === params.get(key))) c.value = params.get(key);
       }
-    }
-    return (
-      "<tr><td>" +
-      (p.icon ? "<img src='" + escapeHtml(p.icon) + "' alt='' style='width:32px;height:32px;border-radius:8px'>" : "—") +
-      "</td><td>" +
-      escapeHtml(p.id) +
-      "</td><td>" +
-      escapeHtml(p.name) +
-      "</td><td>" +
-      escapeHtml(statusInfo.label || p.card_status_label || p.status) +
-      "</td><td>" +
-      escapeHtml(p.owner || p.created_by || "—") +
-      "</td><td>" +
-      (archived || p.env_health_pct == null ? "—" : p.env_health_pct + "%") +
-      "</td><td>" +
-      escapeHtml(p.prod_version || "—") +
-      "</td><td>" +
-      (archived ? "—" : p.pending_approval || 0) +
-      "</td><td>" +
-      (archived ? "—" : p.blocker_count || 0) +
-      "</td><td>" +
-      (p.task_count || 0) +
-      "</td><td class='p01-table-actions'>" +
-      actions +
-      "</td></tr>"
-    );
-  }
-
-  function renderPagination(meta) {
-    var node = el("p01Pagination");
-    if (!node) return;
-    var html =
-      "<div>共 " +
-      meta.total +
-      " 条</div><div class='p01-page-size'><span>条/页</span><select id='p01PageSizeSelect'>" +
-      [12, 24, 48]
-        .map(function (n) {
-          return "<option value='" + n + "'" + (getState().pageSize === n ? " selected" : "") + ">" + n + "</option>";
-        })
-        .join("") +
-      "</select></div><div class='p01-pagination-controls'>" +
-      "<button type='button' class='p01-page-btn' data-page='prev'" +
-      (getState().page <= 1 ? " disabled" : "") +
-      ">上一页</button>";
-    for (var i = 1; i <= meta.pages; i++) {
-      if (meta.pages > 7 && i > 2 && i < meta.pages - 1 && Math.abs(i - getState().page) > 1) continue;
-      html +=
-        "<button type='button' class='p01-page-btn" +
-        (i === getState().page ? " active" : "") +
-        "' data-page='" +
-        i +
-        "'>" +
-        i +
-        "</button>";
-    }
-    html +=
-      "<button type='button' class='p01-page-btn' data-page='next'" +
-      (getState().page >= meta.pages ? " disabled" : "") +
-      ">下一页</button></div><div class='p01-page-jump'><span>跳至</span><input type='number' id='p01PageJump' min='1' max='" +
-      meta.pages +
-      "' value='" +
-      getState().page +
-      "'><span>页</span></div>";
-    node.innerHTML = html;
-    var sizeSelect = el("p01PageSizeSelect");
-    if (sizeSelect) {
-      sizeSelect.onchange = function () {
-        getState().pageSize = Number(sizeSelect.value) || 12;
-        getState().page = 1;
-        renderProjects();
-      };
-    }
-    var jump = el("p01PageJump");
-    if (jump) {
-      jump.onchange = function () {
-        var v = Number(jump.value) || 1;
-        getState().page = Math.min(Math.max(1, v), meta.pages);
-        renderProjects();
-      };
+      ready = true;
+      render();
+    } catch (err) {
+      if (!controller.signal.aborted) message(err.status === 403 ? "无项目访问权限" : "项目加载失败", err.message, "重试", loadProjects);
     }
   }
 
-  function renderProjects() {
-    var filtered = filteredProjects();
-    var meta = paginatedProjects(filtered);
-    if (el("p01TotalCount")) el("p01TotalCount").textContent = String(getCache().length);
-    renderFilterRail(filtered, getCache().length);
-    var grid = el("p01CardGrid");
-    var tablePanel = el("p01TablePanel");
-    var tableBody = el("p01TableBody");
-    if (getState().view === "table") {
-      if (grid) grid.innerHTML = "";
-      if (tablePanel) tablePanel.classList.remove("is-hidden");
-      if (tableBody) {
-        tableBody.innerHTML =
-          meta.rows.length
-            ? meta.rows.map(renderTableRow).join("")
-            : "<tr><td colspan='11' class='p01-center'>暂无项目</td></tr>";
-      }
-    } else {
-      if (tablePanel) tablePanel.classList.add("is-hidden");
-      if (grid) {
-        grid.innerHTML = meta.rows.length
-          ? meta.rows.map(renderCard).join("")
-          : "<div class='p01-empty-grid'>暂无项目</div>";
-      }
-    }
-    renderPagination(meta);
-  }
-
-  function loadProjects() {
-    fetch("/admin/projects/list?status=" + encodeURIComponent(getState().status || "active"), { credentials: "same-origin" })
-      .then(function (r) {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.text();
-      })
-      .then(function (text) {
-        var d = JSON.parse(text || "{}");
-        setCache(d.projects || []);
-        renderOwnerOptions();
-        renderProjects();
-      })
-      .catch(function (e) {
-        setCache([]);
-        if (el("p01CardGrid")) el("p01CardGrid").innerHTML = "<div class='p01-empty-grid'>加载失败（" + escapeHtml(e.message) + "）</div>";
-      });
-  }
-
-  function openCardMenu(id, anchor) {
-    var menu = el("p01CardMenu");
-    if (!menu) return;
-    var p = getCache().find(function (x) {
-      return x.id === id;
-    });
-    if (!p) return;
-    var html = "<button type='button' data-goto-overview='" + escapeHtml(id) + "'>进入项目</button>";
-    if (p.can_edit) {
-      html += "<button type='button' data-edit-project='" + escapeHtml(id) + "'>编辑项目</button>";
-      html += "<button type='button' data-delete-project='" + escapeHtml(id) + "' class='danger'>删除项目</button>";
-      if (p.status !== "archived") {
-        html += "<button type='button' data-archive-project='" + escapeHtml(id) + "' data-archive='1'>归档项目</button>";
-      } else {
-        html += "<button type='button' data-archive-project='" + escapeHtml(id) + "' data-archive='0'>取消归档</button>";
-      }
-    }
-    menu.innerHTML = html;
-    menu.classList.remove("is-hidden");
-    var rect = anchor.getBoundingClientRect();
-    menu.style.top = String(rect.bottom + 4) + "px";
-    menu.style.left = String(rect.left - 100) + "px";
-  }
-
-  function resetFilters() {
-    getState().search = "";
-    getState().owner = "";
-    getState().health = "";
-    getState().status = "active";
-    getState().page = 1;
-    if (el("p01Search")) el("p01Search").value = "";
-    if (el("p01FilterStatus")) el("p01FilterStatus").value = "active";
-    if (el("p01FilterOwner")) el("p01FilterOwner").value = "";
-    if (el("p01FilterHealth")) el("p01FilterHealth").value = "";
-    loadProjects();
-  }
-
-
-    return {
-      filteredProjects: filteredProjects,
-      paginatedProjects: paginatedProjects,
-      renderOwnerOptions: renderOwnerOptions,
-      renderFilterRail: renderFilterRail,
-      renderTableRow: renderTableRow,
-      renderPagination: renderPagination,
-      renderProjects: renderProjects,
-      loadProjects: loadProjects,
-      openCardMenu: openCardMenu,
-      resetFilters: resetFilters
-    };
-  }
-
-  global.ProjectListView = { create: create };
-})(window);
+  controls.q.value = query.get("q") || "";
+  for (const c of Object.values(controls)) c.addEventListener(c === controls.q ? "input" : "change", first);
+  document.querySelectorAll(".pl-views button").forEach(b => b.onclick = () => { view = b.dataset.view; render(); });
+  clear.onclick = () => resetFilters();
+  el("p01QuickArchive").onclick = () => resetFilters("已归档");
+  return {state, loadProjects, render};
+};

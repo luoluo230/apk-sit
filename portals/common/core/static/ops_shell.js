@@ -5,14 +5,7 @@
   const pageKey = app.dataset.page || "";
   const contextKeys = ["env_key", "channel_id", "platform", "version_name", "version_code", "release_order_id"];
   const current = new URLSearchParams(location.search);
-  const storageKey = "project_workspace_sidebar_collapsed";
   const favoriteKey = `pm_page_favorite_${projectId}_${pageKey}`;
-  const collapse = document.querySelector(".ops-shell-collapse-btn");
-  if (localStorage.getItem(storageKey) === "1") app.classList.add("sidebar-collapsed");
-  collapse?.addEventListener("click", () => {
-    const collapsed = app.classList.toggle("sidebar-collapsed");
-    localStorage.setItem(storageKey, collapsed ? "1" : "0");
-  });
   const groupFoldKey = "ops_shell_nav_group_folds_v1";
   let groupFolds = {};
   try {
@@ -38,8 +31,10 @@
       localStorage.setItem(groupFoldKey, JSON.stringify(groupFolds));
     });
   });
-  document.querySelectorAll('a[href^="/admin/projects/"]').forEach((link) => {
+  app.querySelectorAll('.ops-shell-nav a[href^="/admin/projects/"]').forEach((link) => {
     const url = new URL(link.href, location.origin);
+    if (!projectId || url.pathname.split("/")[3] !== encodeURIComponent(projectId)) return;
+    if (url.searchParams.has("env_key") && url.searchParams.get("env_key") !== current.get("env_key")) return;
     contextKeys.forEach((key) => {
       if (!url.searchParams.has(key) && current.get(key)) url.searchParams.set(key, current.get(key));
     });
@@ -49,26 +44,40 @@
   const menu = document.querySelector("[data-context-menu]");
   const projectsHost = document.querySelector("[data-context-projects]");
   const switchProject = (nextProject) => {
-    const parts = location.pathname.split("/");
-    const projectIndex = parts.indexOf("projects") + 1;
-    if (projectIndex <= 0 || !nextProject) return;
-    parts[projectIndex] = nextProject;
-    const params = new URLSearchParams(location.search);
-    params.delete("env_key");
-    const query = params.toString();
-    location.href = `${parts.join("/")}${query ? `?${query}` : ""}`;
+    if (!nextProject || nextProject === projectId) return;
+    const base = "/admin/projects/" + encodeURIComponent(nextProject);
+    // A service, order or channel selected in the old project is never portable.
+    const section = location.pathname.split("/")[4];
+    const portable = ["versions", "overview", "baas-gm", "casual-services", "server-management", "build-history"];
+    location.assign(portable.includes(section) ? `${base}/${section}` : base);
   };
   const loadContextMenu = async () => {
     if (!projectsHost || projectsHost.dataset.loaded) return;
-    projectsHost.dataset.loaded = "1";
+    projectsHost.dataset.loaded = "loading";
+    projectsHost.textContent = "正在加载项目…";
     try {
-      const response = await fetch("/api/projects/context-catalog");
-      const payload = await response.json();
+      const payload = await PortalUI.request("/api/projects/context-catalog");
       const projects = payload.data || [];
-      projectsHost.innerHTML = projects.map((item) => `<button class="ops-context-option ${item.project_id===projectId?"active":""}" data-project="${item.project_id}">${item.project_name}</button>`).join("");
-      projectsHost.querySelectorAll("[data-project]").forEach((button) => button.addEventListener("click", () => switchProject(button.dataset.project)));
-    } catch (_) {
-      projectsHost.innerHTML = '<span class="ops-context-option">项目列表加载失败</span>';
+      projectsHost.replaceChildren(...projects.map(item => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.project = item.project_id;
+        button.textContent = item.project_name;
+        button.className = "ops-context-option";
+        button.disabled = item.project_id === projectId;
+        button.classList.toggle("active", button.disabled);
+        button.onclick = () => switchProject(item.project_id);
+        return button;
+      }));
+      if (!projects.length) projectsHost.textContent = "暂无可访问的项目";
+      projectsHost.dataset.loaded = "1";
+    } catch (err) {
+      delete projectsHost.dataset.loaded;
+      projectsHost.textContent = err.message;
+      const retry = document.createElement("button");
+      retry.textContent = "重新加载";
+      retry.onclick = loadContextMenu;
+      projectsHost.append(retry);
     }
   };
   trigger?.addEventListener("click", async (event) => {
@@ -87,6 +96,18 @@
 
   const shellSearch = document.querySelector("[data-shell-search]");
   const shellSearchDropdown = document.querySelector("[data-shell-search-dropdown]");
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (menu && !menu.hidden) {
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.focus();
+    }
+    if (shellSearchDropdown && !shellSearchDropdown.hidden) {
+      shellSearch.focus();
+      shellSearchDropdown.hidden = true;
+    }
+  });
   const categoryLabels = {
     project: "项目",
     release_order: "发布单",
@@ -95,19 +116,33 @@
     task: "任务",
     user: "用户",
   };
-  const renderSearchDropdown = (hits, query) => {
+  const renderSearchDropdown = (hits, query, error) => {
     if (!shellSearchDropdown) return;
-    if (!query || !hits.length) {
+    shellSearchDropdown.replaceChildren();
+    if (!query) {
       shellSearchDropdown.hidden = true;
-      shellSearchDropdown.innerHTML = "";
       return;
     }
-    shellSearchDropdown.innerHTML = hits.map((item) => {
-      const label = categoryLabels[item.category] || item.category || "结果";
-      const title = item.title || item.name || item.id || "";
-      const meta = item.project_id ? `<span>${item.project_id}</span>` : `<span>${label}</span>`;
-      return `<a class="ops-shell-search-hit" href="${item.link}"><strong>${title}</strong>${meta}</a>`;
-    }).join("") + `<a class="ops-shell-search-more" href="/admin/search?q=${encodeURIComponent(query)}">查看全部结果</a>`;
+    for (const item of hits) {
+      if (!item.link || !URL.canParse(item.link, location.href)) continue;
+      const link = new URL(item.link, location.href);
+      if (link.origin !== location.origin) continue;
+      const anchor = document.createElement("a");
+      anchor.className = "ops-shell-search-hit";
+      anchor.href = link.href;
+      const title = document.createElement("strong");
+      title.textContent = item.title || item.name || item.id || "";
+      const meta = document.createElement("span");
+      meta.textContent = item.project_id || categoryLabels[item.category] || "结果";
+      anchor.append(title, meta);
+      shellSearchDropdown.append(anchor);
+    }
+    if (!shellSearchDropdown.childElementCount) shellSearchDropdown.textContent = error || "没有匹配结果";
+    const more = document.createElement("a");
+    more.className = "ops-shell-search-more";
+    more.href = `/admin/search?q=${encodeURIComponent(query)}`;
+    more.textContent = "查看全部结果";
+    shellSearchDropdown.append(more);
     shellSearchDropdown.hidden = false;
   };
   if (shellSearch) {
@@ -115,6 +150,7 @@
     let requestSeq = 0;
     shellSearch.addEventListener("input", () => {
       clearTimeout(timer);
+      const seq = ++requestSeq;
       const query = shellSearch.value.trim();
       document.dispatchEvent(new CustomEvent("pm-shell-search", { detail: { query } }));
       timer = setTimeout(async () => {
@@ -122,18 +158,21 @@
           renderSearchDropdown([], "");
           return;
         }
-        const seq = ++requestSeq;
         try {
-          const response = await fetch(`/api/admin/search?q=${encodeURIComponent(query)}`);
-          const payload = await response.json();
+          const payload = await PortalUI.request(`/api/admin/search?q=${encodeURIComponent(query)}`);
           if (seq !== requestSeq) return;
           renderSearchDropdown(payload.hits || [], query);
-        } catch (_) {
-          if (seq === requestSeq) renderSearchDropdown([], query);
+        } catch (err) {
+          if (seq === requestSeq) renderSearchDropdown([], query, err.message);
         }
       }, 220);
     });
     shellSearch.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        clearTimeout(timer);
+        requestSeq++;
+        shellSearchDropdown.hidden = true;
+      }
       if (event.key !== "Enter") return;
       event.preventDefault();
       const q = shellSearch.value.trim();
@@ -144,15 +183,17 @@
       if (shellSearch.value.trim()) shellSearch.dispatchEvent(new Event("input"));
     });
     document.addEventListener("click", (event) => {
-      if (!shellSearchDropdown || shellSearchDropdown.hidden) return;
+      if (!shellSearchDropdown) return;
       if (shellSearchDropdown.contains(event.target) || shellSearch.contains(event.target)) return;
+      clearTimeout(timer);
+      requestSeq++;
       shellSearchDropdown.hidden = true;
     });
   }
 
   const envSelect = document.querySelector("[data-env-switch]");
   const fillEnvSelect = (rows, current) => {
-    const list = rows.length ? rows : [{ env_key: current, label: current }];
+    const list = rows.some(row => row.env_key === current) ? rows : [{env_key: current, label: current}, ...rows];
     envSelect.replaceChildren();
     list.forEach((row) => {
       const option = document.createElement("option");
@@ -174,9 +215,11 @@
       .catch(() => fillEnvSelect([], currentEnv));
     envSelect.addEventListener("change", () => {
       const params = new URLSearchParams(location.search);
+      for (const key of [...contextKeys, "version_id", "group_id", "service_id", "topology_id"]) params.delete(key);
       params.set("env_key", envSelect.value);
       const query = params.toString();
-      location.href = location.pathname + (query ? "?" + query : "") + location.hash;
+      const page = location.pathname.replace(/\/(baas-gm|casual-services)\/[^/]+$/, "/$1");
+      location.href = `${page}?${query}`;
     });
   }
 

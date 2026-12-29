@@ -1,186 +1,63 @@
-<link rel="stylesheet" href="/static/project_versions_workspace.css?v=20261110-sys1">
-<link rel="stylesheet" href="/static/version_group_pipeline.css?v=20261103-gate">
-{% include "_release_steps.html" %}
-<section class="version-workspace is-vgp" data-versions-workspace data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-can-edit="{{ 'true' if can_edit else 'false' }}" data-server-mode="{{ server_mode }}" data-env-scoped="true"{% if platform_filter %} data-platform-filter="{{ platform_filter }}"{% endif %}{% if channel_filter %} data-channel-filter="{{ channel_filter }}"{% endif %}>
-  <div data-align-banner></div>
-  <p class="vw-scope-crumb" id="vwScopeCrumb">交付单元 Scope：环境 <strong>{{ env_key }}</strong>{% if channel_filter %} · 渠道 <strong>{{ channel_filter }}</strong>{% endif %}{% if platform_filter %} · 平台 <strong>{{ platform_filter }}</strong>{% endif %}</p>
-  <p class="ui-explain" data-ui-explain="先点选交付线矩阵（环境 × 渠道 × 平台），再操作下方版本组管线。">先点选交付线矩阵再操作</p>
-  <header class="version-head pm-page-head">
-    <div class="pm-page-head-copy">
-      <span class="pm-page-head-icon"><img src="/static/project_ui/svg/nav_version_code.svg" alt=""></span>
-      <div><h1>版本与管线</h1><p class="version-head-sub ui-explain">发版主轨四步：准备 → 打包 → 验收 → 上线。以环境×渠道×平台（Scope）为单位推进，不是「整项目一键」。</p></div>
-    </div>
-    <div class="version-head-actions pm-page-head-actions">
-      <button class="pm-page-star" type="button" aria-label="收藏页面"><img src="/static/project_ui/svg/action_favorite.svg" alt=""></button>
-      <button id="btnExportVersions" class="version-btn pm-btn" type="button"><img src="/static/project_ui/svg/action_export.svg" alt="">导出</button>
-      <a class="version-btn pm-btn" id="versionBuildJourneyLink" href="/admin/projects/{{ project_id }}/environments/{{ env_key }}/channels/{{ channel_filter or '1001' }}/build"><img src="/static/project_ui/svg/kpi_build.svg" alt="">构建流程</a>
-      <a class="version-btn pm-btn" id="versionBuildHistoryLink" href="/admin/projects/{{ project_id }}/build-history?env_key={{ env_key }}&scoped=1&channel_id={{ channel_filter }}{% if platform_filter %}&platform={{ platform_filter }}{% endif %}"><img src="/static/project_ui/svg/nav_build_artifact.svg" alt="">构建与产物</a>
-      {% if can_edit %}
-      <button id="btnCreateVersionGroup" class="version-btn pm-btn" type="button"><img src="/static/project_ui/svg/action_add.svg" alt="">新建版本组</button>
-      <button id="btnCreateVersionCode" class="version-btn pm-btn pm-btn--primary" type="button"><img src="/static/project_ui/svg/action_add.svg" alt="">创建版本</button>
-      {% endif %}
-    </div>
+{% set pipeline_version = '20261228-pipe1' %}
+<link rel="stylesheet" href="/static/project_versions_workspace.css?v={{ pipeline_version }}">
+<link rel="stylesheet" href="/static/version_group_pipeline.css?v={{ pipeline_version }}">
+<section class="version-workspace" data-versions-workspace data-project-id="{{ project_id }}"
+         data-env-scoped="true" data-env-key="{{ env_key }}" data-channel-filter="{{ channel_filter }}"
+         data-platform-filter="{{ platform_filter }}" data-can-edit="{{ 'true' if can_edit else 'false' }}"
+         data-server-mode="{{ server_mode }}">
+  <header class="pm-page-head">
+    <h1>版本与管线</h1>
+    <label class="vw-project">
+      <img src="/static/project_ui/svg/nav_project_overview.svg" alt="">
+      <select id="vwProject" aria-label="切换项目"><option value="{{ project_id }}">{{ project_id }}</option></select>
+    </label>
   </header>
-  <section class="vw-matrix is-collapsed" id="vwMatrixSection" aria-label="交付线矩阵">
-    <div class="vw-matrix-head">
-      <div class="vw-matrix-head-copy">
-        <button type="button" class="vw-matrix-toggle" id="vwMatrixToggle" aria-expanded="false" aria-controls="vwMatrixBody">
-          <img src="/static/project_ui/svg/action_next.svg" alt="">
-          <h2>交付线</h2>
-        </button>
-        <p class="vw-matrix-hint ui-explain">先点选环境 × 渠道 × 平台。下方每个版本组显示为一条客户端发版管线。</p>
-      </div>
-      <button type="button" class="version-btn pm-btn" id="vwMatrixClear">查看本环境全部</button>
-    </div>
-    <div class="vw-matrix-body" id="vwMatrixBody">
-      <div id="vwMatrixTable" class="vw-matrix-table"><div class="version-empty">正在加载交付线…</div></div>
-    </div>
-    <p class="vw-matrix-caption" id="vwLineCaption"></p>
+  <section class="vw-panel vw-scope" aria-label="交付范围">
+    <strong>交付范围</strong>
+    <label>环境<select id="versionEnv" disabled><option value="{{ env_key }}">{{ env_key }}</option></select></label>
+    <label>渠道<select id="versionChannel" disabled><option value="{{ channel_filter }}">{{ channel_filter or '加载中…' }}</option></select></label>
+    <label>平台<select id="versionPlatform" disabled><option value="{{ platform_filter }}">{{ platform_filter or '加载中…' }}</option></select></label>
+    {% if can_edit %}
+    <button class="p7-button" id="btnCreateVersionGroup" data-tone="primary" type="button" disabled title="正在加载当前交付线">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>新建版本组
+    </button>
+    {% endif %}
   </section>
-  <section class="version-panel pm-table-panel">
-    <div class="version-toolbar pm-filter-bar">
-      <label class="version-search pm-filter-search"><img src="/static/project_ui/svg/global_search.svg" alt=""><input id="versionSearch" type="search" placeholder="搜索版本号 / VersionCode"></label>
-      <select id="versionEnv" aria-label="环境">
-        <option value="development"{% if env_key == 'development' %} selected{% endif %}>开发环境</option>
-        <option value="testing"{% if env_key == 'testing' %} selected{% endif %}>测试环境</option>
-        <option value="staging"{% if env_key == 'staging' %} selected{% endif %}>预发环境</option>
-        <option value="production"{% if env_key == 'production' %} selected{% endif %}>生产环境</option>
-      </select>
-      <select id="versionChannel" aria-label="渠道"><option value="">全部渠道</option></select>
-      <select id="versionStatus"><option value="">全部状态</option><option value="active">有效</option><option value="testing">测试中</option><option value="draft">草稿</option><option value="disabled">失效</option><option value="archived">归档</option></select>
-      <select id="versionArtifactStatus"><option value="">全部产物</option><option value="ready">产物完整</option><option value="pending">产物缺失</option></select>
-      <button id="btnResetVersionFilters" class="version-btn pm-btn" type="button">重置</button>
-      <button id="btnRefreshVersions" class="version-btn pm-btn" type="button"><img src="/static/project_ui/svg/action_refresh.svg" alt="">刷新</button>
+  <section class="vw-panel vw-pipe" id="versionGroups" aria-label="版本组" aria-busy="true">
+    <div class="vw-head"><h2>版本组</h2><span class="vw-placeholder"></span>
+      <span class="vw-loading" role="status"><i></i>正在加载当前交付线…</span>
     </div>
-    <div class="version-table-head pm-table-cols-7" hidden><span>版本组 / VersionCode</span><span>版本名</span><span>状态</span><span>就绪</span><span>最新构建</span><span>更新时间</span><span>操作</span></div>
-    <div id="versionGroups" class="version-group-list vgp-list"><div class="version-empty">正在加载版本数据...</div></div>
-    <footer class="pm-table-pagination" id="versionPagination" hidden>
-      <span data-version-count>共 0 条</span>
-      <nav><button type="button" data-version-prev aria-label="上一页" disabled><img src="/static/project_ui/svg/action_back.svg" alt=""></button><span data-version-page-text>1 / 1</span><button type="button" data-version-next aria-label="下一页" disabled><img src="/static/project_ui/svg/action_next.svg" alt=""></button></nav>
-    </footer>
+    <div class="vw-skeleton" aria-hidden="true">{% for i in range(4) %}<div><i></i><b></b><span></span></div>{% endfor %}</div>
+    <div class="vw-lines" aria-hidden="true"><i></i><i></i></div>
   </section>
+  <section class="vw-panel vw-history" aria-label="构建记录">
+    <div class="vw-head"><h2>构建记录</h2><a id="versionBuildHistoryLink" hidden>全部记录</a></div>
+    <table>
+      <thead><tr>{% for heading in ['任务编号', 'VersionCode', '构建节点', '触发时间', '耗时', '结果', '操作'] %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead>
+      <tbody id="vwBuilds">
+        {% for row in range(2) %}<tr aria-hidden="true">{% for i in range(7) %}<td><i></i></td>{% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <dialog id="vwDialog" class="p7-confirm" aria-labelledby="vwDialogTitle"></dialog>
+  <template id="vwManager">
+    <div class="vw-tools">
+      <input id="versionSearch" type="search" placeholder="搜索版本号 / VersionCode" aria-label="搜索版本号或 VersionCode">
+      <select id="versionStatus" aria-label="状态"><option value="">全部状态</option><option value="active">有效</option><option value="testing">测试中</option><option value="draft">草稿</option><option value="disabled">失效</option><option value="archived">归档</option></select>
+      <select id="versionArtifactStatus" aria-label="产物"><option value="">全部产物</option><option value="ready">产物完整</option><option value="pending">产物缺失</option></select>
+      <button type="button" data-do="reset">重置</button>
+      <button type="button" data-do="refresh">刷新</button>
+      <button type="button" data-do="export">导出</button>
+      <button type="button" class="pm-page-star">收藏页面</button>
+    </div>
+    <details class="vw-matrix"><summary>交付线矩阵</summary><div data-matrix></div></details>
+    <div data-align-banner></div>
+    <div data-groups></div>
+    <div class="vw-tools" data-pages></div>
+  </template>
 </section>
-<div id="vgpAcceptMask" class="vgp-accept-mask" hidden>
-  <div class="vgp-accept-card" role="dialog" aria-modal="true" aria-labelledby="vgpAcceptTitle">
-    <h3 id="vgpAcceptTitle">产物验收</h3>
-    <p id="vgpAcceptSubtitle">查看本 VersionCode 产物，测试后标记是否通过验收。通过后才能进入上线。</p>
-    <div id="vgpAcceptBody" class="vgp-vc-list"></div>
-    <div class="vgp-accept-actions">
-      <button type="button" class="version-btn pm-btn" id="vgpAcceptClose">关闭</button>
-      <button type="button" class="version-btn warn compact" id="vgpAcceptFail">验收不通过</button>
-      <button type="button" class="vgp-primary" id="vgpAcceptPass">通过验收</button>
-    </div>
-  </div>
-</div>
-<div id="versionVcDrawer" class="pm-drawer-root is-hidden" aria-hidden="true">
-  <div class="pm-drawer-mask" data-vc-drawer-close></div>
-  <aside class="pm-drawer pm-drawer--480" role="dialog" aria-labelledby="versionVcDrawerTitle">
-    <header class="pm-drawer-head">
-      <div><h2 id="versionVcDrawerTitle">VersionCode 详情</h2><p id="versionVcDrawerSubtitle"></p></div>
-      <button class="pm-drawer-close" type="button" data-vc-drawer-close aria-label="关闭"><img src="/static/project_ui/svg/action_close.svg" alt=""></button>
-    </header>
-    <div class="pm-drawer-body" id="versionVcDrawerBody"></div>
-    <footer class="pm-drawer-foot" id="versionVcDrawerFoot"></footer>
-  </aside>
-</div>
-<div id="versionGroupDialog" class="version-dialog pm-modal-root is-hidden" aria-hidden="true">
-  <form id="versionGroupForm" class="version-dialog-card pm-modal">
-    <div class="version-dialog-head pm-modal-head"><div><h2 id="versionGroupDialogTitle">新建版本组</h2><p id="versionGroupDialogHint" class="ui-explain">版本组可独立创建，用于组织多个 VersionCode。</p></div><button id="btnCloseVersionGroupDialog" type="button" aria-label="关闭"><img src="/static/project_ui/svg/action_close.svg" alt=""></button></div>
-    <div class="version-form-grid pm-modal-body">
-      <label><span>版本号</span><input name="version_name" id="versionGroupNameInput" placeholder="例如 1.0.0" required></label>
-      <label><span>版本模式</span><select name="version_mode"><option value="general">通用版本</option><option value="commercial">商业化版本</option></select></label>
-      <label><span>状态</span><select name="status"><option value="active">有效</option><option value="archived">归档</option></select></label>
-      <label class="wide"><span>说明</span><textarea name="notes" rows="3" placeholder="版本组说明（对外大版本说明等）"></textarea></label>
-      <label class="wide checkbox-row"><input type="checkbox" name="recommended" value="1"><span>标记为推荐版本组</span></label>
-    </div>
-    <div class="version-dialog-actions pm-modal-foot"><button id="btnCancelVersionGroupDialog" class="version-btn pm-btn" type="button">取消</button><button class="version-btn pm-btn pm-btn--primary" type="submit" id="btnSubmitVersionGroup">创建版本组</button></div>
-  </form>
-</div>
-<div id="versionDialog" class="version-dialog pm-modal-root is-hidden" aria-hidden="true">
-  <form id="versionForm" class="version-dialog-card pm-modal pm-modal--720">
-    <div class="version-dialog-head pm-modal-head"><div><h2>创建版本</h2><p id="versionDialogHint" class="ui-explain">选择环境、渠道与平台，创建 VersionCode 并进入发版编辑。</p></div><button id="btnCloseVersionDialog" type="button" aria-label="关闭"><img src="/static/project_ui/svg/action_close.svg" alt=""></button></div>
-    <div id="versionFormScope" class="version-form-scope is-hidden"><span>创建范围</span><strong id="versionFormScopeText"></strong></div>
-    <div class="version-form-grid pm-modal-body">
-      <label><span>版本组</span><select name="version_name" id="versionNameSelect" required></select></label>
-      <label><span>VersionCode</span><input name="version_code" placeholder="例如 20260613" required></label>
-      <label class="js-scope-field"><span>环境</span><select name="env_key" id="versionFormEnv"><option value="development">开发环境</option><option value="testing">测试环境</option><option value="staging">预发环境</option><option value="production">生产环境</option></select></label>
-      <label id="versionFormChannelField"><span>渠道</span><select name="channel_id" id="versionFormChannel" required></select></label>
-      <label class="js-scope-field"><span>平台</span><select name="platform" id="versionFormPlatform" required></select></label>
-      <label><span>状态</span><select name="version_status"><option value="draft">草稿</option><option value="testing">测试中</option><option value="active">有效</option></select></label>
-      <label class="wide"><span>说明</span><textarea name="notes" rows="3" placeholder="本次 VersionCode 的变更说明"></textarea></label>
-    </div>
-    <div class="version-dialog-actions pm-modal-foot"><button id="btnCancelVersionDialog" class="version-btn pm-btn" type="button">取消</button><button id="btnSubmitVersionCode" class="version-btn pm-btn pm-btn--primary" type="submit">创建并编辑发版</button></div>
-  </form>
-</div>
-<input type="hidden" id="versionEnvHidden" value="{{ env_key }}">
-<div id="versionReleaseModal" class="version-dialog pm-modal-root is-hidden" aria-hidden="true">
-  <form id="versionReleaseForm" class="version-dialog-card pm-modal pm-modal--960">
-    <div class="version-dialog-head pm-modal-head">
-      <div><h2 id="versionReleaseTitle">发版编辑</h2><p id="versionReleaseSubtitle"></p></div>
-      <button type="button" id="btnCloseVersionReleaseModal" aria-label="关闭"><img src="/static/project_ui/svg/action_close.svg" alt=""></button>
-    </div>
-    <div class="version-release-tabs" role="tablist">
-      <button type="button" class="is-active" data-release-tab="meta">发版信息</button>
-      <button type="button" data-release-tab="announce">公告</button>
-      <button type="button" data-release-tab="strategy">策略</button>
-      <button type="button" data-release-tab="server" id="versionReleaseServerTab">服务端</button>
-    </div>
-    <div id="versionReleaseBlockers" class="version-release-blockers" hidden></div>
-    <div class="version-form-grid pm-modal-body">
-      <div class="version-release-pane is-active" data-release-pane="meta">
-        <label><span>发版类型</span><select name="release_reason_type"><option value="regular">常规发版</option><option value="hotfix">热修复</option><option value="rollback">回滚</option><option value="emergency">紧急发版</option></select></label>
-        <label><span>负责人</span><input name="owner" required></label>
-        <label><span>发布窗口</span><input name="release_window" placeholder="staging+ 建议填写"></label>
-        <label class="wide"><span>对内说明</span><textarea name="release_description" rows="2"></textarea></label>
-        <label class="wide"><span>发布原因</span><textarea name="reason" rows="2" required></textarea></label>
-      </div>
-      <div class="version-release-pane" data-release-pane="announce">
-        <label class="wide"><span>公告标题</span><input name="announcement_title"></label>
-        <label class="wide"><span>公告正文</span><textarea name="announcement_body" rows="4"></textarea></label>
-        <label><span>生效时间</span><input name="announcement_effective_at" type="datetime-local"></label>
-        <label class="wide checkbox-row"><input type="checkbox" name="sync_announcement" value="1"><span>发布时同步 GM 公告</span></label>
-      </div>
-      <div class="version-release-pane" data-release-pane="strategy">
-        <label><span>发布策略</span><select name="release_strategy"><option value="full">全量</option><option value="gray">灰度</option></select></label>
-        <label><span>灰度比例 %</span><input name="gray_ratio" type="number" min="1" max="100"></label>
-        <label class="wide"><span>验证计划</span><textarea name="validation_plan" rows="3"></textarea></label>
-        <label class="wide"><span>回滚计划</span><textarea name="rollback_plan" rows="3"></textarea></label>
-      </div>
-      <div class="version-release-pane" data-release-pane="server">
-        <label><span>目标拓扑</span><input name="target_topology_id"></label>
-        <label><span>最低服务端版本</span><input name="min_server_version"></label>
-        <label class="wide"><span>维护说明</span><input name="server_maintenance_message" placeholder="服务器暂停时展示给玩家的说明"></label>
-        <label class="wide checkbox-row"><input type="checkbox" name="deploy_server_with_client" value="1"><span>与客户端同批发布</span></label>
-      </div>
-    </div>
-    <div class="version-dialog-actions pm-modal-foot version-release-foot">
-      <span id="versionReleaseStatus" class="version-release-status"></span>
-      <button type="button" class="version-btn pm-btn" id="btnReleaseSave">保存</button>
-      <button type="button" class="version-btn pm-btn" id="btnReleaseBuild">构建</button>
-      <button type="button" class="version-btn pm-btn" id="btnReleasePrecheck">预检</button>
-      <button type="button" class="version-btn pm-btn" id="btnReleaseAnnounce">发布公告</button>
-      <button type="button" class="version-btn pm-btn" id="btnReleaseServerPause">服务器暂停</button>
-      <button type="button" class="version-btn pm-btn pm-btn--primary" id="btnReleasePublish">发布到线上</button>
-      <button type="button" class="version-btn pm-btn warn" id="btnReleaseRollback">回滚</button>
-    </div>
-  </form>
-</div>
-<script src="/static/delivery_scope.js?v=20260921-flow-final"></script>
-<script src="/static/project_version_release_editor.js?v=20261110-p6"></script>
-<script src="/static/project_versions_workspace_labels.js?v=20261124-p402"></script>
-<script src="/static/project_versions_workspace_http.js?v=20261124-p402"></script>
-<script src="/static/project_versions_workspace_pipeline.js?v=20261124-p402"></script>
-<script src="/static/project_versions_workspace_scope.js?v=20261124-p402"></script>
-<script src="/static/project_versions_workspace_dialogs.js?v=20261124-p402"></script>
-<script src="/static/project_versions_workspace_rows.js?v=20261124-p402"></script>
-<script src="/static/project_versions_workspace_events.js?v=20261124-p402"></script>
-<script src="/static/project_versions_workspace.js?v=20261124-p402"></script>
-<script src="/static/project_version_delivery_matrix.js?v=20260921-flow-final"></script>
-<script src="/static/release_alignment_banner.js?v=20261110-p6"></script>
-<style>
-.vw-scope-crumb{margin:0 0 10px;padding:8px 10px;font-size:13px;background:#f6f8fa;border:1px solid #d0d7de;border-radius:8px}
-.p6-align-banner{margin:0 0 12px;padding:10px 12px;border:1px solid #d0d7de;border-radius:8px;font-size:13px}
-.p6-align-banner--warn{border-color:#d4a72c;background:#fff8c5}
-.p6-align-banner--ok{border-color:#4ac26b;background:#dafbe1}
-.p6-align-banner--info{background:#f6f8fa}
-</style>
+{% for file in ['project_versions_workspace_labels', 'project_versions_workspace_http', 'project_versions_workspace_scope',
+                'project_versions_workspace_pipeline', 'project_versions_workspace_rows', 'project_versions_workspace_dialogs',
+                'project_version_delivery_matrix', 'project_version_release_editor', 'project_versions_workspace'] %}
+<script defer src="/static/{{ file }}.js?v={{ pipeline_version }}"></script>
+{% endfor %}

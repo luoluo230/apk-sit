@@ -73,6 +73,13 @@
 .ui-page-help-backdrop {
   position: fixed;
   inset: 0;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  height: 100dvh;
+  width: 100%;
+  border: 0;
+  box-sizing: border-box;
   z-index: 12000;
   background: rgba(16, 24, 40, 0.45);
   display: flex;
@@ -80,7 +87,8 @@
   justify-content: center;
   padding: 24px;
 }
-.ui-page-help-backdrop[hidden] {
+.ui-page-help-backdrop::backdrop { background: transparent; }
+.ui-page-help-backdrop:not([open]), .ui-page-help-backdrop[hidden] {
   display: none !important;
 }
 .ui-page-help-dialog {
@@ -113,7 +121,8 @@
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
-  padding: 0 4px;
+  min-width: 44px;
+  min-height: 44px;
 }
 .ui-page-help-list {
   margin: 0;
@@ -136,7 +145,7 @@
 .ui-page-help-empty {
   margin: 0;
   font-size: 13px;
-  color: #98a2b3;
+  color: var(--color-muted, #526481);
 }
 .ui-page-help-footer {
   margin-top: 14px;

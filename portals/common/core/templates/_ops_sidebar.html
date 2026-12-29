@@ -1,10 +1,19 @@
-<aside class="ops-shell-nav">
-  <a class="ops-shell-brand" href="/admin">
-    <img src="/static/project_ui/svg/logo_mark.svg" alt="">
+<aside class="ops-shell-nav" id="workspace-navigation">
+  <a class="ops-shell-brand" href="/admin" aria-label="Dev Portal 工作台">
+    <img src="/static/project_ui/svg/portal_mark.svg" alt="">
     <div><strong>Dev Portal</strong><span>项目交付管理平台</span></div>
   </a>
-  <nav class="ops-shell-nav-tree">
-    {% for group in shell_groups(nav_project|default('', true), env_key, active_page, request.path) %}
+  {% if workstation %}
+  <details class="workspace-switch">
+    <summary><b>{{ workspace_name[:1] }}</b><strong>{{ workspace_name }}</strong><img src="/static/project_ui/svg/global_chevron_down.svg" alt=""></summary>
+    <nav aria-label="工作室与项目工具">
+      <a href="/admin">工作台</a>
+      {% for item in workspace_more %}<a href="{{ item.href }}">{{ item.label }}</a>{% endfor %}
+    </nav>
+  </details>
+  {% endif %}
+  <nav class="ops-shell-nav-tree" aria-label="主导航">
+    {% for group in (workspace_groups if workstation else shell_groups(nav_project|default('', true), env_key, active_page, request.path)) %}
     {% set group_key = group.label %}
     {% set has_active = group["items"]|selectattr("active")|list|length > 0 %}
     <div class="ops-shell-nav-group" data-nav-group="{{ group_key }}" data-has-active="{{ '1' if has_active else '0' }}">
@@ -14,13 +23,18 @@
       </button>
       <div class="ops-shell-nav-group-body">
       {% for item in group["items"] %}
-      <a {% if item.active %}class="active"{% endif %} href="{{ item.href }}">
+      <a {% if item.active %}class="active" aria-current="page"{% endif %} href="{{ item.href }}" title="{{ item.label }}" aria-label="{{ item.label }}">
         <img src="/static/project_ui/svg/{{ item.icon }}.svg" alt=""><span>{{ item.label }}</span>
+        {% if workstation and item.id == "message-center" and unread_notification_count %}<small>{{ unread_notification_count }}</small>{% endif %}
       </a>
       {% endfor %}
       </div>
     </div>
     {% endfor %}
   </nav>
-  <button class="ops-shell-collapse-btn" type="button"><img src="/static/project_ui/svg/nav_collapse.svg" alt=""><b>收起菜单</b></button>
+  {% if workstation %}
+  <button class="workspace-help" type="button" data-page-help-open aria-label="帮助文档"><img src="/static/project_ui/svg/nav_doc.svg" alt=""><span>帮助文档</span></button>
+  {% else %}
+  <button class="ops-shell-collapse-btn" type="button" aria-label="切换导航"><img src="/static/project_ui/svg/nav_collapse.svg" alt=""><b>收起菜单</b></button>
+  {% endif %}
 </aside>

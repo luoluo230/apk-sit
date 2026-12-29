@@ -1,15 +1,25 @@
 
 :root {
-  --color-primary: #1677FF;
-  --color-primary-weak: #E8F1FF;
-  --color-success: #52C41A;
-  --color-warning: #FAAD14;
-  --color-danger: #FF4D4F;
-  --color-info: #13C2C2;
-  --color-text: #1F2A37;
-  --color-muted: #6B7280;
-  --color-line: #E5EAF3;
-  --color-bg: #F6F8FC;
+  --color-primary: #2059d3;
+  --color-primary-weak: #eaf1ff;
+  --color-success: #087d60;
+  --color-warning: #985805;
+  --color-danger: #c9323f;
+  --color-info: #2059d3;
+  --color-text: #17243d;
+  --color-muted: #526481;
+  --color-line: #dfe6f0;
+  --color-bg: #f4f6fa;
+  --color-surface: #fff;
+  --color-primary-hover: #1949af;
+  --color-danger-hover: #a72130;
+  --color-success-weak: #e7f7f0;
+  --color-warning-weak: #fff5e4;
+  --color-danger-weak: #ffedef;
+  --control-height: 40px;
+  --shell-top: 64px;
+  --page-gap: 24px;
+  --page-inset: 32px;
   --radius-xs: 4px;
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -18,5 +28,5 @@
   --shadow-sm: 0 2px 6px rgba(16,24,40,.06);
   --shadow-md: 0 4px 12px rgba(16,24,40,.08);
   --shadow-lg: 0 8px 20px rgba(16,24,40,.10);
-  --font-family: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
 }

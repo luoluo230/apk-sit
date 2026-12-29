@@ -25,6 +25,7 @@ from services.company_profile import get_company_profile
 from services.media_library import normalize_local_media_url, normalize_local_media_urls
 from services.player_content import get_active_welfare, get_forum_posts, get_latest_news
 from services.portal import current_portal_mode
+from services.product_downloads import product_brand, product_downloads
 from services.portal_content import (
     DEFAULT_DEV_PORTAL,
     DEFAULT_PLAYER_PORTAL,
@@ -356,24 +357,6 @@ def _public_product_card(product, index):
     }
 
 
-def _player_store_links(product):
-    store_links = product.get("store_links") or {}
-    android_channels = store_links.get("android_channels") or []
-    rows = []
-    if store_links.get("android_direct"):
-        rows.append({"label": "Android 官方下载", "url": store_links.get("android_direct"), "platform": "Android", "kind": "官方下载"})
-    if store_links.get("ios_store"):
-        rows.append({"label": "App Store", "url": store_links.get("ios_store"), "platform": "iOS", "kind": "商店入口"})
-    for item in android_channels:
-        if not isinstance(item, dict):
-            continue
-        url = str(item.get("url") or "").strip()
-        if not url:
-            continue
-        rows.append({"label": item.get("name") or "Android 渠道", "url": url, "platform": "Android", "kind": "渠道下载"})
-    return rows
-
-
 def _get_product_downloads(project_id, username):
     project_id = resolve_project_id(project_id) or str(project_id or "").strip()
     if not username or not project_id or not os.path.exists(Config.APK_DIR):
@@ -391,30 +374,45 @@ def _get_product_downloads(project_id, username):
     return files
 
 
-def _product_detail_context(product, username):
+def _product_detail_context(product, username, download_page=False):
     project_id = resolve_project_id_for_product(product) or str(product.get("project_id") or "").strip()
-    _, project = get_project_record(project_id)
-    internal_downloads = _get_product_downloads(project_id, username) if username else []
+    links = _portal_links(project_id)
+    player_only = current_portal_mode() == "player"
+    download_base = links["admin_entry_url"].removesuffix("/admin") if player_only else ""
+    choices = product_downloads(product, request.host_url.rstrip("/"), download_base)
+    selected = request.args.get("channel") if download_page else None
+    package = next((item for item in choices if not selected or item["key"] == selected), None)
+    if selected and not package:
+        abort(404)
+    internal_downloads = _get_product_downloads(project_id, username) if username and not player_only else []
+    brand = product_brand()
+    cover = _product_cover_url(product)
     return {
+        **links,
+        "company_name": brand,
+        "page_title": ("游戏下载" if download_page else _display_product_name(product)) + " - " + brand,
         "product": {
             "id": product.get("id") or "",
             "name": _display_product_name(product),
-            "intro": _display_product_intro(product),
-            "description": _display_product_description(product),
-            "cover": _product_cover_url(product),
+            "description": str(product.get("description") or product.get("intro") or "").strip(),
+            "cover": cover,
+            "banner": normalize_local_media_url(product.get("download_cover")) or cover,
+            "icon": normalize_local_media_url(product.get("icon_url") or product.get("icon")) or cover,
+            "category": product.get("category") or product.get("genre"),
+            "age_rating": product.get("age_rating"),
             "gallery": _gallery_urls(product),
             "project_id": project_id,
-            "project_name": _clean_text((project or {}).get("name"), project_id or "未绑定项目"),
-            "platforms": _product_platforms(project_id),
             "video_url": normalize_local_media_url(product.get("video_url")),
         },
-        "store_links": _player_store_links(product),
+        "download_page": download_page,
+        "package": package,
+        "store_links": choices,
         "internal_downloads": internal_downloads,
         "related_news": get_latest_news(product_id=project_id or None, limit=5),
         "related_welfare": get_active_welfare(product_id=project_id or None, limit=5),
         "related_posts": get_forum_posts(product_id=project_id or None, limit=5),
         "current_user": username,
-        "show_internal_downloads": bool(internal_downloads) and current_portal_mode() != "player",
+        "show_internal_downloads": bool(internal_downloads),
     }
 
 
@@ -533,17 +531,21 @@ def products_entry():
 @bp.route("/product/<product_id>")
 @bp.route("/products/<product_id>")
 def product_detail(product_id):
+    return _render_product(product_id, download_page=False)
+
+
+@bp.route("/product/<product_id>/download")
+def product_download(product_id):
+    return _render_product(product_id, download_page=True)
+
+
+def _render_product(product_id, download_page):
     product = next((item for item in (products_db if isinstance(products_db, list) else []) if item.get("id") == product_id), None)
     if not product:
         abort(404)
-    company_profile = get_company_profile()
-    company_name = (company_profile.get("company_name") or "").strip() or "APK Portal"
-    project_id = resolve_project_id_for_product(product) or str(product.get("project_id") or "").strip()
     return render_template(
-        "product_detail_public.html",
-        page_title=_display_product_name(product) + " - " + company_name,
-        **_portal_links(project_id),
-        **_product_detail_context(product, session.get("user") or ""),
+        "product_download_public.html" if download_page else "product_detail_public.html",
+        **_product_detail_context(product, session.get("user") or "", download_page),
     )
 
 

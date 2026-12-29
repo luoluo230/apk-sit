@@ -6,13 +6,11 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ title }} - Dev Portal</title>
   <link rel="icon" href="/favicon.ico" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/project_ui/design-tokens.css?v=20260613-1">
-  <link rel="stylesheet" href="/static/ops_shell.css?v={{ ops_shell_asset_ver }}">
+  {% include '_platform_assets.html' %}
   <link rel="stylesheet" href="/static/artifact_download.css?v={{ ops_shell_asset_ver }}">
-  <link rel="stylesheet" href="/static/ui_page_help.css?v={{ ops_shell_asset_ver }}">
   {% if extra_css %}{{ extra_css|safe }}{% endif %}
 </head>
-<body>
+<body{% if workstation %} class="p7-shell"{% endif %}>
 {% set nav_project = (request.view_args.get('project_id') if request.view_args else '') or request.args.get('project_id') or '' %}
 <div class="ops-shell-app" data-page="{{ active_page }}" data-project-id="{{ project_id }}" data-env-key="{{ env_key or 'development' }}" {% if topology_id %}data-topology-id="{{ topology_id }}"{% endif %}>
   {% include '_ops_sidebar.html' %}
@@ -20,24 +18,29 @@
     <header class="ops-shell-topbar">
       <nav class="ops-shell-breadcrumb" aria-label="当前位置">
         <button class="ops-shell-menu-button" type="button" aria-label="收起或展开导航"><img src="/static/project_ui/svg/global_menu.svg" alt=""></button>
-        {% for crumb in shell_breadcrumb(nav_project, project_name, active_page, env_key) %}
-        {% if not loop.first %}<b>/</b>{% endif %}
-        {% if crumb.href and not loop.last %}<a href="{{ crumb.href }}">{{ crumb.label }}</a>{% elif loop.last %}<strong>{{ crumb.label }}</strong>{% else %}<span>{{ crumb.label }}</span>{% endif %}
+        {% set wizard = request.path == '/admin/projects/new/wizard' %}
+        {% for crumb in shell_breadcrumb(project_id if workstation else nav_project, project_name, active_page, env_key) %}
+        {% if not loop.first %}<b aria-hidden="true">›</b>{% endif %}
+        {% set label = {'发版工作台': '项目交付', 'GM': 'GM 管理', '功能配置': '休闲服务'}.get(crumb.label, crumb.label) if workstation else crumb.label %}
+        {% if crumb.href and not loop.last %}<a href="{{ crumb.href }}">{{ label }}</a>{% elif loop.last and wizard %}<a href="/admin/projects">{{ label }}</a><b>›</b><strong>新建项目</strong>{% elif loop.last %}<strong>{{ label }}</strong>{% else %}<span>{{ label }}</span>{% endif %}
         {% endfor %}
+        {% if active_page == "baas-gm" %}<b aria-hidden="true">›</b><strong data-gm-breadcrumb>服务维护 · 所有玩家</strong>{% endif %}
       </nav>
       <div class="ops-shell-top-actions">
-        <div class="ops-context-picker">
+        {% if nav_project and show_projects and active_page not in ('versions', 'baas-gm') %}
+        <div class="ops-context-picker" data-shell-picker>
           <button class="ops-context-trigger" type="button" data-context-trigger aria-expanded="false">
             <img src="/static/project_ui/svg/nav_project_overview.svg" alt="">
             <span>{{ project_name or project_id or '选择项目' }}</span>
             <img class="ops-context-chevron" src="/static/project_ui/svg/global_chevron_down.svg" alt="">
           </button>
           <div class="ops-context-menu" data-context-menu hidden>
-            <div class="ops-context-menu-head"><strong>切换项目</strong><span>保持当前功能页面</span></div>
+            <div class="ops-context-menu-head"><strong>切换项目</strong><span>重新选择交付范围</span></div>
             <div class="ops-context-projects" data-context-projects></div>
           </div>
         </div>
-        {% if nav_project %}
+        {% endif %}
+        {% if nav_project and show_projects and not workstation %}
         <label class="ops-env-switch">
           <span>环境</span>
           <select data-env-switch data-env-project="{{ nav_project }}" aria-label="环境">
@@ -48,13 +51,13 @@
         <div class="ops-shell-search-wrap">
         <label class="ops-shell-search">
           <img src="/static/project_ui/svg/global_search.svg" alt="">
-          <input type="search" data-shell-search placeholder="搜索项目、文档、任务、版本、发布单..." autocomplete="off">
+          <input type="search" data-shell-search placeholder="搜索项目、版本或任务" aria-label="全站搜索" aria-keyshortcuts="/" autocomplete="off"><kbd>/</kbd>
         </label>
         <div class="ops-shell-search-dropdown" data-shell-search-dropdown hidden></div>
         </div>
         <button type="button" class="ops-shell-icon-button" data-page-help-open title="本页帮助" aria-label="本页帮助"><img src="/static/project_ui/svg/global_help.svg" alt=""></button>
-        <a class="ops-shell-icon-button" href="/admin/notifications" title="通知中心"><img src="/static/project_ui/svg/global_bell.svg" alt="">{% if unread_notification_count %}<span>{{ unread_notification_count }}</span>{% endif %}</a>
-        <a class="ops-shell-profile" href="/profile"><span class="ops-shell-avatar"><img src="/static/project_ui/svg/global_user.svg" alt=""></span><span>{{ user_name or '管理员' }}</span><img class="ops-profile-chevron" src="/static/project_ui/svg/global_chevron_down.svg" alt=""></a>
+        {% if show_notifications %}<a class="ops-shell-icon-button" href="/admin/notifications" aria-label="消息中心，{{ unread_notification_count }} 条未读"><img src="/static/project_ui/svg/global_bell.svg" alt="">{% if unread_notification_count %}<span>{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
+        <a class="ops-shell-profile" href="/profile"><span class="ops-shell-avatar">{{ avatar_text }}</span><span>{{ user_name or '管理员' }}</span><img class="ops-profile-chevron" src="/static/project_ui/svg/global_chevron_down.svg" alt=""></a>
       </div>
     </header>
     <section class="ops-shell-content">{{ content|safe }}</section>
@@ -64,27 +67,6 @@
 <script src="/static/user_favorites_sync.js?v={{ ops_shell_asset_ver }}"></script>
 <script src="/static/ui_page_help.js?v={{ ops_shell_asset_ver }}"></script>
 <script src="/static/ops_shell.js?v={{ ops_shell_asset_ver }}"></script>
-<script>
-  (function () {
-    var tokenEl = document.querySelector('meta[name="csrf-token"]');
-    var csrfToken = tokenEl && tokenEl.content ? tokenEl.content : '';
-    if (!csrfToken || !window.fetch || window.__opsFetchCsrfPatched) return;
-    var originalFetch = window.fetch.bind(window);
-    window.fetch = function (resource, init) {
-      init = init || {};
-      var method = String(init.method || 'GET').toUpperCase();
-      var target = typeof resource === 'string' ? resource : (resource && resource.url) || '';
-      var isRelative = target && !/^https?:\/\//i.test(target);
-      if (isRelative && ['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(method) >= 0) {
-        var headers = new Headers(init.headers || (resource && resource.headers) || undefined);
-        if (!headers.has('X-CSRFToken')) headers.set('X-CSRFToken', csrfToken);
-        init.headers = headers;
-      }
-      return originalFetch(resource, init);
-    };
-    window.__opsFetchCsrfPatched = true;
-  })();
-</script>
 {% if extra_js %}{{ extra_js|safe }}{% endif %}
 </body>
 </html>

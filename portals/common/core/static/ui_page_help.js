@@ -113,25 +113,27 @@
   function ensureDialog() {
     var backdrop = document.getElementById("uiPageHelpBackdrop");
     if (backdrop) return backdrop;
-    backdrop = document.createElement("div");
+    backdrop = document.createElement("dialog");
     backdrop.id = "uiPageHelpBackdrop";
     backdrop.className = "ui-page-help-backdrop";
     backdrop.hidden = true;
     backdrop.innerHTML =
-      '<div class="ui-page-help-dialog" role="dialog" aria-modal="true" aria-labelledby="uiPageHelpTitle">' +
+      '<div class="ui-page-help-dialog">' +
       '<header><h2 id="uiPageHelpTitle">本页帮助</h2>' +
       '<button type="button" class="ui-page-help-close" aria-label="关闭">×</button></header>' +
       '<div id="uiPageHelpBody"></div>' +
       '<div class="ui-page-help-footer"><a href="/docs?module=projects">打开帮助中心</a></div>' +
       "</div>";
+    backdrop.setAttribute("aria-labelledby", "uiPageHelpTitle");
+    if (document.querySelector(".baas-shell-app")) {
+      backdrop.querySelector(".ui-page-help-footer").remove();
+    }
     document.body.appendChild(backdrop);
+    backdrop.addEventListener("close", function () { backdrop.hidden = true; });
     backdrop.addEventListener("click", function (ev) {
       if (ev.target === backdrop) closeHelp();
     });
     backdrop.querySelector(".ui-page-help-close").addEventListener("click", closeHelp);
-    document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape" && !backdrop.hidden) closeHelp();
-    });
     return backdrop;
   }
 
@@ -155,15 +157,16 @@
         "</ul>";
     }
     backdrop.hidden = false;
+    if (!backdrop.open) backdrop.showModal();
   }
 
   function closeHelp() {
     var backdrop = document.getElementById("uiPageHelpBackdrop");
-    if (backdrop) backdrop.hidden = true;
+    if (backdrop && backdrop.open) backdrop.close();
   }
 
   function ensurePageButton() {
-    if (document.querySelector("[data-page-help-btn]")) return;
+    if (document.querySelector("[data-page-help-btn], [data-page-help-open]")) return;
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "ui-page-help-btn";

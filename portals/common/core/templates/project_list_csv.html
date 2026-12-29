@@ -1,0 +1,20 @@
+<dialog id="plCsv" class="p01-modal-card" aria-labelledby="plCsvTitle">
+  <header class="p01-modal-head">
+    <h3 id="plCsvTitle">批量导入项目</h3>
+    <button class="p01-modal-close" aria-label="关闭" data-csv-close>×</button>
+  </header>
+  <div class="p01-modal-scroll">
+    <label>选择 UTF-8 CSV 文件<input id="plCsvFile" type="file" accept=".csv,text/csv"></label>
+    <p>服务器类型填 topology 或 casual_baas，后者需填写 S、M 或 L。多渠道用英文逗号分隔并用双引号包裹。</p>
+    <label>CSV 内容（可直接修改）
+      <textarea id="plCsvSource" rows="7" spellcheck="false" placeholder="project_id,name,server_mode,capacity_tier,default_env,channels"></textarea>
+    </label>
+    <div id="plCsvReport" role="status">请先预检，确认后才会创建项目。</div>
+    <button id="plCsvReset" class="pm-btn" hidden>开始新一批</button>
+  </div>
+  <footer class="p01-modal-foot">
+    <button class="pm-btn" data-csv-close>关闭</button>
+    <button class="pm-btn" id="plCsvPreview">预检</button>
+    <button class="pm-btn pm-btn--primary" id="plCsvCommit" disabled>确认导入</button>
+  </footer>
+</dialog>

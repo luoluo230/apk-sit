@@ -8,7 +8,224 @@
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   }
 
+  function maintenancePanel({api, canEdit, scope}) {
+    const el = id => document.getElementById(id);
+    const dialog = el("gmConfirm");
+    const form = dialog.querySelector("form");
+    const failure = dialog.querySelector(".gm-error");
+    const notice = el("gmSuccess");
+    const error = el("gmMaintError");
+    const status = el("gmStatus");
+    const environment = el("gmEnvironment");
+    const message = el("gmMaintMessage");
+    const reason = el("gmReason");
+    const ack = el("gmAck");
+    const submit = el("gmSubmit");
+    const toggle = el("gmMaintSaveBtn");
+    let state, draft, trigger, noticeTimer;
+    let sequence = 0;
+    let busy = false;
+
+    function controls() {
+      toggle.disabled = !state || !canEdit || busy;
+      message.readOnly = toggle.disabled || state.enabled;
+      el("gmSettings").disabled = el("gmSettingsSave").disabled = toggle.disabled;
+      environment.disabled = !state || busy;
+      el("gmSettingsRefresh").disabled = el("gmMaintRefreshBtn").disabled = busy;
+      reason.disabled = ack.disabled = el("gmCancel").disabled = dialog.querySelector(".gm-close").disabled = busy;
+      submit.disabled = busy || !state || !ack.checked || !reason.value.trim();
+    }
+
+    function count() {
+      el("gmCount").textContent = `${Array.from(message.value).length} / 120`;
+    }
+
+    function render(data, keepDraft = false) {
+      state = data;
+      const prod = scope.env_key === "production";
+      environment.replaceChildren();
+      data.choices.forEach(choice => {
+        const multiple = data.choices.some(c => c !== choice && c.env_key === choice.env_key);
+        const label = multiple ? `${choice.label} · ${choice.service_id}` : choice.label;
+        environment.add(new Option(label, choice.service_id, false, choice.service_id === scope.service_id));
+      });
+      el("gmTier").textContent = prod ? "正式服" : scope.env_key;
+      el("gmTier").hidden = false;
+      el("gmTier").dataset.tone = prod ? "danger" : "info";
+      const target = document.querySelector(".gm-service .gm-environment");
+      target.textContent = data.label;
+      target.classList.toggle("gm-danger", prod);
+      status.dataset.tone = data.enabled ? "warning" : "success";
+      status.textContent = data.enabled ? "已暂停写入" : "写入正常";
+      toggle.dataset.tone = data.enabled ? "primary" : "danger";
+      toggle.querySelector("span").textContent = `${data.enabled ? "恢复" : "暂停"}本服务所有玩家写入`;
+      if (!keepDraft) {
+        el("gmMaintAllowGm").value = String(data.allow_gm);
+        message.value = el("gmSettingsMessage").value = data.message;
+        el("gmMaintUntil").value = data.until_unix_ms;
+      }
+      count();
+      controls();
+    }
+
+    async function read() {
+      const data = await api("/maintenance");
+      const target = item => item.service_id === scope.service_id && item.env_key === scope.env_key;
+      if (!target(data) || data.project_id !== scope.project_id || !data.choices?.some(target) ||
+          typeof data.enabled !== "boolean" || typeof data.revision !== "string" || !data.label) {
+        throw new Error("环境或服务状态无法核实，请重新加载页面");
+      }
+      return data;
+    }
+
+    function unknown(text) {
+      state = null;
+      notice.hidden = true;
+      error.querySelector("span").textContent = text;
+      error.hidden = false;
+      status.textContent = "状态未知";
+      status.dataset.tone = "warning";
+      controls();
+    }
+
+    async function load() {
+      if (busy) return;
+      const current = ++sequence;
+      state = null;
+      status.textContent = "核实中…";
+      status.dataset.tone = "";
+      controls();
+      try {
+        const data = await read();
+        if (current !== sequence) return;
+        render(data);
+        error.hidden = true;
+      } catch (err) {
+        if (current === sequence) unknown(`读取失败：${err.message}`);
+      }
+    }
+
+    function prepare(settings) {
+      if (!canEdit || !state || busy) return;
+      const enabled = settings ? state.enabled : !state.enabled;
+      const field = settings ? el("gmSettingsMessage") : message;
+      draft = {...scope, enabled, revision: state.revision, confirmed: true};
+      if (settings || enabled) {
+        field.setCustomValidity(field.value.trim() && Array.from(field.value.trim()).length <= 120
+          ? "" : "玩家端维护提示须为 1 至 120 个字符");
+        if (!field.reportValidity()) return;
+        draft.message = field.value.trim();
+      }
+      if (settings) {
+        if (!el("gmMaintUntil").reportValidity()) return;
+        draft.allow_gm = el("gmMaintAllowGm").value === "true";
+        draft.until_unix_ms = Number(el("gmMaintUntil").value);
+      }
+      const action = settings ? "保存维护设置" : toggle.textContent;
+      const effect = enabled ? "将无法写入数据，直到手动恢复。" : "将恢复写入数据。";
+      el("gmImpact").querySelector("span").textContent = settings
+        ? `仅更新维护设置，${state.label}中该服务的写入状态不变。`
+        : `${state.label}中该服务的所有玩家${effect}`;
+      el("gmConfirmEnv").textContent = `${state.label} · ${el("gmTier").textContent}`;
+      el("gmConfirmEnv").classList.toggle("gm-danger", scope.env_key === "production");
+      el("gmConfirmTitle").textContent = `确认${action}？`;
+      submit.querySelector("span").textContent = `确认${action}`;
+      submit.dataset.tone = dialog.dataset.tone = settings ? "settings" : toggle.dataset.tone;
+      submit.querySelector("i").hidden = settings;
+      trigger = settings ? el("gmSettingsSave") : toggle;
+      form.reset();
+      failure.hidden = notice.hidden = true;
+      controls();
+      dialog.showModal();
+      reason.focus();
+    }
+
+    function success(data) {
+      const action = trigger === toggle ? `已${data.enabled ? "暂停" : "恢复"}所有玩家写入` : "已更新维护设置";
+      notice.querySelector("strong").textContent = `${data.label} · ${scope.service_id} ${action}`;
+      notice.hidden = false;
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { notice.hidden = true; }, 8000);
+    }
+
+    async function save(event) {
+      event.preventDefault();
+      if (busy || submit.disabled || !canEdit || !state || !ack.checked || !reason.value.trim()) return;
+      const body = {...draft, reason: reason.value.trim()};
+      const caption = submit.querySelector("span");
+      const previous = caption.textContent;
+      busy = true;
+      controls();
+      failure.hidden = error.hidden = true;
+      caption.textContent = "提交并核实中…";
+      let actual;
+      try {
+        const saved = await api("/maintenance", {method: "POST", body: JSON.stringify(body)});
+        actual = await read();
+        const rows = await api("/maintenance/audit");
+        const recorded = rows.some(row => row.revision === saved.revision &&
+          row.enabled === body.enabled && row.reason === body.reason && row.project_id === scope.project_id &&
+          row.env_key === scope.env_key);
+        if (!recorded || !saved.revision || saved.revision === body.revision || saved.revision !== actual.revision ||
+            ["enabled", "message", "until_unix_ms", "allow_gm"].some(k => saved[k] !== actual[k] || (k in body && body[k] !== actual[k]))) {
+          throw new Error("写入状态与审计记录未能核对，请查看维护记录");
+        }
+        render(actual);
+        dialog.close();
+        success(actual);
+      } catch (err) {
+        let text = `未确认操作结果：${err.message}`;
+        try {
+          actual = await read();
+          const unchanged = actual.revision === body.revision;
+          render(actual, unchanged);
+          text += `。回读：${status.textContent}。`;
+          if (!unchanged) {
+            dialog.close();
+            error.querySelector("span").textContent = text + "请查看维护记录，避免重复操作。";
+            error.hidden = false;
+          } else {
+            failure.textContent = text + "请重新核对后再提交。";
+            failure.hidden = false;
+            ack.checked = false;
+          }
+        } catch (readError) {
+          unknown(`${text}。回读失败：${readError.message}`);
+          failure.textContent = "操作结果未知，请取消后刷新核实，勿重复提交。";
+          failure.hidden = false;
+        }
+      } finally {
+        busy = false;
+        caption.textContent = previous;
+        controls();
+      }
+    }
+
+    function bind() {
+      environment.onchange = () => {
+        const selected = state?.choices.find(c => c.service_id === environment.value);
+        if (!selected || busy) return;
+        const url = `/admin/projects/${encodeURIComponent(scope.project_id)}/baas-gm/${encodeURIComponent(selected.service_id)}`;
+        environment.value = scope.service_id;
+        location.assign(`${url}?env_key=${encodeURIComponent(selected.env_key)}`);
+      };
+      message.oninput = count;
+      el("gmSettingsRefresh").onclick = el("gmMaintRefreshBtn").onclick = load;
+      toggle.onclick = () => prepare(false);
+      el("gmSettingsSave").onclick = () => prepare(true);
+      notice.querySelector(".gm-close").onclick = () => { notice.hidden = true; };
+      el("gmCancel").onclick = dialog.querySelector(".gm-close").onclick = () => dialog.close();
+      dialog.oncancel = event => { if (busy) event.preventDefault(); };
+      dialog.onclose = () => { (trigger.disabled ? el("gmMaintRefreshBtn") : trigger).focus(); };
+      form.oninput = controls;
+      form.onsubmit = save;
+    }
+
+    return {load, bind};
+  }
+
   function create(ctx) {
+    const maintenance = maintenancePanel(ctx);
     var api = ctx.api;
     var toast = ctx.toast || function () {};
     var canEdit = !!ctx.canEdit;
@@ -96,18 +313,6 @@
       } catch (e) { /* keep editing */ }
     }
 
-    async function loadMaintenance() {
-      var d = await api("/maintenance");
-      var en = document.getElementById("gmMaintEnabled");
-      var ag = document.getElementById("gmMaintAllowGm");
-      var msg = document.getElementById("gmMaintMessage");
-      var until = document.getElementById("gmMaintUntil");
-      if (en) en.value = d.enabled ? "true" : "false";
-      if (ag) ag.value = d.allow_gm === false ? "false" : "true";
-      if (msg) msg.value = d.message || "";
-      if (until) until.value = d.until_unix_ms || 0;
-    }
-
     async function loadRemoteConfig() {
       var d = await api("/remote-config");
       var meta = document.getElementById("gmRcMeta");
@@ -123,37 +328,13 @@
     }
 
     function onPane(paneId) {
-      if (paneId === "maintenance") return loadMaintenance();
+      if (paneId === "maintenance" || paneId === "settings") return maintenance.load();
       if (paneId === "remoteconfig") return loadRemoteConfig();
       return Promise.resolve();
     }
 
     function bind() {
-      var maintRefresh = document.getElementById("gmMaintRefreshBtn");
-      if (maintRefresh) {
-        maintRefresh.onclick = function () {
-          loadMaintenance().catch(function (e) { toast(e.message, "error"); });
-        };
-      }
-      var maintSave = document.getElementById("gmMaintSaveBtn");
-      if (maintSave) {
-        maintSave.onclick = function () {
-          if (!canEdit) return;
-          api("/maintenance", {
-            method: "POST",
-            body: JSON.stringify({
-              enabled: document.getElementById("gmMaintEnabled").value === "true",
-              allow_gm: document.getElementById("gmMaintAllowGm").value !== "false",
-              message: document.getElementById("gmMaintMessage").value.trim(),
-              until_unix_ms: Number(document.getElementById("gmMaintUntil").value || 0)
-            })
-          }).then(function () {
-            toast("维护设置已保存", "success");
-            loadMaintenance();
-            onAudit();
-          }).catch(function (e) { toast(e.message, "error"); });
-        };
-      }
+      maintenance.bind();
       var rcRefresh = document.getElementById("gmRcRefreshBtn");
       if (rcRefresh) {
         rcRefresh.onclick = function () {

@@ -128,6 +128,7 @@ def _apply_release_environments(
     *,
     jenkins_instance_id: str = "",
     jenkins_job_id: str = "",
+    slug: str = "",
 ) -> None:
     proj = projects_repo.get_project(project_id)
     if not proj:
@@ -144,6 +145,8 @@ def _apply_release_environments(
         rows.append(item)
     proj["release_environments"] = rows
     proj["platforms"] = list(platform_ids)
+    if slug:
+        proj["aliases"] = [slug]
     if jenkins_instance_id:
         proj["jenkins_instance_id"] = jenkins_instance_id
     if jenkins_job_id:
@@ -199,6 +202,14 @@ def onboard_project(payload: Dict[str, Any], actor: str, tenant_id: str = "defau
     name = str(data.get("name") or "").strip()
     if not project_id or not name:
         return attach_legacy_error(fail("项目名称与 ID 不能为空", code="validation_error")), 400
+    slug = str(data.get("slug") or "").strip()
+    if slug and slug.casefold() != project_id.casefold():
+        for pid, row in projects_repo.list_projects().items():
+            aliases = row.get("aliases") or row.get("alias") or []
+            if isinstance(aliases, str):
+                aliases = aliases.split(",")
+            if any(slug.casefold() == str(v).strip().casefold() for v in [pid, *aliases]):
+                return attach_legacy_error(fail("访问短名已存在", code="conflict")), 409
 
     channel_ids = _normalize_channels(data.get("channels"))
     if not channel_ids:
@@ -229,6 +240,7 @@ def onboard_project(payload: Dict[str, Any], actor: str, tenant_id: str = "defau
     create_payload: Dict[str, Any] = {
         "id": project_id,
         "name": name,
+        "icon": data.get("icon"),
         "server_mode": data.get("server_mode"),
         "capacity_tier": data.get("capacity_tier"),
         "default_env": seed_env,
@@ -242,6 +254,16 @@ def onboard_project(payload: Dict[str, Any], actor: str, tenant_id: str = "defau
             create_payload[key] = data.get(key)
     jenkins_instance_id = str(data.get("jenkins_instance_id") or "").strip()
     jenkins_job_id = str(data.get("jenkins_job_id") or "").strip()
+    if data.get("prepare_test_build"):
+        from services.admin.project_list_service import build_targets
+        from services.authz import has_scope
+
+        if not has_scope("build.trigger"):
+            return attach_legacy_error(fail("无构建权限", code="forbidden")), 403
+        if seed_env not in ("development", "testing") or not any(
+            n["id"] == jenkins_instance_id and jenkins_job_id in n["jobs"] for n in build_targets()
+        ):
+            return attach_legacy_error(fail("请检查测试环境、Jenkins 实例及任务", code="validation_error")), 400
     if jenkins_instance_id:
         create_payload["jenkins_instance_id"] = jenkins_instance_id
     if jenkins_job_id:
@@ -258,6 +280,7 @@ def onboard_project(payload: Dict[str, Any], actor: str, tenant_id: str = "defau
             platform_ids,
             jenkins_instance_id=jenkins_instance_id,
             jenkins_job_id=jenkins_job_id,
+            slug=slug,
         )
 
         upsert_manifest(

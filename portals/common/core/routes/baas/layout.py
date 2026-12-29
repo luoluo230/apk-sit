@@ -8,9 +8,9 @@ import os
 from flask import render_template, request, session
 
 from models.data import projects_db
+from services.ui_assets import PLATFORM_ASSET_VERSION
 
-BAAS_SHELL_ASSET_VER = "20260827-baas-shell1"
-BAAS_CONSOLE_ASSET_VER = "20261124-ui-fix"
+BAAS_SHELL_ASSET_VER = BAAS_CONSOLE_ASSET_VER = PLATFORM_ASSET_VERSION
 
 
 def is_baas_standalone() -> bool:
@@ -28,7 +28,10 @@ def _baas_csrf_token() -> str:
 
 def _baas_json_assets() -> tuple[str, str]:
     css = f'<link rel="stylesheet" href="/static/baas_json_field.css?v={BAAS_CONSOLE_ASSET_VER}">'
-    js = f'<script src="/static/baas_json_field.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+    js = "".join(
+        f'<script src="/static/{name}.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
+        for name in ("delivery_common", "baas_json_field")
+    )
     return css, js
 
 
@@ -99,6 +102,7 @@ def render_baas_shell_page(
         project_id=project_id,
         project_name=project_name,
         service_id=service_id,
+        env_key=env_key,
         user_name=user_name,
         csrf_token=_baas_csrf_token(),
         baas_shell_asset_ver=BAAS_SHELL_ASSET_VER,

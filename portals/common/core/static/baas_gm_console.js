@@ -8,13 +8,15 @@
   var serviceId = root.dataset.serviceId || "";
   var canEdit = root.dataset.canEdit === "true";
   var base = "/api/projects/" + encodeURIComponent(projectId) + "/baas/services/" + encodeURIComponent(serviceId) + "/gm";
-  var activePane = "overview";
+  var activePane = "maintenance";
+  var envKey = root.dataset.envKey;
+  var activeView = activePane;
+  var runtimeMessages = {};
+  var auditSequence = 0;
   /** 大类折叠状态：默认全收起；含当前页的大类自动展开。 */
   var navExpanded = null;
 
-  var toast = window.DeliveryCommon && window.DeliveryCommon.toast
-    ? function (m, t) { window.DeliveryCommon.toast(m, t || "info"); }
-    : function (m) { alert(m); };
+  var toast = function (m, t) { window.PortalUI.notify(m, t || "info"); };
   var jsonField = window.BaasJsonField;
 
   /**
@@ -85,14 +87,16 @@
         {
           group: "服务配置",
           items: [
-            { id: "maintenance", label: "整服维护" },
+            { id: "maintenance", label: "服务维护 · 所有玩家" },
+            { id: "settings", label: "维护高级设置" },
             { id: "remoteconfig", label: "远程配置" }
           ]
         },
         {
           group: "在线与对战",
           items: [
-            { id: "gameserver", label: "GameServer 在线" },
+            { id: "broadcast", label: "维护广播" },
+            { id: "gameserver", label: "网关管理" },
             { id: "rooms", label: "房间与对战" }
           ]
         }
@@ -134,22 +138,18 @@
     { title: "运营分析台（P4-05）", status: "done", note: "运营分析：总览/留存流失/新手转化/功能参与/变现；本地 SVG 曲线。" }
   ];
 
-  function csrf() {
-    var t = document.querySelector('meta[name="csrf-token"]');
-    return t && t.content ? { "X-CSRFToken": t.content } : {};
-  }
-
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   }
 
   async function api(path, opts) {
     opts = opts || {};
-    var method = opts.method || "GET";
-    var headers = Object.assign({ "Content-Type": "application/json" }, csrf(), opts.headers || {});
-    var r = await fetch(base + path, { method: method, headers: headers, credentials: "same-origin", body: opts.body });
-    var d = await r.json().catch(function () { return {}; });
-    if (!r.ok || d.ok === false) throw new Error(d.error || "请求失败");
+    var url = new URL(base + path, location.origin);
+    url.searchParams.set("env_key", envKey);
+    var d = await window.PortalUI.request(url, {
+      ...opts, cache: "no-store", headers: { "Content-Type": "application/json", ...opts.headers }
+    });
+    if (!d || d.ok !== true || d.data == null) throw new Error("服务响应无效，请刷新核实");
     return d.data;
   }
 
@@ -196,7 +196,7 @@
           html += '<div class="baas-nav-group">' + esc(g.group) + "</div>";
         }
         (g.items || []).forEach(function (item) {
-          var cls = "baas-nav-item" + (item.id === activePane ? " is-active" : "");
+          var cls = "baas-nav-item" + (item.id === (activeView === "history" ? "audit" : activeView) ? " is-active" : "");
           html +=
             '<button type="button" class="' + cls + '" data-pane="' + esc(item.id) + '">' +
             esc(item.label) + "</button>";
@@ -218,25 +218,56 @@
     });
   }
 
+  function runtimeMode(broadcast) {
+    document.getElementById("gmRuntimeTitle").textContent = broadcast ? "维护广播" : "网关管理";
+    document.getElementById("gmRuntimeHint").textContent = broadcast
+      ? "仅向在线玩家发送通知。不改变写入权限或网关状态。"
+      : "停止网关将通知在线玩家断线，不改变服务写入权限。";
+    document.getElementById("gmGsLabel").textContent = broadcast ? "广播内容" : "断线通知";
+    document.getElementById("gmGsMaintBtn").hidden = !broadcast;
+    ["gmGsTarget", "gmGsKickBtn", "gmGsStopBtn"].forEach(function (id) {
+      document.getElementById(id).hidden = broadcast;
+    });
+    const message = document.getElementById("gmGsMessage");
+    message.value = runtimeMessages[activeView] ?? message.defaultValue;
+  }
+
   function switchPane(id) {
-    activePane = id || "overview";
+    if (activePane === "gameserver") runtimeMessages[activeView] = document.getElementById("gmGsMessage").value;
+    activeView = id || "overview";
+    activePane = activeView === "broadcast" ? "gameserver" : activeView === "history" ? "audit" : activeView;
     if (activePane === "telemetry") activePane = "ops-overview";
+    var maintenance = activePane === "maintenance";
+    root.querySelector(".gm-project").open = false;
+    root.querySelector(".baas-layout").hidden = maintenance;
+    document.getElementById("gmMaintenance").hidden = !maintenance;
+    document.getElementById("gmSuccess").hidden = true;
+    root.querySelectorAll(".gm-tabs button").forEach(function (button) {
+      if (button.dataset.gmView === (activeView === "history" ? "audit" : activeView)) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    document.getElementById("gmTitle").textContent = maintenance ? "服务维护 · 所有玩家" : "GM 运维控制台";
+    if (activePane === "gameserver") runtimeMode(activeView === "broadcast");
     expandSectionForPane(activePane);
     renderNav();
     document.querySelectorAll(".baas-gm-pane").forEach(function (p) {
       p.classList.toggle("is-active", p.getAttribute("data-pane") === activePane);
     });
-    if (activePane === "retention" && afkPanel) {
-      afkPanel.loadRetention().catch(function () {});
-    }
+    var loaders = {
+      overview: loadDashboard, players: () => loadPlayers(document.getElementById("gmPlayerSearch").value),
+      gifts: loadGifts, moderation: loadBans, announce: loadAnnouncements, activities: loadActivities,
+      templates: loadTemplates, audit: loadAudit, retention: afkPanel && afkPanel.loadRetention
+    };
+    const report = e => toast(e.message, "error");
+    if (loaders[activePane]) loaders[activePane]().catch(report);
     if (opsInfra) {
-      opsInfra.onPane(activePane).catch(function () {});
+      opsInfra.onPane(activePane).catch(report);
     }
     if (opsAnalytics) {
       opsAnalytics.onPane(activePane).catch(function () {});
     }
     if (runtimePanel) {
-      runtimePanel.onPane(activePane).catch(function () {});
+      runtimePanel.onPane(activePane).catch(report);
     }
   }
 
@@ -442,12 +473,26 @@
   }
 
   async function loadAudit() {
-    var rows = await api("/audit?limit=80");
-    var host = document.getElementById("gmAuditList");
-    if (!host) return;
-    host.innerHTML = rows.map(function (r) {
-      return '<div class="baas-list-row"><div><div>' + esc(r.action) + " · " + esc(r.user || "") + '</div><div class="meta">' + esc(r.timestamp) + " · " + esc(r.details || "") + "</div></div></div>";
-    }).join("") || '<div class="baas-list-row"><span>暂无审计记录</span></div>';
+    if (activePane !== "audit") return;
+    const sequence = ++auditSequence;
+    const history = activeView === "history";
+    const host = document.getElementById("gmAuditList");
+    host.closest(".baas-gm-pane").querySelector("h2").textContent = history ? "维护记录" : "GM 审计日志";
+    host.textContent = "加载中…";
+    try {
+      const rows = await api(history ? "/maintenance/audit" : "/audit?limit=80");
+      if (sequence !== auditSequence) return;
+      host.innerHTML = rows.map(function (r) {
+        let action = r.action, detail = r.details;
+        if (history) {
+          action = r.enabled === r.was_enabled ? "更新维护设置" : r.enabled ? "暂停所有玩家写入" : "恢复所有玩家写入";
+          detail = `${serviceId} · ${r.env_key} · 操作原因：${r.reason}`;
+        }
+        return '<div class="baas-list-row"><div><div>' + esc(action) + " · " + esc(r.user || "") + '</div><div class="meta">' + esc(r.timestamp) + " · " + esc(detail || "") + "</div></div></div>";
+      }).join("") || '<div class="baas-list-row"><span>暂无审计记录</span></div>';
+    } catch (error) {
+      if (sequence === auditSequence) host.textContent = `读取失败：${error.message}，请点击刷新。`;
+    }
   }
 
   function initJsonGuards() {
@@ -461,9 +506,21 @@
 
   function bindActions() {
     initJsonGuards();
-    document.getElementById("gmCopyServiceId").onclick = function () {
-      var text = document.getElementById("gmServiceId").textContent;
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast("已复制", "success"); });
+    root.querySelectorAll("[data-gm-view]").forEach(function (btn) {
+      btn.onclick = () => switchPane(btn.dataset.gmView);
+    });
+    const project = root.querySelector(".gm-project");
+    document.addEventListener("click", e => { if (!project.contains(e.target)) project.open = false; });
+    project.onkeydown = e => {
+      if (e.key === "Escape") { project.open = false; project.querySelector("summary").focus(); }
+    };
+    document.getElementById("gmCopyServiceId").onclick = async function () {
+      try {
+        await navigator.clipboard.writeText(serviceId);
+        toast("已复制服务 ID", "success");
+      } catch {
+        toast("无法访问剪贴板，请手动复制服务 ID", "error");
+      }
     };
     document.getElementById("gmPlayerSearchBtn").onclick = function () {
       loadPlayers(document.getElementById("gmPlayerSearch").value).catch(function (e) { toast(e.message, "error"); });
@@ -663,6 +720,7 @@
     ? window.BaasGmOpsInfra.create({
         api: api,
         toast: toast,
+        scope: {project_id: projectId, service_id: serviceId, env_key: envKey},
         canEdit: canEdit,
         onAudit: function () { loadAudit().catch(function () {}); }
       })
@@ -696,19 +754,7 @@
       })
     : null;
 
-  renderNav();
   renderCoverage();
   bindActions();
-  loadDashboard().catch(function () {});
-  loadPlayers("").catch(function () {});
-  loadGifts().catch(function () {});
-  loadBans().catch(function () {});
-  loadAnnouncements().catch(function () {});
-  loadActivities().catch(function () {});
-  loadTemplates().catch(function () {});
-  loadAudit().catch(function () {});
-  if (runtimePanel) {
-    runtimePanel.loadGsHealth().catch(function () {});
-    runtimePanel.loadRooms().catch(function () {});
-  }
+  switchPane("maintenance");
 })();

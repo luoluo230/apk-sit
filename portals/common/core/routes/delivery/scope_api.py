@@ -6,7 +6,7 @@ from __future__ import annotations
 from flask import jsonify, request
 
 from data.platforms import list_platform_catalog
-from models.data import can_edit_project, projects_db
+from models.data import can_edit_project, can_view_project, projects_db
 from services.admin import project_env_service, project_service
 from services.authz import admin_required
 from services.ops.environment_runtime_service import build_environment_runtime_overview
@@ -80,9 +80,10 @@ def register_scope_routes(bp) -> None:
     @bp.route("/api/projects/context-catalog")
     @admin_required("projects")
     def project_context_catalog_api():
+        username = _actor()
         return jsonify({"ok": True, "data": [
             {"project_id": pid, "project_name": str((row or {}).get("name") or pid)}
-            for pid, row in projects_db.items()
+            for pid, row in projects_db.items() if can_view_project(pid, username)
         ]})
 
     @bp.route("/api/projects/<project_id>/release-order-form-context")

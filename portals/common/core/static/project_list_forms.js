@@ -14,7 +14,7 @@
 
   function openModal(id) {
     var node = el(id);
-    if (node) node.classList.remove("is-hidden");
+    if (node) node.showModal();
   }
 
   function bindEditAdvancedDisclosure() {
@@ -36,21 +36,7 @@
 
   function closeModal(id) {
     var node = el(id);
-    if (node) node.classList.add("is-hidden");
-  }
-
-  if (window.ProjectListParticipants) {
-    getParticipants() = window.ProjectListParticipants.create({
-      el: el,
-      escapeHtml: escapeHtml,
-      openModal: openModal,
-      closeModal: closeModal
-    });
-  }
-
-  function closeTopModal() {
-    var open = document.querySelector(".p01-modal-root.delivery-dialog:not(.is-hidden)");
-    if (open && open.id) closeModal(open.id);
+    if (node) node.close();
   }
 
   function resetCreateForm() {
@@ -124,18 +110,10 @@
         closeModal(btn.getAttribute("data-close-modal"));
       });
     });
-    document.querySelectorAll(".p01-modal-root.delivery-dialog").forEach(function (modal) {
-      modal.addEventListener("click", function (e) {
-        if (e.target === modal) closeModal(modal.id);
-      });
-    });
     document.querySelectorAll("[data-path-picker]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         openPathPicker(btn.getAttribute("data-path-picker"), btn.getAttribute("data-path-mode"), btn);
       });
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") closeTopModal();
     });
   }
 
@@ -144,6 +122,7 @@
     if (!node) return;
     node.textContent = msg || "";
     node.className = "p01-feedback" + (msg ? (isError ? " is-error" : " is-ok") : "");
+    if (msg) node.scrollIntoView({block: "nearest"});
   }
 
   function parseUserList(str) {
@@ -292,25 +271,22 @@
 
   function generateProjectCredentials() {
     var pid = String((el("newProjectId") || {}).value || "").trim() || "project";
-    fetch("/admin/projects/generate-credentials", {
+    PortalUI.request("/admin/projects/generate-credentials", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: pid }),
       credentials: "same-origin",
     })
-      .then(function (r) {
-        return r.json();
-      })
       .then(function (d) {
         if (d.error) {
-          alert(d.error);
+          setAddFeedback(d.error, true);
           return;
         }
         el("newProjectGameId").value = d.game_id || "";
         el("newProjectGameKey").value = d.game_key || "";
       })
-      .catch(function () {
-        alert("生成凭据失败");
+      .catch(function (err) {
+        setAddFeedback(err.message, true);
       });
   }
 
@@ -386,35 +362,22 @@
         }
         return;
       }
-      fetch("/admin/projects/create", {
+      PortalUI.request("/admin/projects/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         credentials: "same-origin",
       })
-        .then(function (r) {
-          var ct = r.headers.get("Content-Type") || "";
-          return r.text().then(function (t) {
-            var d;
-            try {
-              d = ct.indexOf("json") >= 0 && t ? JSON.parse(t) : {};
-            } catch (e) {
-              d = { error: t && t.length < 200 ? t : "请求异常" };
-            }
-            return { ok: r.ok, status: r.status, data: d };
-          });
-        })
-        .then(function (res) {
+        .then(function (d) {
           if (btn) {
             btn.disabled = false;
             btn.textContent = "创建项目";
           }
-          var d = res.data;
-          if (!res.ok || d.error) {
-            setAddFeedback(d.error || "添加失败（" + res.status + "）", true);
+          if (d.error) {
+            setAddFeedback(d.error, true);
             return;
           }
-          setAddFeedback("添加成功。构建集成可在编辑项目或版本与管线页配置。", false);
+          PortalUI.notify("已创建项目 " + payload.name);
           closeModal("createProjectModal");
           loadProjects();
         })
@@ -423,7 +386,8 @@
             btn.disabled = false;
             btn.textContent = "创建项目";
           }
-          setAddFeedback("网络错误: " + (err.message || ""), true);
+          setAddFeedback(err.message, true);
+          if (err.status === 409) el("newProjectId").focus();
         });
     } catch (e) {
       if (btn) {
@@ -439,7 +403,6 @@
       openModal: openModal,
       bindEditAdvancedDisclosure: bindEditAdvancedDisclosure,
       closeModal: closeModal,
-      closeTopModal: closeTopModal,
       resetCreateForm: resetCreateForm,
       updateCapacityTierVisibility: updateCapacityTierVisibility,
       selectServerMode: selectServerMode,

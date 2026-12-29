@@ -1,0 +1,70 @@
+{% extends 'product_public_base.html' %}
+{% block content %}
+  <img class="game-cover" src="{{ product.banner }}" alt="{{ product.name }}封面">
+  <div class="game-identity">
+    <img src="{{ product.icon }}" alt="">
+    <h2>{{ product.name }}</h2>
+  </div>
+  <p class="game-channel">{{ company_name }}{% if package %}&nbsp;&nbsp; · &nbsp;&nbsp;{{ package.channel }}{% endif %}</p>
+  {% if package %}
+    <section class="game-package">
+      <header>
+        <i class="game-{{ package.platform|lower }}" aria-hidden="true"></i>
+        <h2>{{ package.platform }} {{ '应用' if package.store else '安装包' }}</h2>
+        {% if package.badge %}<span class="game-tag">{{ package.badge }}</span>{% endif %}
+      </header>
+      <dl>
+        <dt>版本</dt><dd>{{ package.version or '未提供' }}</dd>
+        <dt>大小</dt><dd>{{ package.size or '未提供' }}</dd>
+        <dt>系统要求</dt><dd>{{ package.requirements or '未提供' }}</dd>
+      </dl>
+    </section>
+    <section id="game-guide">
+      <h2>安装指引</h2>
+      <ol>
+        {% if package.store %}
+          <li>点击下方按钮，前往 App Store。</li>
+          <li>核对应用名称和开发者。</li>
+          <li>点击获取，按系统提示安装。</li>
+        {% elif package.platform == 'iOS' %}
+          <li>点击下方按钮，下载 IPA 文件。</li>
+          <li>请使用受支持的设备和安装工具。</li>
+          <li>核对应用名称，按系统提示安装。</li>
+        {% else %}
+          <li>点击下方按钮，下载 APK 文件。</li>
+          <li>在浏览器的下载列表中打开安装包。</li>
+          <li>核对应用名称，按系统提示安装。</li>
+        {% endif %}
+      </ol>
+    </section>
+    <section id="game-failure" hidden>
+      <div role="alert">
+        <h2>{{ icon('warn', 20) }}下载失败</h2>
+        <p id="game-reason">网络连接中断，安装包未下载完整。</p>
+        <p id="game-recovery">请检查网络连接后重试。</p>
+        <small id="game-request"></small>
+      </div>
+      <div class="game-help">
+        仍然无法下载？
+        <button type="button" data-dialog="game-faq" aria-haspopup="dialog">查看常见问题</button>
+      </div>
+    </section>
+    <p class="game-hint">建议在无线网络下下载</p>
+    <dialog id="game-faq" aria-labelledby="game-faq-title">
+      <form method="dialog"><h2 id="game-faq-title">下载常见问题</h2><button>关闭</button></form>
+      <h3>找不到安装包？</h3>
+      <p>在浏览器的下载列表中查看进度和保存位置。商店下载请到对应应用商店查看。</p>
+      <h3>下载中断或无法安装？</h3>
+      <p>请检查可用存储空间、网络连接和系统要求，在游戏详情中选择适合当前设备的渠道。</p>
+      <a href="/product/{{ product.id|urlencode }}">返回游戏详情</a>
+    </dialog>
+  {% else %}
+    <p class="game-notes">暂无可下载版本，请关注新闻公告。</p>
+  {% endif %}
+{% endblock %}
+{% block action %}
+  <a id="game-start" class="p7-button" data-tone="primary" href="{{ package.url }}">
+    {{ icon('download') }}{{ '前往 App Store' if package.store else '下载 ' ~ package.platform ~ ' 安装包' }}
+  </a>
+  <button id="game-retry" type="button" class="p7-button" data-tone="primary" hidden>{{ icon('retry') }}重试下载</button>
+{% endblock %}

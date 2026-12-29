@@ -47,9 +47,12 @@ def download(filename):
     if not res:
         abort(403)
     directory, safe_filename = res
+    if request.method == "HEAD":
+        return send_from_directory(directory, safe_filename, as_attachment=True)
     stats_key = filename.replace('\\', '/') if '/' in filename else safe_filename
     download_stats[stats_key] = download_stats.get(stats_key, 0) + 1
-    download_stats[safe_filename] = download_stats.get(safe_filename, 0) + 1
+    if stats_key != safe_filename:
+        download_stats[safe_filename] = download_stats.get(safe_filename, 0) + 1
     save_stats()
     src = (request.args.get('source') or 'site').strip().lower()[:20]
     if src not in ('site', 'qr', 'direct'):
@@ -164,9 +167,12 @@ def pub_download(filename):
     if not res:
         abort(403)
     directory, safe_filename = res
+    if request.method == "HEAD":
+        return send_from_directory(directory, safe_filename, as_attachment=True)
     stats_key = filename.replace('\\', '/') if '/' in filename else safe_filename
     download_stats[stats_key] = download_stats.get(stats_key, 0) + 1
-    download_stats[safe_filename] = download_stats.get(safe_filename, 0) + 1
+    if stats_key != safe_filename:
+        download_stats[safe_filename] = download_stats.get(safe_filename, 0) + 1
     save_stats()
     src = (request.args.get('source') or 'direct').strip().lower()[:20]
     if src not in ('site', 'qr', 'direct'):

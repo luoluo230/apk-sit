@@ -6,22 +6,19 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ title }} - Dev Portal BaaS</title>
   <link rel="icon" href="/favicon.ico" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/project_ui/design-tokens.css?v={{ baas_shell_asset_ver }}">
-  <link rel="stylesheet" href="/static/ops_shell.css?v={{ baas_shell_asset_ver }}">
+  {% include '_platform_assets.html' %}
   <link rel="stylesheet" href="/static/project_ui/pm-shell.css?v={{ baas_shell_asset_ver }}">
   <link rel="stylesheet" href="/static/project_ui/pm-modal.css?v={{ baas_shell_asset_ver }}">
   <link rel="stylesheet" href="/static/project_delivery.css?v={{ baas_shell_asset_ver }}">
   <link rel="stylesheet" href="/static/baas_shell.css?v={{ baas_shell_asset_ver }}">
-  <link rel="stylesheet" href="/static/ui_page_help.css?v={{ baas_shell_asset_ver }}">
   {% if extra_css %}{{ extra_css|safe }}{% endif %}
 </head>
-<body>
-<div class="ops-shell-app baas-shell-app baas-shell-content-only" data-page="{{ active_page }}" data-project-id="{{ project_id or '' }}" data-service-id="{{ service_id or '' }}">
+<body class="p7-shell">
+<div class="ops-shell-app baas-shell-app baas-shell-content-only" data-page="{{ active_page }}" data-project-id="{{ project_id or '' }}" data-service-id="{{ service_id or '' }}" data-env-key="{{ env_key or '' }}">
   <main class="ops-shell-main">
     <header class="ops-shell-topbar">
       <div class="ops-shell-breadcrumb">
-        <button class="ops-shell-menu-button" type="button" aria-label="收起或展开导航"><img src="/static/project_ui/svg/global_menu.svg" alt=""></button>
-        <span>BaaS</span><b>/</b>
+        <a href="/" aria-label="BaaS 项目"><img width="32" height="32" src="/static/project_ui/svg/portal_mark.svg" alt="">BaaS</a><b>›</b>
         {% if project_name %}<span>{{ project_name }}</span><b>/</b>{% endif %}
         <strong>{{ title }}</strong>
       </div>
@@ -29,10 +26,11 @@
         {% if project_id %}
         <div class="baas-shell-context">
           <img src="/static/project_ui/svg/nav_project_overview.svg" alt="">
-          <span>{{ project_name or project_id }}</span>
+          <span>{{ project_name or project_id }}</span><span>{{ env_key }}</span>
         </div>
         {% endif %}
-        <a class="ops-shell-profile" href="/logout"><span class="ops-shell-avatar"><img src="/static/project_ui/svg/global_user.svg" alt=""></span><span>{{ user_name or '管理员' }}</span></a>
+        <button type="button" class="ops-shell-icon-button" data-page-help-open aria-label="本页帮助"><img src="/static/project_ui/svg/global_help.svg" alt=""></button>
+        <a class="ops-shell-profile" href="/logout"><span class="ops-shell-avatar">{{ user_name[:1] }}</span><span>{{ user_name }} · 退出</span></a>
       </div>
     </header>
     <section class="ops-shell-content">{{ content|safe }}</section>
@@ -40,27 +38,6 @@
 </div>
 <script src="/static/ui_page_help.js?v={{ baas_shell_asset_ver }}"></script>
 <script src="/static/ops_shell.js?v={{ baas_shell_asset_ver }}"></script>
-<script>
-  (function () {
-    var tokenEl = document.querySelector('meta[name="csrf-token"]');
-    var csrfToken = tokenEl && tokenEl.content ? tokenEl.content : '';
-    if (!csrfToken || !window.fetch || window.__opsFetchCsrfPatched) return;
-    var originalFetch = window.fetch.bind(window);
-    window.fetch = function (resource, init) {
-      init = init || {};
-      var method = String(init.method || 'GET').toUpperCase();
-      var target = typeof resource === 'string' ? resource : (resource && resource.url) || '';
-      var isRelative = target && !/^https?:\/\//i.test(target);
-      if (isRelative && ['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(method) >= 0) {
-        var headers = new Headers(init.headers || (resource && resource.headers) || undefined);
-        if (!headers.has('X-CSRFToken')) headers.set('X-CSRFToken', csrfToken);
-        init.headers = headers;
-      }
-      return originalFetch(resource, init);
-    };
-    window.__opsFetchCsrfPatched = true;
-  })();
-</script>
 {% if extra_js %}{{ extra_js|safe }}{% endif %}
 </body>
 </html>
