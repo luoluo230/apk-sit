@@ -63,3 +63,7 @@ pgApproval2.log 记录 sqlite 与 postgres 两次双 HTTP worker 并发审批。
 12 月 29 日增量，基线 a48ef85。项目任务、我的任务、消息、首页、搜索及活动流读取共享任务文档。任务每页 20 条，筛选和页码写入地址，任务编号决定所在页和蓝色焦点。历史角色只匹配仍在项目内的同角色参与者。取消、空对象及断网均不清除已保存的负责人。权限降为只读后禁止流转或改状态，移除后禁止查看或设置个人计划。消息每页 20 条，标记失败保留重试。SQLite 任务、审计和通知写入复用同一数据库连接，避免双连接互等。空拓扑允许编辑者切换工作台模式，已失效链接保持拒绝。
 
 Chrome 实测 /admin/projects/teamqa/tasks、/admin/my-tasks、/admin/notifications 及对应 list、handoff、update-status、comment、set-plan 和 read 请求。见 docs/evidence/2026-12-29/04D/matrix11/task-focus.png、matrix.json 和 04C/matrix11.log。第 23 条任务移交后从消息第二页精确聚焦，评论、状态、个人计划、降权和移除回读通过。50 个入口六档均为 200，无整页横向溢出和脚本报错。04C/pgTask4.log 两库双进程各一次接收、一次拒绝，共同读到唯一移交和审计。仅文件模式无跨进程承诺。缺少任务焦点页正式归档图，严格视觉 PARTIAL。
+
+### 04D.2 隔离构建节点
+
+通过 py -3 scripts/jenkins_recovery_gate.py <临时证据目录> --war jenkins-clone/jenkins.war 在本机以全新临时目录、临时口令和回环端口运行 Jenkins 2.541.2。PortalHealth 为禁用的空任务，执行器为零。仅验证真实连接，不触发打包。Chrome 读取 /admin/jenkins 和 /api/jenkins-manage/list，/api/jenkins-manage/list-available、/api/jenkins/status 对照。失效实例 404，启动前不可达、启动可达、中断不可达、重启可达、退出不可达，页面运行态绿色与停止态一致。04C/jenkins2.log、04D/jenkins2/ 下五张截图记录结果。临时进程和目录已回收。现有实例、配置和跟踪未更改，签名打包、真机与生产验收归 06B。

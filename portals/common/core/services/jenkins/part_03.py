@@ -23,7 +23,7 @@ def _get_pid_by_port(port):
         port = int(port)
         if sys.platform == 'darwin' or sys.platform.startswith('linux'):
             out = subprocess.check_output(
-                ['lsof', '-ti', ':%d' % port],
+                ['lsof', '-t', '-nP', '-iTCP:%d' % port, '-sTCP:LISTEN'],
                 stderr=subprocess.DEVNULL,
                 timeout=5
             )
@@ -38,7 +38,8 @@ def _get_pid_by_port(port):
             )
             for line in out.decode(errors='ignore').splitlines():
                 parts = line.split()
-                if len(parts) >= 5 and ':%d' % port in line and 'LISTENING' in line:
+                if (len(parts) >= 5 and parts[0] == 'TCP' and parts[1].rsplit(':', 1)[-1] == str(port)
+                        and parts[3] == 'LISTENING'):
                     return int(parts[-1])
         return None
     except Exception as e:

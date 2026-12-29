@@ -132,6 +132,11 @@ def _jenkins_context():
         return (None, None, None)
     url = jm.get_jenkins_url_for_instance(instance_id=instance_id)
     bdir = jm.get_builds_dir_for_instance(instance_id=instance_id)
+    if not url or not bdir:
+        from flask import abort
+        response = jsonify(ok=False, error="instance_not_found", message="构建实例已失效，请重新选择")
+        response.status_code = 404
+        abort(response)
     return (url, bdir, instance_id)
 
 
