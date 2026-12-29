@@ -15,6 +15,7 @@ def isolated_portal(root, mode="all"):
             "DATABASE_URL": "sqlite://", "APP_PORTAL_MODE": mode, "SESSION_TYPE": "",
             "PORTAL_SERVER_FRAMEWORKS": "all", "BAAS_STANDALONE": "0",
             "APK_DIR": str(root / "apk"), "USE_SQLITE": "1",
+            "ENABLE_DOWNLOAD_FILE_SERVICE": "false", "ENABLE_BACKGROUND_SCHEDULER": "false",
         }.items():
             patch.setenv(key, value)
         import config

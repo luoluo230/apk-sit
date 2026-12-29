@@ -2,6 +2,8 @@
 import logging
 import shutil
 import sys
+from time import monotonic
+from urllib.parse import urlsplit
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from contextlib import contextmanager, ExitStack
@@ -70,7 +72,21 @@ def exercise(page, base, file, out, origin):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith((base + "/", origin + "/")) else route.abort())
-    assert page.goto(base + "/product/island").ok
+    pending = {}
+
+    def finished(request):
+        started = pending.pop(request, None)
+        if started is not None and monotonic() - started > 1:
+            print("Slow HTTP", request.method, urlsplit(request.url).path, round(monotonic() - started, 2), "s")
+
+    page.on("request", lambda request: pending.update({request: monotonic()}))
+    page.on("requestfinished", finished)
+    page.on("requestfailed", finished)
+    try:
+        assert page.goto(base + "/product/island").ok
+    except Exception:
+        print("Outstanding page requests", [(urlsplit(r.url).path, round(monotonic() - t, 2)) for r, t in pending.items()])
+        raise
     assert page.evaluate("Array.from(document.images).every(img => img.naturalWidth > 0)")
     capture(page, "detail", out)
     page.locator("[data-dialog=game-menu]").click()
@@ -107,7 +123,8 @@ def exercise(page, base, file, out, origin):
 
 @contextmanager
 def serve(app):
-    server = make_server("127.0.0.1", 0, app)
+    # A Chrome preconnection must not block the server from accepting the HTML and image requests.
+    server = make_server("127.0.0.1", 0, app, threaded=True)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -141,6 +158,7 @@ def main():
             browser = pw.chromium.launch(channel="chrome")
             page = browser.new_page(viewport={"width": 390, "height": 844})
             page.set_default_timeout(8000)
+            page.set_default_navigation_timeout(30000)
             exercise(page, base, file, out, origin)
             browser.close()
 
