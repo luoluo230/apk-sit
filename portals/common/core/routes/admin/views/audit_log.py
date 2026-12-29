@@ -118,6 +118,7 @@ def render_audit_log_page(request, audit_log_db):
         <a class="pm-btn pm-btn--primary" href="/admin/audit-log/export{export_params}">导出 CSV</a>
       </div>
     </header>
+    <style>.pm-filter-bar[action="/admin/audit-log"] > * {{ min-width:0; max-width:100%; }}</style>
     <form method="get" action="/admin/audit-log" class="pm-filter-bar">
       <div class="pm-filter-search"><input type="text" name="keyword" value="{html.escape(keyword)}" placeholder="搜索用户、操作、详情、IP"></div>
       <select name="user"><option value="">全部用户</option>{user_opts}</select>

@@ -9,6 +9,12 @@ from services.admin.envelope import ok
 
 
 def save_settings(data: Dict[str, Any], setting_keys: Iterable[tuple], username: str) -> Tuple[Dict[str, Any], int]:
+    setting_keys = tuple(setting_keys)
+    for key, label, vtype, *_ in setting_keys:
+        if key in data and vtype == "number":
+            value = str(data[key]).strip()
+            if not value.isascii() or not value.isdecimal() or not value.strip("0"):
+                return {"error": f"{label}必须为正整数"}, 400
     for key, _label, vtype, _default, desc in setting_keys:
         if key not in data:
             continue

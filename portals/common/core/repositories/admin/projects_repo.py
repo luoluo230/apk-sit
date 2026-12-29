@@ -40,6 +40,10 @@ def save_projects_repo() -> None:
     get_project_repository()._mirror_all()
 
 
+def replace_project(project_id: str, previous: dict, payload: dict) -> bool:
+    return get_project_repository().replace_if_current(project_id, previous, payload)
+
+
 def delete_project(project_id: str) -> None:
     get_project_repository().delete(project_id)
 

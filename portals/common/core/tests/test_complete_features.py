@@ -130,8 +130,8 @@ class TestProjectMemberUpdate(unittest.TestCase):
             def list_users(self):
                 return {"viewer1": {}, "editor1": {}, "newbie": {}}
 
-            def save_projects_repo(self):
-                saved["ok"] = True
+            def upsert_project(self, pid, payload):
+                saved["ok"] = pid == "Demo" and payload["editors"] == ["editor1", "newbie"]
 
             def audit(self, *args, **kwargs):
                 pass

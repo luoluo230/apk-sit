@@ -194,6 +194,7 @@ def get_project(project_id: str) -> Tuple[Dict[str, Any], int]:
         "forum_public_url": _normalize_public_url(v.get("forum_public_url")),
         "admin_public_url": _normalize_public_url(v.get("admin_public_url")),
         "viewers": v.get("viewers") or [],
+        "created_by": v.get("created_by") or "",
         "editors": v.get("editors") or [],
         "member_roles": v.get("member_roles") or {},
         "status": v.get("status", "active"),
@@ -216,12 +217,41 @@ def get_project(project_id: str) -> Tuple[Dict[str, Any], int]:
     return ok({"project": project}, legacy={"project": project}), 200
 
 
+def _update_member(project_id, project, change):
+    if not isinstance(change, dict):
+        return {"error": "成员参数无效"}, 400
+    user = str(change.get("username") or "").strip()
+    role = change.get("role")
+    if not user or role not in ("editor", "viewer", "remove"):
+        return {"error": "请选择用户与角色"}, 400
+    if user == project.get("created_by"):
+        return {"error": "不能更改项目负责人"}, 403
+    editors = project.get("editors") or []
+    viewers = project.get("viewers") or []
+    old = "editor" if user in editors else "viewer" if user in viewers else ""
+    if old != change.get("previous") or (role == "remove" and not old):
+        return {"error": "成员信息已变化，请刷新后重试"}, 409
+    if role != "remove" and user not in projects_repo.list_users():
+        return {"error": "用户不存在"}, 404
+    updated = dict(project, editors=[u for u in editors if u != user], viewers=[u for u in viewers if u != user])
+    if role == "remove":
+        updated["member_roles"] = {u: r for u, r in (project.get("member_roles") or {}).items() if u != user}
+    else:
+        updated[role + "s"].append(user)
+    if not projects_repo.replace_project(project_id, project, updated):
+        return {"error": "项目已变化，请刷新后重试"}, 409
+    projects_repo.audit("project_member", f"{project_id} {user} {old or 'invite'} -> {role}")
+    return ok({"project_id": project_id}, legacy={"success": True}), 200
+
+
 def update_project(data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     project_id = str(data.get("id") or data.get("project_id") or "").strip()
     v = projects_repo.get_project(project_id)
     if not project_id or not v:
         return attach_legacy_error(fail("项目不存在", code="not_found", legacy={"error": "项目不存在"})), 404
 
+    if "member_change" in data:
+        return _update_member(project_id, v, data["member_change"])
     name = str(data.get("name") or "").strip()
     if not name:
         return attach_legacy_error(fail("名称不能为空", code="validation_error", legacy={"error": "名称不能为空"})), 400
@@ -243,8 +273,8 @@ def update_project(data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
         v["admin_public_url"] = _normalize_public_url(data.get("admin_public_url"))
 
     users_db = projects_repo.list_users()
-    viewers = data.get("viewers")
-    editors = data.get("editors")
+    viewers = data.get("viewers", v.get("viewers"))
+    editors = data.get("editors", v.get("editors"))
     member_roles = data.get("member_roles")
     if isinstance(viewers, list):
         v["viewers"] = [str(u).strip() for u in viewers if str(u).strip() in users_db]
@@ -271,7 +301,7 @@ def update_project(data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     channels = data.get("channels")
     if isinstance(channels, list):
         v["channels"] = [str(c).strip() for c in channels if str(c).strip()]
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, v)
     projects_repo.audit("update_project", project_id)
     return ok({"project_id": project_id}, legacy={"success": True}), 200
 
@@ -296,7 +326,7 @@ def add_channel(project_id: str, channel_id: str) -> Tuple[Dict[str, Any], int]:
     disabled = proj.get("disabled_channels")
     if isinstance(disabled, list):
         proj["disabled_channels"] = [x for x in disabled if str(x).strip() != cid]
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_add_channel", f"{project_id} {cid}")
     return ok({"channels": channels}, legacy={"success": True, "channels": channels}), 200
 
@@ -324,7 +354,7 @@ def remove_channel(project_id: str, channel_id: str) -> Tuple[Dict[str, Any], in
     disabled = proj.get("disabled_channels")
     if isinstance(disabled, list):
         proj["disabled_channels"] = [x for x in disabled if str(x).strip() != cid]
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_remove_channel", f"{project_id} {cid}")
     return ok({"channels": channels, "disabled_channels": proj.get("disabled_channels") or []}, legacy={"success": True, "channels": channels}), 200
 
@@ -357,7 +387,7 @@ def disable_channel(project_id: str, channel_id: str) -> Tuple[Dict[str, Any], i
         return attach_legacy_error(fail("该渠道已禁用", code="conflict", legacy={"error": "该渠道已禁用"})), 409
     disabled = disabled + [cid]
     proj["disabled_channels"] = disabled
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_disable_channel", f"{project_id} {cid}")
     return ok({"disabled_channels": disabled}, legacy={"success": True, "disabled_channels": disabled}), 200
 
@@ -374,7 +404,7 @@ def enable_channel(project_id: str, channel_id: str) -> Tuple[Dict[str, Any], in
         return attach_legacy_error(fail("该渠道未处于禁用状态", code="not_found", legacy={"error": "该渠道未处于禁用状态"})), 404
     disabled = [x for x in disabled if str(x).strip() != cid]
     proj["disabled_channels"] = disabled
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_enable_channel", f"{project_id} {cid}")
     return ok({"disabled_channels": disabled}, legacy={"success": True, "disabled_channels": disabled}), 200
 
@@ -417,7 +447,7 @@ def add_platform(project_id: str, platform_id: str) -> Tuple[Dict[str, Any], int
     disabled = proj.get("disabled_platforms")
     if isinstance(disabled, list):
         proj["disabled_platforms"] = [x for x in disabled if str(x).strip().lower() != pid]
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_add_platform", f"{project_id} {pid}")
     return ok({"platforms": platforms}, legacy={"success": True, "platforms": platforms}), 200
 
@@ -438,7 +468,7 @@ def remove_platform(project_id: str, platform_id: str) -> Tuple[Dict[str, Any], 
     disabled = proj.get("disabled_platforms")
     if isinstance(disabled, list):
         proj["disabled_platforms"] = [x for x in disabled if str(x).strip().lower() != pid]
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_remove_platform", f"{project_id} {pid}")
     return ok(
         {"platforms": platforms, "disabled_platforms": proj.get("disabled_platforms") or []},
@@ -463,7 +493,7 @@ def disable_platform(project_id: str, platform_id: str) -> Tuple[Dict[str, Any],
         return attach_legacy_error(fail("该平台已禁用", code="conflict", legacy={"error": "该平台已禁用"})), 409
     disabled = disabled + [pid]
     proj["disabled_platforms"] = disabled
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_disable_platform", f"{project_id} {pid}")
     return ok({"disabled_platforms": disabled}, legacy={"success": True, "disabled_platforms": disabled}), 200
 
@@ -480,7 +510,7 @@ def enable_platform(project_id: str, platform_id: str) -> Tuple[Dict[str, Any], 
         return attach_legacy_error(fail("该平台未处于禁用状态", code="not_found", legacy={"error": "该平台未处于禁用状态"})), 404
     disabled = [x for x in disabled if str(x).strip().lower() != pid]
     proj["disabled_platforms"] = disabled
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_enable_platform", f"{project_id} {pid}")
     return ok({"disabled_platforms": disabled}, legacy={"success": True, "disabled_platforms": disabled}), 200
 
@@ -534,7 +564,7 @@ def update_channel_binding(project_id: str, channel_id: str, data: Dict[str, Any
         entry.update(payload)
         bindings.append(entry)
     proj["channel_bindings"] = bindings
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_update_channel_binding", f"{project_id} {cid} {sorted(payload.keys())}")
     return ok({"channel_bindings": bindings}, legacy={"success": True, "channel_bindings": bindings}), 200
 
@@ -548,7 +578,7 @@ def set_archive(project_id: str, archive: bool) -> Tuple[Dict[str, Any], int]:
     if not proj:
         return attach_legacy_error(fail("项目不存在", code="not_found", legacy={"error": "项目不存在"})), 404
     proj["status"] = "archived" if archive else "active"
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
     projects_repo.audit("project_archive" if archive else "project_unarchive", project_id)
     return ok({"project_id": project_id, "status": proj["status"]}, legacy={"success": True}), 200
 

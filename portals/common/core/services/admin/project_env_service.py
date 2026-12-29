@@ -19,7 +19,7 @@ def _save_env_defs(project_id: str, defs: List[Dict[str, Any]]) -> None:
     if not proj:
         return
     proj["release_environments"] = defs
-    projects_repo.save_projects_repo()
+    projects_repo.upsert_project(project_id, proj)
 
 
 def _env_row_with_scope(project_id: str, row: Dict[str, Any]) -> Dict[str, Any]:

@@ -64,7 +64,7 @@ def create_user(data: Dict[str, Any], min_password_len: int) -> Tuple[Dict[str, 
     }
     if role == "user":
         allowed = data.get("allowed_modules")
-        if isinstance(allowed, list) and allowed:
+        if isinstance(allowed, list):
             rec["allowed_modules"] = allowed
         else:
             rec["allowed_modules"] = ["*"]
@@ -129,7 +129,7 @@ def update_user(data: Dict[str, Any], *, actor: str = "") -> Tuple[Dict[str, Any
     if next_role in ("admin", "super_admin"):
         rec["allowed_modules"] = ["*"]
         rec["allowed_scopes"] = []
-    users_repo.save()
+    users_repo.upsert_user(username, rec)
     users_repo.audit("update_user", username)
     return ok({"id": username}, legacy={"success": True}), 200
 
@@ -146,8 +146,7 @@ def reset_password(data: Dict[str, Any], min_password_len: int) -> Tuple[Dict[st
         return attach_legacy_error(fail("新密码不能为空", code="validation_error", legacy={"error": "新密码不能为空"})), 400
     if len(new_password) < int(min_password_len):
         return attach_legacy_error(fail(f"密码至少 {min_password_len} 位", code="validation_error", legacy={"error": f"密码至少 {min_password_len} 位"})), 400
-    rec["password"] = hashlib.sha256(new_password.encode()).hexdigest()
-    users_repo.save()
+    users_repo.update_password(username, new_password)
     users_repo.audit("reset_password", username)
     return ok({"id": username}, legacy={"success": True}), 200
 

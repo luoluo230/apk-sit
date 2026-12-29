@@ -865,30 +865,59 @@
     });
   }
 
+  var suspended = false;
+  var refreshPending = false;
+  var refreshRunning = false;
+  async function refreshAgents() {
+    if (suspended) return;
+    if (refreshRunning) { refreshPending = true; return; }
+    refreshRunning = true;
+    try {
+      await loadAll();
+    } catch (error) {
+      console.error("[agent-control] refresh failed", error);
+    } finally {
+      refreshRunning = false;
+      if (refreshPending && !suspended) {
+        refreshPending = false;
+        refreshAgents();
+      }
+    }
+  }
+
   function startPolling() {
     clearInterval(state.pollTimer);
-    state.pollTimer = setInterval(function () {
-      loadAll().catch(function (error) {
-        console.error("[agent-control] poll failed", error);
-      });
-    }, POLL_MS);
+    state.pollTimer = setInterval(refreshAgents, POLL_MS);
   }
 
   function startSSE() {
+    if (suspended || state._sse) return;
     if (typeof EventSource === "undefined") { startPolling(); return; }
     var url = "/api/ops-platform/agents/stream?project_id=" + encodeURIComponent(state.projectId) + "&env_key=" + encodeURIComponent(state.envKey);
     var es = new EventSource(url);
-    es.onmessage = function () {
-      loadAll().catch(function () {});
-    };
+    es.addEventListener("change", refreshAgents);
     es.onerror = function () {
       es.close();
+      state._sse = null;
+      if (suspended) return;
       console.warn("[agent-control] SSE disconnected, falling back to polling");
       startPolling();
     };
     state._sse = es;
   }
 
+  window.addEventListener("pagehide", function () {
+    suspended = true;
+    clearInterval(state.pollTimer);
+    if (state._sse) state._sse.close();
+    state._sse = null;
+  });
+  window.addEventListener("pageshow", function (event) {
+    if (!event.persisted) return;
+    suspended = false;
+    refreshAgents();
+    startSSE();
+  });
   bindStatic();
   loadAll().then(startSSE).catch(function (error) {
     console.error("[agent-control] init failed", error);

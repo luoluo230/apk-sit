@@ -65,6 +65,20 @@ class ProjectRepository:
             self._mirror_all()
         return inserted
 
+    def replace_if_current(self, project_id: str, previous: dict, payload: dict) -> bool:
+        """Only update the same project version that the caller edited."""
+        with get_cursor() as cur:
+            row = cur.execute("SELECT payload FROM projects WHERE project_id=?", (project_id,)).fetchone()
+            if not row or json.loads(row[0]) != previous:
+                return False
+            saved = cur.execute(
+                "UPDATE projects SET payload=?, updated_at=? WHERE project_id=? AND payload=? RETURNING 1",
+                (json.dumps(payload, ensure_ascii=False), datetime.now().isoformat(), project_id, row[0]),
+            ).fetchone()
+        if saved:
+            self._mirror_all()
+        return bool(saved)
+
     def save(self, project_id: str, payload: Dict[str, Any]) -> None:
         pid = str(project_id or '').strip()
         if not pid:

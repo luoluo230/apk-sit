@@ -8,9 +8,7 @@
   var tab = new URLSearchParams(location.search).get("tab") || "members";
   if (["members", "architecture", "delivery"].indexOf(tab) < 0) tab = "members";
 
-  var toast = window.DeliveryCommon && window.DeliveryCommon.toast
-    ? window.DeliveryCommon.toast
-    : function (msg) { alert(msg); };
+  var toast = window.PortalUI.notify;
 
   function esc(text) {
     return String(text == null ? "" : text)
@@ -105,21 +103,8 @@
     }).join("");
   }
 
-  function buildUpdatePayload(project, mutate) {
-    var payload = {
-      id: projectId,
-      name: project.name,
-      name_en: project.name_en,
-      intro: project.intro,
-      editors: (project.editors || []).slice(),
-      viewers: (project.viewers || []).slice(),
-      member_roles: Object.assign({}, project.member_roles || {}),
-    };
-    mutate(payload);
-    return payload;
-  }
-
-  async function saveProject(payload) {
+  async function saveMember(username, role, previous) {
+    var payload = {id: projectId, member_change: {username, role, previous}};
     var response = await fetch("/admin/projects/update", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -165,12 +150,12 @@
       toast("请输入用户名", "error");
       return;
     }
-    var project = window.__settingsProject || {};
-    await saveProject(buildUpdatePayload(project, function (payload) {
-      if (role === "editor" && payload.editors.indexOf(username) < 0) payload.editors.push(username);
-      if (role === "viewer" && payload.viewers.indexOf(username) < 0) payload.viewers.push(username);
-      payload.member_roles[username] = role === "editor" ? "编辑者" : "查看者";
-    }));
+    var project = window.__settingsProject;
+    if (!project) return toast("请先加载项目", "error");
+    if (project.created_by === username || [...(project.editors || []), ...(project.viewers || [])].includes(username)) {
+      return toast("该用户已是项目成员", "error");
+    }
+    await saveMember(username, role, "");
     input.value = "";
     toast("成员已添加", "success");
   }
@@ -183,26 +168,21 @@
       toast("不能移除项目负责人", "error");
       return;
     }
-    await saveProject(buildUpdatePayload(project, function (payload) {
-      payload.editors = payload.editors.filter(function (u) { return u !== user; });
-      payload.viewers = payload.viewers.filter(function (u) { return u !== user; });
-      delete payload.member_roles[user];
-    }));
+    var confirmed = await window.PortalUI.confirmAction({
+      title: "移除项目成员", message: "移除后该成员将失去此项目的成员权限。",
+      details: {"项目": project.name, "成员": user}, action: "移除"
+    });
+    if (!confirmed) return;
+    await saveMember(user, "remove", previousRole(user));
     toast("成员已移除", "success");
   }
 
-  async function changeMemberRole(username, role) {
-    var user = String(username || "").trim();
-    if (!user) return;
-    var project = window.__settingsProject || {};
-    if (String(project.created_by || "") === user) return;
-    await saveProject(buildUpdatePayload(project, function (payload) {
-      payload.editors = payload.editors.filter(function (u) { return u !== user; });
-      payload.viewers = payload.viewers.filter(function (u) { return u !== user; });
-      if (role === "editor") payload.editors.push(user);
-      if (role === "viewer") payload.viewers.push(user);
-      payload.member_roles[user] = role === "editor" ? "编辑者" : "查看者";
-    }));
+  function previousRole(user) {
+    return (window.__settingsProject.editors || []).includes(user) ? "editor" : "viewer";
+  }
+
+  async function changeMemberRole(user, role) {
+    await saveMember(user, role, previousRole(user));
     toast("成员角色已更新", "success");
   }
 
@@ -223,7 +203,10 @@
       list.addEventListener("change", function (event) {
         var roleSelect = event.target.closest("[data-member-role]");
         if (roleSelect) {
-          changeMemberRole(roleSelect.getAttribute("data-username"), roleSelect.value).catch(function (e) {
+          roleSelect.disabled = true;
+          changeMemberRole(roleSelect.dataset.username, roleSelect.value).catch(function (e) {
+            roleSelect.value = previousRole(roleSelect.dataset.username);
+            roleSelect.disabled = false;
             toast(e.message, "error");
           });
         }

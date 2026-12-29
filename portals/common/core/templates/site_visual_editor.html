@@ -588,7 +588,9 @@
             return state.modules.find((module) => module.id === state.selectedId) || null;
         }
 
+        let editRevision = 0;
         function setDirty(flag) {
+            if (flag) editRevision++;
             state.dirty = flag;
             saveStatus.textContent = flag ? '有未保存更改' : '已保存';
             saveStatus.className = flag ? 'text-sm font-medium text-amber-300' : 'text-sm font-medium text-emerald-300';
@@ -965,24 +967,33 @@
                 featured_product_ids: getMultiSelectValues('featured_product_ids'),
                 home_modules: serializeModules(),
             };
-            const response = await fetch(saveUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': token,
-                },
-                credentials: 'same-origin',
-                body: JSON.stringify(payload),
-            });
-            const result = await response.json();
-            if (result.error) {
-                saveStatus.textContent = result.error;
+            const button = document.getElementById('saveLayoutBtn');
+            if (button.disabled) return;
+            const revision = editRevision;
+            button.disabled = true;
+            saveStatus.textContent = '正在保存…';
+            try {
+                const response = await fetch(saveUrl, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
+                    credentials: 'same-origin',
+                    body: JSON.stringify(payload),
+                });
+                const result = await response.json();
+                if (!response.ok || result.error) throw new Error(result.error || '保存失败');
+                if (revision === editRevision) {
+                    setDirty(false);
+                    saveStatus.textContent = result.message || '已保存';
+                }
+            } catch (error) {
+                state.dirty = true;
+                const detail = error instanceof TypeError || error instanceof SyntaxError
+                    ? '未收到有效响应' : error.message;
+                saveStatus.textContent = detail + '，已保留编辑内容，请重试';
                 saveStatus.className = 'text-sm font-medium text-rose-300';
-                return;
+            } finally {
+                button.disabled = false;
             }
-            setDirty(false);
-            saveStatus.textContent = result.message || '已保存';
-            saveStatus.className = 'text-sm font-medium text-emerald-300';
         }
 
         document.querySelectorAll('[data-add-type]').forEach((button) => {
