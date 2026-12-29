@@ -74,6 +74,14 @@ def run_role_matrix(browser, base, password, out):
                 assert not response.request.redirected_from, row
                 continue
             assert args.get("env_key") == ["testing"] or name == "overview/runtime", row
+            if name in ("audit-log", "members", "docs"):
+                icons = page.locator(".ops-shell-nav-group-body img")
+                assert icons.count() > 0, row
+                assert icons.evaluate_all("""async images => {
+                    await Promise.all(images.map(image => image.decode()));
+                    return images.every(image =>
+                        image.src.startsWith('data:image/svg+xml;base64,') && image.naturalWidth > 0);
+                }"""), row
             if name == "audit-log":
                 assert actual.path == "/admin/audit-log" and args.get("keyword") == ["canvasqa"], row
             elif name == "overview/runtime":
