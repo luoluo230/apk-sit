@@ -24,6 +24,45 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -X utf8 scripts/project_regression.py
 
+  sample-browser:
+    name: Browser samples and UI guardrails
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: portals/common/core
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check new native dialogs and stylesheet references
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if (!$env:BASE_SHA -or $env:BASE_SHA -match '^0+$') { $env:BASE_SHA = "HEAD^" }
+          if ($env:BASE_SHA -ne "HEAD^") {
+            git fetch --no-tags --depth=1 origin $env:BASE_SHA
+            if ($LASTEXITCODE) { throw "Cannot fetch comparison base" }
+          }
+          python -X utf8 scripts/ui_change_gate.py $env:BASE_SHA
+      - run: python -m pip install -r requirements-dev.txt playwright==1.66.1
+      - run: python -X utf8 scripts/workstation_browser_gate.py "$env:RUNNER_TEMP/ui/admin"
+      - run: python -X utf8 scripts/gm_browser_gate.py "$env:RUNNER_TEMP/ui/gm"
+      - run: python -X utf8 scripts/gm_browser_gate.py "$env:RUNNER_TEMP/ui/standalone" --standalone
+      - run: python -X utf8 scripts/mobile_browser_gate.py "$env:RUNNER_TEMP/ui/player"
+      - run: python -X utf8 scripts/mobile_browser_gate.py "$env:RUNNER_TEMP/ui/combined" all
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-samples
+          path: |
+            ${{ runner.temp }}/ui/**/*.png
+            ${{ runner.temp }}/ui/**/*.json
+          retention-days: 14
+
   web-gate:
     name: Commercial Startup Sequence Gate (T2-T3)
     needs: project-regression
@@ -241,11 +280,11 @@ jobs:
 
   release-readiness:
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    needs: [web-gate, postgres, release-evidence, client-integration, unity-session]
+    needs: [sample-browser, web-gate, postgres, release-evidence, client-integration, unity-session]
     runs-on: ubuntu-latest
     steps:
       - name: Require all external checks and evidence
         env:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
-          python -c 'import os,json,sys; results=json.loads(os.environ["RESULTS"]); print(results); sys.exit(results != ["success"] * 5)'
+          python -c 'import os,json,sys; results=json.loads(os.environ["RESULTS"]); print(results); sys.exit(results != ["success"] * 6)'

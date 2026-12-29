@@ -6,8 +6,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -24,18 +22,9 @@ def load_oss_config(unity_project_path: str | None = None) -> dict[str, Any]:
     return data
 
 
-def ensure_oss2():
-    try:
-        import oss2  # noqa: F401
-    except ImportError:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "oss2"], timeout=120)
-
-
 def get_bucket(unity_project_path: str | None = None):
-    ensure_oss2()
-    import oss2
-
     cfg = load_oss_config(unity_project_path)
+    import oss2
     bucket = cfg.get("BucketName") or cfg.get("bucket")
     endpoint = cfg.get("Endpoint") or cfg.get("endpoint")
     ak = cfg.get("AccessKeyId") or cfg.get("accessKeyId")
@@ -100,7 +89,6 @@ def apk_download_url(
 
 def stream_object(object_key: str, unity_project_path: str | None = None):
     """从 OSS 读取对象，返回 (iterator, content_type, content_length)。"""
-    ensure_oss2()
     bucket, _ = get_bucket(unity_project_path)
     key = object_key.lstrip("/")
     result = bucket.get_object(key)
@@ -125,7 +113,6 @@ def upload_file(local_path: Path, remote_key: str, unity_project_path: str | Non
 
 
 def list_prefix(prefix: str, unity_project_path: str | None = None, max_keys: int = 500) -> list[str]:
-    ensure_oss2()
     import oss2
 
     bucket, _ = get_bucket(unity_project_path)

@@ -46,7 +46,10 @@ def site(root, password, standalone):
     from services.baas.service_crud import create_service
 
     upsert_user("林遥", {"role": "admin", "password": hashlib.sha256(password.encode()).hexdigest()})
-    upsert_project("cloudcape", {"name": "云岬来信", "server_mode": "casual_baas", "created_by": "林遥",
+    for name in ("editor", "reader", "outside"):
+        upsert_user(name, {"role": "user", "allowed_modules": ["projects"],
+                           "password": hashlib.sha256(password.encode()).hexdigest()})
+    upsert_project("cloudcape", {"editors": ["editor"], "viewers": ["reader"], "name": "云岬来信", "server_mode": "casual_baas", "created_by": "林遥",
                                  "baas_service_id": OTHER, "status": "active"})
     keys = {}
     for sid, env in [(TARGET, "production"), (OTHER, "development")]:
@@ -94,6 +97,16 @@ def exercise(page, base, password, keys, out):
         assert page.locator("#gmSubmit").evaluate("b => getComputedStyle(b).color") == "rgb(255, 255, 255)"
         if paused:
             page.screenshot(path=out / "03-gm-confirm.png")
+            page.route("**/gm/maintenance?*", lambda route: route.abort(), times=1)
+            page.locator("#gmSubmit").click()
+            failure = page.locator("#gmConfirm .gm-error")
+            failure.wait_for()
+            assert "写入正常" in failure.inner_text()
+            assert not page.locator("#gmAck").is_checked()
+            assert page.locator("#gmReason").input_value() == reason
+            assert page.locator("#gmSubmit").is_disabled()
+            assert not maintenance_history("cloudcape", TARGET, "production")
+            page.locator("#gmAck").check()
         page.locator("#gmSubmit").click()
         page.locator("#gmConfirm").wait_for(state="hidden")
         page.locator("#gmSuccess").wait_for()
@@ -114,7 +127,60 @@ def exercise(page, base, password, keys, out):
     page.locator("#gmAuditList").get_by_text("维护工单 GM-2846", exact=False).wait_for()
     assert "升级核验结束" in page.locator("#gmAuditList").inner_text()
     assert not errors, errors
+    check_role_access(page, base, password, url)
+    check_lost_reply(page, url, maintenance_history)
+    assert not errors, errors
     print("GM pause, resume, confirmation, audit and service isolation PASS")
+
+
+def check_role_access(page, base, password, url):
+    endpoint = base + "/api/projects/cloudcape/baas/services/" + TARGET + "/gm/maintenance?env_key=production"
+    for name in ("editor", "reader", "outside"):
+        tab = page.context.browser.new_page()
+        tab.set_default_timeout(5000)
+        try:
+            tab.goto(base + "/login")
+            tab.locator('[name="username"]').fill(name)
+            tab.locator('[name="password"]').fill(password)
+            with tab.expect_response(lambda r: r.request.method == "POST" and "/login" in r.url):
+                tab.locator('[name="password"]').press("Enter")
+            tab.wait_for_load_state("load")
+            result = tab.request.get(endpoint)
+            if name == "outside":
+                assert result.status == 403, result.status
+            else:
+                assert result.ok, (name, result.status)
+                assert tab.goto(url).ok
+                tab.locator("#gmStatus").get_by_text("写入正常").wait_for()
+                assert tab.locator("#gmMaintSaveBtn").is_enabled() == (name == "editor")
+            if name != "editor":
+                token = tab.locator('meta[name="csrf-token"]').get_attribute("content")
+                denied = tab.request.post(endpoint, data={"enabled": True}, headers={"X-CSRFToken": token})
+                assert denied.status == 403, (name, denied.status, denied.text()[:100])
+        finally:
+            tab.close()
+
+
+def check_lost_reply(page, url, history):
+    def discard_reply(route):
+        assert route.request.method == "POST"
+        assert route.fetch().ok
+        route.abort()
+
+    assert page.goto(url).ok
+    page.locator("#gmMaintSaveBtn:enabled").click()
+    page.locator("#gmReason").fill("断线回读验证")
+    page.locator("#gmAck").check()
+    page.route("**/gm/maintenance?*", discard_reply, times=1)
+    page.locator("#gmSubmit").evaluate("btn => { btn.click(); btn.click(); }")
+    page.locator("#gmMaintError").wait_for()
+    assert "避免重复操作" in page.locator("#gmMaintError").inner_text()
+    assert page.locator("#gmStatus").inner_text() == "已暂停写入"
+    assert page.locator("#gmConfirm").is_hidden()
+    records = history("cloudcape", TARGET, "production")
+    assert len(records) == 3 and records[0]["reason"] == "断线回读验证"
+    page.reload()
+    page.locator("#gmStatus").get_by_text("已暂停写入").wait_for()
 
 
 def main():

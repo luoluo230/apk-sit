@@ -22,6 +22,7 @@ OUT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 def isolated_site(root, password):
     sys.path.insert(0, str(CORE))
     os.environ.update(
+        UNITY_PROJECT_PATH=str(root / "unity"),
         DATABASE_URL="sqlite://", USE_SQLITE="true", APP_PORTAL_MODE="admin",
         BAAS_STANDALONE="0", PORTAL_SERVER_FRAMEWORKS="all", APK_DEBUG="false",
         ENABLE_DOWNLOAD_FILE_SERVICE="false", ENABLE_BACKGROUND_SCHEDULER="false",
