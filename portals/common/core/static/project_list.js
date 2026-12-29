@@ -48,8 +48,12 @@
     if (button) {
       const p = list.state.projects.find(row => row.id === button.dataset.cardMenu);
       cards.menu(p, menu, {...edit, close, favorite: async id => {
-        const on = await favorites.toggleProjectFavorite(id);
-        PortalUI.notify(on ? "已收藏项目" : "已取消收藏");
+        try {
+          const on = await favorites.toggleProjectFavorite(id);
+          PortalUI.notify(on ? "已收藏项目" : "已取消收藏");
+        } catch {
+          PortalUI.notify("未能确认项目收藏，请刷新后重试", "error");
+        }
       }});
       open(button, menu);
     } else if (!e.target.closest(".pl-menu,#p01New")) close(false);
@@ -59,8 +63,12 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape" && anchor) close(); });
   document.addEventListener("scroll", e => { if (!menu.hidden && !menu.contains(e.target)) close(false); }, true);
   el("p01Favorite").onclick = async () => {
-    const on = await favorites.togglePageFavorite("global", "projects");
-    PortalUI.notify(on ? "已收藏页面" : "已取消页面收藏");
+    try {
+      const on = await favorites.togglePageFavorite("global", "projects");
+      PortalUI.notify(on ? "已收藏页面" : "已取消页面收藏");
+    } catch {
+      PortalUI.notify("未能确认页面收藏，请刷新后重试", "error");
+    }
   };
   el("p01Channels").onclick = () => { forms.openModal("channelManageModal"); channels.load(); };
   el("p01CreateBtn").onclick = forms.openCreateModal;
@@ -94,6 +102,6 @@
   forms.bindModalControls();
   participants.bind();
   channels.bind();
-  favorites.load().catch(() => PortalUI.notify("无法同步收藏", "warning"));
+  document.addEventListener("pm-favorites-changed", syncFavorite);
   list.loadProjects();
 })();

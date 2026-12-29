@@ -44,7 +44,6 @@ def register_routes(bp):
             f'<link rel="stylesheet" href="/static/project_list_dialogs.css?v={PROJECT_LIST_ASSET_VER}">'
         )
         js = (
-            f'<script src="/static/user_favorites_sync.js?v={PROJECT_LIST_ASSET_VER}"></script>'
             f'<script src="/static/project_list_csv.js?v={PROJECT_LIST_ASSET_VER}"></script>'
             f'<script src="/static/project_list_capacity.js?v={PROJECT_LIST_ASSET_VER}"></script>'
             f'<script src="/static/project_list_channels.js?v={PROJECT_LIST_ASSET_VER}"></script>'

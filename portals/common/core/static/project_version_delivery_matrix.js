@@ -29,16 +29,21 @@
     const button = el(".pm-page-star");
     const key = document.querySelector(".ops-shell-app")?.dataset.page || "versions";
     const fav = window.PmUserFavorites;
-    const localKey = "pm_page_favorite_" + vw.project + "_" + key;
-    const active = () => fav ? fav.isPageFavorite(vw.project,key) : localStorage.getItem(localKey) === "1";
-    const sync = () => button.textContent = active() ? "取消收藏" : "收藏页面";
-    sync();
+    const sync = () => {
+      button.textContent = fav.isPageFavorite(vw.project, key) ? "取消收藏" : "收藏页面";
+    };
+    button.disabled = true;
+    fav.load().then(sync).catch(error => vw.report(error)).finally(() => { button.disabled = false; });
     button.onclick = async () => {
+      button.disabled = true;
       try {
-        if (fav) await fav.togglePageFavorite(vw.project,key);
-        else localStorage.setItem(localKey, active() ? "0" : "1");
+        await fav.togglePageFavorite(vw.project, key);
         sync();
-      } catch (error) { vw.report(error); }
+      } catch (error) {
+        vw.report(error);
+      } finally {
+        button.disabled = false;
+      }
     };
   }
 

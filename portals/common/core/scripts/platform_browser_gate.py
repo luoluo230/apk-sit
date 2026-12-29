@@ -411,6 +411,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--favorites" in sys.argv:
+                from favorite_browser_cases import check_favorites
+                check_favorites(page, base, password, out)
+                return
             if "--editor" in sys.argv:
                 check_editor(page, base, out)
                 return

@@ -506,6 +506,12 @@ def check_pipeline(page, base):
     page.locator('#vwDialog [type="submit"]').click()
     page.locator(".vw-select", has_text="1.3.0").wait_for()
     page.locator(".vw-select").click()
+    star = page.locator("#vwDialog .pm-page-star")
+    for label in ("取消收藏", "收藏页面"):
+        with page.expect_response("**/api/user/favorites/toggle-page") as event:
+            star.click()
+        assert event.value.ok
+        star.get_by_text(label, exact=True).or_(page.locator("#vwDialog .pm-page-star", has_text=label)).first.wait_for()
     page.locator("#versionSearch").fill("1.3.0")
     page.get_by_text("添加 VersionCode", exact=True).last.click()
     page.locator('[name="version_code"]').fill("25001")

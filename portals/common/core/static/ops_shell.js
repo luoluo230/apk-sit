@@ -5,7 +5,6 @@
   const pageKey = app.dataset.page || "";
   const contextKeys = ["env_key", "channel_id", "platform", "version_name", "version_code", "release_order_id"];
   const current = new URLSearchParams(location.search);
-  const favoriteKey = `pm_page_favorite_${projectId}_${pageKey}`;
   const groupFoldKey = "ops_shell_nav_group_folds_v1";
   let groupFolds = {};
   try {
@@ -225,27 +224,22 @@
 
   const fav = window.PmUserFavorites;
   document.querySelectorAll(".pm-page-star").forEach((button) => {
-    const key = button.dataset.favoriteKey || favoriteKey;
+    if (!fav) return;
     const sync = () => {
-      const active = fav
-        ? fav.isPageFavorite(projectId, pageKey) || localStorage.getItem(key) === "1"
-        : localStorage.getItem(key) === "1";
+      const active = fav.isPageFavorite(projectId, pageKey);
       button.classList.toggle("is-favorite", active);
+      button.setAttribute("aria-pressed", String(active));
     };
     sync();
     button.addEventListener("click", async () => {
-      if (fav) {
-        try {
-          await fav.togglePageFavorite(projectId, pageKey);
-        } catch (_) {
-          const next = localStorage.getItem(key) === "1" ? "0" : "1";
-          localStorage.setItem(key, next);
-        }
-      } else {
-        const next = localStorage.getItem(key) === "1" ? "0" : "1";
-        localStorage.setItem(key, next);
+      button.disabled = true;
+      try {
+        await fav.togglePageFavorite(projectId, pageKey);
+      } catch {
+        window.PortalUI.notify("未能确认页面收藏，请刷新后重试", "error");
+      } finally {
+        button.disabled = false;
       }
-      sync();
     });
     document.addEventListener("pm-favorites-changed", sync);
   });
