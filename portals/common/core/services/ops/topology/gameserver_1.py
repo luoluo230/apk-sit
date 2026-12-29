@@ -88,59 +88,6 @@ def _read_gameserver_session_marker(repo: str = "", service_id: str = "") -> Dic
         return {}
 
 
-def _find_pid_listening_on_port(port: int, host: str = "127.0.0.1") -> int:
-    if port <= 0:
-        return 0
-    if os.name == "nt":
-        try:
-            proc = subprocess.run(
-                [
-                    "powershell",
-                    "-NoProfile",
-                    "-Command",
-                    f"$c = Get-NetTCPConnection -LocalAddress '{host}' -LocalPort {int(port)} -State Listen -ErrorAction SilentlyContinue | "
-                    "Select-Object -First 1 -ExpandProperty OwningProcess; if ($c) { Write-Output $c }",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=12,
-                check=False,
-            )
-            for line in reversed((proc.stdout or "").splitlines()):
-                text = line.strip()
-                if text.isdigit():
-                    return int(text)
-        except Exception:
-            pass
-        try:
-            proc = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=12, check=False)
-            needle = f":{int(port)}"
-            for line in (proc.stdout or "").splitlines():
-                upper = line.upper()
-                if "LISTENING" not in upper or needle not in line:
-                    continue
-                parts = line.split()
-                if parts and parts[-1].isdigit():
-                    return int(parts[-1])
-        except Exception:
-            pass
-        return 0
-    try:
-        proc = subprocess.run(
-            ["bash", "-lc", f"lsof -nP -iTCP:{int(port)} -sTCP:LISTEN -t 2>/dev/null | head -1"],
-            capture_output=True,
-            text=True,
-            timeout=8,
-            check=False,
-        )
-        text = (proc.stdout or "").strip().splitlines()
-        if text and text[0].strip().isdigit():
-            return int(text[0].strip())
-    except Exception:
-        pass
-    return 0
-
-
 def _gameserver_log_source_paths(current_session_only: bool = False, service_id: str = "") -> List[str]:
     """优先 UTF-8 结构化日志（ServerLogger 写入），再合并 nohup 控制台输出。"""
     repo = _resolve_game_server_repo()

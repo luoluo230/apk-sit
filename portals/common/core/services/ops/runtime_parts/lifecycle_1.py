@@ -76,28 +76,6 @@ def _cancel_runtime_start_runs_for_scope(
     return changed
 
 
-def _mark_project_runtime_services_stopped(project_id: str) -> None:
-    pid = str(project_id or "").strip()
-    for svc in _services_for_project(pid):
-        if not isinstance(svc, dict):
-            continue
-        sid = str(svc.get("service_id") or "").strip()
-        if sid:
-            _update_canonical_service_runtime(sid, status="STOPPED", run_state="STOPPED", probe_status="FAIL")
-    reg = _load_agent_registry_v2()
-    canonical = reg.get(CANONICAL_LOCAL_AGENT_ID) if isinstance(reg.get(CANONICAL_LOCAL_AGENT_ID), dict) else None
-    if isinstance(canonical, dict):
-        canonical["status"] = "OFFLINE"
-        canonical["effective_status"] = "OFFLINE"
-        canonical["run_state"] = "STOPPED"
-        canonical["probe_status"] = "FAIL"
-        canonical["updated_at"] = _now_iso()
-        reg[CANONICAL_LOCAL_AGENT_ID] = canonical
-        _save_agent_registry_v2(reg)
-    _invalidate_runtime_probe_state()
-    _seed_probe_cache_from_registry()
-
-
 def _runtime_cluster_stop_all(
     project_id: str,
     env_key: str,
@@ -116,6 +94,11 @@ def _runtime_cluster_stop_all(
     items: List[Dict[str, Any]] = []
     ordered = [n for n in (topo_nodes or []) if isinstance(n, dict)]
     ordered.reverse()
+    from services.ops.local_processes import stop_unified
+    try:
+        stop_unified(pid, env, tid)
+    except ValueError as exc:
+        return {"items": [], "logs": [{"ts": _now_iso(), "level": "error", "message": str(exc)}], "failed": 1}
 
     for topo_node in ordered:
         nid = str(topo_node.get("id") or "").strip()
@@ -151,7 +134,7 @@ def _runtime_cluster_stop_all(
             actor,
             reason,
             ticket_id,
-            {"run_mode": "direct", "via_agent": False},
+            {"run_mode": "direct", "via_agent": False}, resolved_node=node,
         )
         ok = bool(result.get("ok"))
         items.append({"node_id": nid, "job_id": "", "trace_id": "", "status": "SUCCESS" if ok else "FAILED", "mode": "direct"})
@@ -164,16 +147,7 @@ def _runtime_cluster_stop_all(
             }
         )
 
-    gs_stop = _stop_local_game_server()
-    logs.append(
-        {
-            "ts": _now_iso(),
-            "level": "info" if gs_stop.get("success") else "warn",
-            "node_id": "cluster",
-            "message": str(gs_stop.get("message") or "GameServer stop signal sent"),
-        }
-    )
-    _mark_project_runtime_services_stopped(pid)
+    _invalidate_runtime_probe_state()
     fail = len([x for x in items if isinstance(x, dict) and str(x.get("status") or "").upper() != "SUCCESS"])
     logs.append(
         {

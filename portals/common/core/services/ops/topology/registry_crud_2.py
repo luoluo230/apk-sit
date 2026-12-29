@@ -7,9 +7,12 @@ def _execute_canonical_service_action(
     reason: str,
     ticket_id: str,
     body_payload: Dict[str, Any],
+    *, resolved_node: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     act = str(action or "").strip().lower()
-    node = _resolve_ops_dispatch_node(project_id, topology_node_id)
+    node = resolved_node or _resolve_ops_dispatch_node(project_id, topology_node_id)
+    if node and project_id and node.get("project_id") != project_id:
+        return {"ok": False, "message": "服务节点不属于当前项目", "mode": "direct"}
     if not node:
         return {"ok": False, "message": "topology node not found", "mode": "direct"}
 

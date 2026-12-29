@@ -1,3 +1,6 @@
+from services.ops import local_processes as _owned
+
+
 def _launch_gameserver_service(
     service_id: str,
     reason: str = "",
@@ -8,31 +11,12 @@ def _launch_gameserver_service(
 ) -> Dict[str, Any]:
     sid = str(service_id or "").strip().lower()
     host = str(probe_host or DEFAULT_LOOPBACK).strip() or DEFAULT_LOOPBACK
-    _reconcile_gameserver_daemon_state(sid)
-    if _gameserver_service_live(sid, node, probe_host=host):
-        live_pid = _find_gameserver_pid_by_service(sid) or int((_get_daemon_state(sid).get("pid") or 0))
-        tcp_port = _gameserver_tcp_probe_port(sid, node)
-        repo = _resolve_game_server_repo()
-        log_path = _gameserver_service_log_path(repo, sid)
-        try:
-            with open(log_path, "a", encoding="utf-8") as log_fp:
-                log_fp.write(
-                    f"[{_now_iso()}] daemon start skipped: {sid} already running "
-                    f"pid={live_pid or 0}{', port ' + str(tcp_port) if tcp_port > 0 else ''}\n"
-                )
-        except Exception:
-            pass
-        return {
-            "success": True,
-            "message": f"{sid} 已在运行 (pid {live_pid or '-'}{', port ' + str(tcp_port) if tcp_port > 0 else ''})",
-            "data": {"service_id": sid, "pid": live_pid, "already_running": True, "live": True, "log": log_path},
-        }
-    if _gameserver_launch_slot_active(sid) and not _gameserver_service_live(sid, node, probe_host=host):
-        _clear_gameserver_launch_slot(sid)
     if not _try_acquire_gameserver_launch_slot(sid, ttl_sec=max(60.0, float(timeout_sec) + 30.0)):
         return {"success": False, "message": f"{sid} 启动正在进行中，请稍候再试"}
     try:
         return _launch_gameserver_service_impl(sid, reason, wait_ready, timeout_sec, node, probe_host=host)
+    except ValueError as exc:
+        return {"success": False, "message": str(exc)}
     finally:
         _release_gameserver_launch_slot(sid)
 
@@ -129,6 +113,7 @@ def _launch_gameserver_unified_all(
     reason: str = "",
     wait_ready: bool = True,
     timeout_sec: int = 120,
+    node: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Windows 本地 E2E/业务测试：单进程 --all 启动，避免 Partial 多实例无法 WS 登录路由。"""
     repo = _resolve_game_server_repo()
@@ -136,15 +121,14 @@ def _launch_gameserver_unified_all(
     if not exe:
         return {"success": False, "message": "未找到 GameServer.GameServerApp.exe，请先编译 game-server Debug/Release"}
     if _probe_tcp_open("127.0.0.1", 15050, timeout=0.35) and _ws_handshake_probe()[0]:
-        gs_count = _count_gameserver_processes()
-        if gs_count == 1:
+        if _owned.owned_pid(_owned.UNIFIED, node):
             return {
                 "success": True,
                 "message": "GameServer --all 已在运行 (ws://127.0.0.1:15050/ws/)",
                 "data": {"mode": "unified-all", "already_running": True, "live": True},
             }
-    _stop_local_game_server()
-    time.sleep(1.2)
+    if _count_gameserver_processes() or any(_probe_tcp_open("127.0.0.1", p, timeout=0.2) for p in _GAMESERVER_DEFAULT_PORTS.values() if p > 0):
+        return {"success": False, "message": "本机已有进程或服务端口占用，请核对所属拓扑"}
     reason_note = re.sub(r"[^\x20-\x7E\u4e00-\u9fff]", "", str(reason or "")).strip() or "unified-all"
     log_path = os.path.join(repo, "game-server", "bin", "Debug", "logs", "ops-unified-all.log")
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
@@ -152,8 +136,8 @@ def _launch_gameserver_unified_all(
     with open(log_path, "a", encoding="utf-8") as log_fp:
         log_fp.write(f"\n[{_now_iso()}] unified-all launch reason={reason_note} cmd={' '.join(cmd)}\n")
     try:
-        proc = subprocess.Popen(
-            cmd,
+        proc = _owned.spawn(
+            _owned.UNIFIED, node, cmd,
             cwd=cfg_dir,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -185,6 +169,10 @@ def _launch_gameserver_unified_all(
         time.sleep(1.0)
     if exit_code is not None:
         return {"success": False, "message": f"GameServer --all 进程退出 code={exit_code}", "data": {"returncode": exit_code}}
+    try:
+        _owned.stop(_owned.UNIFIED, node, child=proc)
+    except ValueError as exc:
+        return {"success": False, "message": str(exc)}
     return {"success": False, "message": "GameServer --all 启动超时：15050/5504 未就绪", "data": {"pid": int(proc.pid)}}
 
 
@@ -302,19 +290,17 @@ def _launch_gameserver_service_impl(
     port = _gameserver_service_port(sid, node)
     tcp_port = _gameserver_tcp_probe_port(sid, node)
     if _gameserver_service_live(sid, node, probe_host=host):
-        live_pid = _find_gameserver_pid_by_service(sid) or int((_get_daemon_state(sid).get("pid") or 0))
+        live_pid = _owned.owned_pid(sid, node)
+        if not live_pid:
+            return {"success": False, "message": f"{sid} 已有未知归属的服务运行，请核对所属拓扑"}
         return {
             "success": True,
             "message": f"{sid} 已在运行 (pid {live_pid or '-'}{', port ' + str(tcp_port) if tcp_port > 0 else ''})",
             "data": {"service_id": sid, "port": port, "pid": live_pid, "already_running": True, "live": True},
         }
-    stale_pid = _find_gameserver_pid_by_service(sid)
-    if stale_pid > 0:
-        _kill_tracked_pid(stale_pid)
-        time.sleep(0.8)
+    if _find_gameserver_pid_by_service(sid) > 0:
+        return {"success": False, "message": f"{sid} 已有进程，未通过就绪检查，请核对后再启动"}
     if tcp_port > 0:
-        if _find_gameserver_pid_by_service(sid) > 0 or _gameserver_service_live(sid, node, probe_host=host):
-            _stop_gameserver_service(sid, node, probe_host=host)
         if _probe_tcp_open(host, tcp_port, timeout=0.25) and not _wait_gameserver_tcp_port_free(
             tcp_port, timeout_sec=20.0, probe_host=host
         ):
@@ -331,7 +317,7 @@ def _launch_gameserver_service_impl(
     if os.name == "nt":
         try:
             return _launch_gameserver_service_windows(
-                repo, sid, port, reason, wait_ready, timeout_sec, log_path, probe_host=host
+                repo, sid, port, reason, wait_ready, timeout_sec, log_path, probe_host=host, node=node
             )
         except Exception as ex:
             return {"success": False, "message": f"启动 {sid} 失败: {ex}"}
@@ -341,5 +327,5 @@ def _launch_gameserver_service_impl(
         script = os.path.join(repo, "scripts", "Start-GameServer.sh")
         return {"success": False, "message": f"未找到 GameServer 可执行文件或脚本: {script}"}
     return _launch_gameserver_service_posix(
-        repo, sid, port, reason, wait_ready, timeout_sec, log_path, exe, cfg_dir, probe_host=host
+        repo, sid, port, reason, wait_ready, timeout_sec, log_path, exe, cfg_dir, probe_host=host, node=node
     )

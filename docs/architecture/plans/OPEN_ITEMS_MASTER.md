@@ -1,7 +1,7 @@
 # 未完成项总清单（进度真源）
 
 > **创建**：2026-11-10  
-> **更新**：2026-11-10 P5-01 挂载  
+> **更新于 2026-12-29**　[P7 当前进度](#p7)
 > **可执行 Plan**：**[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)**（未完成项 Step/DoD；空 DEFERRED 不算计划）  
 > **规则**：`.cursor/rules/no-false-completion.mdc`（每次任务必读）  
 > **状态只许**：`DONE` | `PARTIAL` | `NOT_DONE` | `BLOCKED` | `DEFERRED` | `DOC_DEBT` | `FALSE_GREEN` | `OPEN`  
@@ -35,17 +35,27 @@
 
 2026-12-28 · 回退点 `4ccbc15b` 与 `aa5ce8f0` 同树，已推送 newVersion。以下是本批索引，复用旧 ID 的证据，不累加旧表数字。历史验收不覆盖当前回归。
 
+当前 15 个阶段中，6 个 DONE、8 个 PARTIAL、1 个 BLOCKED。唯一整阶段 BLOCKED 为 P7-06B。旧表的 11 行 BLOCKED 分属以下三组，每行仍保留独立验收要求。
+
+| 需要谁提供什么 | 旧表 ID | 行数 |
+|---|---|---|
+| 运维在同一批生产变更记录中逐项附检查结果、迁移与恢复记录及签字，见[签字队列](OPS_SIGN_OFF_QUEUE.md) | COMM-P0-1、GAP-P0-01-SEC-02、W-P0-1、W-P0-2、W-P0-3、W-P0-5、OPEN-2026-11-10-01、OPEN-2026-11-10-02、OPEN-2026-11-10-05 | 9 |
+| 客户端负责人在 maclient 仓统一配置来源并提供联调证据 | C-P1-2 | 1 |
+| 容量负责人提供获批的 L 档集群并实测 10 万并发达到阈值 | GAP-P4-02-L-LOAD | 1 |
+
+GAP-P0-02-S6-01 和 OPEN-2026-11-10-04 已转 DONE。[远端 PostgreSQL 与双进程实测](https://github.com/luoluo230/apk-sit/actions/runs/52472499355/job/162327287267)已通过。运维签字和真实集群实测仍各自验收。
+
 | ID | 范围 | 状态 | 实证 / 解除条件 |
 |---|---|---|---|
 | P7-00 | 基线、问题映射、依赖 | DONE | [四入口台账](../../design_specs/p7_surface_inventory.md)，`py -3 tools/p7_inventory.py`，942 注册规则、165 页面或跳转候选；用户及性能实测归 06A |
 | P7-01A | 建项三入口后端 | DONE | `13323d1b` 六组合、预检、失败补偿和重试。前端 `db6fae03` 已传模式，Chrome 验证向导双模式写入与 CSV 部分成功重试。真实首包归 04A |
 | P7-01B | 角色与环境路由 | DONE | `65b88c2d`，`test_p7_01b_project_routes.py` 四角色、双模式、双环境及拒绝写入；外部网关写入需 `GAME_OPS_SERVICE_ID` 明确绑定，真实执行归 04C |
-| P7-01C | CI | PARTIAL | [5e44939f 远端快速与 Web 检查](https://github.com/luoluo230/apk-sit/actions/runs/52452936386) 通过。集成任务在推送时跳过，不计入生产验收。[d44d71c1](https://github.com/luoluo230/apk-sit/actions/runs/52466734183) 远端三项通过。仍需仓库侧必需状态与失败阻断证明，外部任务需 release-integration、MACLIENT_ROOT、RELEASE_GATE_BASE_URL、UNITY_PATH、RELEASE_EVIDENCE_ROOT、RELEASE_GATE_GAME_KEY |
+| P7-01C | CI | PARTIAL | [5e44939f 远端快速与 Web 检查](https://github.com/luoluo230/apk-sit/actions/runs/52452936386) 通过。集成任务在推送时跳过，不计入生产验收。[d44d71c1](https://github.com/luoluo230/apk-sit/actions/runs/52466734183) 远端三项通过。[7755b6f 远端四项](https://github.com/luoluo230/apk-sit/actions/runs/52474897242)通过。仍需仓库侧必需状态与失败阻断证明，外部任务需 release-integration、MACLIENT_ROOT、RELEASE_GATE_BASE_URL、UNITY_PATH、RELEASE_EVIDENCE_ROOT、RELEASE_GATE_GAME_KEY |
 | P7-02 | 全站样板 | DONE | [四组 15 屏及规范](../../design_specs/p7_design_system.md) 记录产品于 2026-12-28 确认 `88239317`。批准范围限设计基准，浏览器验收归 03 |
 | P7-03 | 组件与反馈 | DONE | [项目](../../design_specs/p7_projects.md)、[发布](../../design_specs/p7_pipeline.md)、[GM](../../design_specs/p7_gm.md)、[下载](../../design_specs/p7_mobile.md) 有浏览器记录。[323b75fa 远端验证](https://github.com/luoluo230/apk-sit/actions/runs/52457302387) 五组 Chrome、增量原生弹窗和样式引用检查通过。发布详情接口在 CI 耗时 6.6–7 秒。6153a6ac 管线三屏新增 27 处位置与尺寸断言，临时环境验证历史、日志及跨项目拒绝。用户允许轻微渲染差异。五组 Chrome 复核 21 对画面、23 区域，样板视觉及组件异常检查通过。版本页已接入 PortalTask，workstation_browser_gate.py 验证断网、重新查询、无采样、保留有效时间和终态刷新。555 项通过，2 项另在临时服务通过。样板报告见本地 docs/evidence/2026-12-29/P7-03-task，在线构建归 04A |
 | P7-04A | 工作台和首包 | DONE | 隔离 SQLite 实建及重复 ID 恢复已验证。独立最小 Unity 6000.3.15f1 已构建 20,054,739 字节开发 APK，apksigner v2 通过。Chrome 向导经独立 Jenkins P7Smoke 实测无节点 400、恢复、任务 #5 失败及日志、同单重试 #6 运行和刷新，下载 20,055,023 字节与 Unity 输出一致，v2 验签通过。记录见本地 docs/evidence/2026-12-29/P7-04A。13768528 [工作台](../../design_specs/workstation_ui_system.md) 通过 Chrome 六档宽度、六项跳转、最近项目与收藏、权限、键盘、空态、展开收起。工作台和首包的验收限本机开发场景 |
 | P7-04B | 发版主轨 | PARTIAL | `36401bf8` 验证版本组、版本、计划、验收写回。隔离 Chrome 已验证缺回滚基线拒绝与重试、版本详情、编辑和下载深链、同名版本隔离与交付线恢复。[控制台](../../design_specs/project_release_console.md) 已验证六档宽度、保存失败拦截、跨环境批次拒绝、深链与取消审计。[发布单详情](../../design_specs/release_order_detail_p19.md) 隔离 Chrome 已验六档宽度、只读拒写、审批、发布失败、重新预检、取消、10% 扩至全量、清单缺失拒绝验证、历史包恢复与审计、恢复后文件下载验证及客户端真实查询。仍需多线真实构建、成功发布和其余直达入口。scripts/local_release_smoke.py 在临时服务验证发版详情、控制台、启动与本地资源目录，非外部实发 |
-| P7-04C | 运营与运维 | PARTIAL | `c49281d` 集成与独立 GM 暂停、恢复、审计及跨服务隔离。管理员和编辑者实际停写、恢复、访客校验以及只读拒写通过，双部署各 6 条审计。待补拓扑、在线 Agent 与角色矩阵。检查发现拓扑启停流程按进程名停止全部本机 GameServer，需移除跨项目终止路径并验证隔离 |
+| P7-04C | 运营与运维 | PARTIAL | `c49281d` 集成与独立 GM 暂停、恢复、审计及跨服务隔离。管理员和编辑者实际停写、恢复、访客校验以及只读拒写通过，双部署各 6 条审计。待补拓扑、在线 Agent 与角色矩阵。本机拓扑启停已移除按进程名、端口、磁盘 PID 终止服务的路径。仅允许当前门户进程按项目、环境和拓扑操作自身持有的本机子进程，门户重启后需原服务管理器处理遗留进程。tests/test_local_process_ownership.py 实测跨范围拒绝、旧句柄和无关监听进程保留。tests/test_server_planes_ops.py 已验证失效拓扑的启动与远端启动均返回 409，未发到默认拓扑。在线 Agent 执行仍待实测 |
 | P7-04D | 管理与编辑器 | PARTIAL | 非菜单页、弹层、权限、保存回显 |
 | P7-04E | 玩家门户与公共页 | PARTIAL | `e24f638b` 合站及分站下载、失败恢复与计数。仍需论坛、跨门户、双布局、错误页及真机安装 |
 | P7-05A | 应用与数据边界 | PARTIAL | `tests/test_p7_app_factory.py` 验证三入口、独立 BaaS、并发跳转、会话及同进程任务防重。`scripts/storage_rehearsal.py` 隔离 SQLite / PostgreSQL 17 六表迁移、追加事件、钱包回滚和恢复通过。发布单创建、编辑、状态流转、详情和审批已独立仓储，双库覆盖旧状态拒写、审计回滚、重复超时扫描与按审批 ID 回调。玩家会话、钱包与订单已提取仓储，80ffb018 覆盖嵌套事务、并发扣款、发货失败及堆叠上限回滚，双库各 10 项。灰度暂停和扩量改为线上包、订单、快照与审计一次事务，双库各 11 项覆盖过期、审计失败和所属交付线变化。发布单回滚由仓储校验当前线上包、目标历史包及原发布单，同一事务切换交付线并写两侧审计。双库各 12 项覆盖旧批次拒绝和审计写入失败回退。项目仓储改用应用的数据库入口，避免重复加载后并发迁移同一字段。8 线程同时初始化、558 项回归、2 项临时服务、双库各 12 项通过。发布切换已拆入 repositories/release_publication.py。SQLite 与 PostgreSQL 各 13 项，含两单争用同一前序包仅一单写入、事件失败整单回退，两个 HTTP 进程读写及六表恢复通过。Chrome 旧包确认被拒后审批状态保留。待拆直发与撤下、补生产备份恢复签字 |

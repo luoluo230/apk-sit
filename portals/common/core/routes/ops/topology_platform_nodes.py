@@ -17,6 +17,7 @@ from services.release.topology_binding_service import (
 )
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_helpers import matches_requested_topology
 
 from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog
 
@@ -31,6 +32,8 @@ def ops_platform_node_bindings():
     topology_id = str(request.args.get("topology_id") or "").strip()
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
+    if not matches_requested_topology(registry, project_id, env_key, topology_id):
+        return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
     tid = str(registry.get("topology_id") or topology_id or "")
     valid_nodes = set(str(x.get("id") or "") for x in (scoped.get("nodes") or []) if isinstance(x, dict))
     bindings = ops_helpers._resolve_scope_agent_bindings_for_scope(tid, project_id, env_key, valid_nodes)
@@ -69,6 +72,8 @@ def ops_platform_bind_node_agent():
         return jsonify({"ok": False, "error": "missing_node_id"}), 400
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
+    if not matches_requested_topology(registry, project_id, env_key, topology_id):
+        return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
     tid = str(registry.get("topology_id") or topology_id or "")
     node = next((x for x in (scoped.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     if not node:
@@ -127,6 +132,8 @@ def ops_platform_bind_node_service():
 
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
+    if not matches_requested_topology(registry, project_id, env_key, topology_id):
+        return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
     tid = str(registry.get("topology_id") or topology_id or "")
     node = next((x for x in (scoped.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     if not node:
@@ -190,6 +197,8 @@ def ops_platform_topology_node_start_remote():
         return jsonify({"ok": False, "error": "missing_node_id"}), 400
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
+    if not matches_requested_topology(registry, project_id, env_key, topology_id):
+        return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
     tid = str(registry.get("topology_id") or topology_id or "")
     topo_node = next((x for x in (scoped.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     node = ops_helpers._build_runtime_node_from_topology_node(project_id, str(registry.get("env_key") or env_key or ""), topo_node or {}, tid) if topo_node else None
@@ -216,6 +225,8 @@ def ops_platform_topology_node_start_remote():
     ag = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
     if not ag:
         return jsonify({"ok": False, "error": "agent_not_registered", "error_code": "OPS_REMOTE_START_FAILED", "message": "绑定 Agent 不存在"}), 404
+    if project_id and str(ag.get("project_id") or "") not in ("", project_id):
+        return jsonify(ok=False, error="OPS_AGENT_NOT_IN_PROJECT", message="绑定的 Agent 不属于当前项目"), 409
     if str(ag.get("probe_status") or "").upper() != "PASS":
         return jsonify({"ok": False, "error": "OPS_AGENT_PROBE_FAILED", "error_code": "OPS_AGENT_PROBE_FAILED", "message": "Agent 联通测试未通过"}), 412
 
@@ -280,6 +291,8 @@ def ops_platform_topology_auto_bind_agents():
     topology_id = str(payload.get("topology_id") or "").strip()
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
+    if not matches_requested_topology(registry, project_id, env_key, topology_id):
+        return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
     tid = str(registry.get("topology_id") or topology_id or "")
     node_ids = [str(n.get("id") or "") for n in (topo.get("nodes") or []) if isinstance(n, dict) and str(n.get("id") or "")]
     reg = ops_helpers._load_agent_registry_v2()
@@ -294,15 +307,21 @@ def ops_platform_topology_auto_bind_agents():
         for s in (canonical.get("services") if isinstance(canonical.get("services"), list) else [])
         if isinstance(s, dict)
     }
-    use_canonical = bool(ops_helpers._project_uses_runtime_topology(project_id) and canonical and not canonical.get("stale"))
+    use_canonical = bool(
+        ops_helpers._project_uses_runtime_topology(project_id)
+        and canonical and not canonical.get("stale")
+        and str(canonical.get("project_id") or "") in ("", project_id)
+        and str(canonical.get("probe_status") or "").upper() == "PASS"
+        and str(canonical.get("effective_status") or canonical.get("status") or "").upper() in ("ONLINE", "READY", "RUNNING")
+    )
     for nid in node_ids:
         matched = None
         fail_reason = ""
-        if use_canonical:
+        if use_canonical and nid in canonical_services:
             matched = CANONICAL_LOCAL_AGENT_ID
-        elif not use_canonical:
+        else:
             for aid, row in reg.items():
-                if not isinstance(row, dict) or row.get("stale"):
+                if aid == CANONICAL_LOCAL_AGENT_ID or not isinstance(row, dict) or row.get("stale"):
                     continue
                 if project_id and str(row.get("project_id") or "") not in ("", project_id):
                     continue

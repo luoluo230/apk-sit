@@ -218,29 +218,6 @@ def _sanitize_user_facing_text(text: str, max_len: int = 200) -> str:
     return cleaned
 
 
-def _stop_local_game_server() -> Dict[str, Any]:
-    return _stop_all_gameserver_services()
-
-
-def _kill_tracked_pid(pid: int) -> bool:
-    if pid <= 0 or not _is_process_running(pid):
-        return False
-    try:
-        if os.name == "nt":
-            proc = subprocess.run(
-                ["taskkill", "/PID", str(pid), "/T", "/F"],
-                capture_output=True,
-                text=True,
-                timeout=20,
-                check=False,
-            )
-            return proc.returncode == 0
-        os.kill(pid, signal.SIGTERM)
-        return True
-    except Exception:
-        return False
-
-
 def _windows_control_metrics() -> Dict[str, Any]:
     now = _now_iso()
     if os.name != "nt":

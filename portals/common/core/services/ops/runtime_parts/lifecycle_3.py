@@ -12,6 +12,13 @@ def _runtime_orchestrate_stop_worker(
     pid = str(project_id or "").strip()
     env = _normalize_env_key(env_key)
     tid = str(topology_id or "").strip()
+    from services.ops.local_processes import stop_unified
+    try:
+        stop_unified(pid, env, tid)
+    except ValueError as exc:
+        _runtime_orchestrator_log(run_id, "cluster", "error", str(exc))
+        _runtime_run_patch(run_id, status="failed")
+        return
     bindings = agent_bindings if isinstance(agent_bindings, dict) else _load_scope_agent_bindings(tid)
     ticket_id = "OPS-RUN-" + str(run_id or "")[-6:]
     reason = "拓扑运行模式一键停止"
@@ -91,7 +98,7 @@ def _runtime_orchestrate_stop_worker(
         _runtime_run_patch(run_id, items=items)
         time.sleep(0.35)
 
-    _mark_project_runtime_services_stopped(pid)
+    _invalidate_runtime_probe_state()
     _refresh_runtime_service_probes_from_topology(pid, env, tid, topo_nodes, service_bindings, bindings)
     final_status = "success" if fail == 0 else "failed"
     _runtime_orchestrator_log(
@@ -166,10 +173,6 @@ def _runtime_cluster_start_all(
     daemon_ids = [nid for nid in ordered_ids if isinstance(id_to_node.get(nid), dict) and _is_external_daemon_node(_build_runtime_node_from_topology_node(pid, env, id_to_node[nid], tid))]
     app_ids = [nid for nid in ordered_ids if nid not in daemon_ids]
 
-    logs.append({"ts": _now_iso(), "level": "info", "node_id": "cluster", "message": "清理旧 GameServer 进程，准备全新启动"})
-    _stop_local_game_server()
-    time.sleep(1.5)
-
     infra_ok, infra_msg = _ensure_runtime_infra_ports(
         timeout_sec=45.0, project_id=pid, env_key=env, topology_id=tid, agent_bindings=bindings
     )
@@ -192,7 +195,8 @@ def _runtime_cluster_start_all(
     unified_ok = False
     if _should_use_unified_gameserver_all(app_ids, service_bindings):
         logs.append({"ts": _now_iso(), "level": "info", "node_id": "cluster", "message": "Windows 本地：使用 GameServer --all 单进程启动（业务测试/E2E 需要）"})
-        unified_launch = _launch_gameserver_unified_all(reason, wait_ready=True, timeout_sec=120)
+        unified_launch = _launch_gameserver_unified_all(reason, wait_ready=True, timeout_sec=120,
+                                                          node={"project_id": pid, "env": env, "topology_id": tid})
         unified_ok = bool(unified_launch.get("success"))
         logs.append(
             {

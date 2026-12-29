@@ -9,6 +9,7 @@ def _launch_gameserver_service_posix(
     exe: str = "",
     cfg_dir: str = "",
     probe_host: str = DEFAULT_LOOPBACK,
+    node: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     host = str(probe_host or DEFAULT_LOOPBACK).strip() or DEFAULT_LOOPBACK
     server_args = _gameserver_service_launch_args(service_id)
@@ -26,7 +27,7 @@ def _launch_gameserver_service_posix(
             f"cmd={' '.join(cmd)}\n"
         )
         log_fp.flush()
-    proc = subprocess.Popen(cmd, cwd=launch_cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = _owned.spawn(service_id, node, cmd, cwd=launch_cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     _set_daemon_state(service_id, {"status": "STARTING", "pid": int(proc.pid), "last_action": "start", "log_path": log_path})
     if not wait_ready:
         return {
@@ -69,7 +70,7 @@ def _launch_gameserver_service_posix(
         _set_daemon_state(service_id, {"status": "RUNNING", "pid": int(proc.pid), "last_action": "start", "log_path": log_path})
     else:
         if int(proc.pid) > 0 and _is_process_running(int(proc.pid)):
-            _kill_tracked_pid(int(proc.pid))
+            _owned.stop(service_id, node, child=proc)
         _set_daemon_state(service_id, {"status": "ERROR", "pid": 0, "last_action": "start", "last_error": "launch failed"})
     ready_msg = f"port {tcp_port}=PASS" if tcp_port > 0 else f"pid {int(proc.pid)} alive"
     msg = f"{service_id} 已就绪 ({ready_msg})" if ok else f"{service_id} 启动失败"
@@ -85,6 +86,7 @@ def _launch_gameserver_service_windows(
     timeout_sec: int = 120,
     log_path: str = "",
     probe_host: str = DEFAULT_LOOPBACK,
+    node: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Windows 原生启动单个 GameServer 节点，禁止走 bash/WSL。"""
     host = str(probe_host or DEFAULT_LOOPBACK).strip() or DEFAULT_LOOPBACK
@@ -106,7 +108,7 @@ def _launch_gameserver_service_windows(
             f"exe={exe} args={' '.join(server_args)}\n"
         )
         log_fp.flush()
-    proc = subprocess.Popen(
+    proc = _owned.spawn(service_id, node,
         [exe, *server_args],
         cwd=cfg_dir,
         stdout=subprocess.DEVNULL,
@@ -155,7 +157,7 @@ def _launch_gameserver_service_windows(
         _set_daemon_state(service_id, {"status": "RUNNING", "pid": int(proc.pid), "last_action": "start", "log_path": log_path})
     else:
         if int(proc.pid) > 0 and _is_process_running(int(proc.pid)):
-            _kill_tracked_pid(int(proc.pid))
+            _owned.stop(service_id, node, child=proc)
         _set_daemon_state(service_id, {"status": "ERROR", "pid": 0, "last_action": "start", "last_error": "launch failed"})
     ready_msg = f"port {tcp_port}=PASS" if tcp_port > 0 else f"pid {int(proc.pid)} alive"
     msg = (
@@ -194,52 +196,19 @@ def _stop_gameserver_service(
     host = str(probe_host or DEFAULT_LOOPBACK).strip() or DEFAULT_LOOPBACK
     if sid not in _GAMESERVER_PROCESS_SERVICE_IDS:
         return {"success": False, "message": f"不支持的 GameServer 服务: {service_id}"}
-    _clear_gameserver_launch_slot(sid)
-    port = _gameserver_service_port(sid, node)
-    tcp_port = _gameserver_tcp_probe_port(sid, node)
-    state = _get_daemon_state(sid)
-    pid = int(state.get("pid") or 0) if str(state.get("pid") or "").strip().isdigit() else 0
-    if pid <= 0 or not _is_process_running(pid):
-        pid = _find_gameserver_pid_by_service(sid)
-    for _ in range(4):
-        if pid > 0:
-            _kill_tracked_pid(pid)
-        pid = _find_gameserver_pid_by_service(sid)
-        if pid <= 0 and tcp_port > 0:
-            port_pid = _find_pid_listening_on_port(tcp_port)
-            if port_pid > 4:
-                pid = port_pid
-        if pid <= 0:
-            break
-        time.sleep(0.4)
-    deadline = time.time() + 15.0
-    while time.time() < deadline:
-        if not _gameserver_service_live(sid, node, probe_host=host):
-            _set_daemon_state(sid, {"status": "STOPPED", "pid": 0, "last_action": "stop", "last_error": ""})
-            _clear_gameserver_session_marker(service_id=sid)
-            detail = f"port {tcp_port}" if tcp_port > 0 else "process"
-            return {"success": True, "message": f"已停止 {sid} 独立进程 ({detail})"}
-        time.sleep(0.4)
-    return {"success": False, "message": f"{sid} 仍在运行，停止未完成"}
-
-
-def _stop_all_gameserver_services() -> Dict[str, Any]:
+    if _gameserver_launch_slot_active(sid):
+        return {"success": False, "message": f"{sid} 正在启动，暂不能停止"}
     try:
-        for sid in reversed(_GAMESERVER_START_ORDER):
-            _stop_gameserver_service(sid)
-        if os.name == "nt":
-            for cmd in (
-                ["taskkill", "/F", "/IM", "GameServer.GameServerApp.exe"],
-                ["taskkill", "/F", "/T", "/FI", "IMAGENAME eq GameServer.GameServerApp.exe"],
-            ):
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
-        else:
-            subprocess.call(["pkill", "-f", "GameServer.GameServerApp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for sid in _GAMESERVER_PROCESS_SERVICE_IDS:
-            _clear_gameserver_session_marker(service_id=sid)
-        open_ports = [p for p in _GAMESERVER_DEFAULT_PORTS.values() if _probe_tcp_open("127.0.0.1", p, timeout=0.25)]
-        if open_ports:
-            return {"success": False, "message": f"仍有 GameServer 端口在监听: {open_ports}"}
-        return {"success": True, "message": "已停止全部 GameServer 独立进程"}
-    except Exception as ex:
-        return {"success": False, "message": f"停止 GameServer 失败: {ex}"}
+        stopped = _owned.stop(sid, node)
+    except ValueError as exc:
+        return {"success": False, "message": str(exc)}
+    port = _gameserver_tcp_probe_port(sid, node)
+    if port > 0 and _probe_tcp_open(host, port, timeout=0.3):
+        return {"success": False, "message": f"{sid} 端口仍有监听，未操作其他进程"}
+    if not stopped:
+        if _gameserver_service_live(sid, node, probe_host=host) or _find_gameserver_pid_by_service(sid) > 0:
+            return {"success": False, "message": f"无法确认 {sid} 进程归属，未停止任何进程"}
+        return {"success": True, "message": f"{sid} 未运行"}
+    _set_daemon_state(sid, {"status": "STOPPED", "pid": 0, "last_action": "stop", "last_error": ""})
+    _clear_gameserver_session_marker(service_id=sid)
+    return {"success": True, "message": f"已停止 {sid} 独立进程"}

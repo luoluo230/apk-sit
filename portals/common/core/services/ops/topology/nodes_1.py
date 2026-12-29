@@ -21,6 +21,7 @@ def _normalize_node(payload: Dict[str, Any]) -> Dict[str, Any]:
         "password": str(payload.get("password") or "").strip(),
         "server_id": str(payload.get("server_id") or "").strip(),
         "project_id": str(payload.get("project_id") or "").strip(),
+        "topology_id": str(payload.get("topology_id") or "").strip(),
         "owner": str(payload.get("owner") or "").strip(),
         "role": str(payload.get("role") or "business").strip(),
         "node_category": str(payload.get("node_category") or "").strip(),

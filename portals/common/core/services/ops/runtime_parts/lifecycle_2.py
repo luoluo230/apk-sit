@@ -152,10 +152,6 @@ def _runtime_orchestrate_start_worker(
     total = len(ordered_ids)
     fail = 0
 
-    _runtime_orchestrator_log(run_id, "cluster", "info", "Step 0/{}: 清理旧 GameServer 进程".format(total))
-    _stop_local_game_server()
-    time.sleep(1.2)
-
     _runtime_orchestrator_log(run_id, "cluster", "info", "Step 0/{}: 检查并启动 Mongo/Redis 基础设施".format(total))
     infra_ok, infra_msg = _ensure_runtime_infra_ports(
         timeout_sec=45.0, project_id=pid, env_key=env, topology_id=tid, agent_bindings=bindings

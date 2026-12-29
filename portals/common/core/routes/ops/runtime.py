@@ -8,6 +8,7 @@ from models.data import create_approval, log_audit
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_helpers import matches_requested_topology
 
 @bp.route("/api/ops-platform/runtime/flow-control", methods=["POST"])
 @admin_required("gm_ops")
@@ -25,6 +26,8 @@ def ops_platform_runtime_flow_control():
     policy = ops_helpers._load_agent_policy()
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
+    if not matches_requested_topology(registry, project_id, env_key, topology_id):
+        return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
     scoped_project_id = str(registry.get("project_id") or project_id or "")
     scoped_env_key = str(registry.get("env_key") or env_key or "production")
     scoped_topology_id = str(registry.get("topology_id") or topology_id or "")

@@ -251,7 +251,8 @@ def ops_platform_services_action():
     if not action_type:
         return jsonify({"ok": False, "error": "unsupported_action"}), 400
 
-    topology_node = ops_helpers._resolve_ops_dispatch_node(project_id, topology_node_id)
+    env_key = ops_helpers._normalize_env_key(service_hit.get("env_key") or service_hit.get("env") or payload.get("env_key"))
+    topology_node = ops_helpers._resolve_ops_dispatch_node(project_id, topology_node_id, env_key)
     if not topology_node:
         return jsonify({"ok": False, "error": "topology_node_not_found", "message": "未找到拓扑节点"}), 404
 
@@ -284,7 +285,7 @@ def ops_platform_services_action():
             operator,
             "服务实例标准运维动作",
             ticket_id,
-            body_payload,
+            body_payload, resolved_node=topology_node,
         )
         if not result.get("ok"):
             return jsonify({
@@ -309,7 +310,7 @@ def ops_platform_services_action():
         })
 
     dispatch_node_id = str((agent_desc or {}).get("node_id") or "").strip() or topology_node_id
-    node = ops_helpers._resolve_ops_dispatch_node(project_id, dispatch_node_id)
+    node = ops_helpers._resolve_ops_dispatch_node(project_id, dispatch_node_id, env_key)
     if not node:
         return jsonify({"ok": False, "error": "dispatch_node_not_found", "error_code": "OPS_SERVICE_DISPATCH_NODE_MISSING"}), 404
     req = {

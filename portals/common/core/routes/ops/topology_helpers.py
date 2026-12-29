@@ -43,3 +43,15 @@ def project_binding_catalog(project_id: str):
             }
         ),
     }
+
+
+def matches_requested_topology(registry, project_id, env_key, topology_id):
+    """A default selected for navigation must never receive another topology's command."""
+    from services.ops.topology_service import _normalize_env_key
+
+    return bool(
+        registry and registry.get("topology_id")
+        and (not project_id or registry.get("project_id") == project_id)
+        and _normalize_env_key(registry.get("env_key")) == env_key
+        and (not topology_id or registry.get("topology_id") == topology_id)
+    )

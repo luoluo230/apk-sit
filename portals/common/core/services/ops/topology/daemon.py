@@ -121,8 +121,8 @@ def _start_external_daemon_node(node: Dict[str, Any], act: str = "start") -> Dic
             if svc.returncode != 0:
                 mongod = _resolve_mongod_executable()
                 if mongod:
-                    subprocess.Popen(
-                        [mongod, "--dbpath", db_dir, "--port", str(port or 27017), "--bind_ip", "127.0.0.1"],
+                    _owned.spawn(
+                        ("daemon", nid), node, [mongod, "--dbpath", db_dir, "--port", str(port or 27017), "--bind_ip", "127.0.0.1"],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                         creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
@@ -149,7 +149,7 @@ def _start_external_daemon_node(node: Dict[str, Any], act: str = "start") -> Dic
     else:
         start_cmd = str(node.get("daemon_start_cmd") or "").strip()
         if start_cmd:
-            subprocess.Popen(start_cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _owned.spawn(("daemon", nid), node, start_cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             lines.append(f"shell cmd={start_cmd[:200]}")
 
     with open(log_path, "a", encoding="utf-8") as log_fp:
@@ -191,67 +191,18 @@ def _wait_daemon_port_closed(node: Dict[str, Any], timeout_sec: float = 12.0) ->
     return False
 
 
-def _daemon_cmd_looks_unix_only(cmd: str) -> bool:
-    """Windows 上跳过明显只能在 Unix/macOS 执行的守护进程命令。"""
-    text = str(cmd or "").strip().lower()
-    if not text:
-        return False
-    unix_markers = (
-        "/tmp/",
-        "/opt/homebrew/",
-        "/usr/local/",
-        "mongosh ",
-        "redis-cli -p",
-        " --fork",
-        " --daemonize",
-        "bash -lc",
-        "pkill ",
-    )
-    if any(marker in text for marker in unix_markers):
-        return True
-    if text.startswith("mongod ") and "--dbpath /tmp" in text:
-        return True
-    return False
-
-
 def _stop_external_daemon_node(node: Dict[str, Any], act: str = "stop") -> Dict[str, Any]:
-    """停止本机 Mongo/Redis 等守护节点：优先 stop_cmd，再杀残留 PID，以端口关闭为准。"""
+    """Leave system services and shared dependencies under their own manager's control."""
     nid = str(node.get("id") or "")
-    stop_cmd = str(node.get("daemon_stop_cmd") or "").strip()
-    state = _get_daemon_state(nid)
-    pid = int(state.get("pid") or 0) if str(state.get("pid") or "").strip().isdigit() else 0
-    log_path = _daemon_log_path(nid)
-    with open(log_path, "a", encoding="utf-8") as log_fp:
-        log_fp.write(f"[{_now_iso()}] daemon {act} stop pid={pid} cmd={stop_cmd}\n")
-
-    if stop_cmd and not (os.name == "nt" and _daemon_cmd_looks_unix_only(stop_cmd)):
-        subprocess.call(stop_cmd, shell=True)
-
-    _kill_tracked_pid(pid)
-
     port = _daemon_node_port(node)
+    log_path = _daemon_log_path(nid)
+    try:
+        stopped = _owned.stop(("daemon", nid), node)
+    except ValueError as exc:
+        return {"success": False, "message": str(exc)}
+    if not stopped and (port <= 0 or _probe_tcp_open("127.0.0.1", port, timeout=0.3)):
+        return {"success": False, "message": "该服务由系统或其他实例管理，未停止，请通过所属服务管理器操作"}
     closed = _wait_daemon_port_closed(node, timeout_sec=12.0)
-    if not closed and stop_cmd and not (os.name == "nt" and _daemon_cmd_looks_unix_only(stop_cmd)):
-        subprocess.call(stop_cmd, shell=True)
-        closed = _wait_daemon_port_closed(node, timeout_sec=8.0)
-
-    if not closed and os.name == "nt":
-        role = str(node.get("role") or "").strip().lower()
-        kill_images: List[str] = []
-        if role in ("database", "mongo") or port == 27017:
-            kill_images = ["mongod.exe"]
-        elif role in ("cache", "redis") or port == 6379:
-            kill_images = ["memurai.exe", "redis-server.exe"]
-        for image in kill_images:
-            subprocess.run(
-                ["taskkill", "/F", "/IM", image],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=15,
-                check=False,
-            )
-        closed = _wait_daemon_port_closed(node, timeout_sec=8.0)
-
     if closed or port <= 0:
         state = _set_daemon_state(nid, {"status": "STOPPED", "pid": 0, "last_error": "", "last_action": act, "log_path": log_path})
         return {
@@ -277,7 +228,6 @@ def _ops_platform_daemon_action(node: Dict[str, Any], action: str, reason: str, 
     server_id = str(node.get("server_id") or "").strip()
     role = str(node.get("role") or "").strip()
     start_cmd = str(node.get("daemon_start_cmd") or "").strip()
-    stop_cmd = str(node.get("daemon_stop_cmd") or "").strip()
     state = _get_daemon_state(nid)
     pid = int(state.get("pid") or 0) if str(state.get("pid") or "").strip().isdigit() else 0
     local_daemon = _is_external_daemon_node(node)
@@ -345,7 +295,10 @@ def _ops_platform_daemon_action(node: Dict[str, Any], action: str, reason: str, 
         pid = 0
 
     if act in ("start", "restart") and (local_daemon or start_cmd):
-        return _start_external_daemon_node(node, act)
+        try:
+            return _start_external_daemon_node(node, act)
+        except ValueError as exc:
+            return {"success": False, "message": str(exc)}
 
     if act == "stop":
         return _stop_external_daemon_node(node, "stop")

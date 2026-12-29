@@ -3,8 +3,13 @@ def _resolve_ops_dispatch_node(project_id: str, node_id: str, env_key: str = "pr
     if not nid:
         return None
     for item in _load_nodes():
-        if isinstance(item, dict) and str(item.get("id") or "").strip() == nid:
-            return item
+        if not isinstance(item, dict) or str(item.get("id") or "").strip() != nid:
+            continue
+        if project_id and str(item.get("project_id") or "") != project_id:
+            continue
+        if env_key and item.get("env") and _normalize_env_key(item["env"]) != _normalize_env_key(env_key):
+            continue
+        return item
 
     pid = str(project_id or "").strip()
     ctx = _resolve_topology_context(pid, _normalize_env_key(env_key) or "production", "")
