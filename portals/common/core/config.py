@@ -268,6 +268,8 @@ def require_production_secrets() -> None:
         ).strip(),
         'CLUSTER_RELAY_TOKEN': (os.getenv('CLUSTER_RELAY_TOKEN') or '').strip(),
     }
+    if required['CLUSTER_RELAY_TOKEN'].casefold() == 'ma-cluster-relay-' + 'dev':
+        raise RuntimeError('Production startup blocked: CLUSTER_RELAY_TOKEN uses the development default')
     for name, value in required.items():
         if not value:
             missing.append(name)

@@ -132,7 +132,7 @@ def _readme_text(kind: str) -> str:
     lines = [
         f"# {meta['label']} — 部署包",
         "",
-        f"生成时间: {datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")}Z",
+        "生成时间: " + datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "",
         "## 快速开始",
         "",

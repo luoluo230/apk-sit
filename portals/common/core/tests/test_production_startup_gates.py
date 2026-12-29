@@ -36,6 +36,17 @@ class ProductionStartupGateTests(unittest.TestCase):
                 require_production_secrets()
         self.assertIn("APK_SECRET", str(ctx.exception))
 
+    def test_production_rejects_default_relay_token(self):
+        env = {key: "test-only" for key in (
+            "APK_SECRET", "JENKINS_BUILD_WEBHOOK_SECRET", "APPROVAL_WEBHOOK_SECRET", "BUILD_NODE_WEBHOOK_SECRET",
+        )}
+        env["CLUSTER_RELAY_TOKEN"] = "ma-cluster-relay-dev"
+        with mock.patch.object(Config, "is_production", return_value=True), mock.patch.dict(os.environ, env):
+            with self.assertRaisesRegex(RuntimeError, "CLUSTER_RELAY_TOKEN"):
+                require_production_secrets()
+            os.environ["CLUSTER_RELAY_TOKEN"] = "isolated-test-value"
+            require_production_secrets()
+
     def test_production_sqlite_url_is_rejected(self):
         with mock.patch.object(Config, "is_production", return_value=True), mock.patch.dict(
             os.environ, {"DATABASE_URL": ""}, clear=False

@@ -20,10 +20,6 @@ try {
     if ($code -ne 0) {
         throw "require_production_secrets failed — set secrets per docs/runbooks/production_secrets.md"
     }
-    $relay = [string]($env:CLUSTER_RELAY_TOKEN).Trim()
-    if ($relay -eq "ma-cluster-relay-dev") {
-        throw "CLUSTER_RELAY_TOKEN must not be ma-cluster-relay-dev in production (see production_secrets.md)"
-    }
     Write-Host "verify_production_secrets PASS"
 } finally {
     Pop-Location
