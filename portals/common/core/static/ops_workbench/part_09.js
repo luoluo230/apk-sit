@@ -288,7 +288,7 @@
         svg.appendChild(particle2);
       }
       const slots = edgeDecorSlots(edge);
-      if (slots && isEditMode()) {
+      if (slots && isEditMode() && state.selection.edgeId === edge.id) {
         const del = document.createElementNS("http://www.w3.org/2000/svg", "g");
         del.setAttribute("class", "edge-remove");
         del.setAttribute("transform", "translate(" + Math.round(slots.delete.x) + "," + Math.round(slots.delete.y) + ")");

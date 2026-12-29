@@ -152,7 +152,7 @@
 
   function nodeRenderHeight(node) {
     const h = Number(((node || {}).ui || {}).h || 104);
-    return Math.max(h, 128);
+    return Math.max(h, 136);
   }
 
   function syncLayoutSpacingControls() {

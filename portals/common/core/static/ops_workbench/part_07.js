@@ -51,14 +51,35 @@
     });
     const shell = $("canvasShell");
     if (!shell || !Number.isFinite(minX)) return;
-    const pad = 36;
     const cw = shell.clientWidth || 960;
     const ch = shell.clientHeight || 520;
-    const gw = Math.max(1, maxX - minX + pad * 2);
-    const gh = Math.max(1, maxY - minY + pad * 2);
-    const zoom = Math.min(1.1, cw / gw, ch / gh);
-    const x = Math.round((cw - gw * zoom) / 2 - (minX - pad) * zoom);
-    const y = Math.round((ch - gh * zoom) / 2 - (minY - pad) * zoom);
+    const tools = shell.querySelector(".topology-canvas-float-left");
+    const mini = shell.querySelector(".topology-mini-map-card");
+    const zoomBar = shell.querySelector(".topology-canvas-zoombar");
+    const gutter = (zoomBar?.offsetWidth || 0) + 28;
+    const gw = Math.max(1, maxX - minX);
+    const gh = Math.max(1, maxY - minY);
+    let zoom = Math.min(1.1, Math.max(1, cw - gutter - 16) / gw, Math.max(1, ch - 32) / gh);
+    let x, y;
+    // Keep the left overlays clear without shrinking the whole drawing to their combined height.
+    for (let pass = 0; pass < 12; pass++) {
+      x = Math.round((cw - gutter + 16 - gw * zoom) / 2 - minX * zoom);
+      let top = 16 - minY * zoom;
+      let bottom = ch - 16 - maxY * zoom;
+      for (const n of nodes) {
+        const left = x + Number(n.ui.x || 0) * zoom;
+        const nodeY = Number(n.ui.y || 0);
+        if (tools && left < tools.offsetLeft + tools.offsetWidth + 12) {
+          top = Math.max(top, tools.offsetTop + tools.offsetHeight + 12 - nodeY * zoom);
+        }
+        if (mini && left < mini.offsetLeft + mini.offsetWidth + 12) {
+          bottom = Math.min(bottom, mini.offsetTop - 12 - (nodeY + nodeRenderHeight(n)) * zoom);
+        }
+      }
+      y = Math.round(Math.max(top, Math.min(bottom, (ch - gh * zoom) / 2 - minY * zoom)));
+      if (top <= bottom || pass === 11) break;
+      zoom *= 0.92;
+    }
     if (!state.topology.meta || typeof state.topology.meta !== "object") state.topology.meta = {};
     state.topology.meta.viewport = { x, y, zoom };
     renderScene();
@@ -77,7 +98,17 @@
     state.topology.meta.layout_mode = "structured";
     const spacing = layoutSpacing();
     const nodes = state.topology.nodes || [];
-    const rankGap = nodes.reduce((gap, n) => Math.max(gap, Number(n.ui?.w || 240) + 48), spacing.rank_gap);
+    // Only compact legacy default widths while arranging an unlocked diagram.
+    const automatic = !state.topology.meta.layout_spacing_customized;
+    const width = n => {
+      const w = Number(n.ui?.w || 240);
+      return w === 220 || w === 240 ? 160 : w;
+    };
+    if (automatic && spacing.row_gap === 128) {
+      spacing.row_gap = 240;
+      state.topology.meta.layout_spacing = spacing;
+    }
+    const rankGap = nodes.reduce((gap, n) => Math.max(gap, width(n) + 84), spacing.rank_gap);
     const rowGap = nodes.reduce((gap, n) => Math.max(gap, nodeRenderHeight(n) + 24), spacing.row_gap);
     const out = graphOut();
     const entryId = firstEntryNodeId();
@@ -113,7 +144,7 @@
       if (!ranks[r]) ranks[r] = [];
       ranks[r].push(n);
     });
-    const roleOrder = ["gateway", "edge", "admin", "business", "scheduler", "pressure", "mq", "cache", "database", "search", "analytics"];
+    const roleOrder = ["gateway", "edge", "auth", "admin", "business", "scheduler", "pressure", "mq", "cache", "database", "search", "analytics"];
     const roleIndex = (role) => {
       const idx = roleOrder.indexOf(String(role || "").toLowerCase());
       return idx < 0 ? 99 : idx;
@@ -130,7 +161,7 @@
       const y0 = startY + Math.max(0, (360 - totalH) / 2);
       rows.forEach((n, i) => {
         if (!n.ui || typeof n.ui !== "object") n.ui = {};
-        n.ui.w = Number(n.ui.w || 240);
+        n.ui.w = width(n);
         n.ui.h = nodeRenderHeight(n);
         n.ui.x = startX + r * rankGap;
         n.ui.y = y0 + i * rowGap;
@@ -177,7 +208,7 @@
         });
       } else {
         let vx = turnX;
-        if (bx > ax) vx = Math.min(vx, entryX - 4);
+        if (bx > ax) vx = midX;
         pathD = "M " + ax + " " + ay + " H " + vx + " V " + by + " H " + entryX + " H " + bx;
         edge.ui = Object.assign({}, edge.ui || {}, {
           route: [
@@ -226,6 +257,16 @@
     const labelH = 18;
     const route = (((edge || {}).ui || {}).route || []);
     if (structuredMode() && route.length >= 2) {
+      const first = route[0];
+      const last = route[route.length - 1];
+      if (last.x > first.x && Math.abs(last.y - first.y) >= 50) {
+        const x = Math.round((first.x + last.x) / 2);
+        const y = Math.round((first.y + last.y) / 2);
+        return {
+          delete: { x, y: y - gap - deleteR - 4 },
+          label: { x, y: y - Math.round(labelH / 2), h: labelH },
+        };
+      }
       let best = null;
       let bestLen = 0;
       for (let i = 0; i < route.length - 1; i += 1) {

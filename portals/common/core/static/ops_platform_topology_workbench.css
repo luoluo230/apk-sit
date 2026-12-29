@@ -1826,8 +1826,8 @@
   left: 12px;
   bottom: 12px;
   z-index: 5;
-  width: 168px;
-  height: 108px;
+  width: 134px;
+  height: 86px;
   border: 1px solid var(--tw-border);
   border-radius: var(--tw-radius);
   background: #ffffff;
@@ -1935,10 +1935,8 @@
 }
 
 .ops-topology-app .tw-node.sel {
-  height: auto !important;
   min-height: 108px !important;
   padding: 0 !important;
-  width: auto;
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--node-accent, #1890ff) 42%, transparent),
     0 6px 18px color-mix(in srgb, var(--node-accent, #1890ff) 24%, transparent),
@@ -1946,7 +1944,7 @@
 }
 
 .ops-topology-app .tw-node .node-shell {
-  padding: 10px 12px 12px 14px;
+  padding: 12px 12px 8px;
 }
 
 .ops-topology-app .tw-node .node-card-head {
@@ -1956,57 +1954,67 @@
 }
 
 .ops-topology-app .tw-node .node-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   color: var(--ico-accent, var(--node-accent, var(--tw-primary)));
-  border: 1px solid color-mix(in srgb, var(--ico-accent, var(--node-accent, var(--tw-primary))) 28%, white);
-  background: color-mix(in srgb, var(--ico-accent, var(--node-accent, var(--tw-primary))) 12%, white);
-  flex-shrink: 0;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 24px;
+  border: none;
+  background: transparent;
 }
 
 .ops-topology-app .tw-node .node-badge svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
-.ops-topology-app .tw-node .node-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--tw-text);
-  line-height: 22px;
-}
+.ops-topology-app .tw-node .node-heading-block { min-width: 0; }
 
-.ops-topology-app .tw-node .node-desc {
-  margin-top: 2px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--tw-muted);
-  line-height: 20px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.ops-topology-app .tw-node :is(.node-title, .node-desc, .node-id-line, .node-agent-line, .node-agent-open-btn) {
+  white-space: nowrap;
+  text-overflow: ellipsis;
   overflow: hidden;
 }
 
-.ops-topology-app .tw-node .node-id-line {
-  margin-top: 6px;
-  font-size: 12px;
-  font-weight: 400;
+.ops-topology-app .tw-node .node-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tw-text);
+  line-height: 24px;
+}
+
+.ops-topology-app .tw-node :is(.node-desc, .node-id-line) {
+  margin-top: 4px;
   color: var(--tw-muted);
+  font-size: 13px;
   line-height: 20px;
 }
 
+.ops-topology-app .tw-node .node-id-line {
+  margin-left: 30px;
+}
+
 .ops-topology-app .tw-node .node-status-line {
-  margin-top: 4px;
-  display: inline-flex;
+  margin: 4px 0 0 30px;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 500;
+  gap: 7px;
+  color: var(--tw-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.ops-topology-app .tw-node .node-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ops-topology-app .tw-node:not(:hover):not(:focus-within) .node-remove-btn {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .ops-topology-app .tw-node .node-status-line.status-ok { color: var(--tw-success); }
@@ -2138,37 +2146,25 @@
   display: none;
 }
 
-.ops-topology-app .tw-node .node-agent-line {
+.ops-topology-app .tw-node :is(.node-agent-line, .node-agent-open-btn) {
   margin-top: 4px;
-  font-size: 11px;
+  display: block;
+  border: 0;
+  border-top: 1px solid #e5ebf4;
+  padding: 0 4px;
+  line-height: 22px;
+  background: transparent;
+  width: 100%;
   color: var(--tw-sub);
+  font-size: 12px;
+  text-align: left;
 }
 
-.ops-topology-app .tw-node .node-agent-actions {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.ops-topology-app .tw-node .node-agent-open-btn {
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid #bfdbfe;
-  border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
+.ops-topology-app .tw-node .node-agent-open-btn { cursor: pointer; }
 .ops-topology-app .tw-node .node-agent-open-btn:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
-  color: #1e40af;
+  background: #eff6ff;
+  color: #2059d3;
+  text-decoration: underline;
 }
 
 .ops-topology-app .edge {
@@ -2232,16 +2228,14 @@
 }
 
 .ops-topology-app .edge-route-label rect {
-  fill: rgba(255, 255, 255, 0.98);
-  stroke: #c7d8f4;
-  stroke-width: 1;
-  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.12));
+  fill: #fff;
+  stroke: none;
 }
 
 .ops-topology-app .edge-route-label text {
-  fill: #24426e;
-  font-size: 11px;
-  font-weight: 600;
+  fill: #405475;
+  font-size: 13px;
+  font-weight: 500;
   pointer-events: none;
 }
 

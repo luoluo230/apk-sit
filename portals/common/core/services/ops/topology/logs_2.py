@@ -108,7 +108,7 @@ def _core_minimal_topology_content(
         "viewport": {"x": 0, "y": 0, "zoom": 1},
         "layout_mode": "structured",
         "layout_locked": False,
-        "layout_spacing": {"rank_gap": 268, "row_gap": 128},
+        "layout_spacing": {"rank_gap": 268, "row_gap": 240},
         "updated_at": _now_iso(),
     }
     meta.update(meta_extra)

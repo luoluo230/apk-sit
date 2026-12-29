@@ -150,6 +150,12 @@ def check_canvas(page, out):
     assert "测试环境拓扑" not in selector.inner_text()
     page.wait_for_timeout(450)
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
+    for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
+        assert page.evaluate("""name => performance.getEntriesByType('resource').some(
+          entry => entry.name.includes(name+'?v=20261229-diagram-v11'))""", asset), asset
+    assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
+        '[data-graph-node="ops-01"]').bounding_box()["y"]
+    assert page.locator("#edgeSvg .edge-remove").count() == 0
     page.screenshot(path=out / "tools.png")
     page.click("#spacingToggle")
     assert page.is_visible("#spacingPanel")
@@ -172,6 +178,14 @@ def check_canvas(page, out):
         if metrics[0] > width:
             overflow.append((width, metrics[0]))
         assert page.locator("#canvasShell").bounding_box()["height"] >= 280
+        clashes = page.evaluate("""() => {
+          const boxes = list => Array.from(document.querySelectorAll(list), el => el.getBoundingClientRect());
+          const cards = boxes('#nodeLayer [data-graph-node]');
+          const tools = boxes('.topology-canvas-zoombar,.topology-canvas-float-left,.topology-mini-map-card,#edgeLabelSvg .edge-route-label text');
+          return cards.filter(a => tools.some(b => b.width && b.height &&
+              a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)).length
+        }""")
+        assert not clashes, (width, "overlapping tools or edge labels", clashes)
         page.screenshot(path=out / f"canvas-{width}.png")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.wait_for_timeout(350)
@@ -234,6 +248,7 @@ def check_canvas(page, out):
     assert point, "no selectable link"
     page.mouse.click(*point)
     page.locator("#edgeSvg .edge.sel").first.wait_for()
+    assert page.locator("#edgeSvg .edge-remove").count() == 1
     card.click()
     assert page.locator("#insNodeId").input_value() == node_id
     page.locator('[data-topology-left-tab="nodes"]').click()

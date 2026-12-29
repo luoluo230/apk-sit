@@ -81,12 +81,11 @@
 
       const hasIn = (state.topology.edges || []).some((e) => String(e.to) === String(n.id));
       const agentHref = agentServerHref(ag, aid, n.id);
-      const agentLine = (ag || aid)
-        ? ('<div class="node-agent-line">Agent: ' + esc(aid || (ag && ag.agent_id) || "") + '</div>'
-          + (agentHref
-            ? ('<div class="node-agent-actions"><button class="node-agent-open-btn" type="button" data-agent-href="' + esc(agentHref) + '" title="打开 Agent 服务器界面">服务器 ↗</button></div>')
-            : ""))
-        : "";
+      const agentText = "Agent: " + (aid || (ag && ag.agent_id) || "");
+      const agentLine = !ag && !aid ? "" : agentHref
+        ? '<button class="node-agent-open-btn" type="button" data-agent-href="' + esc(agentHref)
+          + '" title="打开服务器 · ' + esc(agentText) + '">' + esc(agentText) + '</button>'
+        : '<div class="node-agent-line" title="' + esc(agentText) + '">' + esc(agentText) + '</div>';
       const segmentHl = isTestSegmentScope() && state.highlight.nodes.size > 0;
       const seqAnim = probeOk && isFlow && (flowSt === "RUNNING" || flowSt === "STARTING");
       const liveRunning = probeOk && (nodeIsLiveRunning(n, ag, aid, runtimeStatus) || seqAnim);
@@ -107,7 +106,7 @@
       el.style.left = n.ui.x + "px";
       el.style.top = n.ui.y + "px";
       el.style.width = n.ui.w + "px";
-      el.style.minHeight = Math.max(n.ui.h || 0, 128) + "px";
+      el.style.height = nodeRenderHeight(n) + "px";
       el.style.setProperty("--node-accent", palette.border);
       el.style.setProperty("--node-glow", palette.glow || "rgba(37,99,235,.18)");
       el.style.setProperty("--node-bg", palette.bg1 || "#ffffff");
@@ -120,11 +119,11 @@
         +   '<div class="node-card-head">'
         +     '<span class="node-badge" style="--ico-accent:' + esc(iconAccent(n)) + '">' + roleBadge(n) + '</span>'
         +     '<div class="node-heading-block">'
-        +       '<div class="node-title">' + esc(displayTitle) + '</div>'
-        +       '<div class="node-desc">' + esc(descLine) + '</div>'
+        +       '<div class="node-title" title="' + esc(displayTitle) + '">' + esc(displayTitle) + '</div>'
+        +       '<div class="node-desc" title="' + esc(descLine) + '">' + esc(descLine) + '</div>'
         +     '</div>'
         +   '</div>'
-        +   '<div class="node-id-line">ID: ' + esc(metaId) + '</div>'
+        +   '<div class="node-id-line" title="' + esc(metaId) + '">ID: ' + esc(metaId) + '</div>'
         +   '<div class="node-status-line status-' + esc(statusCls) + '"><span class="node-status-dot"></span>' + esc(statusText) + '</div>'
         +   agentLine
         + '</div>';
