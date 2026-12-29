@@ -6,6 +6,7 @@ window.TaskNavigation = (() => {
     overdue: "taskFilterOverdue", sort: "taskSortBy"
   };
   const size = 20;
+  let loaded = false;
   let page = 1;
   let target = "";
   let lastFocus = "";
@@ -28,20 +29,66 @@ window.TaskNavigation = (() => {
     }
     byId("btnMyTasks").onclick = () => { window._showOnlyMine = true; reset(); };
     byId("btnAllTasks").onclick = () => { window._showOnlyMine = false; reset(); };
+    byId("btnViewList").onclick = () => changeView("list");
+    byId("btnViewThumb").onclick = () => changeView("thumb");
     byId("taskPrevious").onclick = () => turn(page - 1);
     byId("taskNext").onclick = () => turn(page + 1);
     byId("taskRetry").onclick = () => loadTasks();
+    syncButtons();
+  }
+
+  function syncButtons() {
+    for (const [id, active] of Object.entries({
+      btnMyTasks: window._showOnlyMine, btnAllTasks: !window._showOnlyMine,
+      btnViewList: window._taskViewMode === "list", btnViewThumb: window._taskViewMode === "thumb"
+    })) {
+      byId(id).classList.toggle("pm-btn--primary", active);
+      byId(id).setAttribute("aria-pressed", String(active));
+    }
+  }
+
+  function changeView(mode) {
+    window._taskViewMode = mode;
+    applyFilters();
+  }
+
+  function applyFilters() {
+    syncButtons();
+    if (loaded) renderTasks(window._allTasks);
+    else remember();
   }
 
   function turn(next) {
     page = next;
     lastFocus = target = "";
-    renderTasks(window._allTasks || []);
+    applyFilters();
   }
 
   function reset() { turn(1); }
 
+  function loading() {
+    loaded = false;
+    byId("taskRetry").disabled = true;
+    byId("taskNotice").textContent = "正在加载任务…";
+    byId("taskList").setAttribute("aria-busy", "true");
+    byId("taskList").inert = true;
+    byId("taskPage").hidden = true;
+    byId("btnBatchDelete").classList.add("hidden");
+    byId("taskStats").textContent = "";
+  }
+
+  function ready() {
+    loaded = true;
+    byId("taskList").removeAttribute("aria-busy");
+    byId("taskList").inert = false;
+    byId("taskRetryPanel").hidden = true;
+  }
+
   function error(message) {
+    loaded = false;
+    byId("taskList").removeAttribute("aria-busy");
+    byId("taskList").inert = false;
+    byId("taskRetry").disabled = false;
     window._allTasks = [];
     byId("btnOpenCreateTask").hidden = true;
     byId("btnBatchDelete").classList.add("hidden");
@@ -58,13 +105,15 @@ window.TaskNavigation = (() => {
     if (index >= 0) page = 1 + Math.floor(index / size);
     page = Math.max(1, Math.min(page, pages));
     byId("taskNotice").textContent = target && index < 0 ? "未找到对应任务，请检查筛选条件或重新选择" : "";
-    byId("taskRetryPanel").hidden = true;
     byId("taskPage").hidden = rows.length === 0;
     byId("taskPageLabel").textContent = "第 " + page + " / " + pages + " 页，共 " + rows.length + " 条";
     byId("taskPrevious").disabled = page === 1;
     byId("taskNext").disabled = page === pages;
-    byId("btnMyTasks").classList.toggle("pm-btn--primary", window._showOnlyMine);
-    byId("btnAllTasks").classList.toggle("pm-btn--primary", !window._showOnlyMine);
+    remember();
+    return rows.slice((page - 1) * size, page * size);
+  }
+
+  function remember() {
     const url = new URL(location.href);
     const values = { task_id: target, page, view: window._taskViewMode === "thumb" ? "cards" : "", mine: window._showOnlyMine ? "1" : "" };
     for (const [key, id] of Object.entries(fields)) values[key] = byId(id).value;
@@ -73,7 +122,6 @@ window.TaskNavigation = (() => {
       else url.searchParams.delete(key);
     }
     if (url.href !== location.href) history.replaceState(history.state, "", url);
-    return rows.slice((page - 1) * size, page * size);
   }
 
   function focusTarget() {
@@ -120,5 +168,5 @@ window.TaskNavigation = (() => {
     }
   }
 
-  return { init, slice, focusTarget, error, handoff };
+  return { init, loading, ready, slice, focusTarget, error, handoff };
 })();

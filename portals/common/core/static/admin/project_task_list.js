@@ -106,8 +106,6 @@ window.TaskCards = (() => {
     const rows = TaskNavigation.slice(filtered(tasks)).map(task => card(task, compact));
     list.replaceChildren(...rows);
     if (!rows.length) list.append(element("li", "studio-empty", "暂无任务，请检查筛选条件或稍后再试。"));
-    field("btnViewList").classList.toggle("pm-btn--primary", !compact);
-    field("btnViewThumb").classList.toggle("pm-btn--primary", compact);
     TaskNavigation.focusTarget();
   }
 

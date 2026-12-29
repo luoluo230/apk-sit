@@ -141,8 +141,30 @@ def check_task_controls(page, peer, base, out, pid, username):
     for days in (-1, 0, 3, 4):
         post(page, route + "/create", {"title": f"任务 {days}", "assign_to_user": "林遥",
                                        "end_time": (today + timedelta(days=days)).isoformat()})
+    page.route("**" + route + "/list", lambda r: r.abort(), times=1)
     page.goto(base + route)
-    page.locator("#taskList .team-task").first.wait_for()
+    page.locator("#taskRetry").wait_for()
+    page.fill("#taskFilter", "任务 3")
+    page.click("#btnViewThumb")
+    assert page.is_visible("#taskRetry") and not page.inner_text("#taskList"), page.inner_text("#taskList")
+    assert page.get_attribute("#btnViewThumb", "aria-pressed") == "true"
+    requests = []
+    page.on("request", lambda req: requests.append(req.url) if req.url.endswith(route + "/list") else None)
+    page.locator("#taskRetry").evaluate("""el => {
+        el.click();
+        el.click();
+        if (!el.disabled || !document.querySelector("#taskList").inert) throw Error("pending");
+    }""")
+    page.locator("#taskList.task-cards .team-task").first.wait_for()
+    assert len(requests) == 1 and not page.locator("#taskList").evaluate("el=>el.inert")
+    assert "全项目共 4 个任务" in page.inner_text("#taskStats")
+    assert "共 1 条" in page.inner_text("#taskPageLabel")
+    assert page.locator("#taskList .team-task").count() == 1
+    assert page.input_value("#taskFilter") == "任务 3" and not page.is_visible("#taskRetry")
+    page.fill("#taskFilter", "")
+    page.click("#btnViewList")
+    assert page.locator("#taskList .team-task").count() == 4
+    print("Task failure retained across filter and view, retry reapplied filter PASS", flush=True)
     page.locator(".task-filter-more summary").click()
     for state, count in (("overdue", 1), ("soon", 2), ("normal", 1)):
         page.select_option("#taskFilterOverdue", state)

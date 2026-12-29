@@ -105,7 +105,7 @@ fetch("/admin/projects/"+PROJECT_ID_STATS+"/tasks/list", { credentials: "same-or
 def _project_tasks_html(project_id, status_opts, participants_opts):
     return '''
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/project_tasks.css?v=20261230-2">
+<link rel="stylesheet" href="/static/admin/project_tasks.css?v=20261230-3">
 <div class="record-page team-tasks">
     <div class="record-heading">
         <h1>项目任务</h1>
@@ -138,7 +138,6 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
           </div>
         </details>
     </div>
-    <div id="taskStats" role="status">正在加载任务…</div>
     <div id="createTaskModal" class="pm-modal-root is-hidden" onclick="if(event.target===this) this.classList.add('is-hidden')">
         <div class="pm-modal-mask"></div>
         <div id="createTaskModalContent" class="pm-modal pm-modal--720" onclick="event.stopPropagation()">
@@ -179,6 +178,7 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
             <button type="button" id="taskNext" class="pm-btn pm-btn--compact">下一页</button>
         </div>
     </nav>
+    <div id="taskStats" role="status" aria-label="全项目统计"></div>
 </div>
 <div id="flowLogModal" class="pm-modal-root hidden" onclick="if(event.target===this) this.classList.add('hidden')">
     <div class="pm-modal-mask"></div>
@@ -234,9 +234,9 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
         <div class="pm-modal-foot"><button type="button" class="pm-btn" onclick="document.getElementById('editTaskModal').classList.add('hidden')">取消</button><button type="button" class="pm-btn pm-btn--primary" onclick="saveEditTask()">保存</button></div>
     </div>
 </div>
-<script src="/static/admin/task_navigation.js?v=20261230-2"></script>
+<script src="/static/admin/task_navigation.js?v=20261230-4"></script>
 <script src="/static/admin/project_task_actions.js?v=20261230-2"></script>
-<script src="/static/admin/project_task_list.js?v=20261230-2"></script>
+<script src="/static/admin/project_task_list.js?v=20261230-3"></script>
 <script>
 var PROJECT_ID = ''' + json.dumps(project_id).replace('<', '\\u003c') + ''';
 var STATUS_LABELS = ''' + json.dumps(dict(TASK_STATUSES)).replace('<', '\\u003c') + ''';
@@ -244,6 +244,7 @@ function escAttr(s){ var x=(s||"").toString(); return x.replace(/&/g,"&amp;").re
 var taskRevision = 0;
 function loadTasks(){
     var version = ++taskRevision;
+    TaskNavigation.loading();
     return fetch('/admin/projects/'+PROJECT_ID+'/tasks/list', { credentials:'same-origin' }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, data: d }; }).catch(function(){ return { ok: false, data: { error: "解析失败" } }; }); }).then(function(res){
         if (version !== taskRevision) return;
         var d = res.data;
@@ -251,9 +252,10 @@ function loadTasks(){
         window._allTasks = d.tasks||[]; window._myUsername = d.my_username||''; window._participants = d.participants||[];
         document.getElementById("btnOpenCreateTask").hidden = !d.can_create;
         window._canComment = !!d.can_create;
+        TaskNavigation.ready();
         renderTasks(window._allTasks);
         var s = d.stats || {};
-        var parts = ["共 " + s.total + " 个任务", "进行中 " + s.in_progress, "待验收 " + s.pending_review,
+        var parts = ["全项目共 " + s.total + " 个任务", "进行中 " + s.in_progress, "待验收 " + s.pending_review,
                      "已超时 " + s.overdue, "即将超时 " + s.soon_overdue];
         document.getElementById("taskStats").replaceChildren(...parts.map(function(text){
             var span = document.createElement("span");
@@ -280,10 +282,6 @@ if(btnCreateTask) btnCreateTask.onclick=function(){
 var btnBatchDelete = document.getElementById('btnBatchDelete');
 btnBatchDelete.onclick = () => TaskActions.remove(
   Array.from(document.querySelectorAll('#taskList .task-check:checked'), input => input.dataset.taskId));
-var btnViewList = document.getElementById('btnViewList');
-if(btnViewList) btnViewList.onclick=function(){ window._taskViewMode='list'; document.getElementById('btnViewList').classList.add('pm-btn--primary'); document.getElementById('btnViewThumb').classList.remove('pm-btn--primary'); renderTasks(window._allTasks||[]); };
-var btnViewThumb = document.getElementById('btnViewThumb');
-if(btnViewThumb) btnViewThumb.onclick=function(){ window._taskViewMode='thumb'; document.getElementById('btnViewThumb').classList.add('pm-btn--primary'); document.getElementById('btnViewList').classList.remove('pm-btn--primary'); renderTasks(window._allTasks||[]); };
 function setUrgencyStars(contentEl, starSelector, value, hiddenId){ if(!contentEl) return; var h=document.getElementById(hiddenId); if(h) h.value=String(value); var v=Math.max(1, Math.min(5, value)); contentEl.querySelectorAll(starSelector).forEach(function(s){ var su=parseInt(s.getAttribute('data-urgency'),10)||1; s.classList.toggle('is-on', su<=v); }); }
 function bindUrgencyStarsCapture(overlayId, contentSelector, starSelector, hiddenId){ var overlay=document.getElementById(overlayId); if(!overlay) return; overlay.addEventListener('click', function(e){ var star=e.target.closest(starSelector); if(!star) return; var content=document.querySelector(contentSelector); if(!content||!content.contains(star)) return; var u=parseInt(star.getAttribute('data-urgency'),10)||1; setUrgencyStars(content, starSelector, u, hiddenId); }, true); }
 bindUrgencyStarsCapture('createTaskModal','#createTaskModalContent','.urgency-star','newTaskUrgencyVal');

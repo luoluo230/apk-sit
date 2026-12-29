@@ -1,10 +1,12 @@
-.team-tasks {margin:4px 8px}
+.team-tasks #taskNotice:not(:empty) {margin-bottom:12px;color:#526481}
+.team-tasks:has(#taskRetry:enabled):has(#taskRetryPanel:not([hidden])) #taskNotice {color:#b72837}
+.team-tasks #taskRetryPanel {margin-bottom:20px}
 .team-tasks [hidden] {display:none!important}
 .team-tasks .task-tools,.team-tasks .task-meta,.team-tasks .task-head,.team-tasks .task-foot,.team-tasks .task-actions {
   display:flex;align-items:center;flex-wrap:wrap;gap:12px;
 }
 .team-tasks .record-heading a::before {display:none}
-.team-tasks .record-filter {overflow:visible;margin-bottom:14px}
+.team-tasks .record-filter {overflow:visible;margin-bottom:22px}
 .team-tasks .record-filter input[type=search] {background:white url(../project_ui/svg/global_search.svg) 14px center/17px no-repeat!important}
 .team-tasks .record-filter button,.task-filter-more summary {
   color:#2059d3;min-height:40px;padding:0 14px;font:inherit;font-weight:bold;
@@ -19,8 +21,8 @@
 .team-tasks .task-filter-more[open] summary {width:fit-content}
 .team-tasks .task-filter-more-body {display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
 .team-tasks #taskStats span {white-space:nowrap}
-.team-tasks #taskStats {display:flex;gap:4px 14px;flex-wrap:wrap;margin:0 2px 12px;color:#526481}
-.team-tasks #taskList {display:grid;margin:0;padding:0;gap:20px;list-style:none}
+.team-tasks #taskStats {display:flex;gap:4px 14px;flex-wrap:wrap;margin:16px 2px;color:#526481}
+.team-tasks #taskList {display:grid;margin:0;padding:0;gap:22px;list-style:none}
 .team-tasks #taskList.task-cards {grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr))}
 .team-tasks .team-task {
   min-width:0;border:1px solid #dce4f0;background:white;border-radius:12px;padding:24px;
