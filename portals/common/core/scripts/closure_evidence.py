@@ -71,13 +71,31 @@ def load_latest_evidence(gap_id: str) -> Optional[Dict[str, Any]]:
         return json.load(fp)
 
 
+def _valid_success(row: Dict[str, Any]) -> bool:
+    code = row.get("exit_code")
+    command = row.get("command")
+    if type(code) is not int or code != 0 or not isinstance(command, str) or not command.strip():
+        return False
+    timestamp = row.get("timestamp")
+    if not isinstance(timestamp, str):
+        return False
+    try:
+        parsed = datetime.fromisoformat(timestamp[:-1] + "+00:00" if timestamp.endswith("Z") else timestamp)
+    except ValueError:
+        return False
+    return parsed.utcoffset() is not None
+
+
 def evidence_status(gap_id: str) -> str:
-    row = load_latest_evidence(gap_id)
-    if not row:
+    try:
+        row = load_latest_evidence(gap_id)
+    except (ValueError, OSError):
+        return "FAIL"
+    if row is None:
         return "MISSING"
     if not isinstance(row, dict) or row.get("gap_id") != gap_id:
         return "FAIL"
     status = str(row.get("status") or "MISSING").upper()
-    if status == "DONE" and (row.get("exit_code") != 0 or not row.get("command") or not row.get("timestamp")):
+    if status == "DONE" and not _valid_success(row):
         return "FAIL"
     return status
