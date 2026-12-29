@@ -31,3 +31,15 @@
 - 公共面：player `/` 有 `player_home.html`、`public_home.html` 两个模板线索；forum `/forum` 关联 `forum_circle.html`。另查 `routes/auth.py` 的登录与资料模板、`routes/home.py` 的下载页，以及 `app_new.py` 的 403、404、500 内联错误页。错误处理器不虚构成 GET 路由。
 
 该清单没有执行 JS 或渲染 Jinja。拼接 URL、按角色显隐、动态弹层、参数化主态和第三方脚本均可能误报或漏报。逐页截图、可见性、跨环境目标、真实请求与结果、性能和用户任务数据需另行取证；本次没有把这些项计为通过。
+
+## 04C 与 04D 复扫 · 2026-12-30
+
+在已推送 cc063c3 上用相同隔离采集器另存快照，原始基线字段仍指向 4ccbc15b。四入口合计 947 条注册（管理 684、玩家 36、社区 30、独立 BaaS 197），167 条 GET 候选。04C、04D 的 94 条中，管理入口矩阵 50，JSON 9，CSV 3，GM 及休闲服务 9，画布及脚本 2，契约下载 1。余下社区 9、敏感操作 2、文件资源 8、同路径后注册的处理函数 1 不计访问。浏览器只采集管理端及隔离 BaaS。文件、请求或脚本不作为独立页面验收。
+
+仓库根目录复核本机证据，路径指向本地忽略目录，生成新证据后可替换参数。采集脚本只扫描注册，不会生成浏览器日志。各日志来自 platform_browser_gate.py --matrix、--roles、gm_browser_gate.py 默认及 --standalone 和 topology_browser_gate.py，对应输出须分别保留。
+
+```powershell
+$c = "docs/evidence/2026-12-29/04C"
+$d = "docs/evidence/2026-12-30/04D"
+py -3 -X utf8 tools/p7_surface_audit.py --inventory "$d/inventory-cc063c3.json" --matrix "$c/../04D/matrix39/matrix.json" --log "$c/matrix39.log" --roles "$c/roleD12.log" --gm "$c/gm24.log" --standalone "$c/gmstandalone24.log" --canvas "$c/canvas68.log"
+```

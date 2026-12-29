@@ -54,6 +54,10 @@ def run_role_matrix(browser, base, password, out):
         login(page, base, password, actor)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)[:120]))
+        if actor == "ops":
+            contract = page.request.get(base + "/docs/client_bootstrap_contract", max_redirects=0)
+            assert contract.status == 403 and "content-disposition" not in contract.headers
+            print("Bootstrap Markdown ops denied 403", flush=True)
         denied = actor in ("outside", "ops")
         for name in ("members", "channels", "audit-log", "activities", "settings", "test-devices",
                      "tasks", "docs", "overview/runtime", "overview", "download-center", "release-hub",

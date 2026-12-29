@@ -341,8 +341,12 @@ def check_build_settings(page, base, out):
     print("runtime development and testing refresh", flush=True)
 
 
-def check_surfaces(page, base, out, document):
-    from platform_surfaces import surface_paths
+def check_surfaces(page, base, out, document, app):
+    from urllib.parse import urlsplit
+    from platform_surfaces import performance_routes, surface_paths
+    router = app.url_map.bind("127.0.0.1")
+    destinations = {int(key[:2]): url.format(document=document.split("/")[-1])
+                    for key, url in performance_routes(PID)[1].items()}
     paths = surface_paths(PID, document)
     results = []
     errors = []
@@ -351,10 +355,13 @@ def check_surfaces(page, base, out, document):
     for index, path in enumerate(paths):
         errors.clear()
         page.set_viewport_size({"width": 1440, "height": 900})
-        row = {"path": path, "overflow": {}, "index": index}
+        rule, _ = router.match(path, method="GET", return_rule=True)
+        row = {"path": path, "overflow": {}, "index": index, "rule": rule.rule,
+               "endpoint": rule.endpoint, "widths": [], "expected": destinations[index]}
         try:
             response = page.goto(base + path, wait_until="domcontentloaded", timeout=10000)
-            row.update(status=response.status, destination=page.url.split("?")[0].removeprefix(base))
+            row.update(status=response.status, destination=urlsplit(page.url).path)
+            assert page.url.startswith(base + "/") and row["destination"] == row["expected"]
             if path.startswith("/admin/jenkins/"):
                 assert "缺少实例编号" in page.locator("body").inner_text()
             page.wait_for_timeout(300)
@@ -368,6 +375,7 @@ def check_surfaces(page, base, out, document):
                     row["offenders"] = page.evaluate("""[...document.querySelectorAll('body *')]
                         .filter(el=>el.getBoundingClientRect().right>innerWidth+1)
                         .slice(0,12).map(el=>[el.tagName, el.className?.toString().slice(0,50)])""")
+                row["widths"].append(width)
                 if width in (1440, 375):
                     page.screenshot(path=out / f"surface-{index}-{width}.png")
         except Exception as exc:
@@ -470,7 +478,7 @@ def main(out):
             from jenkins_isolated_cases import check_jenkins
             check_jenkins(page, base, Path(root), out)
             if "--matrix" in sys.argv:
-                check_surfaces(page, base, out, document)
+                check_surfaces(page, base, out, document, app)
         except Exception:
             for tab, name in ((locals().get("peer"), "peer-failure"), (page, "failure")):
                 if tab is None or tab.is_closed():

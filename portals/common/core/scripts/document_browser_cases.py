@@ -1,8 +1,34 @@
 """Two independent sessions on a disposable portal for document access and navigation."""
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from platform_admin_cases import post
 from report_browser_cases import check_widths
+
+
+def check_contract(page, base):
+    path = "/docs/client_bootstrap_contract"
+    source = Path(__file__).resolve().parents[4] / "docs" / "client_bootstrap_contract.md"
+    reference = source.read_bytes()
+    assert reference
+    guest = page.context.browser.new_context()
+    try:
+        denied = guest.request.get(base + path, max_redirects=0)
+        assert denied.status in (302, 401, 403) and "content-disposition" not in denied.headers
+    finally:
+        guest.close()
+    response = page.request.get(base + path)
+    assert response.status == 200
+    assert response.headers["content-type"].split(";")[0] == "text/markdown"
+    assert response.headers["content-disposition"] == "attachment; filename=" + source.name
+    assert response.body() == reference
+    with page.expect_download() as pending:
+        page.locator(f'a[href="{path}"]').click()
+    download = pending.value
+    assert download.suggested_filename == source.name
+    assert download.path().read_bytes() == reference
+    download.delete()
+    print("Bootstrap Markdown download PASS", len(reference), "guest", denied.status, flush=True)
 
 
 def check_documents(page, peer, base, out, username):
@@ -13,11 +39,11 @@ def check_documents(page, peer, base, out, username):
     peer.set_default_timeout(5000)
     path = "/admin/projects/docqa/docs?env_key=development"
     assert page.goto(base + path).ok
+    check_contract(page, base)
     page.locator('a[href^="/docs?project_id"]').click()
     assert "from_project=docqa" in page.url and "env_key=development" in page.url
     assert peer.request.get(base + "/docs?project_id=teamqa").status == 403
     assert page.request.get(base + "/docs?project_id=missing").status == 404
-    assert page.request.get(base + "/docs/client_bootstrap_contract").ok
     check_legacy_filters(page, base, pid)
     check_templates(page, base, out, pid)
     page.get_by_text("运维手册", exact=True).filter(visible=True).click()

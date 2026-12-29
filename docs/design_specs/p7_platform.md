@@ -116,7 +116,7 @@ Jenkins 编辑沿用三张通知卡、原有表单字号、间距、主按钮及
 - 04D.2、05B.2、05B.5 临时生成样本，压缩再还原到随机临时目录，逐文件检查。日志 GET 不刷新脚本。编辑通知保留、替换、清除及查询接口隐藏通知地址。仅检查已配置的通知地址，历史日志未全面脱敏。微信版本组保存刷新、iOS 测试 Team ID 保存和查看者只读、撤权 403。未运行真实 Jenkins、签名或外部发布。
 - 04D.5 模块预览、复制后离页未保存、切布局、显隐、层级、保存中断、重试和刷新通过。12 月 29 日复验基线 bd483f6。Chrome 访问 /admin/site-config/editor/dev，经 routes/admin/views/site_visual_editor.py 获取页面，/admin/site-config/editor/dev/save 经 routes/admin/api_site_config.py 写入开发者站配置。未授系统设置权限的项目账号保留原预览访问，页面明确禁止保存和上传，直接保存返回 403。
 - 04D.5 隔离记录见 docs/evidence/2026-12-29/04C/editor6.log、platform29.log 及 04D/editor6/editor-drag.png、editor-flow.png。鼠标拖动改 y、缩放改 h，流式顺序与层级独立，复制再删除，隐藏后树中可恢复。层级 0、排序与标题保存刷新后复读。无效模式、空列表和重复 ID 返回 400。上传断网重选同一文件，/admin/media/upload 返回本地地址，下载字节与源文件相同，保存后复读地址。保存响应等待期间再编辑保留未保存提示，第二次保存并回读成功。六档无整页溢出，桌面三栏、窄屏单列。渲染后脚本通过 node --check。编辑器正式参考图缺失，逐像素验收 BLOCKED。
-- 04D.6 根据 docs/evidence/2026-12-28/p7-inventory.json 中 04C 和 04D 的 93 个页面或跳转候选按部署分别核对。50 个管理入口见矩阵，9 个 JSON 读取见 matrix9.log（项目列表与别名、详情、账号选项与校验、用户列表与详情、RBAC、任务列表），3 个 CSV 为用户、审计和报表。9 个 GM 或休闲服务入口由 gm_browser_gate.py 在两种部署下读取，含独立 /admin/baas。画布与 workbench.js 由 topology_browser_gate.py 实载。以上 73 条包括请求级验证，不能都计为逐页验收。
+- 04D.6 历史快照（最新记录见文末）根据 docs/evidence/2026-12-28/p7-inventory.json 中 04C 和 04D 的 93 个页面或跳转候选按部署分别核对。50 个管理入口见矩阵，9 个 JSON 读取见 matrix9.log（项目列表与别名、详情、账号选项与校验、用户列表与详情、RBAC、任务列表），3 个 CSV 为用户、审计和报表。9 个 GM 或休闲服务入口由 gm_browser_gate.py 在两种部署下读取，含独立 /admin/baas。画布与 workbench.js 由 topology_browser_gate.py 实载。以上 73 条包括请求级验证，不能都计为逐页验收。
 - 其余 20 条有明确边界。三个部署的 community 及两个门户跳转共 9 条属暂缓范围。文件系统浏览、凭据揭示共 2 条不纳入自动采集。任务文件、项目图标、文档附件、工作区文件、pub 下载、OSS 下载、二维码、上传媒体共 8 条为文件资源。项目任务 GET 另有 1 条同路径重复注册，services/application/routing.py 先挂载 admin_routes，后挂载 project_delivery。共用 render_project_tasks_page，仅按一次页面访问计。
 
 ### 04D.1、04D.4 · 任务交接与消息
@@ -336,3 +336,10 @@ role2 对照发现非试点项目顶栏 375 宽重叠，1440 下环境和用户�
 
 - docDemo4 比对 docDemo1，侧栏、页头与统计卡、搜索、三项筛选、分页均未检出差异。正文差异 20,591→2,232，位于其他四位作者的编辑和权限区域。保留权限边界，整屏严格对图 FAIL。knowledge20 实测历史模块和分类在查询、重新筛选、仅修改正文、保存与详情中不丢失，标签按原文显示。重置保留原项目及返回上下文。文档附件、跨会话撤权、冲突重试、收藏、报表 CSV 与两张表独立翻页、六项分析接口隔离通过。
 - 图标读取移至 services/ui_assets.py，由模板使用同一份本地受限集合，文档中心加载 records.css?v=20261230-5 和 insights.css?v=20261230-doc5。roleD11、notificationBoard2、settingTest5、matrix38 与 suite103 复验通过（296 项、5 子测试、20 条弃用警告）。workstationP 再验发布失败、取消、审批、放量、回滚、下载引导、四台隔离 Agent 和六档布局。06A/reference20 的 15 屏与 10 组补充仍有差异。678ab37 的四项常规 CI 通过，新增 --knowledge 工作流步骤待远端验证。
+
+### 04D.6 入口与证据核对 · 2026-12-30
+
+基线 cc063c3 的四项常规 CI 通过，包含 --knowledge。复扫四种部署后，04C 有 18 条、04D 有 76 条 GET 候选。新增 /docs/client_bootstrap_contract 是下载。matrix39 从项目文档页点击链接，Chrome 建议文件名与响应附件名均为 client_bootstrap_contract.md，Markdown 响应和保存文件均逐字节匹配仓库 6,139 字节，未登录返回 302，roleD12 的 GM 账号返回 403。
+
+- matrix39 在真实 Flask 注册表匹配 rule 与 endpoint，分别核对 44 个直接入口和 6 个跳转终点，50×6 档无根页面溢出、脚本异常或 5xx。各保留 375 和 1440 截图。Jenkins 两处缺实例提示只验提示，独立实例操作见相应专项。roleD12 复验五角色，gm24、gmstandalone24 复验两个部署，canvas68 从浏览器资源记录核对画布加载的脚本路径、版本和非空内容。suite104 为 296 项和 5 子测试通过、20 条弃用警告。
+- tools/p7_surface_audit.py 按部署分别核对，74 条具备相应证据，另 20 条仍沿用以上边界。负例包括新增、缺失、重复、处理函数不符、缺宽度、错误终点、403、5xx、溢出，均拒绝通过。复核命令见 p7_surface_inventory.md。以上检查不代替视觉或全功能验收。
