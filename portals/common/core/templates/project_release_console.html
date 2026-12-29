@@ -1,5 +1,5 @@
 {% include "_release_steps.html" %}
-<section class="rc-app" data-release-console data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
+<section class="rc-app" data-release-console data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-can-edit="{{ can_edit|tojson }}" data-can-build="{{ can_build|tojson }}">
   <header class="rc-header">
     <div class="rc-header-main">
       <h1>发版</h1>
@@ -11,6 +11,8 @@
     </div>
   </header>
 
+  <div id="rcFailure" role="alert" tabindex="-1" hidden></div>
+  {% if not can_edit %}<p class="rc-readonly">当前账号仅可查看发版批次</p>{% endif %}
   <div class="rc-layout">
     <aside class="rc-scope" id="rcScopePanel" aria-label="发版范围">
       <div class="rc-panel-head">

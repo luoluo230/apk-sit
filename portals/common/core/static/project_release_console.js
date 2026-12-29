@@ -12,44 +12,23 @@
     batch: null,
     console: null,
     dirty: false,
+    revision: 0,
     autosaveTimer: null,
   };
 
   var qs = new URLSearchParams(window.location.search);
 
-  function api(path, options) {
-    options = options || {};
-    return fetch(path, {
-      method: options.method || "GET",
-      headers: Object.assign({ "Content-Type": "application/json" }, options.headers || {}),
+  const actions = window.ReleaseBatchActions;
+  const writable = root.dataset.canEdit === "true";
+  const canBuild = root.dataset.canBuild === "true";
+  function api(path, options = {}) {
+    return PortalUI.request(path, {
+      method: options.method || "GET", headers: {"Content-Type": "application/json"},
       body: options.body ? JSON.stringify(options.body) : undefined,
-      credentials: "same-origin",
-    }).then(function (res) {
-      return res.json().then(function (body) {
-        if (!res.ok || body.ok === false) {
-          var err = body && body.error;
-          var msg =
-            typeof err === "string"
-              ? err
-              : err && typeof err === "object"
-                ? err.message || err.error || "请求失败"
-                : "请求失败";
-          if (window.uiFriendlyError) msg = window.uiFriendlyError(new Error(msg), msg);
-          throw new Error(msg || "请求失败");
-        }
-        return body.data;
-      });
-    });
+    }).then(result => result.data);
   }
 
-  function toast(msg) {
-    var text = window.uiFriendlyError ? window.uiFriendlyError(msg, "操作失败") : String(msg || "操作失败");
-    var el = document.createElement("div");
-    el.className = "rc-toast";
-    el.textContent = text;
-    document.body.appendChild(el);
-    setTimeout(function () { el.remove(); }, 3200);
-  }
+  const toast = message => PortalUI.notify(message, "info");
 
   var STATUS_ZH = {
     draft: "草稿",
@@ -69,6 +48,8 @@
     verify_failed: "验证失败",
     rolled_back: "已回滚",
     cancelled: "已取消",
+    completed: "批次已完成",
+    partial_failed: "部分失败",
     failed: "失败",
     ok: "成功",
   };
@@ -154,6 +135,8 @@
   function renderMatrix() {
     var host = document.getElementById("rcLineMatrix");
     if (!host) return;
+    document.getElementById("rcCreateBatchBtn").disabled = !writable || !selectedLines().length;
+    document.getElementById("rcSelectAllLines").disabled = !writable || !state.matrix.length;
     if (!state.envKey) {
       host.innerHTML = '<div class="rc-empty">请先选择环境</div>';
       return;
@@ -168,30 +151,25 @@
       var dotClass = "rc-dot--" + (line.readiness || "empty");
       var vc = line.version_code || line.line_version_code || "—";
       return (
-        '<label class="rc-line-row' + (sel ? " is-selected" : "") + '" data-line-key="' + key + '">' +
-        '<input type="checkbox"' + (sel ? " checked" : "") + ' aria-label="' + (line.channel_name || line.channel_id) + '">' +
+        '<label class="rc-line-row' + (sel ? " is-selected" : "") + '" data-line-key="' + esc(key) + '">' +
+        '<input type="checkbox"' + (sel ? " checked" : "") + ' aria-label="' + esc(line.channel_name || line.channel_id) + '">' +
         '<span><strong>' + esc(line.channel_name || line.channel_id) + '</strong> · ' + esc(line.platform || "") +
         '<div class="rc-line-meta">线上 VC: ' + esc(vc) + '</div></span>' +
-        '<span class="rc-dot ' + dotClass + '" title="' + esc(line.readiness || "") + '"></span>' +
+        '<span class="rc-dot ' + esc(dotClass) + '" title="' + esc(line.readiness || "") + '"></span>' +
         "</label>"
       );
     }).join("");
     host.querySelectorAll(".rc-line-row").forEach(function (row) {
-      row.addEventListener("click", function (ev) {
-        if (ev.target.tagName === "INPUT") return;
-        var cb = row.querySelector("input");
-        if (cb) cb.checked = !cb.checked;
-        cb.dispatchEvent(new Event("change"));
-      });
-      var cb = row.querySelector("input");
+      const cb = row.querySelector("input");
+      cb.disabled = !writable;
       cb.addEventListener("change", function () {
         var key = row.getAttribute("data-line-key");
         state.selected[key] = cb.checked;
         row.classList.toggle("is-selected", cb.checked);
-        document.getElementById("rcCreateBatchBtn").disabled = !selectedLines().length;
+        document.getElementById("rcCreateBatchBtn").disabled = !writable || !selectedLines().length;
       });
     });
-    document.getElementById("rcCreateBatchBtn").disabled = !selectedLines().length;
+    document.getElementById("rcCreateBatchBtn").disabled = !writable || !selectedLines().length;
   }
 
   function esc(text) {
@@ -241,7 +219,10 @@
     }
     // 默认摘要态：不展开说明书式配置，执行轨仍可用
     var body = document.getElementById("rcConfigBody");
-    if (body && !body.dataset.forceOpen) body.hidden = true;
+    body.hidden = !body.dataset.forceOpen;
+    summary.hidden = !body.hidden;
+    const editable = writable && ["draft", "artifacts_ready", "precheck_failed", "partial_failed", "ready"].includes(batch.status);
+    body.querySelectorAll("input, select, textarea").forEach(input => { input.disabled = !editable; });
     renderClientTabs(batch);
     renderExecPreview(batch);
   }
@@ -315,7 +296,7 @@
           coord = ' <span class="rc-coord">服务端: 待部署</span>';
         }
       }
-      var rollback = plan.server_coordinated_rollback || {};
+      var rollback = plan.server_coordinated_rollback;
       if (rollback && !rollback.skipped) {
         coord += rollback.ok
           ? ' <span class="rc-coord rc-coord--ok">联合回滚: ok</span>'
@@ -347,13 +328,20 @@
     var failed = document.getElementById("rcFailedLines");
     if (!primary || !action) return;
     primary.textContent = (action.primary && action.primary.label) || "—";
-    primary.disabled = !!(action.primary && action.primary.disabled);
+    function restrict(button, action) {
+      const reason = !writable ? "当前账号只读" :
+        action.api_action === "build" && !canBuild ? "无构建权限" : action.reason || "";
+      button.disabled = !action.api_action || action.disabled || !!reason;
+      button.title = reason;
+    }
+    restrict(primary, action.primary || {});
     primary.dataset.apiAction = (action.primary && action.primary.api_action) || "";
     secondary.innerHTML = (action.more_actions || []).map(function (item) {
       return '<button type="button" class="rc-btn rc-secondary-btn" data-api-action="' + esc(item.api_action || "") + '">' +
         esc(item.label) + "</button>";
     }).join("");
-    secondary.querySelectorAll(".rc-secondary-btn").forEach(function (btn) {
+    secondary.querySelectorAll(".rc-secondary-btn").forEach(function (btn, index) {
+      restrict(btn, action.more_actions[index]);
       btn.addEventListener("click", function () {
         runBatchAction(btn.getAttribute("data-api-action"));
       });
@@ -371,8 +359,12 @@
   function loadConsole() {
     var params = new URLSearchParams();
     if (state.envKey) params.set("env_key", state.envKey);
-    if (state.batch && state.batch.batch_id) params.set("batch_id", state.batch.batch_id);
+    const batchId = state.batch?.batch_id || qs.get("batch_id");
+    if (batchId) params.set("batch_id", batchId);
     return api("/api/projects/" + projectId + "/release-console?" + params.toString()).then(function (data) {
+      if (data.project_id !== projectId || (state.envKey && data.selected_env !== state.envKey)) {
+        throw new Error("返回的项目或环境不一致，请刷新核实");
+      }
       state.console = data;
       renderEnvSelect(data.env_defs || []);
       state.matrix = data.delivery_matrix || [];
@@ -382,8 +374,7 @@
       preselectFromQuery();
       renderMatrix();
       if (data.active_batch && data.active_batch.batch_id) {
-        state.batch = data.active_batch;
-        fillFormFromBatch(state.batch);
+        selectBatch(data.active_batch);
         return refreshBatchUi();
       }
     });
@@ -419,37 +410,61 @@
     };
     var missing = payload.line_targets.filter(function (t) { return !t.version_id; });
     if (missing.length) {
-      toast("部分交付线缺少 VersionCode，请先在版本与管线中创建");
+      actions.report("部分交付线缺少 VersionCode，请先在版本与管线中创建");
       return;
     }
-    api("/api/projects/" + projectId + "/release-batches", { method: "POST", body: payload })
+    return api("/api/projects/" + projectId + "/release-batches", { method: "POST", body: payload })
       .then(function (batch) {
-        state.batch = batch;
-        state.dirty = false;
-        fillFormFromBatch(batch);
+        selectBatch(batch);
         expandReleaseConfig();
         toast("发版批次已创建");
         return refreshBatchUi();
-      })
-      .catch(function (err) { toast(err.message); });
+      });
+  }
+
+  function selectBatch(batch) {
+    if (batch.env_key !== state.envKey || batch.project_id !== projectId) throw new Error("批次与当前环境不符");
+    state.batch = batch;
+    state.dirty = false;
+    qs.delete("env");
+    qs.set("env_key", state.envKey);
+    qs.set("batch_id", batch.batch_id);
+    history.replaceState({}, "", location.pathname + "?" + qs);
+    fillFormFromBatch(batch);
   }
 
   function scheduleAutosave() {
-    if (!state.batch || !state.batch.batch_id) return;
+    if (!writable || !state.batch) return;
     state.dirty = true;
+    state.revision++;
     clearTimeout(state.autosaveTimer);
-    state.autosaveTimer = setTimeout(saveBatchPlan, 800);
+    state.autosaveTimer = setTimeout(() => saveBatchPlan().catch(actions.report), 800);
   }
 
-  function saveBatchPlan() {
-    if (!state.batch || !state.batch.batch_id) return Promise.resolve();
-    return api("/api/projects/" + projectId + "/release-batches/" + state.batch.batch_id, {
+  let saving;
+  async function saveBatchPlan() {
+    clearTimeout(state.autosaveTimer);
+    while (saving) await saving;
+    if (!state.dirty || !writable || !state.batch) return;
+    const batch = state.batch;
+    const revision = state.revision;
+    saving = api("/api/projects/" + projectId + "/release-batches/" + batch.batch_id, {
       method: "PATCH",
-      body: { shared_plan: readFormSharedPlan(), announcement: readAnnouncement() },
-    }).then(function (batch) {
-      state.batch = batch;
-      state.dirty = false;
-    }).catch(function (err) { toast("自动保存失败: " + err.message); });
+      body: {env_key: state.envKey, updated_at: batch.updated_at,
+        shared_plan: readFormSharedPlan(), announcement: readAnnouncement()},
+    }).then(saved => {
+      if (saved.batch_id !== batch.batch_id || saved.env_key !== state.envKey || saved.project_id !== projectId) {
+        throw new Error("保存结果与当前批次不符，请核实");
+      }
+      state.batch = saved;
+      state.dirty = state.revision !== revision;
+      document.getElementById("rcFailure").hidden = true;
+    });
+    try {
+      await saving;
+    } finally {
+      saving = null;
+    }
   }
 
   function refreshBatchUi() {
@@ -462,62 +477,38 @@
     ]).then(function (results) {
       renderReadiness(results[0]);
       renderNextAction(results[1]);
-      state.batch = results[2];
-      renderExecPreview(state.batch);
+      selectBatch({...results[2], status: results[1].status});
     });
   }
 
   function runBatchAction(action, extraBody) {
     if (!state.batch || !state.batch.batch_id || !action) return;
-    var body = extraBody || {};
-    if (action === "publish" && state.envKey === "production") {
-      var ok = window.confirm("确认生产发布？将发布所有就绪的交付线，此操作不可轻易撤销。");
-      if (!ok) return;
-      body.confirm_production = true;
-    }
-    if (action === "rollback") {
-      var rbOk = window.confirm("确认批次联合回滚？各交付线将回滚至上一个可用 Bundle（含协同服务端）。");
-      if (!rbOk) return;
-    }
-    document.getElementById("rcProgress").hidden = false;
-    document.getElementById("rcProgress").textContent = "执行中…";
-    saveBatchPlan().then(function () {
-      return api("/api/projects/" + projectId + "/release-batches/" + state.batch.batch_id + "/" + action, {
-        method: "POST",
-        body: body,
+    return actions.run(async () => {
+      await saveBatchPlan();
+      const batch = state.batch;
+      const approval = await actions.askApproval(action, batch);
+      if (!approval) return;
+      actions.pending();
+      const result = await api("/api/projects/" + projectId + "/release-batches/" + batch.batch_id + "/" + action, {
+        method: "POST", body: {...extraBody, ...approval, env_key: state.envKey, updated_at: batch.updated_at},
       });
-    }).then(function (result) {
-      if (action === "publish" && result && result.results) {
-        var serverNotes = (result.results || [])
-          .filter(function (r) { return r.ok; })
-          .map(function (r) { return r.release_order_id; });
-        if (serverNotes.length) {
-          toast("发布已提交 — 可在发版中心查看协同发布反馈");
-        } else {
-          toast("操作已提交");
-        }
-      } else {
-        toast("操作已提交");
-      }
-      return refreshBatchUi();
-    }).catch(function (err) {
-      toast(err.message);
-    }).finally(function () {
-      document.getElementById("rcProgress").hidden = true;
+      await refreshBatchUi();
+      actions.outcome(result);
     });
   }
 
   function bindEvents() {
-    document.getElementById("rcEnvSelect").addEventListener("change", function (ev) {
-      state.envKey = ev.target.value;
-      state.selected = {};
-      var url = new URL(window.location.href);
-      url.searchParams.set("env", state.envKey);
-      window.history.replaceState({}, "", url.toString());
-      loadConsole();
+    const afterSave = task => actions.run(async () => {
+      await saveBatchPlan();
+      return task();
     });
-    document.getElementById("rcCreateBatchBtn").addEventListener("click", createBatch);
-    document.getElementById("rcRefreshBtn").addEventListener("click", function () { loadConsole().catch(function (e) { toast(e.message); }); });
+    document.getElementById("rcEnvSelect").addEventListener("change", function (ev) {
+      const next = ev.target.value;
+      ev.target.value = state.envKey;
+      afterSave(() => location.assign(location.pathname + "?" + new URLSearchParams({env_key: next})));
+    });
+    document.getElementById("rcCreateBatchBtn").addEventListener("click", () => afterSave(createBatch));
+    document.getElementById("rcRefreshBtn").addEventListener("click", () => afterSave(loadConsole));
     var expandBtn = document.getElementById("rcExpandConfigBtn");
     if (expandBtn) expandBtn.addEventListener("click", expandReleaseConfig);
     document.getElementById("rcPrimaryAction").addEventListener("click", function () {
@@ -527,14 +518,7 @@
       state.matrix.forEach(function (line) { state.selected[lineKey(line)] = true; });
       renderMatrix();
     });
-    ["rcReasonType", "rcOwner", "rcReleaseWindow", "rcReleaseDescription",
-      "rcAnnTitle", "rcAnnBody", "rcAnnEffective", "rcAnnAudience", "rcAnnSyncGm",
-      "rcServerArtifact", "rcTargetTopology", "rcDeployServer", "rcRollbackWithServer", "rcMinServerVersion",
-      "rcReleaseStrategy", "rcGrayRatio", "rcValidationPlan", "rcRollbackPlan"].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) el.addEventListener("change", scheduleAutosave);
-      if (el && el.tagName === "TEXTAREA") el.addEventListener("input", scheduleAutosave);
-    });
+    document.getElementById("rcConfigBody").addEventListener("input", scheduleAutosave);
     window.addEventListener("beforeunload", function (ev) {
       if (state.dirty) {
         ev.preventDefault();
@@ -543,10 +527,6 @@
     });
   }
 
-  if (qs.get("env") || qs.get("env_key")) {
-    state.envKey = qs.get("env") || qs.get("env_key") || state.envKey;
-  }
-
   bindEvents();
-  loadConsole().catch(function (err) { toast(err.message); });
+  actions.run(loadConsole);
 })();

@@ -93,10 +93,7 @@ def register_release_order_routes(bp) -> None:
             "rollback": lambda: rollback_release_order(project_id, order_id, _actor()),
             "cancel": lambda: cancel_release_order(project_id, order_id, _actor()),
             "expand-gray": lambda: expand_gray_rollout(
-                project_id,
-                order_id,
-                _actor(),
-                target_ratio=ratio,
+                project_id, order_id, _actor(), target_ratio=ratio,
             ),
             "sync-announcement": lambda: sync_release_order_announcement(project_id, order_id, _actor()),
             "server-maintenance": lambda: pause_server_for_release_order(

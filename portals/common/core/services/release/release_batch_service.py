@@ -5,17 +5,18 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from models.data import projects_db
 from models.db import _get_conn, get_cursor, init_db
-from services.release.env_registry import normalize_release_env_key
+from services.release.env_registry import require_environment
 from services.release.order_constants import TERMINAL_STATUSES
 from services.release.order_helpers import _decode, _find_version, _json, _now_iso
 
 BATCH_EDITABLE_STATUSES = {"draft", "artifacts_ready", "precheck_failed", "partial_failed", "ready"}
 
 STATUS_RANK: Dict[str, int] = {
+    "build_failed": 0,
     "partial_failed": 0,
     "publish_failed": 1,
     "verify_failed": 2,
@@ -118,8 +119,11 @@ def _aggregate_batch_status(orders: List[Dict[str, Any]]) -> str:
     if not orders:
         return "draft"
     statuses = [str(o.get("status") or "draft") for o in orders]
-    failed = [s for s in statuses if s in {"precheck_failed", "publish_failed", "verify_failed"}]
-    okish = [s for s in statuses if s not in {"precheck_failed", "publish_failed", "verify_failed", "cancelled"}]
+    if "cancelled" in statuses and len(set(statuses)) > 1:
+        return "partial_failed"
+    failures = {"precheck_failed", "publish_failed", "verify_failed", "build_failed"}
+    failed = [s for s in statuses if s in failures]
+    okish = [s for s in statuses if s not in failures]
     if failed and okish:
         return "partial_failed"
     if all(s in TERMINAL_STATUSES or s in {"verified", "published"} for s in statuses):
@@ -135,7 +139,7 @@ def _sync_batch_status(project_id: str, batch_id: str, actor: str = "system") ->
     batch = get_release_batch(project_id, batch_id)
     if not batch:
         return ""
-    orders = _orders_for_batch(project_id, batch_id)
+    orders = batch["orders"]
     new_status = _aggregate_batch_status(orders)
     old_status = str(batch.get("status") or "")
     if new_status != old_status:
@@ -148,11 +152,15 @@ def _sync_batch_status(project_id: str, batch_id: str, actor: str = "system") ->
     return new_status
 
 
-def list_release_batches(project_id: str, *, limit: int = 20) -> List[Dict[str, Any]]:
+def list_release_batches(project_id: str, *, limit: int = 20, env_key: str = "") -> List[Dict[str, Any]]:
     init_db()
+    query = "SELECT * FROM release_batches WHERE project_id=?"
+    args = [project_id]
+    if env_key:
+        query += " AND env_key=?"
+        args.append(env_key)
     rows = _get_conn().execute(
-        "SELECT * FROM release_batches WHERE project_id=? ORDER BY updated_at DESC LIMIT ?",
-        (project_id, max(1, min(limit, 100))),
+        query + " ORDER BY updated_at DESC LIMIT ?", (*args, max(1, min(limit, 100))),
     ).fetchall()
     out = []
     for row in rows:
@@ -182,7 +190,7 @@ def _merge_shared_into_order_payload(shared: Dict[str, Any], line_overrides: Opt
             payload[key] = shared[key]
     if line_overrides:
         for key, val in line_overrides.items():
-            if val not in (None, ""):
+            if key in SHARED_PLAN_KEYS and val not in (None, ""):
                 payload[key] = val
     return payload
 
@@ -198,22 +206,23 @@ def _is_serial_unique_violation(exc: BaseException) -> bool:
 def create_release_batch(project_id: str, payload: Dict[str, Any], actor: str) -> Dict[str, Any]:
     if project_id not in projects_db:
         raise ValueError("项目不存在")
-    env_key = normalize_release_env_key(payload.get("env_key"), project_id=project_id)
+    env_key = require_environment(payload.get("env_key"), project_id=project_id)
     line_targets = payload.get("line_targets") if isinstance(payload.get("line_targets"), list) else []
     if not line_targets:
         raise ValueError("请至少选择一条交付线")
     shared_plan = dict(payload.get("shared_plan") or {})
     announcement = dict(payload.get("announcement") or {})
-    if not str(shared_plan.get("owner") or actor).strip():
+    if not str(shared_plan.get("owner") or "").strip():
         shared_plan["owner"] = actor
     init_db()
 
     last_exc: Optional[BaseException] = None
     for attempt in range(2):
         try:
-            return _create_release_batch_once(
-                project_id, env_key, line_targets, shared_plan, announcement, actor
-            )
+            with get_cursor():
+                return _create_release_batch_once(
+                    project_id, env_key, line_targets, shared_plan, announcement, actor
+                )
         except Exception as exc:
             last_exc = exc
             if attempt == 0 and _is_serial_unique_violation(exc):
@@ -266,14 +275,20 @@ def _create_release_batch_once(
             ),
         )
         _batch_event(cur, batch_id, "created", actor, "", "draft", {"line_count": len(line_targets)})
+    seen = set()
     for line in line_targets:
         if not isinstance(line, dict):
-            continue
+            raise ValueError("交付线格式无效")
         channel_id = str(line.get("channel_id") or "").strip()
         platform = str(line.get("platform") or "android").strip().lower()
         version_id = str(line.get("version_id") or "").strip()
         if not channel_id or not version_id:
             raise ValueError("每条交付线需指定 channel_id 与 version_id")
+        if (channel_id, platform) in seen:
+            raise ValueError("交付线重复")
+        seen.add((channel_id, platform))
+        if "::" in version_id and not version_id.startswith(project_id + "::"):
+            raise ValueError("版本不属于当前项目")
         version = _find_version(project_id, version_id)
         if not version:
             raise ValueError(f"VersionCode 不存在: {version_id}")
@@ -285,10 +300,10 @@ def _create_release_batch_once(
             "version_code": str(version.get("version_code") or ""),
             "reason": str(shared_plan.get("release_description") or shared_plan.get("reason") or "发版批量创建"),
             "owner": str(shared_plan.get("owner") or actor),
-            "batch_id": batch_id,
             **_merge_shared_into_order_payload(shared_plan, line.get("overrides") if isinstance(line.get("overrides"), dict) else None),
         }
-        create_release_order(project_id, order_payload, actor)
+        create_release_order(project_id, order_payload, actor, batch_id=batch_id)
+    _sync_batch_status(project_id, batch_id, actor)
     return get_release_batch(project_id, batch_id)
 
 
@@ -296,6 +311,7 @@ def update_release_batch(project_id: str, batch_id: str, payload: Dict[str, Any]
     batch = get_release_batch(project_id, batch_id)
     if not batch:
         raise ValueError("发版批次不存在")
+    require_environment(batch["env_key"], project_id=project_id)
     if str(batch.get("status") or "") not in BATCH_EDITABLE_STATUSES:
         raise ValueError("当前批次状态不可编辑")
     shared_plan = dict(batch.get("shared_plan") or {})
@@ -307,30 +323,31 @@ def update_release_batch(project_id: str, batch_id: str, payload: Dict[str, Any]
                 shared_plan[key] = payload["shared_plan"][key]
     if isinstance(payload.get("announcement"), dict):
         announcement.update(payload["announcement"])
-    if isinstance(payload.get("line_targets"), list) and payload["line_targets"]:
-        line_targets = payload["line_targets"]
+    if "line_targets" in payload and payload["line_targets"] != line_targets:
+        raise ValueError("已创建批次不可修改目标交付线")
+    if "env_key" in payload and payload["env_key"] != batch["env_key"]:
+        raise ValueError("所选批次与环境不一致")
     now = _now_iso()
     with get_cursor() as cur:
-        cur.execute(
+        saved = cur.execute(
             """
-            UPDATE release_batches
-            SET shared_plan=?, line_targets=?, announcement=?, updated_at=?
-            WHERE project_id=? AND batch_id=?
+            UPDATE release_batches SET shared_plan=?, announcement=?, updated_at=?
+            WHERE project_id=? AND batch_id=? AND updated_at=? AND status=? RETURNING batch_id
             """,
-            (_json(shared_plan), _json(line_targets), _json(announcement), now, project_id, batch_id),
-        )
+            (_json(shared_plan), _json(announcement), now, project_id, batch_id,
+             payload.get("updated_at", batch["updated_at"]), batch["status"]),
+        ).fetchone()
+        if not saved:
+            raise ValueError("批次已变更，请刷新核实")
         _batch_event(cur, batch_id, "plan_updated", actor, batch["status"], batch["status"], {"keys": sorted(payload.keys())})
-    orders = _orders_for_batch(project_id, batch_id)
-    if orders and shared_plan:
-        from services.release.order_crud import update_release_order
+        orders = _orders_for_batch(project_id, batch_id)
+        if orders and shared_plan:
+            from services.release.order_crud import update_release_order
 
-        order_patch = _merge_shared_into_order_payload(shared_plan)
-        for order in orders:
-            if str(order.get("status") or "") in {"draft", "artifacts_ready", "precheck_failed"}:
-                try:
+            order_patch = _merge_shared_into_order_payload(shared_plan)
+            for order in orders:
+                if str(order.get("status") or "") in {"draft", "artifacts_ready", "precheck_failed"}:
                     update_release_order(project_id, order["release_order_id"], order_patch, actor)
-                except ValueError:
-                    pass
     return get_release_batch(project_id, batch_id)
 
 
@@ -398,7 +415,7 @@ def _run_batch_action(
     with get_cursor() as cur:
         _batch_event(cur, batch_id, f"batch_{action}", actor, batch["status"], batch["status"], {"results": results})
     new_status = _sync_batch_status(project_id, batch_id, actor)
-    if action == "publish":
+    if action == "publish" and results and all(entry["ok"] for entry in results):
         from services.release.release_announcement_service import maybe_sync_batch_announcement
 
         ann_result = maybe_sync_batch_announcement(project_id, batch_id, actor)
@@ -415,8 +432,8 @@ def batch_build(project_id: str, batch_id: str, actor: str, *, retry_failed_only
     def _filter(order: Dict[str, Any]) -> bool:
         status = str(order.get("status") or "")
         if retry_failed_only:
-            return status in {"draft", "precheck_failed", "publish_failed"}
-        return status in {"draft", "artifacts_ready", "precheck_failed"}
+            return status in {"draft", "build_failed", "precheck_failed"}
+        return status in {"draft", "build_failed", "artifacts_ready", "precheck_failed"}
 
     with get_cursor() as cur:
         _batch_event(cur, batch_id, "batch_build_started", actor, "", "building", {})
@@ -462,6 +479,8 @@ def batch_publish(
     from services.release.release_policy_service import get_env_release_policy
 
     policy = get_env_release_policy(project_id, env_key)
+    if env_key == "production" and any(row["status"] != "approved" for row in batch["orders"]):
+        raise ValueError("生产环境所有交付线均需审批通过")
     if policy.get("require_approval") and env_key in ("production", "staging"):
         pending = [o for o in batch.get("orders") or [] if str(o.get("status") or "") not in {"ready", "approved"}]
         if pending:
@@ -571,23 +590,15 @@ def batch_cancel(project_id: str, batch_id: str, actor: str) -> Dict[str, Any]:
     def _filter(order: Dict[str, Any]) -> bool:
         return str(order.get("status") or "") not in TERMINAL_STATUSES
 
-    result = _run_batch_action(project_id, batch_id, actor, "cancel", order_filter=_filter)
-    with get_cursor() as cur:
-        cur.execute(
-            "UPDATE release_batches SET status=?, updated_at=? WHERE project_id=? AND batch_id=?",
-            ("cancelled", _now_iso(), project_id, batch_id),
-        )
-        _batch_event(cur, batch_id, "cancelled", actor, result.get("status") or "", "cancelled", {})
-    result["status"] = "cancelled"
-    return result
+    return _run_batch_action(project_id, batch_id, actor, "cancel", order_filter=_filter)
 
 
 def resolve_batch_next_action(project_id: str, batch_id: str) -> Dict[str, Any]:
     batch = get_release_batch(project_id, batch_id)
     if not batch:
         raise ValueError("发版批次不存在")
-    status = str(batch.get("status") or "draft")
     orders = batch.get("orders") or []
+    status = _aggregate_batch_status(orders)
     base_api = f"/api/projects/{project_id}/release-batches/{batch_id}"
     more: List[Dict[str, Any]] = []
 
@@ -603,7 +614,7 @@ def resolve_batch_next_action(project_id: str, batch_id: str) -> Dict[str, Any]:
 
     if not orders:
         primary = _primary("select_lines", "下一步：选择交付线", disabled=True, reason="未选择交付线")
-    elif status in ("draft", "precheck_failed", "partial_failed"):
+    elif status in ("draft", "build_failed", "precheck_failed", "partial_failed"):
         building = [o for o in orders if str(o.get("status") or "") == "building"]
         if building:
             primary = _primary("wait_build", "下一步：等待构建完成", disabled=True, reason="构建进行中")
@@ -618,7 +629,13 @@ def resolve_batch_next_action(project_id: str, batch_id: str) -> Dict[str, Any]:
     elif status == "artifacts_ready":
         primary = _primary("precheck", "预检全部", api_action="precheck")
         more.append({"action": "build", "label": "重新构建", "api_action": "build"})
-    elif status in ("prechecking", "ready", "awaiting_approval", "approved"):
+    elif status == "cancelled":
+        primary = _primary("cancelled", "批次已取消", disabled=True)
+    elif status == "awaiting_approval":
+        primary = _primary("wait_approval", "等待审批", disabled=True, reason="审批通过后刷新批次")
+    elif status == "prechecking":
+        primary = _primary("wait_precheck", "预检中…", disabled=True)
+    elif status in ("ready", "approved"):
         primary = _primary("publish", "发布全部", api_action="publish")
         more.extend([
             {"action": "precheck", "label": "重新预检", "api_action": "precheck"},

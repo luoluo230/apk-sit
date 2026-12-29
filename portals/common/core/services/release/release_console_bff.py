@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 
 from models.data import projects_db
 from services.release.channel_journey_bff import _delivery_lines_for_env
-from services.release.env_registry import get_project_env_defs, normalize_release_env_key, project_env_label
+from services.release.env_registry import get_project_env_defs, require_environment, project_env_label
 from services.release.release_batch_service import get_release_batch, list_release_batches
 from services.release.release_policy_service import get_env_release_policy, get_required_plan_fields
 from services.release.order_diagnostics import _build_pipeline_snapshot, _pipeline_build_ready
@@ -16,6 +16,9 @@ from services.release.order_diagnostics import _build_pipeline_snapshot, _pipeli
 def build_release_console(project_id: str, *, env_key: str = "", batch_id: str = "") -> Dict[str, Any]:
     if project_id not in projects_db:
         raise ValueError("项目不存在")
+    active_batch = get_release_batch(project_id, batch_id) if batch_id else {}
+    if batch_id and not active_batch:
+        raise ValueError("发版批次不存在")
     env_defs = []
     for row in get_project_env_defs(project_id):
         ek = str(row.get("env_key") or "")
@@ -28,15 +31,14 @@ def build_release_console(project_id: str, *, env_key: str = "", batch_id: str =
                 "required_fields": get_required_plan_fields(project_id, ek),
             }
         )
-    selected_env = normalize_release_env_key(env_key or "development", project_id=project_id) if env_key else ""
+    selected_env = require_environment(env_key or active_batch.get("env_key"), project_id=project_id) if env_key or batch_id else ""
+    if active_batch and active_batch["env_key"] != selected_env:
+        raise ValueError("所选批次与环境不一致")
     delivery_matrix: List[Dict[str, Any]] = []
     if selected_env:
         delivery_matrix = _enrich_delivery_matrix(project_id, selected_env)
-    recent_batches = list_release_batches(project_id, limit=10)
-    active_batch = {}
-    if batch_id:
-        active_batch = get_release_batch(project_id, batch_id)
-    elif recent_batches:
+    recent_batches = list_release_batches(project_id, limit=10, env_key=selected_env)
+    if not batch_id and selected_env and recent_batches:
         draft_batches = [b for b in recent_batches if str(b.get("status") or "") in {"draft", "building", "artifacts_ready", "precheck_failed", "partial_failed", "ready"}]
         if draft_batches:
             active_batch = get_release_batch(project_id, draft_batches[0]["batch_id"])

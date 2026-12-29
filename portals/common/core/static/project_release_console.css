@@ -291,18 +291,6 @@
   border-bottom: 1px solid #f3f4f6;
   font-size: 12px;
 }
-.rc-toast {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  background: #111827;
-  color: #fff;
-  padding: 10px 14px;
-  border-radius: 8px;
-  font-size: 13px;
-  z-index: 9999;
-  max-width: 360px;
-}
 .rc-coord {
   font-size: 12px;
   color: var(--rc-muted);
@@ -321,4 +309,18 @@
   .rc-rail {
     order: 3;
   }
+}
+
+.rc-app [hidden] { display:none !important }
+.rc-app #rcFailure, .rc-app .rc-readonly { padding:12px 16px; margin-bottom:16px; border-radius:8px; overflow-wrap:anywhere }
+.rc-app #rcFailure { background:var(--color-danger-weak); color:var(--color-danger) }
+.rc-app .rc-readonly { background:var(--color-warning-weak); color:var(--color-warning) }
+.rc-app .rc-btn:is([data-api-action=rollback],[data-api-action=cancel]) { color:var(--color-danger); background:white; border:1px solid currentColor }
+.rc-app .rc-btn:is([data-api-action=rollback],[data-api-action=cancel]):hover { background:var(--color-danger-weak) }
+.rc-app .rc-layout > * { min-width:0; overflow-wrap:anywhere }
+@media(max-width:768px) {
+  .rc-app :is(.rc-header,.rc-header-meta,.rc-panel-head,.rc-batch-summary) { flex-wrap:wrap; gap:8px }
+  .rc-app :is(.rc-form-grid,.rc-layout) { grid-template-columns:minmax(0,1fr) }
+  .rc-app :is(.rc-btn,.rc-link-btn,.rc-line-row) { min-height:44px }
+  .rc-app :is(input,select,textarea) { max-width:100%; min-width:0 }
 }

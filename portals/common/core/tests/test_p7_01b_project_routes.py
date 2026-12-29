@@ -406,3 +406,83 @@ def test_gray_expansion_requires_a_valid_target(login, monkeypatch):
     for field, n in (("rollout_percentage", 30), ("target_ratio", 100)):
         assert client.post(url, json={field: n}).status_code == 200
         assert calls[-1] == ("topo", "sample", "editor", n)
+
+
+def test_batch_boundaries_and_persistence(login, monkeypatch):
+    from repositories.admin import versions_repo
+    from services.release import order_crud
+
+    root = "/api/projects/topo"
+    batches = root + "/release-batches"
+    page = "/admin/projects/topo/release"
+    console = root + "/release-console?env_key="
+    reader, editor, outside = login("reader"), login("editor"), login("outside")
+    assert outside.get(page).status_code == 403
+    assert outside.get(batches).status_code == 403
+    assert outside.get(console + "development").status_code == 403
+    assert reader.post(batches, json={}).status_code == 403
+    for suffix in ("unknown", "testing", "development&env_key=production"):
+        assert editor.get(console + suffix).status_code == 400
+        assert editor.get(page + "?env_key=" + suffix).status_code == 400
+    assert editor.get(page + "?env=production&env_key=development").status_code == 400
+    versions_repo.save_versions("topo", [{
+        "id": "topo::qagroup", "channel": "1001", "platform": "android", "env_key": "development",
+        "version_name": "3.0", "version_code": "300",
+    }])
+    line = {"channel_id": "1001", "platform": "android", "version_id": "topo::qagroup"}
+    payload = {"env_key": "development", "line_targets": [line], "shared_plan": {"owner": "qa"}}
+    before = editor.get(batches).json["data"]
+    for bad in (None, line, {**line, "version_id": "other::qagroup"}, {**line, "channel_id": "x"}):
+        rejected = editor.post(batches, json={**payload, "line_targets": [line, bad]})
+        assert rejected.status_code == 400, rejected.json
+        assert editor.get(batches).json["data"] == before
+    created = editor.post(batches, json=payload)
+    assert created.status_code == 201, created.json
+    batch = created.json["data"]
+    bid = batch["batch_id"]
+    target = batches + "/" + bid
+    assert len(batch["orders"]) == 1
+    assert reader.get(console + "development").json["data"]["active_batch"]["batch_id"] == bid
+    prod = reader.get(console + "production").json["data"]
+    assert not prod["active_batch"] and not prod["recent_batches"]
+    assert editor.get(console + "production&batch_id=" + bid).status_code == 400
+    assert editor.get(page + "?env_key=production&batch_id=" + bid).status_code == 400
+    assert editor.get(page + "?batch_id=" + bid).status_code == 200
+    for action in ("build", "precheck", "publish", "verify", "cancel", "rollback"):
+        assert reader.post(target + "/" + action, json={}).status_code == 403
+    assert editor.post(target + "/build", json={}).status_code == 403
+    assert editor.post(target + "/publish", json={"confirm_production": "false"}).status_code == 400
+    assert editor.post(target + "/cancel", json={"env_key": "production"}).status_code == 400
+    patch = {"shared_plan": {"owner": "ops"}, "updated_at": batch["updated_at"]}
+    with monkeypatch.context() as local:
+        def reject(*_):
+            raise ValueError("模拟子单保存失败")
+
+        local.setattr(order_crud, "update_release_order", reject)
+        assert editor.patch(target, json=patch).status_code == 400
+    assert editor.get(target).json["data"]["shared_plan"]["owner"] == "qa"
+    assert editor.patch(target, json=patch).status_code == 200
+    assert editor.patch(target, json=patch).status_code == 400
+    saved = editor.get(target).json["data"]
+    assert saved["shared_plan"]["owner"] == saved["orders"][0]["payload"]["owner"] == "ops"
+    assert [e["event_type"] for e in saved["events"]] == ["plan_updated", "created"]
+
+    assert editor.post(root + "/release-orders", json={**line, "env_key": "development", "batch_id": bid}).status_code == 400
+    assert len(editor.get(target).json["data"]["orders"]) == 1
+    assert editor.get(batches + "?env=production").json["data"] == []
+    assert editor.get(console + "development&env=production").status_code == 400
+    assert editor.post(target + "/cancel", json={"updated_at": batch["updated_at"]}).status_code == 400
+    assert editor.patch(target + "?env=production", json={"env_key": "development"}).status_code == 400
+    for invalid in (["test"], {"announcement": "abc"}, {"shared_plan": ["bad"]}):
+        assert editor.patch(target, json=invalid).status_code == 400
+        assert editor.post(batches, json=invalid).status_code == 400
+    with monkeypatch.context() as local:
+        from services.release import release_order_service
+
+        local.setattr(release_order_service, "cancel_release_order", reject)
+        result = editor.post(target + "/cancel", json={}).json["data"]
+        assert not result["results"][0]["ok"] and result["status"] == "draft"
+        assert editor.get(target).json["data"]["status"] == "draft"
+    result = editor.post(target + "/cancel", json={}).json["data"]
+    assert result["results"][0]["ok"] and result["status"] == "cancelled"
+    assert editor.get(target + "/next-action").json["data"]["primary"]["disabled"]

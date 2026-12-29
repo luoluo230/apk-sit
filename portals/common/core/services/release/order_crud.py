@@ -97,7 +97,9 @@ def ensure_draft_release_order(
     return create_release_order(project_id, payload, actor)
 
 
-def create_release_order(project_id: str, payload: Dict[str, Any], actor: str) -> Dict[str, Any]:
+def create_release_order(project_id: str, payload: Dict[str, Any], actor: str, *, batch_id: str = "") -> Dict[str, Any]:
+    if not isinstance(payload, dict) or "batch_id" in payload:
+        raise ValueError("请通过发版批次入口管理子单")
     if project_id not in projects_db:
         raise ValueError("项目不存在")
     env_key = normalize_release_env_key(payload.get("env_key"), project_id=project_id)
@@ -154,7 +156,6 @@ def create_release_order(project_id: str, payload: Dict[str, Any], actor: str) -
         "jenkins_job": str(version.get("jenkins_job_id") or version.get("jenkins_job") or ""),
         "rollback_baseline_bundle_id": baseline,
     }
-    batch_id = str(payload.get("batch_id") or "").strip()
     for key in EDITABLE_PLAN_FIELDS:
         if key in payload:
             record_payload[key] = payload.get(key)

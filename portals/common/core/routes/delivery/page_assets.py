@@ -82,6 +82,7 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
         js = (
             f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/delivery_scope.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/project_release_batch_actions.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/project_release_console.js?v={DELIVERY_ASSET_VER}"></script>'
         )
     elif template_name == "project_release_hub.html":

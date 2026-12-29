@@ -6,7 +6,9 @@ from __future__ import annotations
 from flask import jsonify, request
 
 from models.data import projects_db
-from services.authz import admin_required
+from routes.delivery.project_access import delivery_access
+from routes.project_scope import request_selection
+from services.release.env_registry import require_environment
 from services.release.release_batch_service import (
     batch_build,
     batch_cancel,
@@ -26,14 +28,40 @@ from services.release.release_console_bff import build_release_console
 from routes.delivery.helpers import actor as _actor
 
 
+def _selection(project_id, payload=None):
+    _, key = request_selection(project_id, include_body=payload is not None)
+    aliases = request.args.getlist("env")
+    if payload is not None and "env" in payload:
+        aliases.append(payload["env"])
+    for alias in aliases:
+        selected = require_environment(alias, project_id=project_id)
+        if key and key != selected:
+            raise ValueError("环境选择不一致")
+        key = selected
+    return key
+
+
+def _plan_input(project_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ValueError("请求体须为有效的 JSON 对象")
+    for field in ("shared_plan", "announcement"):
+        if field in data and not isinstance(data[field], dict):
+            raise ValueError("共享计划与公告须为对象")
+    key = _selection(project_id, data)
+    if key:
+        data = {**data, "env_key": key}
+    return data
+
+
 def register_release_console_routes(bp) -> None:
     @bp.route("/api/projects/<project_id>/release-console", methods=["GET"])
-    @admin_required("projects")
+    @delivery_access
     def release_console_api(project_id: str):
         try:
             if project_id not in projects_db:
                 return jsonify({"ok": False, "error": "项目不存在"}), 404
-            env_key = str(request.args.get("env_key") or "").strip()
+            env_key = _selection(project_id)
             batch_id = str(request.args.get("batch_id") or "").strip()
             data = build_release_console(project_id, env_key=env_key, batch_id=batch_id)
             return jsonify({"ok": True, "data": data})
@@ -41,28 +69,28 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches", methods=["GET", "POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_batches_api(project_id: str):
         try:
             if project_id not in projects_db:
                 return jsonify({"ok": False, "error": "项目不存在"}), 404
             if request.method == "GET":
                 limit = int(request.args.get("limit") or 20)
-                return jsonify({"ok": True, "data": list_release_batches(project_id, limit=limit)})
-            row = create_release_batch(project_id, request.get_json(silent=True) or {}, _actor())
+                return jsonify({"ok": True, "data": list_release_batches(project_id, limit=limit, env_key=_selection(project_id))})
+            row = create_release_batch(project_id, _plan_input(project_id), _actor())
             return jsonify({"ok": True, "data": row}), 201
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>", methods=["GET", "PATCH"])
-    @admin_required("projects")
+    @delivery_access
     def release_batch_api(project_id: str, batch_id: str):
         try:
             if request.method == "PATCH":
                 return jsonify({
                     "ok": True,
                     "data": update_release_batch(
-                        project_id, batch_id, request.get_json(silent=True) or {}, _actor()
+                        project_id, batch_id, _plan_input(project_id), _actor()
                     ),
                 })
             row = get_release_batch(project_id, batch_id, include_events=True)
@@ -73,7 +101,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/readiness")
-    @admin_required("projects")
+    @delivery_access
     def release_batch_readiness_api(project_id: str, batch_id: str):
         try:
             return jsonify({"ok": True, "data": batch_readiness(project_id, batch_id)})
@@ -81,7 +109,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/next-action")
-    @admin_required("projects")
+    @delivery_access
     def release_batch_next_action_api(project_id: str, batch_id: str):
         try:
             return jsonify({"ok": True, "data": resolve_batch_next_action(project_id, batch_id)})
@@ -89,7 +117,21 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     def _batch_action(project_id: str, batch_id: str, action: str):
-        payload = request.get_json(silent=True) or {}
+        payload = request.get_json(silent=True)
+        if payload is None and not request.get_data():
+            payload = {}
+        if not isinstance(payload, dict):
+            raise ValueError("请求体须为有效的 JSON 对象")
+        for flag in ("confirm_production", "skip_failed_lines", "ok", "auto_ensure_runtime", "retry_failed_only"):
+            if flag in payload and not isinstance(payload[flag], bool):
+                raise ValueError("确认和开关参数必须使用布尔值")
+        env_key = _selection(project_id, payload)
+        batch = get_release_batch(project_id, batch_id)
+        if not batch or env_key and env_key != batch["env_key"]:
+            raise ValueError("批次不存在或与所选环境不一致")
+        require_environment(batch["env_key"], project_id=project_id)
+        if "updated_at" in payload and payload["updated_at"] != batch["updated_at"]:
+            raise ValueError("批次已变更，请刷新核实")
         handlers = {
             "build": lambda: batch_build(
                 project_id,
@@ -130,7 +172,7 @@ def register_release_console_routes(bp) -> None:
         return jsonify({"ok": True, "data": handler()})
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/build", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_batch_build_api(project_id: str, batch_id: str):
         try:
             return _batch_action(project_id, batch_id, "build")
@@ -138,7 +180,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/precheck", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_batch_precheck_api(project_id: str, batch_id: str):
         try:
             return _batch_action(project_id, batch_id, "precheck")
@@ -146,7 +188,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/publish", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_batch_publish_api(project_id: str, batch_id: str):
         try:
             return _batch_action(project_id, batch_id, "publish")
@@ -154,7 +196,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/verify", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_batch_verify_api(project_id: str, batch_id: str):
         try:
             return _batch_action(project_id, batch_id, "verify")
@@ -162,7 +204,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/cancel", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_batch_cancel_api(project_id: str, batch_id: str):
         try:
             return _batch_action(project_id, batch_id, "cancel")
@@ -170,7 +212,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/rollback", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_batch_rollback_api(project_id: str, batch_id: str):
         try:
             return _batch_action(project_id, batch_id, "rollback")
@@ -178,7 +220,7 @@ def register_release_console_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-batches/<batch_id>/events")
-    @admin_required("projects")
+    @delivery_access
     def release_batch_events_api(project_id: str, batch_id: str):
         row = get_release_batch(project_id, batch_id, include_events=True)
         if not row:

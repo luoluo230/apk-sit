@@ -17,7 +17,7 @@ def delivery_access(handler):
         if not allowed(project_id, actor):
             return jsonify(ok=False, error="无项目访问权限" if read else "无项目编辑权限"), 403
         if not read and request.endpoint.rsplit(".", 1)[-1] in {
-            "version_quick_build_api", "release_order_build"
+            "version_quick_build_api", "release_order_build", "release_batch_build_api"
         } and not has_scope("build.trigger"):
             return jsonify(ok=False, error="无构建权限"), 403
         return handler(project_id, *args, **kwargs)

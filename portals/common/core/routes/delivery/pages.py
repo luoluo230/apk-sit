@@ -107,12 +107,35 @@ def register_page_routes(bp) -> None:
     def project_release_console_page(project_id: str):
         if project_id not in projects_db:
             return "项目不存在", 404
-        env_key = str(request.args.get("env_key") or request.args.get("env") or "development").strip()
+        from models.data import can_edit_project, can_view_project
+        from services.authz import has_scope
+        from services.release.env_registry import require_environment
+        from services.release.release_batch_service import get_release_batch
+
+        if not can_view_project(project_id, _actor()):
+            return "无项目访问权限", 403
+        batch_id = str(request.args.get("batch_id") or "").strip()
+        batch = get_release_batch(project_id, batch_id) if batch_id else {}
+        if batch_id and not batch:
+            return "发版批次不存在", 404
+        try:
+            keys = {require_environment(value, project_id=project_id)
+                    for field in ("env", "env_key") for value in request.args.getlist(field)}
+            if batch:
+                keys.add(require_environment(batch["env_key"], project_id=project_id))
+            if len(keys) > 1:
+                raise ValueError("批次与环境不一致")
+            default = (projects_db.get(project_id) or {}).get("default_env") or "development"
+            env_key = next(iter(keys)) if keys else require_environment(default, project_id=project_id)
+        except ValueError as exc:
+            return str(exc), 400
         return _page(
             "project_release_console.html",
             "发版",
             project_id,
             "release-console",
+            can_edit=can_edit_project(project_id, _actor()),
+            can_build=has_scope("build.trigger"),
             breadcrumb_module="交付发版",
             page_env_key=env_key,
         )

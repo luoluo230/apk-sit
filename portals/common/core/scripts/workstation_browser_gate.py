@@ -15,6 +15,7 @@ from threading import Thread
 from werkzeug.serving import make_server
 
 from pipeline_browser_cases import check_pipeline_layout
+from release_console_browser_cases import check_release_console
 
 CORE = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
@@ -169,6 +170,7 @@ def exercise(page, base, password):
     check_projects(page, base, ids)
     check_pipeline(page, base)
     check_split_assets(page, base)
+    check_release_console(page, base, OUT)
     assert not failures, sorted(set(failures))
     return results
 
