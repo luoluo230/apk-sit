@@ -131,7 +131,7 @@ class TestIncidentLoop(unittest.TestCase):
         find_mock.return_value = {"release_order_id": "ro-prev", "bundle_id": "rb-prev"}
         order = {"release_order_id": "ro-new", "scope_id": "s1", "env_key": "staging"}
         result = ils.handle_verify_failure("p1", order, "tester", smoke_report={"ok": False})
-        rollback_mock.assert_called_once_with("p1", "ro-prev", "tester")
+        rollback_mock.assert_called_once_with("p1", "ro-prev", "tester", expected_order_id="ro-new")
         self.assertTrue(result.get("attempted"))
         self.assertTrue(result.get("ok"))
 

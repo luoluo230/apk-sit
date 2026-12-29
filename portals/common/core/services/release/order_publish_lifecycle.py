@@ -7,9 +7,9 @@ import os
 from typing import Any, Dict, List
 
 from models.db import get_cursor, init_db
-from repositories import gray_rollout
+from repositories import gray_rollout, release_rollback
 from services.release.env_registry import normalize_release_env_key
-from services.release.order_helpers import _decode, _event, _json, _now_iso
+from services.release.order_helpers import _decode, _json, _now_iso
 
 
 def _order_crud():
@@ -228,60 +228,19 @@ def verify_release_order(project_id: str, order_id: str, actor: str, ok: bool = 
     return result
 
 
-def rollback_release_order(project_id: str, order_id: str, actor: str) -> Dict[str, Any]:
+def rollback_release_order(
+    project_id: str, order_id: str, actor: str, *, expected_order_id: str = "",
+) -> Dict[str, Any]:
+    from services.release.order_projection import _order_from_row
     from services.release.order_state_machine import assert_transition
 
     target = _order_crud().get_release_order(project_id, order_id, include_details=False)
     if not target or not target.get("bundle_id"):
         raise ValueError("目标发布单没有可回滚 Bundle")
-    now = _now_iso()
-    superseded_order = None
-    with get_cursor() as cur:
-        target_bundle_row = cur.execute("SELECT payload FROM release_bundles WHERE bundle_id=?", (target["bundle_id"],)).fetchone()
-        if not target_bundle_row:
-            raise ValueError("目标 Bundle 不存在")
-        target_bundle = _decode(target_bundle_row["payload"], {}) or {}
-        current = cur.execute(
-            "SELECT bundle_id, release_order_id, payload FROM release_bundles WHERE scope_id=? AND publish_status='published' ORDER BY published_at DESC LIMIT 1",
-            (target["scope_id"],),
-        ).fetchone()
-        if current and current["bundle_id"] == target["bundle_id"]:
-            raise ValueError("目标 Bundle 已经是当前生效版本，无需回滚")
-        if current and current["bundle_id"] != target["bundle_id"]:
-            current_payload = _decode(current["payload"], {}) or {}
-            current_payload["publish_status"] = "superseded"
-            current_payload["updated_at"] = now
-            cur.execute(
-                "UPDATE release_bundles SET publish_status='superseded', payload=?, updated_at=? WHERE bundle_id=?",
-                (_json(current_payload), now, current["bundle_id"]),
-            )
-        target_bundle["publish_status"] = "published"
-        target_bundle["rollback_of_bundle_id"] = current["bundle_id"] if current else ""
-        target_bundle["published_at"] = now
-        target_bundle["published_by"] = actor
-        target_bundle["updated_at"] = now
-        cur.execute(
-            "UPDATE release_bundles SET publish_status='published', payload=?, published_at=?, published_by=?, updated_at=? WHERE bundle_id=?",
-            (_json(target_bundle), now, actor, now, target["bundle_id"]),
-        )
-        assert_transition(str(target.get("status") or "published"), "published")
-        cur.execute(
-            "UPDATE release_orders SET status='published', published_at=?, updated_at=? WHERE project_id=? AND release_order_id=?",
-            (now, now, project_id, order_id),
-        )
-        if current and str(current["release_order_id"] or ""):
-            superseded_oid = str(current["release_order_id"])
-            superseded_order = _order_crud().get_release_order(project_id, superseded_oid, include_details=False)
-            assert_transition(str(superseded_order.get("status") or "published"), "rolled_back")
-            cur.execute(
-                "UPDATE release_orders SET status='rolled_back', updated_at=? WHERE project_id=? AND release_order_id=?",
-                (now, project_id, superseded_oid),
-            )
-        cur.execute(
-            "UPDATE release_scopes SET active_bundle_id=?, updated_at=? WHERE scope_id=?",
-            (target["bundle_id"], now, target["scope_id"]),
-        )
-        _event(cur, order_id, "rollback_restored", actor, target["status"], "published", {"bundle_id": target["bundle_id"]})
+    previous = release_rollback.restore(
+        project_id, target, actor, _now_iso(), expected_order_id=expected_order_id, check_transition=assert_transition,
+    )
+    superseded_order = _order_from_row(previous) if previous else None
     result = _order_crud().get_release_order(project_id, order_id)
     try:
         from services.release.server_coordinated_rollback import maybe_coordinated_server_rollback

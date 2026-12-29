@@ -404,3 +404,64 @@ def test_gray_rollout_transaction(registry, monkeypatch):
             cur.execute("DELETE FROM release_order_events WHERE release_order_id=?", (oid,))
             for table in ("release_bundles", "release_orders", "release_scopes"):
                 cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))
+
+
+def test_restore_matching_active_order_only(registry, monkeypatch):
+    from models.db import get_cursor
+    from repositories import release_orders, release_rollback
+    from services.release.order_crud import get_release_order
+    from services.release.order_publish_lifecycle import rollback_release_order
+    from services.release.storage import _upsert_bundle, find_scope, upsert_scope
+
+    monkeypatch.setenv("RELEASE_FEISHU_NOTIFY", "0")
+    _, pid = registry
+    sid, old, live = "scope-" + pid, "old-" + pid, "new-" + pid
+    scope = dict(project_id=pid, scope_id=sid, env_key="testing", channel_id="qa", platform="android")
+    now = "2026-12-28T13:30:00"
+
+    def fail_second_event(cur, oid, *args):
+        if oid == old:
+            raise RuntimeError("audit failed")
+        release_orders.append_event(cur, oid, *args)
+
+    def check_active(oid):
+        assert find_scope(sid)["active_bundle_id"] == "pkg-" + oid
+        with get_cursor() as cur:
+            active = cur.execute("SELECT release_order_id FROM release_bundles "
+                                 "WHERE scope_id=? AND publish_status='published'", (sid,)).fetchall()
+        assert [row["release_order_id"] for row in active] == [oid]
+
+    try:
+        upsert_scope({**scope, "active_bundle_id": "pkg-" + live})
+        for oid, status, state in [(old, "verified", "superseded"), (live, "verify_failed", "published")]:
+            release_orders.insert(order_id=oid, project_id=pid, env_key="testing", channel_id="qa",
+                                  platform="android", version={"id": "v"}, scope=scope, binding={},
+                                  status=status, reason="test", record_payload={}, actor="qa", now=now)
+            with get_cursor() as cur:
+                cur.execute("UPDATE release_orders SET bundle_id=? WHERE release_order_id=?", ("pkg-" + oid, oid))
+                _upsert_bundle(cur, {**scope, "release_order_id": oid, "bundle_id": "pkg-" + oid,
+                                     "publish_status": state, "published_at": now, "published_by": "qa"})
+        with pytest.raises(ValueError, match="已更换"):
+            rollback_release_order(pid, old, "qa", expected_order_id="out-of-date")
+        with pytest.raises(ValueError):
+            rollback_release_order(pid + "-other", old, "qa")
+        with monkeypatch.context() as patch:
+            patch.setattr(release_rollback, "append_event", fail_second_event)
+            with pytest.raises(RuntimeError, match="audit failed"):
+                rollback_release_order(pid, old, "qa", expected_order_id=live)
+        check_active(live)
+        assert get_release_order(pid, live)["status"] == "verify_failed"
+        assert [e["event_type"] for e in get_release_order(pid, live)["events"]] == ["created"]
+        assert get_release_order(pid, old)["status"] == "verified"
+        restored = rollback_release_order(pid, old, "qa", expected_order_id=live)
+        assert restored["status"] == "published" and restored["events"][0]["event_type"] == "rollback_restored"
+        replaced = get_release_order(pid, live)
+        assert replaced["status"] == "rolled_back" and replaced["events"][0]["event_type"] == "rolled_back"
+        with pytest.raises(ValueError, match="已经"):
+            rollback_release_order(pid, old, "qa")
+        check_active(old)
+    finally:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM release_order_events WHERE release_order_id IN (?,?)", (old, live))
+            for table in ("release_bundles", "release_orders", "release_scopes"):
+                cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))

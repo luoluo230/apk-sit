@@ -60,7 +60,7 @@ def find_rollback_target_order(project_id: str, scope_id: str, failed_order_id: 
     }
 
 
-def _baseline_target_from_order(failed_order: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _baseline_target_from_order(project_id: str, failed_order: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Prefer create-time rollback_baseline_bundle_id when present."""
     payload = failed_order.get("payload") if isinstance(failed_order.get("payload"), dict) else {}
     baseline = str(
@@ -76,11 +76,11 @@ def _baseline_target_from_order(failed_order: Dict[str, Any]) -> Optional[Dict[s
             """
             SELECT release_order_id, bundle_id, version_name, version_code, published_at
             FROM release_orders
-            WHERE bundle_id=? AND status IN ('verified', 'published', 'rolled_back')
+            WHERE bundle_id=? AND project_id=? AND scope_id=? AND status IN ('verified', 'published', 'rolled_back')
             ORDER BY published_at DESC
             LIMIT 1
             """,
-            (baseline,),
+            (baseline, project_id, failed_order.get("scope_id") or ""),
         ).fetchone()
     if not row:
         return {
@@ -107,14 +107,17 @@ def attempt_auto_rollback_after_verify_fail(
     actor: str,
 ) -> Dict[str, Any]:
     order_id = str(failed_order.get("release_order_id") or "")
-    target = _baseline_target_from_order(failed_order)
+    target = _baseline_target_from_order(project_id, failed_order)
     if not target or not target.get("release_order_id"):
         target = find_rollback_target_order(project_id, str(failed_order.get("scope_id") or ""), order_id)
     if not target or not target.get("release_order_id"):
         return {"ok": False, "reason": "no_previous_bundle", "target_order_id": ""}
     from services.release.order_publish_flow import rollback_release_order
 
-    rollback_release_order(project_id, target["release_order_id"], actor or "system:auto-rollback")
+    if not order_id:
+        return {"ok": False, "reason": "missing_failed_order"}
+    rollback_release_order(project_id, target["release_order_id"], actor or "system:auto-rollback",
+                           expected_order_id=order_id)
     notify_release_event(
         EVENT_AUTO_ROLLBACK_EXECUTED,
         {

@@ -560,14 +560,13 @@ def batch_rollback(
             results.append(entry)
             continue
         try:
-            row = rollback_release_order(project_id, target["release_order_id"], actor)
-            entry["ok"] = True
+            row = rollback_release_order(project_id, target["release_order_id"], actor, expected_order_id=oid)
+            server = (row.get("payload") or {}).get("server_coordinated_rollback") or {}
+            entry["ok"] = server.get("ok") is not False
+            if not entry["ok"]:
+                entry["error"] = "客户端已回滚，服务端回滚失败，请核对服务端状态"
             entry["target_order_id"] = target["release_order_id"]
             entry["status"] = row.get("status")
-        except ValueError as exc:
-            entry["error"] = str(exc)
-            if not skip_failed_lines:
-                pass
         except Exception as exc:
             entry["error"] = str(exc)
         results.append(entry)
