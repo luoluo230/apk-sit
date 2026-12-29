@@ -12,6 +12,7 @@ from services.release.release_order_service import find_release_order_for_versio
 
 def _build_snapshot(project_id: str, version_id: str, *, sync: bool = True) -> Dict[str, Any]:
     vid = str(version_id or "").strip()
+    env_key = str(request.args.get("env_key") or "").strip()
     plat = str(request.args.get("platform") or "").strip().lower()
     channel_id = str(request.args.get("channel_id") or "").strip()
     version_name = str(request.args.get("version_name") or "").strip()
@@ -24,6 +25,7 @@ def _build_snapshot(project_id: str, version_id: str, *, sync: bool = True) -> D
     if vid or channel_id:
         build = latest_build_for_delivery_line(
             project_id,
+            env_key=env_key,
             version_id=vid,
             channel_id=channel_id,
             platform=plat,
@@ -54,6 +56,7 @@ def _build_snapshot(project_id: str, version_id: str, *, sync: bool = True) -> D
     return {
         "project_id": project_id,
         "version_id": vid,
+        "env_key": env_key,
         "platform": plat,
         "channel_id": channel_id,
         "build": build or None,
@@ -65,5 +68,6 @@ def _build_snapshot(project_id: str, version_id: str, *, sync: bool = True) -> D
 
 
 def _etag_for_payload(payload: Dict[str, Any]) -> str:
-    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    stable = {key: value for key, value in payload.items() if key != "polled_at"}
+    raw = json.dumps(stable, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return f'"{hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]}"'

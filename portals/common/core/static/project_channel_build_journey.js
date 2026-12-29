@@ -12,6 +12,7 @@
   let versionId = params.get("version_id") || "";
   let pollTimer = null;
   let buildEventSource = null;
+  let requestController = null;
   let buildEventsEtag = "";
   let latestBuild = null;
   let journeyLinks = {};
@@ -487,9 +488,10 @@
     });
   };
 
-  const fetchBuildActivity = async (vid, fallbackBuild = null, state = {}) => {
+  const fetchBuildActivity = async (vid, state, signal) => {
     const qs = new URLSearchParams({
       version_id: vid,
+      env_key: envKey,
       platform: platform || "",
       channel_id: channelId || "",
       version_name: String(state.version_name || ""),
@@ -498,15 +500,16 @@
     if (buildEventsEtag) headers["If-None-Match"] = buildEventsEtag;
     const resp = await fetch(`/api/projects/${encodeURIComponent(projectId)}/build-events?${qs}`, {
       credentials: "same-origin",
-      headers,
+      headers, signal,
     });
-    if (resp.status === 304) return latestBuild || fallbackBuild || null;
+    if (resp.status === 304) return latestBuild;
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || data.ok === false) throw new Error(data.error || "构建活动加载失败");
+    if (signal.aborted) return null;
     const etag = resp.headers.get("ETag");
     if (etag) buildEventsEtag = etag;
     const build = data.data?.build || null;
-    return build || fallbackBuild || null;
+    return build;
   };
 
   const stopBuildEventStream = () => {
@@ -518,7 +521,7 @@
 
   const applyBuildSnapshot = (snapshot, state, links) => {
     if (!snapshot || typeof snapshot !== "object") return;
-    latestBuild = snapshot.build || latestBuild;
+    latestBuild = snapshot.build || null;
     if (snapshot.order_status && state) state.order_status = snapshot.order_status;
     renderBuildActivity(latestBuild, links || journeyLinks, state || {});
     bindActivityActions();
@@ -529,6 +532,7 @@
     if (!vid || typeof EventSource === "undefined") return false;
     const qs = new URLSearchParams({
       version_id: vid,
+      env_key: envKey,
       platform: platform || "",
       channel_id: channelId || "",
       version_name: String(state?.version_name || ""),
@@ -536,18 +540,25 @@
     const es = new EventSource(`/api/projects/${encodeURIComponent(projectId)}/build-events/stream?${qs}`);
     buildEventSource = es;
     es.addEventListener("build", (event) => {
+      if (buildEventSource !== es) return;
       try {
         const snapshot = JSON.parse(event.data || "{}");
         applyBuildSnapshot(snapshot, state, links);
-        if (!snapshot.building) stopBuildEventStream();
+        if (!snapshot.building) {
+          stopBuildEventStream();
+          load(true);
+        }
       } catch (_e) { /* ignore malformed SSE payload */ }
     });
     es.addEventListener("done", () => {
+      if (buildEventSource !== es) return;
       stopBuildEventStream();
       load(true);
     });
     es.onerror = () => {
+      if (buildEventSource !== es) return;
       stopBuildEventStream();
+      pollTimer = setTimeout(() => load(true), 3000);
     };
     return true;
   };
@@ -703,13 +714,28 @@
 
   const shouldPoll = (state) => Boolean(latestBuild?.building) || state.order_status === "building";
 
+  const stopUpdates = () => {
+    requestController?.abort();
+    clearTimeout(pollTimer);
+    pollTimer = null;
+    stopBuildEventStream();
+  };
+
   const load = async (polling = false) => {
+    stopUpdates();
+    requestController = new AbortController();
+    const { signal } = requestController;
+    if (!polling) {
+      buildEventsEtag = "";
+      latestBuild = null;
+    }
     const main = document.getElementById("cjBuildMain");
     try {
       const qs = new URLSearchParams();
       if (platform) qs.set("platform", platform);
       if (versionId) qs.set("version_id", versionId);
-      const data = await api(`/api/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(envKey)}/channels/${encodeURIComponent(channelId)}/build-journey?${qs}`);
+      const data = await api(`/api/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(envKey)}/channels/${encodeURIComponent(channelId)}/build-journey?${qs}`, {signal});
+      if (signal.aborted) return;
       platform = data.platform || platform;
       journeyLinks = data.links || {};
       detectionSkeleton = Array.isArray(data.detection_skeleton) ? data.detection_skeleton : [];
@@ -720,9 +746,12 @@
 
       if (versionId && platform) {
         try {
-          latestBuild = await fetchBuildActivity(versionId, state.latest_build || null, state);
+          const build = await fetchBuildActivity(versionId, state, signal);
+          if (signal.aborted) return;
+          latestBuild = build;
         } catch (e) {
-          latestBuild = state.latest_build || null;
+          if (signal.aborted) return;
+          latestBuild = state.latest_build?.version_id === versionId ? state.latest_build : null;
           if (!polling) toast(e.message, "error");
         }
       } else {
@@ -740,18 +769,18 @@
       renderBuildActivity(latestBuild, journeyLinks, state);
       bindActivityActions(state);
 
-      if (pollTimer) clearInterval(pollTimer);
-      pollTimer = null;
-      stopBuildEventStream();
       if (shouldPoll(state) && versionId) {
         if (!startBuildEventStream(versionId, state, journeyLinks)) {
-          pollTimer = setInterval(() => load(true), 3000);
+          pollTimer = setTimeout(() => load(true), 3000);
         }
       }
     } catch (e) {
+      if (signal.aborted) return;
       if (main) main.innerHTML = `<div class="ui-empty">${esc(e.message)}</div>`;
     }
   };
 
+  window.addEventListener("pagehide", stopUpdates);
+  window.addEventListener("pageshow", (event) => { if (event.persisted) load(); });
   load();
 })();

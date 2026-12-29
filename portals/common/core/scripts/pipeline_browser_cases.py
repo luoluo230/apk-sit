@@ -71,10 +71,12 @@ def archive_build(row, number, result, clock, seconds):
     (folder / "build.xml").write_text(xml, encoding="utf8")
     (folder / "log").write_text(f"isolated job #{number} finished: {result}", encoding="utf8")
     save_jenkins_instances([{"id": "isolated", "name": "华东节点 03", "jenkins_home": str(home), "status": "stopped"}])
-    history._save_records([*history._load_records(), {
-        "instance_id": "isolated", "version_id": row["id"], "project_id": "nightbay",
-        "build_number": number, "created_at": stamp.isoformat(),
-    }])
+    from data.builds import record_build_version
+
+    record_build_version(
+        "isolated", number, row["id"], "nightbay", job_name=Config.JENKINS_JOB_NAME or "Android",
+        snapshot={**row, "channel_id": "1001", "triggered_by": "林遥"},
+    )
 
 
 def check_version_guards(page, row):
@@ -136,6 +138,41 @@ def check_group_save(page, base, row):
     assert sorted((g["env_key"], g["version_code_count"]) for g in groups if g["version_name"] == row["version_name"]) == [
         ("development", 1), ("production", 2)]
     print("Group save persisted after reload, two snapshots updated, same-name development version unchanged")
+    check_build_events(page, base, row)
+
+
+def check_build_events(page, base, row):
+    from urllib.parse import urlencode
+    from services import build_history_service as history
+
+    events = base + "/api/projects/nightbay/build-events"
+    query = {"version_id": row["id"], "channel_id": "1001", "platform": "android",
+             "env_key": "production", "version_name": row["version_name"]}
+    url = events + "?" + urlencode(query)
+    before = history._load_records()
+    selected = [rec for rec in before if rec.get("instance_id") == "isolated" and rec.get("project_id") == "nightbay"]
+    assert sorted(rec["build_number"] for rec in selected) == [8419, 8421, 8422], (len(before), len(selected))
+    assert not any("pipeline" in rec or "jenkins_params" in rec for rec in selected)
+    res = page.request.get(url)
+    assert res.ok, res.status
+    build = res.json()["data"]["build"]
+    assert build["version_code"] == "25001" and build["result"] == "SUCCESS"
+    assert build["triggered_by"] == "林遥" and build["build_number"] == 8422
+    assert page.request.get(url, headers={"If-None-Match": res.headers["etag"]}).status == 304
+    stream = page.request.get(events + "/stream?" + urlencode(query), timeout=8000)
+    assert stream.ok and "event: done" in stream.text() and "25001" in stream.text()
+    for key, value in (("env_key", "development"), ("platform", "ios"), ("channel_id", "1002"),
+                       ("version_id", "nightbay::devgate"), ("version_name", "retired")):
+        response = page.request.get(events + "?" + urlencode({**query, key: value}))
+        assert response.ok and response.json()["data"]["build"] is None, key
+    assert history._load_records() == before
+    detail = base + "/admin/projects/nightbay/environments/production/channels/1001/build?detail=1&" + urlencode(query)
+    with page.expect_response("**/build-events?**", timeout=16000) as polled:
+        assert page.goto(detail).ok
+    assert polled.value.ok and "env_key=production" in polled.value.url, polled.value.url
+    assert polled.value.json()["data"]["build"]["build_number"] == 8422
+    page.get_by_text("#8422", exact=False).first.wait_for()
+    print("Archived build: read-only history, poll, ETag 304, SSE, five foreign selections and Chrome detail verified")
 
 
 def check_history(page):

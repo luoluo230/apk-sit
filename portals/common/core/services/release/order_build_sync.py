@@ -262,7 +262,14 @@ def request_build(project_id: str, order_id: str, actor: str) -> Dict[str, Any]:
     if not success:
         raise ValueError(error or "触发 Jenkins 构建失败")
     from models.data import record_build_version
-    record_build_version(instance_id, int(build_number), order["version_id"], project_id, job_name=resolved_job)
+    record_build_version(
+        instance_id, int(build_number), order["version_id"], project_id, job_name=resolved_job,
+        snapshot={
+            "version_name": version_name, "version_code": order["version_code"],
+            "env_key": order.get("env_key") or version.get("env_key"),
+            "channel_id": channel_id, "platform": platform, "triggered_by": actor, "release_order_id": order_id,
+        },
+    )
     payload = dict(order.get("payload") or {})
     payload.update({
         "build_job_id": str(build_number),

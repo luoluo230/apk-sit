@@ -16,23 +16,23 @@ def save_jenkins_instances(instances):
     save_document(JENKINS_INSTANCES_FILE, instances)
 
 
-def record_build_version(instance_id, build_number, version_id, project_id, *, job_name=''):
-    """记录构建号与版本的关联，用于版本构建历史展示。"""
-    records = load_document(BUILD_VERSION_RECORDS_FILE, [])
-    if not isinstance(records, list):
-        records = []
-    records.append({
-        'instance_id': instance_id or '',
-        'build_number': int(build_number),
-        'jenkins_job': job_name,
-        'version_id': version_id or '',
-        'project_id': project_id or '',
-        'created_at': datetime.now().isoformat(),
-    })
-    # 只保留最近 500 条
-    if len(records) > 500:
-        records = records[-500:]
-    save_document(BUILD_VERSION_RECORDS_FILE, records)
+def record_build_version(instance_id, build_number, version_id, project_id, *, job_name="", snapshot=None):
+    """Record only submission-time identity. Never persist credentials or the Jenkins parameter bag here."""
+    from repositories.admin import shared_documents
+
+    fields = ("version_name", "version_code", "env_key", "channel_id", "platform", "triggered_by", "release_order_id")
+    entry = {
+        "instance_id": instance_id or "",
+        "build_number": int(build_number),
+        "jenkins_job": job_name,
+        "version_id": version_id or "",
+        "project_id": project_id or "",
+        "created_at": datetime.now().isoformat(),
+        **{key: str((snapshot or {}).get(key) or "").strip() for key in fields},
+    }
+    with shared_documents.edit((BUILD_VERSION_RECORDS_FILE, list)) as (records,):
+        records.append(entry)
+        del records[:-500]
 
 
 def get_build_records_for_version(version_id, instance_id=None):

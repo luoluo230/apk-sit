@@ -336,6 +336,33 @@ def test_delivery_context_and_scope_ownership(login):
         assert response.status_code == 400 and "不属于当前项目" in response.json["error"]
 
 
+def test_build_identity_survives_version_change_and_job_renumbering(monkeypatch):
+    from services import build_history_service as history
+    from routes.delivery.build_snapshot import _etag_for_payload
+
+    old = dict(project_id="topo", version_id="old", instance_id="gate", build_number=98, jenkins_job="Old",
+               version_name="1.1", version_code="41", env_key="staging", channel_id="test", platform="ios",
+               created_at="2026-12-24T03:00:00")
+    recent = {**old, "jenkins_job": "New", "build_number": 1, "created_at": "2026-12-25T03:00:00"}
+    monkeypatch.setattr(history, "_load_records", lambda: [old, recent])
+    monkeypatch.setattr(history, "_version_meta", lambda *_: {"version_name": "2.0", "version_code": "52",
+                        "env_key": "production", "channel": "public", "platform": "android"})
+    monkeypatch.setattr(history.jm, "get_jenkins_url_for_instance", lambda **kw: None)
+    monkeypatch.setattr(history.jm, "get_builds_dir_for_instance", lambda **kw: None)
+    from repositories.admin import versions_repo
+    monkeypatch.setattr(versions_repo, "has_apk", lambda *_: False)
+    rows = history.builds_for_version_enriched("old", project_id="topo")
+    assert [row["build_number"] for row in rows] == [1, 98]
+    for key in ("env_key", "channel_id", "platform", "version_code", "version_name", "jenkins_job"):
+        assert rows[0][key] == recent[key]
+    lookup = dict(project_id="topo", version_id="old", platform="ios", channel_id="test")
+    assert history.latest_build_for_delivery_line(**lookup, env_key="staging")["jenkins_job"] == "New"
+    assert history.latest_build_for_delivery_line(**lookup, env_key="production") == {}
+    tag = _etag_for_payload({"polled_at": 1, "build": old})
+    assert tag == _etag_for_payload({"polled_at": 2, "build": old})
+    assert tag != _etag_for_payload({"polled_at": 2, "build": recent})
+
+
 def test_project_build_history_scope(login, tmp_path, monkeypatch):
     from services import build_history_service as history
 

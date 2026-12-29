@@ -153,7 +153,7 @@ def list_records_for_version(version_id: str, instance_id: str = "", limit: int 
         out = [r for r in out if r.get("project_id") == project_id]
     if iid:
         out = [r for r in out if (r.get("instance_id") or "").strip() == iid]
-    out.sort(key=lambda x: int(x.get("build_number") or 0), reverse=True)
+    out.sort(key=lambda x: (x.get("created_at") or "", int(x.get("build_number") or 0)), reverse=True)
     return out[:limit]
 
 
@@ -286,6 +286,10 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     job = record.get("jenkins_job") or jenkins_svc.JOB_NAME
     item = {
         "jenkins_job": job,
+        "env_key": str(record.get("env_key") or "").strip(),
+        "channel_id": str(record.get("channel_id") or "").strip(),
+        "platform": str(record.get("platform") or "").strip(),
+        "release_order_id": str(record.get("release_order_id") or "").strip(),
         "number": bn,
         "build_number": bn,
         "instance_id": iid,
@@ -307,11 +311,14 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     }
     vid0 = (record.get("version_id") or "").strip()
     pid0 = (record.get("project_id") or "").strip()
-    if vid0 and pid0 and not item["version_name"]:
+    if vid0 and pid0 and not all(item[k] for k in ("version_name", "version_code", "env_key", "channel_id", "platform")):
         meta0 = _version_meta(pid0, vid0)
         if meta0:
-            item["version_name"] = (meta0.get("version_name") or item["version_name"] or "").strip()
-            item["version_code"] = str(meta0.get("version_code") or item["version_code"] or "").strip()
+            for key in ("version_name", "version_code", "platform", "env_key", "channel_id"):
+                item[key] = item[key] or str(meta0.get(key) or "").strip()
+            item["channel_id"] = item["channel_id"] or str(meta0.get("channel") or "").strip()
+            if not item["env_key"] and meta0.get("stage"):
+                item["env_key"] = stage_to_env_key(meta0["stage"])
     if not iid or not bn:
         return item
     iurl = jm.get_jenkins_url_for_instance(instance_id=iid)
@@ -360,62 +367,13 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     return item
 
 
-def _try_finalize_missing_apk(project_id: str, version_id: str, records: list, cache: dict) -> None:
-    """Archive Jenkins output for the newest SUCCESS build when the version has no local APK yet."""
-    pid = (project_id or "").strip()
-    vid = (version_id or "").strip()
-    if not pid or not vid or not records:
-        return
-    from repositories.admin import versions_repo
-
-    meta = _version_meta(pid, vid)
-    if meta and versions_repo.has_apk(pid, meta):
-        return
-    for rec in records:
-        item = _resolve_build_status(rec, cache, detail_mode=False)
-        if item.get("building"):
-            continue
-        if str(item.get("result") or "").upper() != "SUCCESS":
-            continue
-        iid = (rec.get("instance_id") or "").strip()
-        bn = int(rec.get("build_number") or 0)
-        if not iid or not bn:
-            continue
-        try:
-            from services.apk_artifact_service import finalize_apk_from_jenkins_build
-
-            fin = finalize_apk_from_jenkins_build(iid, bn, job_name=item["jenkins_job"],
-                                                  expected_project=pid, expected_version=vid)
-            if fin.get("ok"):
-                return
-        except Exception:
-            return
-
-
 def builds_for_version_enriched(version_id: str, instance_id: str = "", *, project_id: str = "") -> list:
     records = list_records_for_version(version_id, instance_id=instance_id, project_id=project_id)
     cache: dict = {}
-    pid = project_id
-    meta: dict = {}
-    for rec in records:
-        pid = (rec.get("project_id") or "").strip()
-        if pid:
-            break
-    if not pid and version_id:
-        for project_id, versions in project_versions_db.items():
-            if not isinstance(versions, list):
-                continue
-            from services.release.version_id_utils import resolve_version_row
-
-            hit = resolve_version_row(str(project_id), version_id=version_id, rows=versions)
-            if hit:
-                pid = str(project_id)
-                meta = hit
-                break
-    if pid and version_id and not meta:
-        meta = _version_meta(pid, version_id)
-    _try_finalize_missing_apk(pid, version_id, records, cache)
-    meta = _version_meta(pid, version_id) if pid and version_id else meta
+    if not records:
+        return []
+    pid = project_id or str(records[0].get("project_id") or "").strip()
+    meta = _version_meta(pid, version_id) if pid and version_id else {}
     from repositories.admin import versions_repo
 
     apk_download = meta.get("apk_download") if isinstance(meta.get("apk_download"), dict) else {}
@@ -442,18 +400,11 @@ def builds_for_version_enriched(version_id: str, instance_id: str = "", *, proje
                 }
         except Exception:
             pass
-    env_key = stage_to_env_key(meta.get("env_key") or meta.get("stage") or "development")
-    platform = str(meta.get("platform") or "").strip()
-    channel_id = str(meta.get("channel_id") or meta.get("channel") or "").strip()
-    channel = get_channel_by_id(channel_id) or {}
-    channel_name = str(channel.get("name") or channel_id or "未配置渠道")
     out = []
     for rec in records:
         item = _resolve_build_status(rec, cache, detail_mode=False)
-        item["env_key"] = env_key
-        item["platform"] = platform
-        item["channel_id"] = channel_id
-        item["channel_name"] = channel_name
+        channel = get_channel_by_id(item["channel_id"]) or {}
+        item["channel_name"] = str(channel.get("name") or item["channel_id"] or "未配置渠道")
         item["apk_download"] = apk_download
         item["apk_status"] = apk_status
         out.append(item)
@@ -502,6 +453,8 @@ def latest_build_for_version(version_id: str, project_id: str = "", instance_id:
         return {}
     rec = {
         "instance_id": iid,
+        "jenkins_job": payload.get("jenkins_job"),
+        "release_order_id": order.get("release_order_id"),
         "build_number": int(bn_raw),
         "version_id": vid,
         "project_id": pid,
@@ -511,7 +464,7 @@ def latest_build_for_version(version_id: str, project_id: str = "", instance_id:
         "created_at": str(order.get("updated_at") or order.get("created_at") or ""),
     }
     item = _resolve_build_status(rec, {}, detail_mode=False)
-    item["env_key"] = stage_to_env_key(order.get("env_key") or "development")
+    item["env_key"] = str(order.get("env_key") or item.get("env_key") or "")
     item["platform"] = str(order.get("platform") or "")
     item["channel_id"] = str(order.get("channel_id") or "")
     item["match_scope"] = "version"
@@ -525,58 +478,34 @@ def latest_build_for_delivery_line(
     channel_id: str = "",
     platform: str = "",
     version_name: str = "",
+    env_key: str = "",
 ) -> dict:
-    """Prefer VersionCode build; else newest project build matching channel/platform."""
+    """When a VersionCode is selected, never borrow another version's result."""
     pid = (project_id or "").strip()
     vid = (version_id or "").strip()
-    cid = (channel_id or "").strip()
-    plat = (platform or "").strip().lower()
-    vn = (version_name or "").strip()
-    if vid:
-        hit = latest_build_for_version(vid, pid)
-        if hit:
-            return hit
     if not pid:
         return {}
-    records = list_records_for_project(pid, limit=120)
-    if not records:
+    expected = {
+        "channel_id": str(channel_id or "").strip(),
+        "platform": str(platform or "").strip().lower(),
+        "env_key": str(env_key or "").strip(),
+        "version_name": str(version_name or "").strip(),
+    }
+
+    def matches(item):
+        return all(not value or item.get(key) == value for key, value in expected.items())
+
+    if vid:
+        hit = latest_build_for_version(vid, pid)
+        return hit if hit and matches(hit) else {}
+    if not expected["channel_id"] or not expected["env_key"] or not expected["platform"]:
         return {}
-    cache: dict = {}
-    ranked: list = []
-    for rec in records:
+    cache = {}
+    for rec in list_records_for_project(pid, limit=120):
         item = _resolve_build_status(rec, cache, detail_mode=False)
-        item_vid = str(item.get("version_id") or "").strip()
-        meta = _version_meta(pid, item_vid) if item_vid else {}
-        item_ch = str(meta.get("channel") or item.get("channel_id") or "").strip()
-        item_plat = str(meta.get("platform") or item.get("platform") or "").strip().lower()
-        item_vn = str(meta.get("version_name") or item.get("version_name") or "").strip()
-        if cid and item_ch and item_ch != cid:
-            continue
-        if plat and item_plat and item_plat != plat:
-            continue
-        score = 0
-        if vid and item_vid == vid:
-            score += 100
-        if vn and item_vn == vn:
-            score += 20
-        if cid and item_ch == cid:
-            score += 5
-        if plat and item_plat == plat:
-            score += 5
-        ranked.append((score, str(item.get("started_at") or ""), int(item.get("build_number") or 0), item))
-    if not ranked:
-        return {}
-    ranked.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
-    best = dict(ranked[0][3])
-    if vid and str(best.get("version_id") or "").strip() == vid:
-        best["match_scope"] = "version"
-    else:
-        best["match_scope"] = "channel"
-        if not best.get("channel_id") and cid:
-            best["channel_id"] = cid
-        if not best.get("platform") and plat:
-            best["platform"] = plat
-    return best
+        if matches(item):
+            return {**item, "match_scope": "channel"}
+    return {}
 
 
 def builds_grouped_by_project(project_id: str) -> dict:
@@ -595,16 +524,17 @@ def builds_grouped_by_project(project_id: str) -> dict:
     groups: Dict[str, dict] = {}
     for vid, builds in by_vid.items():
         meta = version_map.get(vid) or {}
-        vn = (meta.get("version_name") or (builds[0].get("version_name") if builds else "") or "").strip()
+        snapshot = builds[0]
+        vn = snapshot["version_name"]
         if not vn:
             vn = ("版本 " + vid[:8]) if vid else "未命名"
-        vc = str(meta.get("version_code") or (builds[0].get("version_code") if builds else "") or "").strip()
+        vc = snapshot["version_code"]
         if not vc and vid:
             vc = vid[:8]
-        channel_id = (meta.get("channel_id") or meta.get("channel") or "").strip()
+        channel_id = snapshot["channel_id"]
         channel = get_channel_by_id(channel_id) or {}
         channel_name = str(channel.get("name") or channel_id or "未配置渠道")
-        env_key = stage_to_env_key(meta.get("env_key") or meta.get("stage") or "development")
+        env_key = snapshot["env_key"]
         from repositories.admin import versions_repo
 
         apk_status = "found" if versions_repo.has_apk(project_id, meta) else "not_found"
@@ -638,10 +568,10 @@ def builds_grouped_by_project(project_id: str) -> dict:
             "channel_id": channel_id,
             "channel_name": channel_name,
             "env_key": env_key,
-            "platform": meta.get("platform") or "",
+            "platform": snapshot["platform"],
             "apk_status": apk_status,
             "apk_download": apk_download,
-            "builds": sorted(builds, key=lambda x: int(x.get("build_number") or 0), reverse=True),
+            "builds": builds,
         })
     grouped = []
     for vn in sorted(groups.keys(), reverse=True):

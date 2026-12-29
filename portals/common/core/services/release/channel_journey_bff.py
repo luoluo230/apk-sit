@@ -364,6 +364,7 @@ def resolve_channel_build_journey(
 
         latest_build = latest_build_for_delivery_line(
             project_id,
+            env_key=ek,
             version_id=selected_vid or str(state.get("version_id") or ""),
             channel_id=cid,
             platform=plat,

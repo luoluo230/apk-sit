@@ -70,7 +70,7 @@ class BuildTriggerUnifiedTests(unittest.TestCase):
              mock.patch("services.jenkins_manager.get_jenkins_url_for_instance", return_value="http://j"), \
              mock.patch("services.jenkins_manager.get_builds_dir_for_instance", return_value="/tmp/builds"), \
              mock.patch("services.jenkins.trigger_build", return_value=(True, 42, None)) as trigger, \
-             mock.patch("models.data.record_build_version"), \
+             mock.patch("models.data.record_build_version") as recorded, \
              mock.patch.object(obs, "get_cursor") as cursor_cm:
             cursor_cm.return_value.__enter__.return_value = mock.MagicMock()
             cursor_cm.return_value.__exit__.return_value = False
@@ -91,6 +91,10 @@ class BuildTriggerUnifiedTests(unittest.TestCase):
         self.assertEqual(built["RELEASE_VERSION"], "1.0.0")
         self.assertEqual(built["APK_BUILD_ENABLED"], "true")
         self.assertEqual(trigger.call_args.kwargs.get("job_name"), "Android")
+        self.assertEqual(recorded.call_args.kwargs["snapshot"], {
+            "version_name": "1.0.0", "version_code": "100", "env_key": "development",
+            "channel_id": "wechat", "platform": "android", "triggered_by": "tester", "release_order_id": "ro-test-1",
+        })
 
     def test_request_build_fails_when_group_pipeline_missing(self):
         fake_order = {
