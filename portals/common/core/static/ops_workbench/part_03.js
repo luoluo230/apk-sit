@@ -24,9 +24,9 @@
       desc: String((sn && sn.desc != null) ? sn.desc : (fb.desc || "")),
       bizStatus: String((sn && sn.bizStatus) || fb.bizStatus || "normal"),
       owner: String((sn && sn.owner) || fb.owner || ""),
-      group: String((sn && sn.group) || fb.group || ""),
+      group: String(sn?.group ?? fb.group ?? ""),
       tags: Array.isArray(sn && sn.tags) ? sn.tags : (Array.isArray(fb.tags) ? fb.tags : []),
-      notes: String((sn && sn.notes) || fb.notes || ""),
+      notes: String(sn?.notes ?? fb.notes ?? ""),
       ui: {
         ...fbUi,
         ...srvUi,

@@ -225,6 +225,7 @@ def _load_topology_scoped(project_id: str = "", env_key: str = "", topology_id: 
                 "bizStatus": str(item.get("bizStatus") or "normal"),
                 "owner": str(item.get("owner") or ""),
                 "group": str(item.get("group") or ""),
+                "notes": str(item.get("notes", ui.get("notes")) or ""),
                 "node_category": str(item.get("node_category") or ""),
                 "node_type": str(item.get("node_type") or ""),
                 "preset_id": str(item.get("preset_id") or ""),

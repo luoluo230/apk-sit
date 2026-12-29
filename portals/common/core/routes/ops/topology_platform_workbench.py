@@ -159,8 +159,9 @@ def ops_platform_topology_node_update():
         target["name"] = str(patch.get("name") or target.get("id") or "")
     if "kind" in patch:
         target["kind"] = ops_helpers._infer_node_kind(str(target.get("role") or "business"), str(patch.get("kind") or ""))
-    if "desc" in patch:
-        target["desc"] = str(patch.get("desc") or "")
+    for field in ("desc", "group", "notes"):
+        if field in patch:
+            target[field] = str(patch[field] or "")
     if "bizStatus" in patch:
         target["bizStatus"] = str(patch.get("bizStatus") or "normal")
     if "owner" in patch:

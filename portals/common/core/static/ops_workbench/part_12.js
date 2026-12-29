@@ -252,9 +252,9 @@
     if ($("insNodeBizStatus")) $("insNodeBizStatus").value = n.bizStatus;
     if ($("insNodeKind")) $("insNodeKind").value = n.kind || inferKind(n.role, n.kind);
     if ($("insNodeKindDisplay")) $("insNodeKindDisplay").value = semanticTypeLabel(n);
-    if ($("insNodeOwner")) $("insNodeOwner").value = n.group || roleLabel(n.role);
+    if ($("insNodeOwner")) $("insNodeOwner").value = n.group ?? "";
     if ($("insNodeDesc")) $("insNodeDesc").value = String(n.desc || "");
-    if ($("insNodeNotes")) $("insNodeNotes").value = String(n.notes || n.ui?.notes || "");
+    if ($("insNodeNotes")) $("insNodeNotes").value = String(n.notes ?? n.ui?.notes ?? "");
     if ($("insNodeColor")) setInspectorNodeColor(nodeCustomColor(n) || roleColor(n.role) || "#722ed1", { preview: false });
     $("insNodeTags").value = (n.tags || []).join(",");
     renderTagChips(n.tags || []);

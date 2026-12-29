@@ -37,7 +37,7 @@ def _save_topology_scoped(project_id: str, env_key: str, topology_id: str, topol
         src["server_id"] = str(item.get("server_id") or src.get("server_id") or nid)
         src["role"] = str(item.get("role") or src.get("role") or "business")
         src["kind"] = _infer_node_kind(str(src.get("role") or "business"), str(item.get("kind") or src.get("kind") or ""))
-        src["desc"] = str(item.get("desc") or src.get("desc") or "")
+        src["desc"] = str(item.get("desc", src.get("desc")) or "")
         src["bizStatus"] = str(item.get("bizStatus") or src.get("bizStatus") or "normal")
         src["owner"] = str(item.get("owner") or src.get("owner") or "")
         src["node_category"] = str(item.get("node_category") or src.get("node_category") or "")

@@ -1,11 +1,30 @@
+  let nodeSavePending = false;
   async function saveNode() {
+    if (nodeSavePending) return;
+    nodeSavePending = true;
+    syncInspectorPermissions(displayWorkbenchMode());
+    try {
+      await persistSelectedNode();
+    } finally {
+      nodeSavePending = false;
+      syncInspectorPermissions(displayWorkbenchMode());
+    }
+  }
+
+  async function persistSelectedNode() {
     if (!isEditMode()) { toast("仅编辑模式可保存节点属性", "warn"); return; }
     syncInspectorPortFieldsFromBasic();
     syncInspectorAgentMainFromBasic();
     const id = selectedNodeId();
     if (!id) { toast("请先选中要保存的节点", "warn"); return; }
-    const n = getNode(id);
-    if (!n) { toast("节点不存在或已被删除", "error"); return; }
+    const current = getNode(id);
+    if (!current) { toast("节点不存在或已被删除", "error"); return; }
+    const scope = currentScope();
+    const binding = pendingBindingNode === id ? {
+      ...scope, node_id: id, agent_id: $("insNodePrimaryAgent")?.value || "",
+      service_id: $("insNodeService")?.value || "",
+    } : null;
+    const n = structuredClone(current);
     const layoutPos = nodeCoords(n);
     n.name = String((($("insNodeName") || {}).value || n.name || n.id || "")).trim() || n.id;
     n.role = ($("insNodeRole") && $("insNodeRole").value) || n.role;
@@ -15,10 +34,10 @@
     const card = $("nodeInspectorCard");
     const nodesLayout = card && card.getAttribute("data-inspector-layout") === "nodes";
     if (nodesLayout) {
-      n.group = String(($("insNodeOwner") || {}).value || n.group || "");
+      n.group = String($("insNodeOwner")?.value ?? n.group ?? "").trim();
       if ($("insNodeOwnerDisplay")) n.owner = String($("insNodeOwnerDisplay").value || n.owner || "运维团队");
     }
-    n.desc = ($("insNodeDesc") && $("insNodeDesc").value) || n.desc;
+    if ($("insNodeDesc")) n.desc = $("insNodeDesc").value;
     if ($("insNodeNotes")) n.notes = String($("insNodeNotes").value || "").trim();
     n.tags = String(($("insNodeTags") || {}).value || "").split(",").map((x) => x.trim()).filter(Boolean);
     const colorRaw = String(($("insNodeColor") && $("insNodeColor").value) || "").trim();
@@ -47,6 +66,8 @@
       role: n.role,
       kind: n.kind,
       desc: n.desc,
+      group: n.group,
+      notes: n.notes,
       bizStatus: n.bizStatus,
       owner: n.owner,
       x: layoutPos.x,
@@ -59,51 +80,33 @@
       patch.daemon_start_cmd = n.daemon_start_cmd || "";
       patch.daemon_stop_cmd = n.daemon_stop_cmd || "";
     }
-    const nodeRes = await OpsApi.updateNode(Object.assign(currentScope(), { node_id: id, patch }));
-    if (!nodeRes || nodeRes.ok === false) {
-      toast((nodeRes && (nodeRes.message || nodeRes.error)) || "保存节点失败", "error");
+    const nodeRes = await OpsApi.updateNode({ ...scope, node_id: id, patch });
+    if (queryStringForScope(scope) !== queryStringForScope()) return;
+    if (!nodeRes?.ok || !mergeServerNode(id, nodeRes.topology?.nodes)) {
+      toast(nodeRes?.message || nodeRes?.error || "保存节点失败", "error");
       appendJsonDetail("节点保存失败 " + id, nodeRes || {});
       return;
     }
-    if (nodeRes.topology && nodeRes.topology.nodes) {
-      mergeServerNode(id, nodeRes.topology.nodes);
-    } else {
-      const hit = getNode(id);
-      if (hit) {
-        hit.name = n.name;
-        hit.role = n.role;
-        hit.kind = n.kind;
-        hit.desc = n.desc;
-        hit.bizStatus = n.bizStatus;
-        hit.owner = n.owner;
-        hit.tags = n.tags;
-        hit.ui = patch.ui;
-      }
-    }
-
-    const aid = String((($("insNodePrimaryAgentBasic") && $("insNodePrimaryAgentBasic").value) || ($("insNodePrimaryAgent") && $("insNodePrimaryAgent").value) || ""));
-    const serviceId = String(($("insNodeService") || {}).value || "").trim();
-    let bindRes;
-    if (serviceId && OpsApi.bindNodeService) {
-      bindRes = await OpsApi.bindNodeService(Object.assign(currentScope(), { node_id: id, agent_id: aid, service_id: serviceId }));
-    } else {
-      bindRes = await OpsApi.bindNodeAgent(Object.assign(currentScope(), { node_id: id, agent_id: aid }));
-    }
-    if (!bindRes || bindRes.ok === false) {
-      toast((bindRes && (bindRes.message || bindRes.error)) || "绑定失败", "error");
-      appendJsonDetail("节点绑定失败 " + id, bindRes || {});
-      return;
-    }
-
-    state.nodeBindings = bindRes.bindings || state.nodeBindings;
-    state.serviceBindings = bindRes.service_bindings || state.serviceBindings;
     pushHistory();
-    toast("节点与绑定信息已保存", "ok");
-    logMode("节点保存成功: " + id);
-    logDeployment("节点 " + id + " 属性与绑定已更新", "info");
-    openNodeEditor(id);
     redrawGraph();
     renderRuntimeNodeList();
+    if (binding) {
+      const result = binding.service_id ? await OpsApi.bindNodeService(binding) : await OpsApi.bindNodeAgent(binding);
+      if (queryStringForScope(scope) !== queryStringForScope()) return;
+      if (!result?.ok) {
+        toast("节点属性已保存，绑定失败，请重试", "error");
+        appendJsonDetail("节点绑定失败 " + id, result || {});
+        return;
+      }
+      state.nodeBindings = result.bindings || state.nodeBindings;
+      state.serviceBindings = result.service_bindings || state.serviceBindings;
+      redrawGraph();
+      renderRuntimeNodeList();
+    }
+    toast(binding ? "节点与绑定信息已保存" : "节点属性已保存", "ok");
+    logMode("节点保存成功: " + id);
+    logDeployment("节点 " + id + (binding ? " 属性与绑定已更新" : " 属性已更新"), "info");
+    if (selectedNodeId() === id) openNodeEditor(id);
   }
 
   async function startRemoteForNode(nodeId, launchVisibleConsole) {

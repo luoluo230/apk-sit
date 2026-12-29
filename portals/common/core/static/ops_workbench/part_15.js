@@ -86,7 +86,7 @@
       .forEach((id) => { const el = $(id); if (el) el.disabled = lock; });
     document.querySelectorAll(".topology-color-preset").forEach((btn) => { btn.disabled = lock; });
     ["btnDeleteNode", "btnSaveNode", "btnSaveNodeTools"]
-      .forEach((id) => { const el = $(id); if (el) el.disabled = lock; });
+      .forEach((id) => { const el = $(id); if (el) el.disabled = lock || nodeSavePending; });
   }
 
   // 检测 session 过期

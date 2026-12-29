@@ -59,6 +59,8 @@ jobs:
       # Disposable test state only. Keep account and operations captures out of browser-samples.
       - name: Validate stale action links and approval feedback
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/actions" --actions
+      - name: Check inspector persistence, failed updates and Agent binding
+        run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/inspector" --inspector
       - name: Check topology templates, copies and pagination
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/manager" --manager
       - name: Check scoped diagnostics, alert isolation and CSV

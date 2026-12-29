@@ -159,6 +159,18 @@ def capture_workspace(page, out, state):
             assert abs(card["y"] - .073 * 900) <= 1
             assert abs(width - card["x"] - card["width"] - .012 * width) <= 1
             continue
+        if state == "tools":
+            assert page.locator("#btnSaveNodeTools").is_enabled()
+            assert page.evaluate("""() => {
+              const rect = id => document.getElementById(id).getBoundingClientRect();
+              const actions = [...document.querySelectorAll('.topology-inspector-actions-tools button')];
+              return actions.length === 5 && new Set(actions.map(x=>x.offsetTop)).size === 1
+                && actions.every(x => x.scrollWidth <= x.clientWidth)
+                && rect('insNodeRole').top === rect('insNodeBizStatus').top
+                && rect('insNodeEndpointsBasic').bottom <= rect('inspectorBody').bottom;
+            }"""), (width, "inspector alignment")
+        elif state == "nodes":
+            assert page.is_hidden("#btnSaveNodeTools") and page.is_visible("#btnSaveNode")
         left, canvas, right, log = page.evaluate("""() => [
           '.topology-left-panel','#canvasShell','.topology-right-panel','.topology-log-card'
         ].map(sel => {
@@ -185,7 +197,7 @@ def check_canvas(page, out):
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-diagram-v15'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-diagram-v16'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeSvg .edge-remove").count() == 0
@@ -482,6 +494,9 @@ def check_access(browser, base, password, *, canvas_ui=True):
             tab.locator('[data-topology-left-tab="mode"]').click()
             tab.locator('[data-mode-value="edit"]').click()
             assert tab.locator("#toolSave").is_enabled() == (name == "editor")
+            tab.locator('[data-topology-left-tab="tools"]').click()
+            tab.locator('[data-graph-node="game-01"]').click()
+            assert tab.locator("#btnSaveNodeTools").is_enabled() == (name == "editor")
         write = tab.request.post(base + API + "topology/workbench-mode",
                                  data={**scope, "workbench_mode": "edit"})
         print(name, "read", read.status, "write", write.status, flush=True)
@@ -518,6 +533,12 @@ def main(out):
                 from ops_diagnostic_cases import check_diagnostics
                 seed_scopes()
                 check_diagnostics(page, base, out)
+                browser.close()
+                return
+            if "--inspector" in sys.argv:
+                from topology_inspector_cases import check_inspector
+                seed_scopes()
+                check_inspector(page, base, out)
                 browser.close()
                 return
             if "--manager" in sys.argv:

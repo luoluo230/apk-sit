@@ -68,6 +68,27 @@
   margin-top: 6px;
 }
 .ops-topology-app .topology-inspector-actions .btn { white-space: nowrap; }
+.ops-topology-app .topology-inspector-card { container-type: inline-size; }
+.ops-topology-app .topology-inspector-card.is-empty #btnSaveNodeTools { display: none; }
+.ops-topology-app #btnSaveNodeTools { align-self: center; flex: none; padding-inline: 8px; color: var(--tw-primary); }
+.ops-topology-app .topology-inspector-head-text { overflow-wrap: anywhere; }
+.ops-topology-app .topology-basic-grid .topology-field-label { margin: 0; }
+.ops-topology-app .topology-basic-grid .topology-field { margin-bottom: 0; }
+.ops-topology-app .topology-tools-agent-inline .topology-field { gap: 6px; }
+.ops-topology-app .topology-tools-agent-inline .topology-copy-field,
+.ops-topology-app .topology-tools-agent-inline .inp { min-width: 0; }
+.ops-topology-app [data-inspector-layout="tools"] #insNodeDesc { height: 56px; min-height: 48px; }
+.ops-topology-app .topology-inspector-actions-nodes { grid-template-columns: repeat(2,minmax(0,1fr)); }
+@container (min-width: 284px) {
+  .ops-topology-app .topology-inspector-actions-tools { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .ops-topology-app .topology-inspector-actions-tools .btn { padding-inline: 1px; }
+  .ops-topology-app .topology-inspector-actions-nodes { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media (min-width: 1400px) {
+  .ops-topology-app[data-left-tab="tools"] .topology-main-grid {
+    grid-template-columns: clamp(168px, 14%, 220px) minmax(0, 1fr) clamp(320px, 25%, 354px);
+  }
+}
 .ops-topology-app ~ #topologyManagerModal .topology-modal-card {
   width: 63vw;
   max-height: 90vh;

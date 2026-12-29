@@ -1693,8 +1693,8 @@
   border-radius: inherit;
   background-color: #ffffff !important;
   background-image:
-    linear-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.04) 1px, transparent 1px) !important;
+    linear-gradient(rgba(70, 104, 152, 0.038) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(70, 104, 152, 0.038) 1px, transparent 1px) !important;
   background-size: 12px 12px !important;
   opacity: 1 !important;
   pointer-events: none;
@@ -1976,7 +1976,7 @@
 }
 
 .ops-topology-app .tw-node .node-title {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--tw-text);
   line-height: 24px;
@@ -1985,7 +1985,7 @@
 .ops-topology-app .tw-node :is(.node-desc, .node-id-line) {
   margin-top: 4px;
   color: var(--tw-muted);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
 }
 
@@ -1999,7 +1999,7 @@
   align-items: center;
   gap: 7px;
   color: var(--tw-muted);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
 }
 
