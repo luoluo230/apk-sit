@@ -107,20 +107,26 @@
     }
   }
 
-  function setFreeze(active) {
-    const reason = prompt(active ? "冻结该项目的全部环境，请输入原因" : "解除该项目全部环境的冻结，说明可选");
-    if (reason === null) return;
-    if (active && !reason.trim()) {
-      $("govFlowMeta").textContent = "请输入冻结原因";
-      return;
-    }
-    return change(() => OpsApi.setChangeFreeze({...state.scope, active, reason: reason.trim()}), "冻结状态已更新");
+  async function setFreeze(active) {
+    const label = active ? "开启冻结" : "解除冻结";
+    const answer = await PortalUI.confirmAction({
+      title: label, action: label, reason: active,
+      message: active ? "冻结后项目所有环境均禁止启动拓扑和执行高风险动作。" : "解除后项目所有环境均可再次执行变更。",
+      details: {"项目": state.projectId, "影响范围": "全部环境"}
+    });
+    if (!answer) return;
+    return change(() => OpsApi.setChangeFreeze({...state.scope, active, reason: answer.reason}), "冻结状态已更新");
   }
 
-  function runFlow(op) {
+  async function runFlow(op) {
     const label = op === "start" ? "启动" : "停止";
-    if (!confirm("确认" + label + " " + state.projectId + " / " + state.envKey + " / " + state.scope.topology_id + "？")) return;
-    return change(() => OpsApi.runtimeFlowControl({...state.scope, op}), label + "请求已提交");
+    const scope = {...state.scope};
+    const answer = await PortalUI.confirmAction({
+      title: label + "拓扑", action: "确认" + label, danger: op === "stop",
+      message: "仅对下列环境的默认拓扑执行操作。",
+      details: {"项目": scope.project_id, "环境": scope.env_key, "拓扑": scope.topology_id}
+    });
+    if (answer) return change(() => OpsApi.runtimeFlowControl({...scope, op}), label + "请求已提交");
   }
 
   async function boot(){

@@ -69,11 +69,16 @@ def check_governance(admin, tabs, base, out):
     check_approval(admin, editor, base, api, topology, node)
     requests = []
     editor.on("request", lambda req: requests.append(req.url) if req.url == freeze else None)
-    editor.once("dialog", lambda prompt: prompt.dismiss())
+    dialog = editor.locator("dialog.p7-confirm")
     editor.click("#btnFreezeOn")
+    assert dialog.get_by_text("全部环境", exact=True).is_visible()
+    dialog.get_by_text("取消", exact=True).click()
     assert not requests and not diagnostics._change_freeze_for_project("canvasqa").get("active")
-    editor.once("dialog", lambda prompt: prompt.accept("隔离冻结检查"))
     editor.click("#btnFreezeOn")
+    confirm = dialog.get_by_role("button", name="开启冻结")
+    assert confirm.is_disabled()
+    dialog.get_by_placeholder("请输入操作原因").fill("隔离冻结检查")
+    confirm.click()
     editor.locator("#btnFreezeOff:enabled").wait_for()
     assert len(requests) == 1 and editor.locator("#btnFlowStart").is_disabled()
     assert not diagnostics._change_freeze_for_project("anotherqa").get("active")
@@ -87,11 +92,14 @@ def check_governance(admin, tabs, base, out):
         editor.set_viewport_size({"width": width, "height": 900})
         assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
     editor.set_viewport_size({"width": 1280, "height": 720})
-    editor.once("dialog", lambda prompt: prompt.accept("验证解除"))
     editor.click("#btnFreezeOff")
+    dialog.get_by_role("button", name="解除冻结").click()
     editor.locator("#btnFreezeOn:enabled").wait_for()
     assert editor.locator("#govWindow .chip.low", has_text="可变更").evaluate("el=>getComputedStyle(el).color") == "rgb(35, 120, 4)"
     assert len(requests) == 2 and not diagnostics._change_freeze_for_project("canvasqa").get("active")
+    editor.click("#btnFlowStart")
+    assert dialog.get_by_text("default-qa", exact=True).is_visible()
+    dialog.get_by_text("取消", exact=True).click()
     print("Dismiss, freeze, readback, denied startup and thaw verified", flush=True)
 
 
