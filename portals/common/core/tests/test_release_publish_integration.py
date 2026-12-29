@@ -95,13 +95,13 @@ class PublishGovernanceTests(unittest.TestCase):
             self.assertIn("审批", str(ctx.exception))
 
     def test_scope_publish_production_blocked_by_default(self):
-        with mock.patch("services.release.storage.find_scope", return_value={"env_key": "production"}):
+        with mock.patch("services.release.storage.find_scope", return_value={"project_id": "p1", "env_key": "production"}):
             with self.assertRaises(ValueError) as ctx:
                 ros.activate_bundle_on_scope("p1", "scope-prod", "bundle-1", "tester")
             self.assertIn("禁止", str(ctx.exception))
 
     def test_scope_publish_requires_release_order_id(self):
-        with mock.patch("services.release.storage.find_scope", return_value={"env_key": "development"}):
+        with mock.patch("services.release.storage.find_scope", return_value={"project_id": "p1", "env_key": "development"}):
             with self.assertRaises(ValueError) as ctx:
                 ros.activate_bundle_on_scope("p1", "scope-dev", "bundle-1", "tester")
             self.assertIn("release_order_id", str(ctx.exception))

@@ -45,6 +45,9 @@
 
   function populate(context, target, versions) {
     if (context.env_key !== target.env_key || context.project_id !== project) throw new Error("交付环境不匹配，请刷新核实");
+    if (target.version_id?.includes("::") && !target.version_id.startsWith(project + "::")) {
+      throw new Error("该版本不属于当前项目，请重新选择版本");
+    }
     const selected = target.version_id && versions.find(row => versionIdsMatch(row.id, target.version_id));
     const v = selected || versions.find(row => vw.normalizedEnv(row) === target.env_key &&
       (!target.channel_id || row.channel_id === target.channel_id) && (!target.platform || row.platform === target.platform) &&
@@ -116,7 +119,8 @@
     } catch (error) {
       if (signal.aborted) return;
       state.ready = false;
-      vw.empty(vw.errorText(error), () => load(target), () => load({...state.scope, version_id: "", version_name: "", version_code: ""}));
+      vw.empty(vw.errorText(error), () => load(target), () =>
+        load({env_key: target.env_key, channel_id: "", platform: "", version_id: "", version_name: "", version_code: ""}));
     }
   }
 
@@ -135,9 +139,21 @@
         options(projectSelect, data.map(row => [row.project_id, row.project_name]), project);
       }
     }).catch(error => vw.report(error));
-    projectSelect.onchange = () => {
-      reset();
-      location.assign(`/admin/projects/${segment(projectSelect.value)}/versions`);
+    projectSelect.onchange = async () => {
+      const next = segment(projectSelect.value);
+      projectSelect.disabled = true;
+      try {
+        const {data} = await get(`/api/projects/${next}/context-options`);
+        const supported = data.environments.map(item => item.env_key);
+        const key = supported.includes(env.value) ? env.value : supported[0];
+        if (!key) throw new Error("目标项目没有可用环境");
+        reset();
+        location.assign(`/admin/projects/${next}/versions?${query({env_key: key})}`);
+      } catch (error) {
+        projectSelect.value = project;
+        projectSelect.disabled = false;
+        if (error.name !== "AbortError") vw.report(error);
+      }
     };
     env.onchange = () => {
       reset();

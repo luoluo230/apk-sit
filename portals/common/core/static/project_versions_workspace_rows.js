@@ -62,7 +62,7 @@
       const offline = /断开连接|离线|offline|connection|unreachable/i.test(raw);
       const title = offline ? "构建节点断开连接" : raw && raw !== "FAILURE" ? raw : "打包失败";
       const hint = offline ? "请检查节点连接，再重试打包。" : failure?.retry_hint || "请查看日志，修正后再重试打包。";
-      return [title, `${task ? `任务 #${task}` : "本次打包"}未生成安装包。${hint}`, button("logs", "查看日志"), "retry"];
+      return [title, `${task ? `任务 #${task} ` : "本次打包"}未生成安装包。${hint}`, button("logs", "查看日志"), "retry"];
     }
     if (file) {
       const details = [`VersionCode ${row.version_code}`, file.size_label, plan.owner && `负责人 ${plan.owner}`,
@@ -78,7 +78,7 @@
     const platform = {android: "android", ios: "ios", windows: "windows"}[state.scope.platform];
     const danger = pipe.tone === "danger";
     const symbol = danger || pipe.index === 0 ? icon("warn") : platform
-      ? `<img src="/static/project_ui/svg/file_${platform}.svg" alt="">` : icon("check");
+      ? `<span class="vw-artifact-icon" aria-hidden="true" style="--symbol:url('/static/project_ui/svg/file_${platform}.svg')"></span>` : icon("check");
     const write = ["retry", "edit", "new"].includes(pipe.action);
     const reason = pipe.action === "retry" && vw.root.dataset.canBuild !== "true" ? "无构建权限"
       : write && !canEdit ? "当前账号仅可查看" : write && pipe.readonly ? "归档或失效版本不可操作" : "";

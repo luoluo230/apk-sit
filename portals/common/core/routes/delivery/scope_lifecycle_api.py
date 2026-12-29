@@ -6,7 +6,7 @@ from __future__ import annotations
 from flask import jsonify, request
 
 from models.data import projects_db
-from services.authz import admin_required
+from routes.delivery.project_access import delivery_access
 from services.release.release_order_service import rollback_scope_to_bundle, unpublish_scope
 
 from routes.delivery.helpers import actor as _actor
@@ -14,7 +14,7 @@ from routes.delivery.helpers import actor as _actor
 
 def register_scope_lifecycle_routes(bp) -> None:
     @bp.route("/api/projects/<project_id>/scopes/<scope_id>/rollback", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def scope_rollback_api(project_id: str, scope_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -32,7 +32,7 @@ def register_scope_lifecycle_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/scopes/<scope_id>/unpublish", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def scope_unpublish_api(project_id: str, scope_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404

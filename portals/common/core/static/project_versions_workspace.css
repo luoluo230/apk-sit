@@ -9,8 +9,12 @@
 .version-workspace :is(select,.vw-select,input:not([type=checkbox]),textarea) { font:14px/22px var(--font-family); color:var(--color-text); background:white; min-height:var(--control-height); border:1px solid #ced9eb; padding:0 12px; border-radius:8px }
 .version-workspace .pm-page-head { margin:0; line-height:normal }
 .vw-project { display:flex; position:relative; width:200px }
-.vw-project img { width:26px; position:absolute; top:7px; left:12px; pointer-events:none }
-.vw-project #vwProject { width:100%; padding-left:48px; font-weight:bold }
+.version-workspace :is(.vw-scope,.vw-project) select {
+  appearance:none; padding-right:36px;
+  background:white url("/static/project_ui/svg/global_chevron_down.svg") no-repeat right 12px center / 16px;
+}
+.vw-project img { width:26px; height:26px; object-fit:cover; border-radius:6px; position:absolute; top:7px; left:12px; pointer-events:none }
+.vw-project #vwProject { width:100%; padding-left:47px; font-weight:bold }
 .vw-panel { padding:19px 23px 23px; border-radius:12px; background:white; border:1px solid var(--color-line); box-shadow:0 3px 10px rgb(32 52 92 / 6%) }
 .vw-scope { display:flex; align-items:center; gap:28px; min-height:96px; padding-block:16px }
 .vw-scope strong { font-size:16px; margin-right:12px }
@@ -25,8 +29,10 @@
 .vw-select span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .vw-select::after { content:""; width:6px; height:6px; transform:rotate(45deg); border:solid var(--color-muted); border-width:0 1px 1px 0; margin:0 4px 4px 8px }
 .vw-history { min-height:232px; padding-bottom:14px }
-.vw-history table { width:100%; border-collapse:collapse; table-layout:fixed; margin-top:12px; text-align:left; color:#394e70; overflow-wrap:anywhere }
-.vw-history th { height:40px; background:var(--color-bg); padding:0 }
+.vw-history table { width:100%; border-collapse:collapse; table-layout:fixed; margin-top:12px; text-align:left; color:#41516b; overflow-wrap:anywhere }
+.vw-history th { height:40px; background:#f5f7fb; padding:0 }
+.vw-history th:first-child { border-radius:6px 0 0 6px }
+.vw-history th:last-child { border-radius:0 6px 6px 0 }
 .vw-history th:nth-child(1) { width:13.14% }
 .vw-history th:nth-child(2) { width:15.69% }
 .vw-history th:nth-child(3) { width:17.15% }
@@ -35,8 +41,12 @@
 .vw-history th:nth-child(6) { width:15.33% }
 .vw-history td { padding:0; height:52px }
 .vw-history tr+tr { border-top:1px solid var(--color-line) }
-.vw-history td i { display:block; width:min(68px,80%); height:14px; background:#e9edf5; border-radius:8px }
-.vw-history td:nth-child(3) i, .vw-history td:nth-child(4) i { width:65% }
+.vw-history td i { display:block; width:min(var(--bar-width,68px),90%); height:14px; background:#e9edf4; border-radius:6px }
+.vw-history td:nth-child(1) { --bar-width:74px }
+.vw-history td:nth-child(3) { --bar-width:116px }
+.vw-history td:nth-child(4) { --bar-width:152px }
+.vw-history td:nth-child(6) { --bar-width:76px }
+.vw-history td:nth-child(7) { --bar-width:52px }
 #vwDialog { max-height:90dvh; overflow:auto; overflow-wrap:anywhere }
 #vwDialog.vw-wide { width:min(920px,94vw) }
 #vwDialog pre { white-space:pre-wrap; max-height:48dvh; overflow:auto }

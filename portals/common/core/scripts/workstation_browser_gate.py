@@ -14,6 +14,8 @@ from threading import Thread
 
 from werkzeug.serving import make_server
 
+from pipeline_browser_cases import check_pipeline_layout
+
 CORE = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 
@@ -30,6 +32,7 @@ def isolated_site(root, password):
 
     config.DATA_DIR = str(root)
     config.Config.APK_DIR = str(root / "apk")
+    config.Config.JENKINS_INSTANCES_DIR = str(root / "jenkins_instances")
     config.load_dotenv = lambda *args, **kwargs: None
     from models import db
     from repositories.registry import _db
@@ -250,8 +253,8 @@ def check_split_assets(page, base):
     report = {}
     for path, required in (
         ("/admin/projects", "project_list.js"),
-        ("/admin/projects/nightbay/versions?env_key=development", "project_versions_workspace.js"),
-        ("/admin/projects/nightbay/agent-detail?env_key=development&agent_id=isolated", "ops_platform_agent_detail.js"),
+        ("/admin/projects/nightbay/versions?env_key=production", "project_versions_workspace.js"),
+        ("/admin/projects/nightbay/agent-detail?env_key=production&agent_id=isolated", "ops_platform_agent_detail.js"),
     ):
         response = page.request.get(base + path, max_redirects=0)
         assert response.status == 200, (path, response.status)
@@ -367,6 +370,7 @@ def check_projects(page, base, ids):
     page.locator("#obNext").click()
     page.locator('[name=mode][value=topology]').check()
     assert page.locator("#obCapacity").is_hidden()
+    page.locator("[name=env]").select_option("production")
     for _ in range(2):
         page.locator("#obNext").click()
     with page.expect_response("**/api/admin/projects/onboard") as conflict:
@@ -374,6 +378,9 @@ def check_projects(page, base, ids):
     assert conflict.value.status == 409
     page.wait_for_selector("[name=pid]:focus")
     page.locator("[name=pid]").fill("nightbay")
+    with page.expect_response("**/admin/projects/upload-icon") as uploaded_icon:
+        page.locator("#obFile").set_input_files(CORE / "static/project_list_3.webp")
+    assert uploaded_icon.value.ok
     for _ in range(3):
         page.locator("#obNext").click()
     page.locator("#obCreate").click()
@@ -384,11 +391,14 @@ def check_projects(page, base, ids):
 
 
 def check_pipeline(page, base):
-    endpoint = base + "/admin/projects/nightbay/versions?env_key=development&channel_id=1001&platform=android"
+    endpoint = base + "/admin/projects/nightbay/versions?env_key=production&channel_id=1001&platform=android"
     if OUT:
         def capture_loading(route):
             page.screenshot(path=OUT / "02-pipeline-loading.png")
-            route.continue_()
+            try:
+                check_pipeline_layout(page, OUT, "loading")
+            finally:
+                route.continue_()
 
         page.route("**/version-groups?**", capture_loading, times=1)
     assert page.goto(endpoint).ok
@@ -414,10 +424,15 @@ def check_pipeline(page, base):
     page.locator('#vwDialog [type="submit"]').click()
     page.locator('#vwDialog [name="owner"]').fill("林遥")
     page.locator('#vwDialog [name="reason"]').fill("验证发版信息保存")
-    with page.expect_response(lambda r: r.request.method == "PATCH" and "/release-orders/" in r.url,
-                              timeout=30000) as changed:
+    page.locator('#vwDialog [name="release_description"]').fill("隔离环境内验收")
+    page.locator('#vwDialog [name="release_window"]').fill("2026-12-29T10:00")
+    from pipeline_browser_cases import check_missing_baseline
+
+    check_missing_baseline(page)
+    with page.expect_response(lambda r: (r.request.method == "PATCH" and "/release-orders/" in r.url)
+                              or ("/ensure-release-order" in r.url and not r.ok), timeout=31000) as changed:
         page.locator('#vwDialog [type="submit"]').click()
-    assert changed.value.ok, changed.value.status
+    assert changed.value.ok, (changed.value.status, changed.value.text()[:350])
     wait_pipeline(page, ".vw-release")
     check_pipeline_states(page, base)
 
@@ -442,9 +457,17 @@ def check_pipeline_states(page, base):
     orders = list_release_orders("nightbay", sync_builds=False)
     assert len(orders) == 1 and orders[0]["reason"] == "验证发版信息保存"
     order = orders[0]
+    assert order["payload"]["rollback_baseline_bundle_id"] == "gate-previous"
     oid = order["release_order_id"]
     rows = versions_repo.list_versions("nightbay")
     row = next(item for item in rows if str(item["version_code"]) == "25001")
+    from pipeline_browser_cases import archive_build, check_history
+
+    previous = {**row, "id": "nightbay::e0240000", "version_code": "25000"}
+    rows.append(previous)
+    versions_repo.save_versions("nightbay", rows)
+    archive_build(previous, 8419, "SUCCESS", "12:21", 473)
+    archive_build(row, 8421, "FAILURE", "13:52", 137)
     # Exercise the real state machine against isolated fixture data. Never submit a Jenkins job.
     _transition("nightbay", oid, "林遥", "building", "build_requested")
     _transition("nightbay", oid, "林遥", "build_failed", "build_failed",
@@ -453,13 +476,19 @@ def check_pipeline_states(page, base):
     wait_pipeline(page, '[data-do="retry"]')
     if OUT:
         page.screenshot(path=OUT / "02-pipeline-retry.png")
+    check_pipeline_layout(page, OUT, "retry")
+    check_history(page)
     page.locator('[data-do="retry"]').click()
     page.locator("dialog[open] [type=checkbox]").wait_for()
     page.keyboard.press("Escape")
     assert list_release_orders("nightbay", sync_builds=False)[0]["status"] == "build_failed"
     path = Path(Config.APK_DIR) / "nightbay-1.3.0-25001.apk"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"browser-gate isolated download fixture")
+    # Sparse transport fixture only. This file cannot be installed.
+    with path.open("wb") as output:
+        output.write(b"browser-gate isolated download fixture")
+        output.truncate(round(186.4 * 1024 * 1024))
+    archive_build(row, 8422, "SUCCESS", "14:08", 523)
     row.update(apk_path=path.name, apk_status="found", apk_download={"build_number": 8422})
     versions_repo.save_versions("nightbay", rows)
     _transition("nightbay", oid, "林遥", "artifacts_ready", "artifacts_ready")
@@ -468,12 +497,16 @@ def check_pipeline_states(page, base):
     assert page.locator('[data-do="accept"]').count(), page.locator("#versionGroups").inner_text()
     if OUT:
         page.screenshot(path=OUT / "02-pipeline-acceptance.png")
+    check_pipeline_layout(page, OUT, "acceptance")
     page.locator('[data-do="accept"]').click()
     page.locator('[name=note]').fill("浏览器验收写回测试")
     page.locator('[data-do="passed"]').click()
     wait_pipeline(page, '[data-do="release"]')
     updated = versions_repo.list_versions("nightbay")
     assert any(item.get("client_acceptance", {}).get("status") == "passed" for item in updated)
+    from pipeline_browser_cases import check_deep_links
+
+    check_deep_links(page, base, row, path)
 
 
 def check_components(page):

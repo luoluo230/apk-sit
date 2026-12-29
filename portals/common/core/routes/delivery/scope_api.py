@@ -6,7 +6,7 @@ from __future__ import annotations
 from flask import jsonify, request
 
 from data.platforms import list_platform_catalog
-from models.data import can_edit_project, can_view_project, projects_db
+from models.data import can_view_project, projects_db
 from services.admin import project_env_service, project_service
 from services.authz import admin_required
 from services.ops.environment_runtime_service import build_environment_runtime_overview
@@ -21,11 +21,12 @@ from services.release.release_order_service import (
 from services.release.release_policy_service import release_order_form_context
 
 from routes.delivery.helpers import actor as _actor
+from routes.delivery.project_access import delivery_access
 
 
 def register_scope_routes(bp) -> None:
     @bp.route("/api/projects/<project_id>/environments/<env_key>/runtime-overview")
-    @admin_required("projects")
+    @delivery_access
     def environment_runtime_overview_api(project_id: str, env_key: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -50,7 +51,7 @@ def register_scope_routes(bp) -> None:
         return jsonify({"ok": True, "data": data})
 
     @bp.route("/api/projects/<project_id>/environments/<env_key>")
-    @admin_required("projects")
+    @delivery_access
     def environment_detail_api(project_id: str, env_key: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -87,7 +88,7 @@ def register_scope_routes(bp) -> None:
         ]})
 
     @bp.route("/api/projects/<project_id>/release-order-form-context")
-    @admin_required("projects")
+    @delivery_access
     def release_order_form_context_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -101,7 +102,7 @@ def register_scope_routes(bp) -> None:
         return jsonify({"ok": True, "data": ctx})
 
     @bp.route("/api/projects/<project_id>/context-options")
-    @admin_required("projects")
+    @delivery_access
     def project_context_options_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -111,7 +112,7 @@ def register_scope_routes(bp) -> None:
         })
 
     @bp.route("/api/projects/<project_id>/overview")
-    @admin_required("projects")
+    @delivery_access
     def project_overview_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -122,7 +123,7 @@ def register_scope_routes(bp) -> None:
         return jsonify({"ok": True, "data": project_overview(project_id, filters)})
 
     @bp.route("/api/projects/<project_id>/activities")
-    @admin_required("projects")
+    @delivery_access
     def project_activities_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -142,8 +143,6 @@ def register_scope_routes(bp) -> None:
     def _project_channel_mutation(project_id: str, action: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
-        if not can_edit_project(project_id, _actor()):
-            return jsonify({"ok": False, "error": "无权限"}), 403
         data = request.get_json(silent=True) or {}
         cid = (data.get("channel_id") or data.get("channel") or "").strip()
         handlers = {
@@ -156,30 +155,28 @@ def register_scope_routes(bp) -> None:
         return jsonify(payload), status
 
     @bp.route("/api/projects/<project_id>/channels/add", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_channel_add_api(project_id: str):
         return _project_channel_mutation(project_id, "add")
 
     @bp.route("/api/projects/<project_id>/channels/remove", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_channel_remove_api(project_id: str):
         return _project_channel_mutation(project_id, "remove")
 
     @bp.route("/api/projects/<project_id>/channels/disable", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_channel_disable_api(project_id: str):
         return _project_channel_mutation(project_id, "disable")
 
     @bp.route("/api/projects/<project_id>/channels/enable", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_channel_enable_api(project_id: str):
         return _project_channel_mutation(project_id, "enable")
 
     def _project_platform_mutation(project_id: str, action: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
-        if not can_edit_project(project_id, _actor()):
-            return jsonify({"ok": False, "error": "无权限"}), 403
         data = request.get_json(silent=True) or {}
         pid = (data.get("platform_id") or data.get("platform") or "").strip().lower()
         handlers = {
@@ -192,47 +189,43 @@ def register_scope_routes(bp) -> None:
         return jsonify(payload), status
 
     @bp.route("/api/projects/<project_id>/platforms/add", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_platform_add_api(project_id: str):
         return _project_platform_mutation(project_id, "add")
 
     @bp.route("/api/projects/<project_id>/platforms/remove", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_platform_remove_api(project_id: str):
         return _project_platform_mutation(project_id, "remove")
 
     @bp.route("/api/projects/<project_id>/platforms/disable", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_platform_disable_api(project_id: str):
         return _project_platform_mutation(project_id, "disable")
 
     @bp.route("/api/projects/<project_id>/platforms/enable", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_platform_enable_api(project_id: str):
         return _project_platform_mutation(project_id, "enable")
 
     @bp.route("/api/projects/<project_id>/environments", methods=["GET", "POST"])
-    @admin_required("projects")
+    @delivery_access
     def project_environments_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
         if request.method == "GET":
             payload, status = project_env_service.list_environments(project_id)
             return jsonify(payload), status
-        if not can_edit_project(project_id, _actor()):
-            return jsonify({"ok": False, "error": "无权限"}), 403
         payload, status = project_env_service.add_environment(
             project_id, request.get_json(silent=True) or {}
         )
         return jsonify(payload), status
 
     @bp.route("/api/projects/<project_id>/environments/<env_key>", methods=["PATCH", "DELETE"])
-    @admin_required("projects")
+    @delivery_access
     def project_environment_api(project_id: str, env_key: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
-        if not can_edit_project(project_id, _actor()):
-            return jsonify({"ok": False, "error": "无权限"}), 403
         if request.method == "PATCH":
             payload, status = project_env_service.update_environment(
                 project_id, env_key, request.get_json(silent=True) or {}
@@ -242,25 +235,27 @@ def register_scope_routes(bp) -> None:
         return jsonify(payload), status
 
     @bp.route("/api/projects/<project_id>/environments/<env_key>/delivery-scope", methods=["GET", "PATCH"])
-    @admin_required("projects")
+    @delivery_access
     def project_environment_delivery_scope_api(project_id: str, env_key: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
         if request.method == "GET":
             payload, status = project_env_service.get_delivery_scope(project_id, env_key)
             return jsonify(payload), status
-        if not can_edit_project(project_id, _actor()):
-            return jsonify({"ok": False, "error": "无权限"}), 403
         payload, status = project_env_service.update_delivery_scope(
             project_id, env_key, request.get_json(silent=True) or {}
         )
         return jsonify(payload), status
 
     @bp.route("/api/projects/<project_id>/scopes/<scope_id>/publishable-bundles")
-    @admin_required("projects")
+    @delivery_access
     def scope_publishable_bundles_api(project_id: str, scope_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
+        from services.release.storage import find_scope
+
+        if (find_scope(scope_id) or {}).get("project_id") != project_id:
+            return jsonify({"ok": False, "error": "交付线不存在"}), 404
         bundles = list_publishable_bundles(
             scope_id,
             platform=str(request.args.get("platform") or "").strip().lower(),
@@ -268,7 +263,7 @@ def register_scope_routes(bp) -> None:
         return jsonify({"ok": True, "data": bundles})
 
     @bp.route("/api/projects/<project_id>/scopes/<scope_id>/publish-bundle", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def scope_publish_bundle_api(project_id: str, scope_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404

@@ -1,4 +1,4 @@
-{% set pipeline_version = '20261229-pipe2' %}
+{% set pipeline_version = '20261229-pipe3' %}
 <link rel="stylesheet" href="/static/project_versions_workspace.css?v={{ pipeline_version }}">
 <link rel="stylesheet" href="/static/version_group_pipeline.css?v={{ pipeline_version }}">
 <section class="version-workspace" data-versions-workspace data-project-id="{{ project_id }}"
@@ -8,7 +8,7 @@
   <header class="pm-page-head">
     <h1>版本与管线</h1>
     <label class="vw-project">
-      <img src="/static/project_ui/svg/nav_project_overview.svg" alt="">
+      <img src="{{ project_icon or '/static/project_ui/svg/nav_project_overview.svg' }}" alt="">
       <select id="vwProject" aria-label="切换项目"><option value="{{ project_id }}">{{ project_id }}</option></select>
     </label>
   </header>

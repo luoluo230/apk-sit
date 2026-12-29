@@ -313,3 +313,72 @@ def test_channel_crud_roundtrip(login):
     assert client.delete(base + "/delete/review_x").status_code == 200
     assert client.delete(base + "/delete/review_x").status_code == 404
     assert read() == original
+
+
+def test_delivery_context_and_scope_ownership(login):
+    from services.release.scope_resolver import resolve_scope
+
+    outsider = login("outside")
+    for path in ("context-options", "release-order-form-context", "overview", "activities", "environments",
+                 "environments/production", "environments/production/runtime-overview",
+                 "environments/production/delivery-scope"):
+        assert outsider.get("/api/projects/topo/" + path).status_code == 403, path
+    owner = login("manager")
+    scope = resolve_scope("private", "development", "1001", platform="android")
+    base = "/api/projects/topo/scopes/" + scope["scope_id"]
+    assert owner.get(base + "/publishable-bundles").status_code == 404
+    for action in ("publish-bundle", "rollback", "unpublish"):
+        path = f"{base}/{action}"
+        assert login("reader").post(path, json={}).status_code == 403
+        response = owner.post(path, json={"bundle_id": "missing"})
+        assert response.status_code == 400 and "不属于当前项目" in response.json["error"]
+
+
+def test_project_build_history_scope(login, tmp_path, monkeypatch):
+    from services import build_history_service as history
+
+    records = [
+        dict(instance_id="gate", project_id=pid, version_id=vid, build_number=bn)
+        for pid, vid, bn in (("topo", "same", 11), ("private", "same", 12), ("topo", "legacy", 13))
+    ]
+    monkeypatch.setattr(history, "_load_records", lambda: records)
+    monkeypatch.setattr(history.jm, "get_instance_by_id", lambda iid: {"name": "test"})
+    monkeypatch.setattr(history.jm, "get_jenkins_url_for_instance", lambda **kw: None)
+    monkeypatch.setattr(history.jm, "get_builds_dir_for_instance", lambda **kw: str(tmp_path))
+    for record in records:
+        folder = tmp_path / str(record["build_number"])
+        folder.mkdir()
+        (folder / "build.xml").write_text("<build><result>FAILURE</result></build>")
+        (folder / "log").write_text(record["project_id"])
+    project = "/api/build/history-by-project?project_id="
+    version = "/api/build/history-by-version?version_id="
+    detail = "/api/build/11/detail?instance_id=gate"
+    from data.repositories.user_repository import get_user_repository
+
+    users = get_user_repository().data
+    monkeypatch.setitem(users, "outside", {**users["outside"], "allowed_scopes": ["build.view", "build.trigger"]})
+    outside = login("outside")
+    for path in (project + "topo", version + "same&project_id=topo", version + "legacy", detail):
+        assert outside.get(path).status_code == 403, path
+    reader = login("reader")
+    assert reader.get(project + "topo").status_code == 200
+    assert reader.get(project + "absent").status_code == 404
+    assert reader.get(version + "same").status_code == 400
+    assert reader.get(version + "legacy").json["latest"]["build_number"] == 13
+    selected = reader.get(version + "same&project_id=topo").json["builds"]
+    assert [row["build_number"] for row in selected] == [11]
+    manager = login("manager")
+    assert manager.get(detail + "&project_id=private&version_id=same").status_code == 404
+    assert manager.get(detail + "&project_id=topo&version_id=other").status_code == 404
+    assert manager.get(detail + "&project_id=topo&version_id=same").json["build"]["log"] == "topo"
+    assert history.build_detail_enriched("gate", 11, "same", "private") is None
+    for path in ("log/11", "11/status"):
+        assert outside.get(f"/api/build/{path}?instance_id=gate").status_code == 403
+    data = {"instance_id": "gate", "build_number": 11, "project_id": "topo"}
+    for path in ("11/stop", "11/finalize-apk", "record/delete", "records/batch-delete"):
+        assert outside.post("/api/build/" + path, json={**data, "items": [data]}).status_code == 403
+    assert outside.delete("/api/build/11?instance_id=gate").status_code == 403
+    assert outside.post("/admin/build/trigger", json={"_project_id": "topo", "_version_id": "same"}).status_code == 403
+    assert reader.post("/api/build/record/delete", json=data).status_code == 403
+    assert not history.delete_build("gate", 11, "same", "private")[0]
+    assert (tmp_path / "11" / "log").read_text() == "topo"

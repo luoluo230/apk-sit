@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
-from flask import abort, jsonify, redirect, render_template, request, session
+from flask import abort, jsonify, redirect, render_template, request
 
 from models.data import (
     can_edit_project,
@@ -94,6 +94,7 @@ def register_routes(bp, *, current_username):
         content = render_template(
             "project_versions_workspace.html",
             project_id=project_id,
+            project_icon=(projects_db.get(project_id) or {}).get("icon"),
             env_key=env_key,
             active_page="versions",
             platform_filter=platform_filter,

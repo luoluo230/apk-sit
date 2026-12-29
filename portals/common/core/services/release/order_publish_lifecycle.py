@@ -401,6 +401,8 @@ def activate_bundle_on_scope(
     from services.release.storage import find_scope
 
     scope_row = find_scope(sid) or {}
+    if scope_row.get("project_id") != project_id:
+        raise ValueError("交付线不属于当前项目")
     env_key = normalize_release_env_key(str(scope_row.get("env_key") or ""), project_id=project_id)
     if env_key == "production" and str(os.environ.get("ALLOW_SCOPE_PUBLISH_PRODUCTION", "")).strip().lower() not in (
         "1",
@@ -463,6 +465,10 @@ def unpublish_scope(project_id: str, scope_id: str, actor: str, *, reason: str =
     sid = str(scope_id or "").strip()
     if not sid:
         raise ValueError("scope_id 必填")
+    from services.release.storage import find_scope
+
+    if (find_scope(sid) or {}).get("project_id") != project_id:
+        raise ValueError("交付线不属于当前项目")
     init_db()
     now = _now_iso()
     with get_cursor() as cur:

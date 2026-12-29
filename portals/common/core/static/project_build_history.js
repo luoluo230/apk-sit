@@ -551,7 +551,7 @@
     try {
       let loaded = [];
       if (scopeVersionId) {
-        const response = await fetch(`/api/build/history-by-version?version_id=${encodeURIComponent(scopeVersionId)}`, { credentials: 'same-origin' });
+        const response = await fetch(`/api/build/history-by-version?project_id=${encodeURIComponent(projectId)}&version_id=${encodeURIComponent(scopeVersionId)}`, { credentials: 'same-origin' });
         const data = await response.json();
         if (!response.ok || data.ok === false) throw new Error(data.error || '构建历史加载失败');
         loaded = (data.builds || []).map((build) => ({

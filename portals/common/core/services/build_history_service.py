@@ -143,16 +143,30 @@ def remove_record(
     return removed, None if removed else "未找到构建记录"
 
 
-def list_records_for_version(version_id: str, instance_id: str = "", limit: int = DEFAULT_VERSION_LIMIT) -> list:
+def list_records_for_version(version_id: str, instance_id: str = "", limit: int = DEFAULT_VERSION_LIMIT, *, project_id: str = "") -> list:
     vid = (version_id or "").strip()
     if not vid:
         return []
     iid = (instance_id or "").strip()
     out = [r for r in _load_records() if (r.get("version_id") or "").strip() == vid]
+    if project_id:
+        out = [r for r in out if r.get("project_id") == project_id]
     if iid:
         out = [r for r in out if (r.get("instance_id") or "").strip() == iid]
     out.sort(key=lambda x: int(x.get("build_number") or 0), reverse=True)
     return out[:limit]
+
+
+def version_project_candidates(version_id: str, instance_id: str) -> set[str]:
+    """Only resolve legacy links without a project when ownership is unambiguous."""
+    from services.release.version_id_utils import resolve_version_row
+
+    owners = {row["project_id"] for row in list_records_for_version(version_id, instance_id, MAX_RECORDS)
+              if row.get("project_id")}
+    for pid, versions in project_versions_db.items():
+        if isinstance(versions, list) and resolve_version_row(str(pid), version_id=version_id, rows=versions):
+            owners.add(str(pid))
+    return owners
 
 
 def list_records_for_project(project_id: str, limit: int = MAX_RECORDS) -> list:
@@ -309,7 +323,10 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
     if not (bdir or iurl):
         return item
     local_meta = _load_local_build_meta(bdir, bn)
-    recent_status = _recent_status_map_for_instance(iid, recent_cache).get(bn) or {}
+    instance = jm.get_instance_by_id(iid) or {}
+    item["instance_name"] = str(instance.get("name") or iid)
+    finished = local_meta.get("result") in {"SUCCESS", "FAILURE", "UNSTABLE", "ABORTED", "NOT_BUILT"}
+    recent_status = {} if finished else _recent_status_map_for_instance(iid, recent_cache).get(bn) or {}
     status = str(local_meta.get("result") or recent_status.get("result") or "").strip().upper()
     is_building = bool(recent_status.get("building"))
     if detail_mode and not (status or is_building):
@@ -317,9 +334,8 @@ def _resolve_build_status(record: dict, recent_cache: Optional[dict] = None, det
         status = (st.get("status") or "").strip().upper()
         is_building = bool(st.get("building"))
     local_exists = bool(bdir and os.path.isdir(os.path.join(bdir, str(bn))))
-    recent_nums = _recent_numbers_for_instance(iid, recent_cache)
     if is_building and status in ("BUILDING", "QUEUED", "UNKNOWN"):
-        if (not local_exists) and (bn not in recent_nums):
+        if not local_exists and bn not in _recent_numbers_for_instance(iid, recent_cache):
             is_building = False
             status = "UNKNOWN"
     item["building"] = is_building
@@ -393,10 +409,10 @@ def _try_finalize_missing_apk(project_id: str, version_id: str, records: list, c
             return
 
 
-def builds_for_version_enriched(version_id: str, instance_id: str = "") -> list:
-    records = list_records_for_version(version_id, instance_id=instance_id)
+def builds_for_version_enriched(version_id: str, instance_id: str = "", *, project_id: str = "") -> list:
+    records = list_records_for_version(version_id, instance_id=instance_id, project_id=project_id)
     cache: dict = {}
-    pid = ""
+    pid = project_id
     meta: dict = {}
     for rec in records:
         pid = (rec.get("project_id") or "").strip()
@@ -445,7 +461,7 @@ def builds_for_version_enriched(version_id: str, instance_id: str = "") -> list:
             pass
     env_key = stage_to_env_key(meta.get("env_key") or meta.get("stage") or "development")
     platform = str(meta.get("platform") or "").strip()
-    channel_id = str(meta.get("channel") or "").strip()
+    channel_id = str(meta.get("channel_id") or meta.get("channel") or "").strip()
     channel = get_channel_by_id(channel_id) or {}
     channel_name = str(channel.get("name") or channel_id or "未配置渠道")
     out = []
@@ -466,7 +482,7 @@ def latest_build_for_version(version_id: str, project_id: str = "", instance_id:
     vid = (version_id or "").strip()
     if not vid:
         return {}
-    builds = builds_for_version_enriched(vid, instance_id=instance_id)
+    builds = builds_for_version_enriched(vid, instance_id=instance_id, project_id=project_id)
     if builds:
         out = dict(builds[0])
         out["match_scope"] = "version"
@@ -602,7 +618,7 @@ def builds_grouped_by_project(project_id: str) -> dict:
         vc = str(meta.get("version_code") or (builds[0].get("version_code") if builds else "") or "").strip()
         if not vc and vid:
             vc = vid[:8]
-        channel_id = (meta.get("channel") or "").strip()
+        channel_id = (meta.get("channel_id") or meta.get("channel") or "").strip()
         channel = get_channel_by_id(channel_id) or {}
         channel_name = str(channel.get("name") or channel_id or "未配置渠道")
         env_key = stage_to_env_key(meta.get("env_key") or meta.get("stage") or "development")
@@ -663,9 +679,8 @@ def build_detail_enriched(
     project_id: str = "",
 ) -> Optional[dict]:
     record = find_record(instance_id, build_number, version_id=version_id, project_id=project_id)
-    if not record and version_id:
-        records = list_records_for_version(version_id, instance_id=instance_id)
-        record = next((r for r in records if int(r.get("build_number") or 0) == int(build_number)), None)
+    if not record and (project_id or version_id):
+        return None
     summary = _resolve_build_status(record or {"instance_id": instance_id, "build_number": build_number}, {}, detail_mode=True)
     if version_id and project_id and not summary.get("version_name"):
         meta = _version_meta(project_id, version_id)
@@ -705,12 +720,18 @@ def delete_build(
     bn = int(build_number)
     if not iid:
         return False, "缺少 Jenkins 实例"
-    record = find_record(iid, bn, version_id=version_id, project_id=project_id)
+    record = find_record(iid, bn)
+    if (project_id and (record or {}).get("project_id") != project_id) or (
+        version_id and (record or {}).get("version_id") != version_id
+    ):
+        return False, "未找到匹配的构建记录"
+    bdir = jm.get_builds_dir_for_instance(instance_id=iid)
+    if not bdir:
+        return False, "构建目录不可用"
     status_row = _resolve_build_status(record or {"instance_id": iid, "build_number": bn})
     if status_row.get("building"):
         return False, "构建进行中，无法删除"
     iurl = jm.get_jenkins_url_for_instance(instance_id=iid)
-    bdir = jm.get_builds_dir_for_instance(instance_id=iid)
     ok_folder, folder_err = jenkins_svc.delete_build_folder(bn, base_url=iurl, builds_dir=bdir)
     if not ok_folder and folder_err and folder_err != "构建不存在":
         return False, folder_err or "删除 Jenkins 构建目录失败"
