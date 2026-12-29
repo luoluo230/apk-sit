@@ -1693,9 +1693,9 @@
   border-radius: inherit;
   background-color: #ffffff !important;
   background-image:
-    linear-gradient(rgba(70, 104, 152, 0.038) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(70, 104, 152, 0.038) 1px, transparent 1px) !important;
-  background-size: 12px 12px !important;
+    linear-gradient(rgba(70, 104, 152, 0.031) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(70, 104, 152, 0.031) 1px, transparent 1px) !important;
+  background-size: 11px 11px !important;
   opacity: 1 !important;
   pointer-events: none;
   overflow: hidden;
@@ -1984,7 +1984,7 @@
 
 .ops-topology-app .tw-node :is(.node-desc, .node-id-line) {
   margin-top: 4px;
-  color: var(--tw-muted);
+  color: #65738b;
   font-size: 14px;
   line-height: 20px;
 }
@@ -1994,7 +1994,7 @@
 }
 
 .ops-topology-app .tw-node .node-status-line {
-  margin: 4px 0 0 30px;
+  margin: 4px 0 0 2px;
   display: flex;
   align-items: center;
   gap: 7px;

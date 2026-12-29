@@ -3,8 +3,8 @@
     if (!svg) return;
     svg.innerHTML = "";
     (state.topology.edges || []).forEach((edge) => {
-      const d = edgePath(edge);
-      if (!d) return;
+      // drawEdgePaths has already computed the route for this frame.
+      if (!getNode(edge.from) || !getNode(edge.to)) return;
       const slots = edgeDecorSlots(edge);
       const txtValue = compactEdgeLabel(edge);
       if (slots && txtValue) {

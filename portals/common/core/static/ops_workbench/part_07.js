@@ -182,6 +182,42 @@
     return { x, y };
   }
 
+  // A pair of converging arrows should not share a final stroke and hide one another.
+  function verticalEntry(edge, target, ax, ay, bx) {
+    if (bx - ax < 90) return null;
+    const incoming = state.topology.edges.filter(other => other.to === edge.to);
+    if (incoming.length !== 2) return null;
+    const other = getNode(incoming.find(item => item !== edge)?.from);
+    if (!other?.ui || other.id === edge.from) return null;
+    const top = Number(target.ui.y);
+    const bottom = top + nodeRenderHeight(target);
+    const otherY = structuredAnchor(other, "out").y;
+    const fromAbove = ay < top - 28 && otherY > bottom + 28;
+    if (!fromAbove && !(ay > bottom + 28 && otherY < top - 28)) return null;
+    const x = Math.round(bx + 4 + Number(target.ui.w || 240) * (fromAbove ? .3 : .2));
+    const y = Math.round(fromAbove ? top - 4 : bottom + 4);
+    for (const n of state.topology.nodes) {
+      if (!n.ui || n.ui.list_only || n.id === edge.from || n.id === edge.to) continue;
+      const left = Number(n.ui.x) - 12, right = left + Number(n.ui.w || 240) + 24;
+      const upper = Number(n.ui.y) - 12, lower = upper + nodeRenderHeight(n) + 24;
+      if (left < x && right > ax && upper < ay && lower > ay) return null;
+      if (left < x && right > x && upper < Math.max(ay, y) && lower > Math.min(ay, y)) return null;
+    }
+    return {x, y};
+  }
+
+  function roundedRoute(points) {
+    let d = "M " + points[0].x + " " + points[0].y;
+    for (let i = 1; i < points.length - 1; i++) {
+      const a = points[i - 1], b = points[i], c = points[i + 1];
+      const radius = Math.min(8, Math.hypot(b.x-a.x, b.y-a.y)/2, Math.hypot(c.x-b.x, c.y-b.y)/2);
+      const near = p => (b.x + Math.sign(p.x-b.x)*radius) + " " + (b.y + Math.sign(p.y-b.y)*radius);
+      d += " L " + near(a) + " Q " + b.x + " " + b.y + " " + near(c);
+    }
+    const end = points[points.length - 1];
+    return d + " L " + end.x + " " + end.y;
+  }
+
   function edgePath(edge) {
     const aNode = getNode(edge.from);
     const bNode = getNode(edge.to);
@@ -197,30 +233,19 @@
     const midX = Math.round((ax + bx) / 2);
     const turnX = bx > ax ? Math.max(ax + minGap, midX) : ax + minGap;
     if (structuredMode()) {
-      const approachGap = 24;
-      const entryX = bx - approachGap;
-      let pathD;
-      if (Math.abs(by - ay) <= 2) {
-        const stopX = bx > ax ? Math.max(ax + 12, Math.min(entryX, bx - 4)) : bx;
-        pathD = "M " + ax + " " + ay + " H " + stopX + " H " + bx;
-        edge.ui = Object.assign({}, edge.ui || {}, {
-          route: [{ x: ax, y: ay }, { x: stopX, y: ay }, { x: bx, y: ay }],
-        });
+      const entry = verticalEntry(edge, bNode, ax, ay, bx);
+      const route = [{x:ax, y:ay}];
+      if (entry) {
+        route.push({x:entry.x, y:ay}, entry);
       } else {
-        let vx = turnX;
-        if (bx > ax) vx = midX;
-        pathD = "M " + ax + " " + ay + " H " + vx + " V " + by + " H " + entryX + " H " + bx;
-        edge.ui = Object.assign({}, edge.ui || {}, {
-          route: [
-            { x: ax, y: ay },
-            { x: vx, y: ay },
-            { x: vx, y: by },
-            { x: entryX, y: by },
-            { x: bx, y: by },
-          ],
-        });
+        if (Math.abs(by - ay) > 2) {
+          const vx = bx > ax ? midX : turnX;
+          route.push({x:vx, y:ay}, {x:vx, y:by});
+        }
+        route.push({x:bx, y:by});
       }
-      return pathD;
+      edge.ui = Object.assign({}, edge.ui, {route});
+      return roundedRoute(route);
     }
     return "M " + ax + " " + ay
       + " H " + turnX
@@ -259,6 +284,13 @@
     if (structuredMode() && route.length >= 2) {
       const first = route[0];
       const last = route[route.length - 1];
+      if (route.length === 3 && route[1].x === last.x) {
+        const x = Math.round((first.x + last.x) / 2);
+        return {
+          delete: {x, y:first.y + gap + deleteR},
+          label: {x, y:first.y - labelH - 4, h:labelH},
+        };
+      }
       if (last.x > first.x && Math.abs(last.y - first.y) >= 50) {
         const x = Math.round((first.x + last.x) / 2);
         const y = Math.round((first.y + last.y) / 2);

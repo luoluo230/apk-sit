@@ -1,6 +1,8 @@
 """Exercise scoped maintenance through the disposable Chrome site only."""
 from urllib.parse import urlsplit
 
+from playwright.sync_api import expect
+
 
 def check_agent_scope(admin, tabs, base, out):
     from services.ops import storage
@@ -60,7 +62,7 @@ def check_agent_scope(admin, tabs, base, out):
             assert tab.locator("#detailEditBtn").is_disabled() and tab.locator("#detailRestartBtn").is_disabled()
             edit = tab.locator('#tab-services [data-service-action="edit"]').first
             assert edit.is_disabled() and edit.evaluate("el => getComputedStyle(el).cursor") == "not-allowed"
-            assert tab.locator("#detailEditBtn").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(238, 242, 247)"
+            expect(tab.locator("#detailEditBtn")).to_have_css("background-color", "rgb(238, 242, 247)", timeout=1500)
             assert tab.locator('#tab-services [data-service-action="logs"]').first.is_enabled()
             tab.screenshot(path=out / "agent-reader.png")
         if name != "editor":

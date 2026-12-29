@@ -197,11 +197,25 @@ def check_canvas(page, out):
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-diagram-v17'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-diagram-v18'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeSvg .edge-remove").count() == 0
     capture_workspace(page, out, "tools")
+    entries = page.evaluate("""() => {
+      const game = document.querySelector('[data-graph-node="game-01"]').getBoundingClientRect();
+      const entries = [];
+      for (const path of document.querySelectorAll('#edgeSvg path.edge')) {
+        if (path.previousElementSibling?.getAttribute('d') !== path.getAttribute('d')) return ['hit mismatch'];
+        const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM());
+        if (end.x <= game.left || end.x >= game.right) continue;
+        if (Math.abs(end.y - game.top) < 6) entries.push('top');
+        if (Math.abs(end.y - game.bottom) < 6) entries.push('bottom');
+      }
+      return entries.sort();
+    }""")
+    assert entries == ["bottom", "top"], entries
+    print("Separated incoming links with matching hit paths", entries, flush=True)
     page.click("#spacingToggle")
     assert page.is_visible("#spacingPanel")
     page.keyboard.press("Escape")
