@@ -121,13 +121,18 @@ def _get_csrf_token():
         return ''
 
 
-def _jenkins_context():
-    """从请求中取 instance_id（body 或 query），返回 (base_url, builds_dir, instance_id)。"""
+def _requested_instance_id():
     instance_id = None
     if request.is_json and request.get_json(silent=True):
         instance_id = (request.get_json() or {}).get('instance_id')
     if instance_id is None:
         instance_id = request.args.get('instance_id', '').strip() or None
+    return str(instance_id or "").strip() or None
+
+
+def _jenkins_context():
+    """A live operation must never resolve an explicit stale ID to the default Jenkins."""
+    instance_id = _requested_instance_id()
     if not instance_id:
         return (None, None, None)
     url = jm.get_jenkins_url_for_instance(instance_id=instance_id)
@@ -319,14 +324,13 @@ def finalize_apk_after_build(build_number):
     """Jenkins SUCCESS 后补做 APK 本地落盘（防止流水线未执行 Step 4c）。"""
     if not has_scope('build.trigger'):
         return jsonify({'ok': False, 'error': '无权限'}), 403
-    data = request.get_json(silent=True) or {}
-    _, _, instance_id = _jenkins_context()
-    instance_id = (data.get('instance_id') or instance_id or '').strip()
+    instance_id = _requested_instance_id()
     if not instance_id:
         return jsonify({'ok': False, 'error': '缺少 instance_id'}), 400
     denial = build_denial(instance_id, build_number, write=True)
     if denial:
         return denial
+    _jenkins_context()
     try:
         from services.apk_artifact_service import finalize_apk_from_jenkins_build
 
@@ -340,13 +344,14 @@ def finalize_apk_after_build(build_number):
 @bp.route('/api/build/<int:build_number>/status')
 @admin_required_any('projects', 'build')
 def build_status(build_number):
-    base_url, builds_dir, instance_id = _jenkins_context()
+    instance_id = _requested_instance_id()
     if not (has_scope('build.view') or has_scope('build.trigger')):
         return jsonify({'error': '无权限查看构建状态'}), 403
     denial = build_denial(instance_id, build_number)
     if denial:
         return denial
     job = recorded_job(instance_id, build_number)
+    base_url = jm.get_jenkins_url_for_instance(instance_id=instance_id)
     builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=job)
     if not builds_dir or not base_url:
         return jsonify(error="构建实例不可用"), 404
@@ -358,15 +363,16 @@ def build_status(build_number):
 @admin_required_any('projects', 'build')
 def build_log(build_number):
     from flask import make_response
-    base_url, builds_dir, instance_id = _jenkins_context()
+    instance_id = _requested_instance_id()
     if not (has_scope('build.view') or has_scope('build.trigger')):
         return make_response('无权限查看构建日志', 403)
     denial = build_denial(instance_id, build_number)
     if denial:
         return denial
     job = recorded_job(instance_id, build_number)
+    base_url = jm.get_jenkins_url_for_instance(instance_id=instance_id)
     builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=job)
-    if not builds_dir:
+    if not builds_dir or not base_url:
         return make_response("构建实例不可用", 404)
     content = jenkins_svc.get_build_log_content(
         build_number, job_name=job,
@@ -384,7 +390,7 @@ def build_log(build_number):
 @bp.route('/api/build/<int:build_number>/detail')
 @admin_required_any('projects', 'build')
 def build_detail(build_number):
-    base_url, builds_dir, instance_id = _jenkins_context()
+    instance_id = _requested_instance_id()
     if not (has_scope('build.view') or has_scope('build.trigger')):
         return jsonify({'error': '无权限查看构建详情'}), 403
     if not instance_id:
@@ -396,7 +402,7 @@ def build_detail(build_number):
     denial = build_denial(instance_id, build_number, project_id)
     if denial:
         return denial
-    if not builds_dir:
+    if not jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=recorded_job(instance_id, build_number)):
         return jsonify({'error': '构建目录不可用'}), 404
     info = build_detail_enriched(instance_id, build_number, version_id=version_id, project_id=project_id)
     if info is None:
@@ -407,7 +413,7 @@ def build_detail(build_number):
 @bp.route('/api/build/<int:build_number>', methods=['DELETE'])
 @admin_required_any('projects', 'build')
 def delete_build_record_route(build_number):
-    base_url, builds_dir, instance_id = _jenkins_context()
+    instance_id = _requested_instance_id()
     if not has_scope('build.trigger'):
         return jsonify({'success': False, 'error': '无权限删除构建记录'}), 403
     if not instance_id:
@@ -428,12 +434,13 @@ def delete_build_record_route(build_number):
 @bp.route('/api/build/<int:build_number>/stop', methods=['POST'])
 @admin_required_any('projects', 'build')
 def stop_build(build_number):
-    base_url, builds_dir, instance_id = _jenkins_context()
+    instance_id = _requested_instance_id()
     if not has_scope('build.trigger'):
         return jsonify({'success': False, 'error': '无权限停止构建'}), 403
     denial = build_denial(instance_id, build_number, write=True)
     if denial:
         return denial
+    base_url, builds_dir, _ = _jenkins_context()
     if not base_url:
         return jsonify(error="构建实例不可用"), 404
     success, err = jenkins_svc.stop_build(build_number, base_url=base_url, builds_dir=builds_dir,

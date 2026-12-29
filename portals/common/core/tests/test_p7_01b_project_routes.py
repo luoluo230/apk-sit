@@ -370,6 +370,9 @@ def test_project_build_history_scope(login, tmp_path, monkeypatch):
     selected = reader.get(version + "same&project_id=topo").json["builds"]
     assert [row["build_number"] for row in selected] == [11]
     manager = login("manager")
+    # Offline archives are readable by the owner. Live actions must not fall back to defaults.
+    assert manager.get("/api/jenkins/status?instance_id=gate").status_code == 404
+    assert manager.get("/api/build/11/status?instance_id=gate").status_code == 404
     assert manager.get(detail + "&project_id=private&version_id=same").status_code == 404
     assert manager.get(detail + "&project_id=topo&version_id=other").status_code == 404
     assert manager.get(detail + "&project_id=topo&version_id=same").json["build"]["log"] == "topo"
