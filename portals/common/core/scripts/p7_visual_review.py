@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageStat
 
 HERE = Path(__file__).resolve().parent
 REFERENCES = HERE.parents[3] / "docs/design_assets/p7"
@@ -31,7 +31,40 @@ def pairs():
             yield folder, name + ".png", actual + ".png"
 
 
-def compare(reference, capture):
+def _starts(length, step):
+    end = max(0, length - step)
+    return [*range(0, end, max(step // 2, 1)), end]
+
+
+def _layout_checks(original, browser, standalone, modal):
+    # The independent BaaS shell has its own navigation. Compare shared panels
+    # at their specified positions, without changing the raw screenshot report.
+    if not standalone:
+        regions = [("全屏", (0, 0, *original.size), 0)]
+    elif modal:
+        regions = [("确认框", (428, 152, 1012, 748), 0),
+                   ("遮罩左侧", (264, 96, 392, 864), -116),
+                   ("遮罩右侧", (1164, 96, 1408, 864), -116)]
+    else:
+        regions = [("独立工作区", (264, 96, 1408, 864), -116)]
+    checks = []
+    for label, (x, y, right, bottom), dx in regions:
+        size = max(1, (right-x)//6), max(1, (bottom-y)//6)
+        target = original.crop((x, y, right, bottom)).resize(size, Image.Resampling.BOX)
+        actual = browser.crop((x+dx, y, right+dx, bottom)).resize(size, Image.Resampling.BOX)
+        r, g, b = ImageChops.difference(target, actual).split()
+        distance = ImageChops.lighter(ImageChops.lighter(r, g), b)
+        mean = ImageStat.Stat(distance).mean[0]
+        worst, wx, wy = max(
+            (ImageStat.Stat(distance.crop((i, j, min(i+16, size[0]), min(j+16, size[1])))).mean[0], i, j)
+            for j in _starts(size[1], 16) for i in _starts(size[0], 16)
+        )
+        checks.append(dict(region=label, mean=round(mean, 3), worst=round(worst, 3),
+                           location=[x+dx+wx*6, y+wy*6], passed=mean <= 3 and worst <= 16))
+    return checks
+
+
+def compare(reference, capture, mode=""):
     result = {}
     for kind, path in (("reference", reference), ("capture", capture)):
         if not path.is_file():
@@ -41,7 +74,9 @@ def compare(reference, capture):
         if original.size != browser.size:
             return {"error": f"尺寸不符 {original.size} / {browser.size}"}
         width, height = original.size
-        r, g, b = ImageChops.difference(original.convert("RGB"), browser.convert("RGB")).split()
+        original, browser = original.convert("RGB"), browser.convert("RGB")
+        result["checks"] = _layout_checks(original, browser, mode == "standalone", reference.name == "03-gm-confirm.png")
+        r, g, b = ImageChops.difference(original, browser).split()
     delta = ImageChops.lighter(ImageChops.lighter(r, g), b)
     hist = delta.histogram()
     regions = {"导航": (0, 0, 232, height), "顶栏": (232, 0, width, 64), "内容": (232, 64, width, height)}
@@ -63,7 +98,7 @@ def review(root):
         ref = REFERENCES / name
         capture = root / folder / actual
         try:
-            metrics = compare(ref, capture)
+            metrics = compare(ref, capture, folder)
             if ref.is_file():
                 shutil.copyfile(ref, dest / name)
         except OSError as error:
@@ -90,7 +125,10 @@ def main():
     print(f"Compared {len(rows)} captures, {len(drift)} with differing pixels, {len(errors)} invalid")
     for error in errors:
         print(error)
-    if errors or (args.require_exact and drift):
+    failures = [(row["mode"], row["name"], c) for row in rows for c in row.get("checks", []) if not c["passed"]]
+    for failure in failures:
+        print("Visual mismatch", *failure)
+    if errors or failures or (args.require_exact and drift):
         return 1
     return 0
 

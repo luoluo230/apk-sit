@@ -288,6 +288,10 @@ def check_projects(page, base, ids):
     page.get_by_text("没有匹配的项目", exact=True).wait_for()
     if OUT:
         page.screenshot(path=OUT / "01-projects-empty.png")
+    page.locator("#plClearQuery").click()
+    assert page.locator(".pl-card").count() == 6
+    assert page.evaluate("document.activeElement.id") == "p01Search"
+    page.locator("#p01Search").fill("未命名新作")
     page.locator("#p01ResetFilters").click()
     page.locator("[data-view=table]").click()
     page.locator("#p01TableBody a").first.wait_for()
@@ -315,6 +319,11 @@ def check_projects(page, base, ids):
     page.locator('[data-project-id="pineyard"]').wait_for()
     page.locator('[data-project-id="starpost"]').wait_for()
     page.locator("#p01New").click()
+    from data.builds import load_jenkins_instances, save_jenkins_instances
+
+    original = load_jenkins_instances()
+    save_jenkins_instances([{"id": "sample-pool", "name": "华东构建池", "port": 8082,
+                             "status": "running", "jobs": ["duskbay-android"]}])
     page.get_by_text("向导创建", exact=True).click()
     page.wait_for_load_state("load")
     page.locator('.ob li[aria-current=step]').wait_for()
@@ -332,6 +341,8 @@ def check_projects(page, base, ids):
         if index == 2:
             page.locator("[name=git]").fill("https://git.example.com/lanyu/duskbay.git")
             page.locator("[name=unity]").fill("E:/games/duskbay")
+            page.locator("[name=instance]").select_option("sample-pool")
+            assert page.locator("[name=job]").input_value() == "duskbay-android"
         for width in (375, 390, 768, 1280, 1440):
             page.set_viewport_size({"width": width, "height": 900})
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), (index, width)
@@ -339,7 +350,14 @@ def check_projects(page, base, ids):
             page.screenshot(path=OUT / f"01-wizard-{index+1}.png")
         if index < 3:
             page.locator("#obNext").click()
+    assert page.locator("#obBuild").is_enabled()
+    assert "duskbay-android" in page.locator(".ob-review").last.inner_text()
+    page.locator("[data-edit='2']").click()
+    page.locator("[name=instance]").select_option("")
+    page.locator("#obNext").click()
     assert page.locator("#obBuild").is_disabled()
+    assert page.locator("#obCreate").is_enabled()
+    save_jenkins_instances(original)
     page.locator("[data-edit='1']").click()
     assert page.locator("[name=tier]:checked").input_value() == "S"
     page.locator("#obNext").click()

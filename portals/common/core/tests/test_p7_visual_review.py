@@ -24,3 +24,19 @@ def test_comparison(tmp_path):
     different = review.compare(day, night)
     assert different["changed"] == sum(different["regions"].values()) > 0
     assert different["max_channel_delta"] > 0 and different["bbox"]
+
+
+def test_tolerate_faint_edges_but_reject_missing_actions_and_wrong_state():
+    from PIL import Image
+
+    blank = Image.new("RGB", (1440, 900), "white")
+    expected = blank.copy()
+    expected.paste("#2059d3", (1176, 752, 1376, 792))
+    near = expected.copy()
+    near.paste("#f6f6f6", (1176, 751, 1376, 752))
+    assert review._layout_checks(expected, near, False, False)[0]["passed"]
+    wrong = expected.copy()
+    wrong.paste("#c9323f", (1176, 752, 1376, 792))
+    for page in (blank, wrong):
+        assert not review._layout_checks(expected, page, False, False)[0]["passed"]
+    assert not review._layout_checks(expected, Image.new("RGB", blank.size, "#e5e5e5"), False, False)[0]["passed"]

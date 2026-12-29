@@ -83,6 +83,7 @@ window.ProjectListView = function (el, cards) {
 
   function render() {
     document.querySelectorAll(".pl-views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
+    el("plClearQuery").hidden = !controls.q.value;
     if (!ready) return;
     const rows = filterRows(), pages = Math.ceil(rows.length / size);
     page = Math.max(1, Math.min(page, pages));
@@ -137,6 +138,11 @@ window.ProjectListView = function (el, cards) {
   controls.q.value = query.get("q") || "";
   for (const c of Object.values(controls)) c.addEventListener(c === controls.q ? "input" : "change", first);
   document.querySelectorAll(".pl-views button").forEach(b => b.onclick = () => { view = b.dataset.view; render(); });
+  el("plClearQuery").onclick = () => {
+    controls.q.value = "";
+    first();
+    controls.q.focus();
+  };
   clear.onclick = () => resetFilters();
   el("p01QuickArchive").onclick = () => resetFilters("已归档");
   return {state, loadProjects, render};

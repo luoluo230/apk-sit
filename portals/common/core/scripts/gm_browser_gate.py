@@ -90,6 +90,13 @@ def exercise(page, base, password, keys, out):
         page.set_viewport_size({"width": width, "height": 900})
         page.screenshot(path=out / f"gm-{width}.png")
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+    if page.locator(".baas-shell-app").count():
+        bar = page.locator(".ops-shell-topbar")
+        assert bar.bounding_box()["height"] == 64
+        assert "云岬来信" in bar.inner_text() and "production" in bar.inner_text()
+        assert bar.locator('[aria-label="BaaS 项目"]').is_visible()
+        assert bar.locator('[data-page-help-open]').is_visible() and bar.locator('[href="/logout"]').is_visible()
+        assert round(page.locator(".gm-scope").bounding_box()["x"]) == 148
     for selector, target in ((".gm-scope", (1144, 152)), (".gm-control", (696, 528)), (".gm-related", (424, 528))):
         box = page.locator(selector).bounding_box()
         assert (round(box["width"]), round(box["height"])) == target, (selector, box)
@@ -224,7 +231,7 @@ def main():
     password = secrets.token_urlsafe()
     with TemporaryDirectory(ignore_cleanup_errors=True) as root, sync_playwright() as pw:
         app, db, keys = site(Path(root), password, "--standalone" in sys.argv)
-        server = make_server("127.0.0.1", 0, app)
+        server = make_server("127.0.0.1", 0, app, threaded=True)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

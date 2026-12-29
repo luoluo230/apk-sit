@@ -22,10 +22,11 @@
     </div>
   </header>
   <div class="pl-toolbar">
-    <label class="pl-search">
+    <div class="pl-search">
       <img src="/static/project_ui/svg/global_search.svg" alt="">
       <input type="search" id="p01Search" placeholder="搜索项目名称或 ID" aria-label="搜索项目名称或 ID" autocomplete="off">
-    </label>
+      <button type="button" id="plClearQuery" aria-label="清空搜索" hidden><img src="/static/project_ui/svg/action_close.svg" alt=""></button>
+    </div>
     <select id="p01FilterStatus" aria-label="状态"></select>
     <select id="p01Platform" aria-label="平台"></select>
     <select id="p01Sort" aria-label="排序">

@@ -24,6 +24,14 @@
 .pl-search:focus-within { outline:2px solid var(--color-primary) }
 .pl-search img, .pl-views img { width:18px; height:18px }
 .pl-search input { padding:0; border:0; outline:0; width:100%; min-width:0; font:inherit; color:inherit }
+.pl-search input::-webkit-search-cancel-button { display:none }
+.pl-search #plClearQuery { flex:none; border:none; padding:0; width:36px; height:36px; margin-right:-9px; background:none; cursor:pointer; border-radius:8px }
+.pl-search #plClearQuery:not([hidden]) { display:grid; place-items:center }
+.pl-search #plClearQuery:hover { background:var(--color-primary-weak) }
+@media(max-width:768px) {
+  .pl .pl-toolbar .pl-search { height:46px }
+  .pl-search #plClearQuery { width:44px; height:44px }
+}
 .pl-search input::placeholder { color:var(--color-muted) }
 .pl-views { display:flex; padding:3px; flex:none }
 .pl-views button, .pl-more { border:0; background:white; border-radius:6px; width:40px; display:grid; place-items:center; color:var(--color-muted) }

@@ -24,7 +24,7 @@
     const rows = [
       [value("game"), "项目 ID：" + value("pid") + "   ·   访问短名：" + (value("slug") || "—")],
       [mode + (baas() ? "   /   " + tier + "（目标 " + limit + " CCU 以内）" : ""), scope.join("   /   ")],
-      [(value("job") || "暂不构建") + "   •   " + value("branch"),
+      [(value("job") || "暂不构建") + "   ·   " + value("branch"),
         "首版 " + value("version") + "   ·   VersionCode " + value("code") + "   ·   " + selected("instance").split(" · ")[0]]
     ];
     form.querySelectorAll(".ob-review").forEach((row,i) => {

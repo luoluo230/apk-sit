@@ -49,7 +49,9 @@ function render() {
   expected.src = "reference/" + row.name;
   actual.src = row.mode + "/" + row.actual;
   const counts = Object.entries(row.regions).map(([name,n]) => name + " " + n.toLocaleString()).join("　");
-  el("stats").textContent = row.size.join(" × ") + "　差异像素 " + row.changed.toLocaleString() + "　" + counts +
+  const scores = row.checks.map(c => c.region + (c.passed ? " 通过" : " 需复核") +
+    "　平均色差 " + c.mean + " / 3　最大局部色差 " + c.worst + " / 16　位置 (" + c.location.join(", ") + ")").join("　");
+  el("stats").textContent = scores + "　" + row.size.join(" × ") + "　原始差异像素 " + row.changed.toLocaleString() + "　" + counts +
     (board.classList.contains("diff") ? "　黑色代表两个像素一致，建议按原尺寸检查。" : "");
 }
 list.onchange = render;
