@@ -7,6 +7,7 @@ import os
 from typing import Any, Dict, List
 
 from models.db import get_cursor, init_db
+from repositories import gray_rollout
 from services.release.env_registry import normalize_release_env_key
 from services.release.order_helpers import _decode, _event, _json, _now_iso
 
@@ -24,6 +25,8 @@ def pause_gray_rollout_for_order(
     reason: str = "",
 ) -> Dict[str, Any]:
     """Hold gray rollout after verify failure or metric incident."""
+    if order.get("project_id") != project_id:
+        return {"ok": False, "reason": "project_mismatch"}
     order_id = str(order.get("release_order_id") or "")
     if not order_id:
         return {"ok": False, "reason": "missing_order_id"}
@@ -40,51 +43,10 @@ def pause_gray_rollout_for_order(
         return {"ok": True, "already_paused": True, "release_order_id": order_id}
     now = _now_iso()
     pause_reason = str(reason or "verify_failed")[:500]
-    init_db()
-    with get_cursor() as cur:
-        bundle_row = cur.execute("SELECT payload FROM release_bundles WHERE bundle_id=?", (bundle_id,)).fetchone()
-        if not bundle_row:
-            return {"ok": False, "reason": "bundle_not_found"}
-        bundle = _decode(bundle_row["payload"], {}) or {}
-        bundle["gray_success_action"] = "hold"
-        bundle["gray_paused_at"] = now
-        bundle["gray_paused_reason"] = pause_reason
-        bundle["gray_paused_by"] = actor
-        bundle["updated_at"] = now
-        cur.execute(
-            "UPDATE release_bundles SET payload=?, updated_at=? WHERE bundle_id=?",
-            (_json(bundle), now, bundle_id),
-        )
-        plan["gray_success_action"] = "hold"
-        plan["gray_paused_at"] = now
-        plan["gray_paused_reason"] = pause_reason
-        cur.execute(
-            "UPDATE release_orders SET payload=?, updated_at=? WHERE project_id=? AND release_order_id=?",
-            (_json(plan), now, project_id, order_id),
-        )
-        _event(
-            cur,
-            order_id,
-            "gray_rollout_paused",
-            actor,
-            str(order.get("status") or "published"),
-            str(order.get("status") or "published"),
-            {"bundle_id": bundle_id, "reason": pause_reason},
-        )
     try:
-        from services.release.gray_metrics_service import append_gray_metrics_snapshot
-
-        pct = int(plan.get("gray_ratio") or plan.get("rollout_percentage") or 0)
-        append_gray_metrics_snapshot(
-            project_id,
-            order_id,
-            rollout_percentage=pct,
-            bootstrap_ok=None,
-            note=f"paused:{pause_reason}",
-            actor=actor,
-        )
-    except Exception:
-        pass
+        gray_rollout.update_active(project_id, order, actor, now, reason=pause_reason)
+    except ValueError as exc:
+        return {"ok": False, "reason": str(exc)}
     try:
         from services.notify.outbound_webhook import EVENT_GRAY_ROLLOUT_PAUSED, notify_release_event
 
@@ -101,6 +63,14 @@ def pause_gray_rollout_for_order(
     except Exception:
         pass
     return {"ok": True, "release_order_id": order_id, "gray_success_action": "hold", "reason": pause_reason}
+
+
+def validate_rollout_ratio(value) -> int:
+    if isinstance(value, str) and value.strip().isascii() and value.strip().isdigit():
+        value = int(value.strip())
+    if type(value) is not int or not 1 <= value <= 100:
+        raise ValueError("目标灰度比例必须为 1 至 100 的整数")
+    return value
 
 
 def expand_gray_rollout(
@@ -136,52 +106,7 @@ def expand_gray_rollout(
     hold_action = str(plan.get("gray_success_action") or "manual").strip().lower()
     if hold_action == "hold":
         raise ValueError("灰度策略为保持当前比例，不可扩大放量")
-    try:
-        ratio = max(1, min(100, int(target_ratio)))
-    except (TypeError, ValueError):
-        ratio = 100
-    now = _now_iso()
-    init_db()
-    with get_cursor() as cur:
-        row = cur.execute("SELECT payload FROM release_bundles WHERE bundle_id=?", (bundle_id,)).fetchone()
-        if not row:
-            raise ValueError("Bundle 不存在")
-        bundle = _decode(row["payload"], {}) or {}
-        client = dict(bundle.get("client") or {})
-        client["rollout_percentage"] = ratio
-        bundle["client"] = client
-        bundle["rollout_percentage"] = ratio
-        bundle["gray_ratio"] = str(ratio)
-        bundle["gray_status"] = "full" if ratio >= 100 else "active"
-        bundle["gray_expanded_at"] = now
-        bundle["gray_expanded_by"] = actor
-        bundle["updated_at"] = now
-        cur.execute(
-            "UPDATE release_bundles SET payload=?, updated_at=? WHERE bundle_id=?",
-            (_json(bundle), now, bundle_id),
-        )
-        plan = dict(order.get("payload") or {})
-        plan["gray_ratio"] = str(ratio)
-        if ratio >= 100:
-            plan["release_strategy"] = "standard"
-        cur.execute(
-            "UPDATE release_orders SET payload=?, updated_at=? WHERE project_id=? AND release_order_id=?",
-            (_json(plan), now, project_id, order_id),
-        )
-        _event(cur, order_id, "gray_expanded", actor, "published", "published", {"bundle_id": bundle_id, "rollout_percentage": ratio})
-    try:
-        from services.release.gray_metrics_service import append_gray_metrics_snapshot
-
-        append_gray_metrics_snapshot(
-            project_id,
-            order_id,
-            rollout_percentage=ratio,
-            bootstrap_ok=None,
-            note="expanded",
-            actor=actor,
-        )
-    except Exception:
-        pass
+    gray_rollout.update_active(project_id, order, actor, _now_iso(), ratio=validate_rollout_ratio(target_ratio))
     return _order_crud().get_release_order(project_id, order_id)
 
 

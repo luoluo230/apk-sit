@@ -330,3 +330,77 @@ def test_nested_savepoint_boundaries(registry):
     finally:
         with get_cursor() as cur:
             cur.execute("DELETE FROM baas_wallets WHERE service_id=?", (sid,))
+
+
+def test_gray_rollout_transaction(registry, monkeypatch):
+    import json
+    from models.db import get_cursor
+    from repositories import gray_rollout, release_orders
+    from services.notify import outbound_webhook
+    from services.release import order_publish_lifecycle as lifecycle
+    from services.release.order_crud import get_release_order
+    from services.release.storage import _upsert_bundle, upsert_scope
+
+    _, pid = registry
+    oid, bid, sid = "order-" + pid, "bundle-" + pid, "scope-" + pid
+    now = "2026-12-28T13:30:00"
+    plan = {"release_strategy": "gray", "gray_ratio": "10", "gray_success_action": "manual"}
+    scope = dict(project_id=pid, scope_id=sid, env_key="testing", channel_id="qa", platform="android")
+    monkeypatch.setattr(outbound_webhook, "notify_release_event", lambda *args: None)
+
+    def bundle():
+        with get_cursor() as cur:
+            row = cur.execute("SELECT payload FROM release_bundles WHERE bundle_id=?", (bid,)).fetchone()
+            return json.loads(row["payload"])
+
+    def fail_audit(*args):
+        raise RuntimeError("audit refused")
+
+    try:
+        upsert_scope({**scope, "active_bundle_id": bid})
+        release_orders.insert(order_id=oid, project_id=pid, env_key="testing", channel_id="qa",
+                              platform="android", version={"id": "v"}, scope=scope, binding={},
+                              status="published", reason="test", record_payload=plan, actor="qa", now=now)
+        with get_cursor() as cur:
+            cur.execute("UPDATE release_orders SET bundle_id=? WHERE release_order_id=?", (bid, oid))
+            _upsert_bundle(cur, {**scope, **plan, "release_order_id": oid, "bundle_id": bid,
+                                 "publish_status": "published", "client": {"rollout_percentage": 10}})
+        old = get_release_order(pid, oid, include_details=False)
+        with monkeypatch.context() as patch:
+            patch.setattr(gray_rollout, "append_event", fail_audit)
+            with pytest.raises(RuntimeError, match="audit refused"):
+                lifecycle.expand_gray_rollout(pid, oid, "qa", target_ratio=30)
+        assert bundle()["client"]["rollout_percentage"] == 10
+        assert get_release_order(pid, oid, include_details=False)["payload"] == plan
+        fresh = lifecycle.expand_gray_rollout(pid, oid, "qa", target_ratio=30)
+        assert fresh["payload"]["gray_ratio"] == "30"
+        assert fresh["payload"]["gray_metrics_snapshots"][0]["rollout_percentage"] == 30
+        assert bundle()["client"]["rollout_percentage"] == 30
+        from services.release.bundle_service import resolve_gray_rollout_bundle
+        from services.release.channel_journey_bff import _gray_rollout_view
+
+        active = bundle()
+        assert _gray_rollout_view(fresh, active)["rollout_percentage"] == 30
+        assert resolve_gray_rollout_bundle(active, device_id="qa-device")["rollout_percentage"] == 30
+        assert not lifecycle.pause_gray_rollout_for_order(pid, old, "ops")["ok"]
+        assert not lifecycle.pause_gray_rollout_for_order(pid + "x", fresh, "ops")["ok"]
+        for bad in (30, 10, 0, False, 45.5, "x", 101):
+            with pytest.raises(ValueError):
+                lifecycle.expand_gray_rollout(pid, oid, "qa", target_ratio=bad)
+        upsert_scope({**scope, "active_bundle_id": "different"})
+        with pytest.raises(ValueError, match="已变更"):
+            lifecycle.expand_gray_rollout(pid, oid, "qa", target_ratio=80)
+        upsert_scope({**scope, "active_bundle_id": bid})
+        assert lifecycle.pause_gray_rollout_for_order(pid, fresh, "ops", reason="probe")["ok"]
+        with pytest.raises(ValueError, match="保持当前比例"):
+            lifecycle.expand_gray_rollout(pid, oid, "qa", target_ratio=100)
+        assert bundle()["gray_success_action"] == "hold"
+        after = get_release_order(pid, oid)
+        assert [s["rollout_percentage"] for s in after["payload"]["gray_metrics_snapshots"]] == [30, 30]
+        assert sorted(e["event_type"] for e in after["events"] if e["event_type"].startswith("gray_")) == [
+            "gray_expanded", "gray_rollout_paused"]
+    finally:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM release_order_events WHERE release_order_id=?", (oid,))
+            for table in ("release_bundles", "release_orders", "release_scopes"):
+                cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))

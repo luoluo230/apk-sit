@@ -433,6 +433,18 @@
       },
       "ExpandGrayRequest": {
         "type": "object",
+        "oneOf": [
+          {
+            "required": [
+              "target_ratio"
+            ]
+          },
+          {
+            "required": [
+              "rollout_percentage"
+            ]
+          }
+        ],
         "properties": {
           "target_ratio": {
             "type": "integer",

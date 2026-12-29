@@ -382,3 +382,27 @@ def test_project_build_history_scope(login, tmp_path, monkeypatch):
     assert reader.post("/api/build/record/delete", json=data).status_code == 403
     assert not history.delete_build("gate", 11, "same", "private")[0]
     assert (tmp_path / "11" / "log").read_text() == "topo"
+
+
+def test_gray_expansion_requires_a_valid_target(login, monkeypatch):
+    from routes.delivery import release_orders_api
+
+    calls = []
+
+    def expand(pid, oid, actor, *, target_ratio):
+        calls.append((pid, oid, actor, target_ratio))
+        return {"release_order_id": oid}
+
+    monkeypatch.setattr(release_orders_api, "expand_gray_rollout", expand)
+    client = login("editor")
+    url = "/api/projects/topo/release-orders/sample/expand-gray"
+    for invalid in (0, -1, 101, 1.2, None, False, "10x", "", [], {}):
+        response = client.post(url, json={"target_ratio": invalid})
+        assert response.status_code == 400, (invalid, calls)
+    assert client.post(url, json={}).status_code == 400
+    assert client.post(url, json={"target_ratio": 30, "rollout_percentage": 100}).status_code == 400
+    assert login("reader").post(url, json={"target_ratio": 50}).status_code == 403
+    assert not calls
+    for field, n in (("rollout_percentage", 30), ("target_ratio", 100)):
+        assert client.post(url, json={field: n}).status_code == 200
+        assert calls[-1] == ("topo", "sample", "editor", n)

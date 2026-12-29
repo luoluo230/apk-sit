@@ -8,6 +8,7 @@ from routes.delivery.catalog_api import register_catalog_routes
 from flask import jsonify, request
 
 from routes.delivery.project_access import delivery_access
+from services.release.order_publish_lifecycle import validate_rollout_ratio
 from services.release.release_order_service import (
     approve_release_order,
     cancel_release_order,
@@ -62,6 +63,16 @@ def register_release_order_routes(bp) -> None:
 
     def _order_action(project_id: str, order_id: str, action: str):
         payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            return jsonify(ok=False, error="请求体应为对象"), 400
+        if action == "expand-gray":
+            fields = [key for key in ("target_ratio", "rollout_percentage") if key in payload]
+            if len(fields) != 1:
+                return jsonify(ok=False, error="请明确指定一个目标灰度比例"), 400
+            try:
+                ratio = validate_rollout_ratio(payload[fields[0]])
+            except ValueError as exc:
+                return jsonify(ok=False, error=str(exc)), 400
         auto_flag = request.args.get("auto_ensure_runtime")
         auto_ensure = auto_flag in ("1", "true", "yes") or bool(payload.get("auto_ensure_runtime"))
         handlers = {
@@ -85,7 +96,7 @@ def register_release_order_routes(bp) -> None:
                 project_id,
                 order_id,
                 _actor(),
-                target_ratio=int(payload.get("target_ratio") or payload.get("rollout_percentage") or 100),
+                target_ratio=ratio,
             ),
             "sync-announcement": lambda: sync_release_order_announcement(project_id, order_id, _actor()),
             "server-maintenance": lambda: pause_server_for_release_order(

@@ -216,6 +216,7 @@ COMPONENT_SCHEMAS: Dict[str, Dict[str, Any]] = {
     },
     "ExpandGrayRequest": {
         "type": "object",
+        "oneOf": [{"required": ["target_ratio"]}, {"required": ["rollout_percentage"]}],
         "properties": {
             "target_ratio": {"type": "integer", "minimum": 1, "maximum": 100},
             "rollout_percentage": {"type": "integer", "minimum": 1, "maximum": 100},
