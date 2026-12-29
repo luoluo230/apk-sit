@@ -13,10 +13,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import perf_counter
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
+
+from platform_performance_cases import PAGES, platform_task
 
 PROJECT = "/admin/projects/canvasqa/"
 CASES = {
@@ -46,7 +49,9 @@ def seed():
 
 
 def task(page, name):
-    if name == "projects":
+    if name in PAGES:
+        platform_task(page, name)
+    elif name == "projects":
         page.fill("#p01Search", "没有此项目")
         page.get_by_text("没有匹配的项目", exact=True).wait_for()
         page.click("#plClearQuery")
@@ -136,7 +141,7 @@ def sample(page, base, name, out, mode, repeat):
             record["zoom"] = page.evaluate("devicePixelRatio")
             assert record["zoom"] == 2
         record["overflow"] = page.evaluate("document.documentElement.scrollWidth - innerWidth")
-        started = page.evaluate("performance.now()")
+        started = perf_counter()
         if mode == "directory":
             field = page.locator("#userSearch")
             record["rows"] = page.locator("#usersTable tr[data-username]").count()
@@ -164,7 +169,8 @@ def sample(page, base, name, out, mode, repeat):
             assert record["reused"] == 24, "selection replaced live node cards"
         else:
             task(page, name)
-        record["interaction"] = round(page.evaluate("performance.now()") - started)
+        record["interaction"] = round((perf_counter() - started) * 1000)
+        record["overflow"] = max(record["overflow"], page.evaluate("document.documentElement.scrollWidth - innerWidth"))
         page.wait_for_timeout(500)
         record.update(page.evaluate("""() => {
             const res = performance.getEntriesByType('resource');
@@ -185,7 +191,10 @@ def sample(page, base, name, out, mode, repeat):
                 page.screenshot(path=target)
     except Exception as exc:
         record["failure"] = (str(exc) or type(exc).__name__).splitlines()[0][:166]
-        page.screenshot(path=out / f"{mode}-{name}-failure.png")
+        try:
+            page.screenshot(path=out / f"{mode}-{name}-failure.png", timeout=10000)
+        except Exception as capture_error:
+            record["capture_failure"] = type(capture_error).__name__
     finally:
         page.remove_listener("response", on_response)
         page.remove_listener("pageerror", on_error)
@@ -244,7 +253,13 @@ def main():
     parser.add_argument("--core", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--profile", nargs="+", choices=["normal", "slow", "zoom", "selection", "directory"], default=["normal", "slow", "zoom"])
+    parser.add_argument("--platform", action="store_true", help="Measure the additional 12 platform and operations pages")
     args = parser.parse_args()
+    if args.platform:
+        CASES.clear()
+        CASES.update(PAGES)
+        if {"directory", "selection"}.intersection(args.profile):
+            parser.error("directory and selection require the original page set")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     core = args.core.resolve()
