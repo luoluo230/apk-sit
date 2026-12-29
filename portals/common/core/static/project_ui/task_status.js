@@ -42,7 +42,7 @@
     }
   }
 
-  function watch(host, load, interval = 5000) {
+  function watch(host, load, interval = 5000, onState = () => {}) {
     jobs.get(host)?.();
     const controller = new AbortController();
     const {signal} = controller;
@@ -51,20 +51,22 @@
     function stop() {
       clearTimeout(timer);
       controller.abort();
-      jobs.delete(host);
+      if (jobs.get(host) === stop) jobs.delete(host);
     }
     async function query() {
       if (!host.isConnected || signal.aborted) return stop();
       try {
         const state = await load(signal);
         if (signal.aborted || !host.isConnected) return;
-        updatedAt = new Date();
+        if (state.phase !== 'unknown') updatedAt = new Date();
         const active = ["accepted", "running"].includes(state.phase);
+        onState(state.phase);
         show(host, {...state, updatedAt}, state.phase === "unknown" ? retry : null);
         if (active) timer = setTimeout(query, interval);
         else if (state.phase !== "unknown") stop();
       } catch (error) {
-        if (signal.aborted) return;
+        if (signal.aborted || !host.isConnected) return;
+        onState("unknown");
         show(host, {phase: "unknown", updatedAt, interrupted: !error.status, message: error.message}, retry);
       }
     }

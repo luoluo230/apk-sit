@@ -615,7 +615,8 @@ def archive_apk(
     return result
 
 
-def finalize_apk_from_jenkins_build(instance_id: str, build_number: int) -> dict[str, Any]:
+def finalize_apk_from_jenkins_build(instance_id: str, build_number: int, *, job_name="Android",
+                                    expected_project="", expected_version="") -> dict[str, Any]:
     """Jenkins 构建 SUCCESS 后：从日志/产物定位 APK，写入本地落盘与版本下载信息。"""
     from models.data import BUILD_VERSION_RECORDS_FILE, load_json, project_versions_db
     from services import jenkins as jenkins_svc
@@ -627,11 +628,17 @@ def finalize_apk_from_jenkins_build(instance_id: str, build_number: int) -> dict
     if not iid or bn <= 0:
         return {"ok": False, "error": "缺少 instance_id 或 build_number"}
 
+    from config import Config
+
+    if not job_name or job_name in {".", ".."} or any(c in job_name for c in "/\\:"):
+        return {"ok": False, "error": "无效的构建任务"}
     records = load_json(BUILD_VERSION_RECORDS_FILE, [])
     rec = None
     if isinstance(records, list):
         for row in reversed(records):
             if not isinstance(row, dict):
+                continue
+            if (row.get("jenkins_job") or Config.JENKINS_JOB_NAME or "Android") != job_name:
                 continue
             if (row.get("instance_id") or "").strip() == iid and int(row.get("build_number") or 0) == bn:
                 rec = row
@@ -641,6 +648,9 @@ def finalize_apk_from_jenkins_build(instance_id: str, build_number: int) -> dict
 
     project_id = (rec.get("project_id") or "").strip()
     version_id = (rec.get("version_id") or "").strip()
+    if ((expected_project and expected_project != project_id) or
+            (expected_version and expected_version != version_id)):
+        return {"ok": False, "error": "构建记录与本次项目或版本不匹配"}
     versions = project_versions_db.get(project_id) or []
     version = next((v for v in versions if isinstance(v, dict) and (v.get("id") or "") == version_id), None)
     if not version:
@@ -648,22 +658,25 @@ def finalize_apk_from_jenkins_build(instance_id: str, build_number: int) -> dict
 
     inst = jm.get_instance_by_id(iid) or {}
     jenkins_home = jm.resolve_jenkins_home(inst) or ""
+    base_url = jm.get_jenkins_url_for_instance(instance_id=iid)
+    if not jenkins_home or not base_url:
+        return {"ok": False, "error": "构建实例不可用"}
     log_text = ""
     if jenkins_home:
-        log_file = os.path.join(jenkins_home, "jobs", "Android", "builds", str(bn), "log")
+        log_file = os.path.join(jenkins_home, "jobs", job_name, "builds", str(bn), "log")
         if os.path.isfile(log_file):
             try:
                 log_text = Path(log_file).read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 log_text = ""
     if not log_text.strip():
-        builds_dir = os.path.join(jenkins_home, "jobs", "Android", "builds") if jenkins_home else None
-        log_text = jenkins_svc.get_build_log_content(bn, instance_id=iid, builds_dir=builds_dir) or ""
+        builds_dir = os.path.join(jenkins_home, "jobs", job_name, "builds") if jenkins_home else None
+        log_text = jenkins_svc.get_build_log_content(bn, instance_id=iid, builds_dir=builds_dir, base_url=base_url, job_name=job_name) or ""
     apk_file = ""
     m_apk = re.findall(r"APK 文件:\s*(\S+\.apk)", log_text)
     if m_apk:
         apk_file = m_apk[-1].strip()
-    if not apk_file or not os.path.isfile(apk_file):
+    if not expected_version and (not apk_file or not os.path.isfile(apk_file)):
         jp = (version.get("jenkins_params") or {}) if isinstance(version.get("jenkins_params"), dict) else {}
         unity_root = (jp.get("UNITY_PROJECT_PATH") or os.environ.get("UNITY_PROJECT_PATH") or "").strip()
         if not unity_root and project_id:

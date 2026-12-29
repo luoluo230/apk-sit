@@ -101,6 +101,43 @@
     }
   }
 
+  function trackBuild(host, pipe) {
+    const order = pipe.order;
+    if (order?.status !== "building") return;
+    const panel = host.querySelector(".vw-result > div");
+    const stop = PortalTask.watch(panel, async signal => {
+      const {data} = await vw.get(vw.orderApi(order) + "?view=build", signal);
+      const payload = order.payload || {};
+      if (data.project_id !== vw.project || data.release_order_id !== order.release_order_id ||
+          String(payload.build_job_id || "") !== data.build_number ||
+          String(payload.jenkins_instance_id || "") !== data.instance_id ||
+          String(payload.jenkins_job || "") !== data.job) {
+        return {phase: "unknown", message: "构建任务已变更，请刷新核实"};
+      }
+      if (["success", "failure", "cancelled"].includes(data.phase)) {
+        const refresh = () => {
+          if (state.current === pipe && panel.isConnected && !state.writing && !vw.dialog.open) vw.load();
+        };
+        if (vw.dialog.open) vw.dialog.addEventListener("close", refresh, {once: true, signal: state.controller.signal});
+        else setTimeout(refresh, 0);
+      }
+      return data;
+    }, 5000, phase => {
+      const [label, tone] = ({
+        running: ["打包中", "primary"], accepted: ["排队中", "primary"],
+        failure: ["打包失败", "danger"], success: ["产物已生成", "success"],
+        cancelled: ["已取消", "warning"],
+      })[phase] || ["结果未知", "warning"];
+      const badge = host.querySelector(".vw-head .vw-tag");
+      badge.textContent = label;
+      badge.dataset.color = tone;
+      const stage = host.querySelector('[data-step="1"]');
+      stage.parentElement.dataset.color = tone;
+      stage.querySelector("span").lastChild.textContent = label;
+    });
+    state.controller.signal.addEventListener("abort", stop, {once: true});
+  }
+
   function render() {
     buildRows();
     const pipe = state.current;
@@ -113,6 +150,7 @@
       ${tag(pipe.title, pipe.action === "accept" && pipe.tone === "primary" ? "warning" : pipe.tone)}
       ${pipe.links.release ? `<a href="${esc(pipe.links.release)}" class="vw-release">查看发布单${icon("next")}</a>` : ""}
     </div><div class="vw-track" aria-label="发版四步">${track(pipe)}</div>${result(pipe)}`;
+    trackBuild(host, pipe);
   }
   Object.assign(vw, {render, empty, button, date});
 })();

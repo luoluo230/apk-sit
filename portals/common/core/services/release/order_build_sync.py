@@ -219,6 +219,7 @@ def request_build(project_id: str, order_id: str, actor: str) -> Dict[str, Any]:
     resolved_job = str(jenkins_binding.get("jenkins_job_id") or "").strip()
     if not resolved_job:
         resolved_job = resolve_jenkins_job_for_platform(platform)
+    _validate_job(resolved_job)
     from services.commercial_release_plan import narrowed_step_notes
     from services.release.jenkins_channel_params import apply_jenkins_channel_params
 
@@ -242,7 +243,9 @@ def request_build(project_id: str, order_id: str, actor: str) -> Dict[str, Any]:
     if not ok:
         raise ValueError(prep_error or "同步项目构建配置到 Jenkins 失败")
     base_url = jm.get_jenkins_url_for_instance(instance_id=instance_id)
-    builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id)
+    builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=resolved_job)
+    if not base_url or not builds_dir:
+        raise ValueError('无法定位构建实例')
     success, build_number, error = jenkins_svc.trigger_build(
         params,
         base_url=base_url,
@@ -253,7 +256,7 @@ def request_build(project_id: str, order_id: str, actor: str) -> Dict[str, Any]:
     if not success:
         raise ValueError(error or "触发 Jenkins 构建失败")
     from models.data import record_build_version
-    record_build_version(instance_id, int(build_number), order["version_id"], project_id)
+    record_build_version(instance_id, int(build_number), order["version_id"], project_id, job_name=resolved_job)
     payload = dict(order.get("payload") or {})
     payload.update({
         "build_job_id": str(build_number),
@@ -321,6 +324,41 @@ def find_release_order_for_build(
     return None
 
 
+def _validate_job(job):
+    if not job or job in {".", ".."} or any(c in job for c in "/\\:"):
+        raise ValueError("无效的构建任务")
+
+
+def build_observation(project_id, order_id):
+    order = sync_release_order_build_status(project_id, order_id)
+    if not order:
+        return {}
+    payload = order.get("payload") or {}
+    phase, message = {
+        "artifacts_ready": ("success", "构建产物已登记"),
+        "build_failed": ("failure", "请查看构建日志和产物登记记录"),
+        "cancelled": ("cancelled", "发布单已取消"),
+        "BUILDING": ("running", "正在打包"),
+        "QUEUED": ("accepted", "正在排队"),
+    }.get(order.get("observed_build_status") or order["status"], ("unknown", "暂时无法确认构建状态，请重新查询"))
+    return {
+        "project_id": project_id, "release_order_id": order_id,
+        "build_number": str(payload.get("build_job_id") or ""),
+        "instance_id": str(payload.get("jenkins_instance_id") or ""),
+        "job": str(payload.get("jenkins_job") or ""),
+        "phase": phase, "message": message,
+    }
+
+
+def _finish_build(cur, order, status, now):
+    cur.execute(
+        "UPDATE release_orders SET status=?, updated_at=? WHERE project_id=? AND release_order_id=? "
+        "AND status='building' AND updated_at=? RETURNING release_order_id",
+        (status, now, order["project_id"], order["release_order_id"], order.get("updated_at")),
+    )
+    return cur.fetchone() is not None
+
+
 def sync_release_order_build_status(project_id: str, order_id: str, *, actor: str = "system") -> Dict[str, Any]:
     """When Jenkins build finishes, advance building → artifacts_ready and refresh artifacts."""
     init_db()
@@ -342,18 +380,24 @@ def sync_release_order_build_status(project_id: str, order_id: str, *, actor: st
         from services import jenkins_manager as jm
 
         base_url = jm.get_jenkins_url_for_instance(instance_id=instance_id)
-        builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id)
+        job = str(payload.get("jenkins_job") or jenkins_svc.JOB_NAME or "Android").strip()
+        _validate_job(job)
+        builds_dir = jm.get_builds_dir_for_instance(instance_id=instance_id, job_name=job)
+        if not base_url or not builds_dir:
+            return order
         st = jenkins_svc.get_build_status(
             int(build_number),
             base_url=base_url,
             builds_dir=builds_dir,
-            instance_id=instance_id,
+            instance_id=instance_id, job_name=job, strict=True,
         )
     except Exception:
         return order
-    if st.get("building"):
+    result = str((st or {}).get("status") or "").upper()
+    if result in {"BUILDING", "QUEUED"} and st.get("building"):
+        return {**order, "observed_build_status": result}
+    if result not in {"SUCCESS", "FAILURE", "ABORTED", "UNSTABLE", "NOT_BUILT"} or st.get("building"):
         return order
-    result = str(st.get("status") or "").upper()
     if result != "SUCCESS":
         fail_status = "build_failed"
         summary = str(st.get("error") or result or "BUILD_FAILED")
@@ -375,16 +419,19 @@ def sync_release_order_build_status(project_id: str, order_id: str, *, actor: st
         assert_transition("building", fail_status)
         now = _now_iso()
         with get_cursor() as cur:
-            cur.execute(
-                "UPDATE release_orders SET status=?, updated_at=? WHERE project_id=? AND release_order_id=?",
-                (fail_status, now, project_id, order_id),
-            )
-            _event(cur, order_id, "build_failed", actor, "building", fail_status, fail_payload)
+            if _finish_build(cur, order, fail_status, now):
+                _event(cur, order_id, "build_failed", actor, "building", fail_status, fail_payload)
         return _order_crud().get_release_order(project_id, order_id, include_details=False)
     try:
         from services.apk_artifact_service import finalize_apk_from_jenkins_build
 
-        finalize_apk_from_jenkins_build(instance_id, int(build_number))
+        if (order.get("platform") or "android") == "android":
+            result = finalize_apk_from_jenkins_build(
+                instance_id, int(build_number), job_name=job,
+                expected_project=project_id, expected_version=order["version_id"],
+            )
+            if not result.get("ok"):
+                raise ValueError(result.get("error") or "未登记安装包")
     except Exception as exc:
         fail_status = "build_failed"
         fail_payload = {
@@ -399,11 +446,8 @@ def sync_release_order_build_status(project_id: str, order_id: str, *, actor: st
         assert_transition("building", fail_status)
         now = _now_iso()
         with get_cursor() as cur:
-            cur.execute(
-                "UPDATE release_orders SET status=?, updated_at=? WHERE project_id=? AND release_order_id=?",
-                (fail_status, now, project_id, order_id),
-            )
-            _event(cur, order_id, "build_finalize_failed", actor, "building", fail_status, fail_payload)
+            if _finish_build(cur, order, fail_status, now):
+                _event(cur, order_id, "build_finalize_failed", actor, "building", fail_status, fail_payload)
         return _order_crud().get_release_order(project_id, order_id, include_details=False)
     version = _find_version(project_id, order["version_id"], order["version_code"])
     if not version:
@@ -414,6 +458,8 @@ def sync_release_order_build_status(project_id: str, order_id: str, *, actor: st
     assert_transition("building", "artifacts_ready")
     now = _now_iso()
     with get_cursor() as cur:
+        if not _finish_build(cur, order, "artifacts_ready", now):
+            return order
         for artifact_type, url, path in artifacts:
             cur.execute(
                 """
@@ -430,10 +476,6 @@ def sync_release_order_build_status(project_id: str, order_id: str, *, actor: st
                     artifact_type,
                 ),
             )
-        cur.execute(
-            "UPDATE release_orders SET status='artifacts_ready', updated_at=? WHERE project_id=? AND release_order_id=?",
-            (now, project_id, order_id),
-        )
         _event(cur, order_id, "build_completed", actor, "building", "artifacts_ready", {"build_number": build_number})
     updated = _order_crud().get_release_order(project_id, order_id, include_details=False)
     try:

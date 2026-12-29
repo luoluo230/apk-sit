@@ -490,9 +490,40 @@ def check_pipeline_states(page, base):
     archive_build(row, 8421, "FAILURE", "13:52", 137)
     # Exercise the real state machine against isolated fixture data. Never submit a Jenkins job.
     _transition("nightbay", oid, "林遥", "building", "build_requested")
+    page.route("**/release-orders/*?view=build", lambda route: route.abort(), times=1)
+    page.reload()
+    retry_status = page.locator(".vw-result .p7-task button")
+    retry_status.wait_for()
+    panel = page.locator(".vw-result .p7-task")
+    assert "连接中断" in panel.inner_text()
+    assert page.locator("#versionGroups .vw-tag").inner_text() == "结果未知"
+    assert page.evaluate("""async () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      let attempt = 0;
+      const phases = ["accepted", "running", "unknown", "success"];
+      const stop = PortalTask.watch(host, async () => {
+        if (++attempt === 3) throw new TypeError("中断");
+        return {phase: phases[attempt - 1]};
+      }, 10);
+      try {
+        for(let i = 0; i < 100 && !host.querySelector("button"); i++)
+          await new Promise(resolve => setTimeout(resolve, 10));
+        if (!host.querySelector("time") || host.querySelector("progress")) return false;
+        host.querySelector("button").click();
+        await new Promise(resolve => setTimeout(resolve, 40));
+        return attempt === 4 && host.dataset.tone === "success" && !host.querySelector("button");
+      } finally { stop(); host.remove(); }
+    }""")
+    if OUT:
+        page.screenshot(path=OUT / "pipeline-interrupted.png")
+    retry_status.click()
+    retry_status.wait_for()
+    assert panel.locator("strong").inner_text() == "结果未知"
+    assert panel.locator("progress,time").count() == 0
     _transition("nightbay", oid, "林遥", "build_failed", "build_failed",
                 {"failure_summary": "构建节点断开连接", "build_number": 8421})
-    page.reload()
+    retry_status.click()
     wait_pipeline(page, '[data-do="retry"]')
     if OUT:
         page.screenshot(path=OUT / "02-pipeline-retry.png")

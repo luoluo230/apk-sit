@@ -241,8 +241,6 @@
       const fromBuild = Number(build?.detection_progress_pct);
       if (Number.isFinite(fromBuild) && fromBuild >= 0) {
         pct = Math.max(pct, Math.min(99, Math.round(fromBuild)));
-      } else {
-        pct = Math.min(99, pct + Math.round(100 / steps.length / 2));
       }
     }
     if (failed && !running) pct = Math.min(pct, 99);
@@ -394,9 +392,8 @@
     }
 
     const num = build.build_number || build.number;
-    const progress = Number.isFinite(Number(build.progress_pct))
-      ? Math.max(0, Math.min(100, Number(build.progress_pct)))
-      : (build.building ? 55 : (statusKey(build) === "SUCCESS" ? 100 : 38));
+    const progress = Number.isFinite(build.progress_pct)
+      ? Math.max(0, Math.min(100, build.progress_pct)) : null;
     const recordHref = buildRecordHref(build, links);
     const consoleUrl = String(build.console_url || "").trim();
     const failureBlock = statusKey(build) === "FAILURE" && build.failure_summary
@@ -405,7 +402,7 @@
     const scopeNote = matchScopeNote(build);
 
     const detectBlock = detectionStepsHtml(build, links);
-    const coarseProgress = detectBlock
+    const coarseProgress = detectBlock || progress === null
       ? ""
       : `<div class="cj-activity-progress${build.building ? "" : " is-done"}" aria-hidden="true"><span style="width:${progress}%"></span></div>`;
     if (build.building) {

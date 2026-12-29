@@ -51,3 +51,12 @@
   .vw-actions { flex-wrap:wrap; gap:8px }
   .vw-actions button { flex:1 }
 }
+
+.vw-result .p7-task { display:grid; justify-items:start; gap:8px; min-width:0; font-size:14px; line-height:22px; color:#41516b }
+.vw-result .p7-task strong { color:#215ccc }
+.vw-result .p7-task[data-tone=warning] strong { color:#905100 }
+.vw-result .p7-task[data-tone=error] strong { color:#b42318 }
+.vw-result .p7-task[data-tone=success] strong { color:#05744d }
+.vw-result .p7-task button { background:white; color:#215ccc; border:1px solid currentColor; border-radius:8px; padding:7px 14px; min-height:44px; font:inherit; cursor:pointer }
+.vw-result .p7-task button:hover { background:#edf4ff }
+.vw-result .p7-task button:focus-visible { outline:2px solid #215ccc; outline-offset:2px }

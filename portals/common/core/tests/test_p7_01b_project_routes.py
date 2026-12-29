@@ -223,6 +223,8 @@ def test_delivery_read_and_build_scopes(login):
     url = "/api/projects/topo/release-orders"
     assert login("reader").get(url).status_code == 200
     assert login("outside").get(url).status_code == 403
+    assert login("outside").get(url + "/sample?view=build").status_code == 403
+    assert login("reader").get(url + "/sample?view=build").status_code == 404
     editor = login("editor")
     assert editor.post(url + "/sample/build", json={}).status_code == 403
     assert editor.post("/api/projects/topo/versions/sample/quick-build", json={}).status_code == 403

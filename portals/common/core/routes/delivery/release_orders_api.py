@@ -6,11 +6,11 @@ from __future__ import annotations
 from routes.delivery.catalog_api import register_catalog_routes
 
 from flask import jsonify, request
-
 from routes.delivery.project_access import delivery_access
 from services.release.order_publish_lifecycle import validate_rollout_ratio
 from services.release.release_order_service import (
     approve_release_order,
+    build_observation,
     cancel_release_order,
     create_release_order,
     expand_gray_rollout,
@@ -54,7 +54,8 @@ def register_release_order_routes(bp) -> None:
                         project_id, order_id, request.get_json(silent=True) or {}, _actor()
                     ),
                 })
-            row = get_release_order(project_id, order_id)
+            loader = build_observation if request.args.get("view") == "build" else get_release_order
+            row = loader(project_id, order_id)
             if not row:
                 return jsonify({"ok": False, "error": "发布单不存在"}), 404
             return jsonify({"ok": True, "data": row})

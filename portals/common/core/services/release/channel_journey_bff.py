@@ -309,20 +309,11 @@ def _enrich_state_from_version_id(project_id: str, state: Dict[str, Any], versio
     }
 
 
-def _jenkins_progress_pct(build: Dict[str, Any]) -> int:
-    if not isinstance(build, dict):
-        return 0
-    if build.get("building"):
-        st = str(build.get("status") or build.get("result") or "BUILDING").upper()
-        if st in {"QUEUED", "WAITING"}:
-            return 12
-        return 55
-    st = str(build.get("status") or build.get("result") or "").upper()
-    if st == "SUCCESS":
-        return 100
-    if st in {"FAILURE", "ABORTED", "UNSTABLE"}:
-        return 100
-    return 38
+def _jenkins_progress_pct(build: Dict[str, Any]) -> Optional[int]:
+    if not isinstance(build, dict) or build.get("building"):
+        return None
+    status = str(build.get("status") or build.get("result") or "").upper()
+    return 100 if status in {"SUCCESS", "FAILURE", "ABORTED", "UNSTABLE"} else None
 
 
 def resolve_channel_build_journey(

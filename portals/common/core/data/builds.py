@@ -16,7 +16,7 @@ def save_jenkins_instances(instances):
     save_document(JENKINS_INSTANCES_FILE, instances)
 
 
-def record_build_version(instance_id, build_number, version_id, project_id):
+def record_build_version(instance_id, build_number, version_id, project_id, *, job_name=''):
     """记录构建号与版本的关联，用于版本构建历史展示。"""
     records = load_document(BUILD_VERSION_RECORDS_FILE, [])
     if not isinstance(records, list):
@@ -24,6 +24,7 @@ def record_build_version(instance_id, build_number, version_id, project_id):
     records.append({
         'instance_id': instance_id or '',
         'build_number': int(build_number),
+        'jenkins_job': job_name,
         'version_id': version_id or '',
         'project_id': project_id or '',
         'created_at': datetime.now().isoformat(),

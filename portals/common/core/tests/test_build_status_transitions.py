@@ -36,8 +36,10 @@ def _building_row(order_id: str = "ro-b1", project_id: str = "p1") -> dict:
 
 
 class JenkinsProgressPctTests(unittest.TestCase):
-    def test_building_returns_mid_progress(self):
-        self.assertEqual(ros._jenkins_progress_pct({"building": True, "status": "BUILDING"}), 55)
+    def test_no_guessed_progress(self):
+        for status in ("BUILDING", "QUEUED", "UNKNOWN"):
+            self.assertIsNone(ros._jenkins_progress_pct({"building": True, "status": status}))
+        self.assertIsNone(ros._jenkins_progress_pct({"status": "UNKNOWN"}))
 
     def test_success_returns_100(self):
         self.assertEqual(ros._jenkins_progress_pct({"building": False, "result": "SUCCESS"}), 100)
@@ -47,6 +49,44 @@ class JenkinsProgressPctTests(unittest.TestCase):
 
 
 class SyncReleaseOrderBuildStatusTests(unittest.TestCase):
+    def test_observe_live_job_or_unavailable_instance(self):
+        from contextlib import ExitStack
+        row = _building_row()
+        order = dict(row, payload={"build_job_id": "117", "jenkins_instance_id": "8082",
+                                   "jenkins_job": "P7Smoke", "jenkins_params": {"hidden": 1}})
+        with ExitStack() as stack:
+            patch = lambda obj, attr: stack.enter_context(mock.patch.object(obj, attr))
+            patch(obs, "init_db")
+            patch(obs, "_get_conn").return_value.execute.return_value.fetchone.return_value = row
+            patch(oc, "_order_from_row").return_value = order
+            write = patch(obs, "get_cursor")
+            url = stack.enter_context(mock.patch("services.jenkins_manager.get_jenkins_url_for_instance"))
+            builds = stack.enter_context(mock.patch("services.jenkins_manager.get_builds_dir_for_instance"))
+            status = stack.enter_context(mock.patch("services.jenkins.get_build_status"))
+            url.return_value = None
+            self.assertEqual(obs.build_observation("p1", "ro-b1")["phase"], "unknown")
+            status.assert_not_called()
+            url.return_value = "http://j"
+            for value, phase in (("UNKNOWN", "unknown"), ("BUILDING", "running"), ("QUEUED", "accepted")):
+                status.return_value = {"building": value != "UNKNOWN", "status": value}
+                sample = obs.build_observation("p1", "ro-b1")
+                self.assertEqual(sample["phase"], phase)
+                self.assertNotIn("payload", sample)
+                self.assertEqual(status.call_args.kwargs["job_name"], "P7Smoke")
+                self.assertTrue(status.call_args.kwargs["strict"])
+                self.assertEqual(builds.call_args.kwargs["job_name"], "P7Smoke")
+            write.assert_not_called()
+
+    def test_strict_status_never_guesses_from_folder(self):
+        import tempfile
+        from services import jenkins
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(jenkins, "_fetch_build_status_from_api", return_value=None):
+            for number in (1, 2):
+                if number == 2:
+                    os.mkdir(os.path.join(folder, "2"))
+                sample = jenkins.get_build_status(number, builds_dir=folder, strict=True)
+                self.assertEqual(sample, {"building": False, "status": "UNKNOWN"})
+
     def test_jenkins_failure_transitions_to_build_failed(self):
         row = _building_row()
         order = {

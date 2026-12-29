@@ -131,12 +131,12 @@ def get_last_successful_params(base_url=None, builds_dir=None):
         return {}
 
 
-def _fetch_build_status_from_api(build_number, base_url=None, instance_id=None):
+def _fetch_build_status_from_api(build_number, base_url=None, instance_id=None, job_name=None):
     """从 Jenkins API 读取构建状态。"""
     url = (base_url or Config.JENKINS_URL).rstrip('/')
     try:
         req = urllib.request.Request(
-            url + "/job/" + JOB_NAME + "/" + str(int(build_number)) + "/api/json?tree=building,result",
+            url + "/job/" + urllib.parse.quote(job_name or JOB_NAME, safe="") + "/" + str(int(build_number)) + "/api/json?tree=building,result",
             headers={"Accept": "application/json"},
         )
         auth = auth_header(instance_id)
@@ -157,7 +157,7 @@ def _fetch_build_status_from_api(build_number, base_url=None, instance_id=None):
         return None
 
 
-def get_build_status(build_number, base_url=None, builds_dir=None, instance_id=None):
+def get_build_status(build_number, base_url=None, builds_dir=None, instance_id=None, *, job_name=None, strict=False):
     """获取单次构建状态。"""
     url, bdir = _base_url_and_builds(base_url, builds_dir)
     try:
@@ -175,10 +175,12 @@ def get_build_status(build_number, base_url=None, builds_dir=None, instance_id=N
             except Exception:
                 pass
 
-        api_status = _fetch_build_status_from_api(build_number, base_url=url, instance_id=instance_id)
+        api_status = _fetch_build_status_from_api(build_number, base_url=url, instance_id=instance_id, job_name=job_name)
         if api_status is not None:
             return api_status
 
+        if strict:
+            return {'building': False, 'status': 'UNKNOWN'}
         if not os.path.isdir(build_path):
             return {'building': True, 'status': 'QUEUED'}
         return {'building': True, 'status': 'BUILDING'}
@@ -230,7 +232,7 @@ def _decode_text_best_encoding(raw):
     return candidates[0][2]
 
 
-def get_build_log_content(build_number, max_chars=500000, base_url=None, builds_dir=None, instance_id=None):
+def get_build_log_content(build_number, max_chars=500000, base_url=None, builds_dir=None, instance_id=None, job_name=None):
     """读取构建日志文件内容。优先本地日志；不存在时回退 Jenkins consoleText。"""
     url, bdir = _base_url_and_builds(base_url, builds_dir)
     log_file = os.path.join(bdir, str(build_number), "log")
@@ -242,7 +244,7 @@ def get_build_log_content(build_number, max_chars=500000, base_url=None, builds_
     # 本地日志尚未落盘时，回退读 Jenkins 实时控制台，避免页面“不同步”。
     try:
         req = urllib.request.Request(
-            url + "/job/" + JOB_NAME + "/" + str(int(build_number)) + "/consoleText",
+            url + "/job/" + urllib.parse.quote(job_name or JOB_NAME, safe="") + "/" + str(int(build_number)) + "/consoleText",
             headers={"Accept": "text/plain"}
         )
         auth = auth_header(instance_id)
@@ -366,7 +368,7 @@ def trigger_build(params, base_url=None, builds_dir=None, instance_id=None, job_
     返回 (success: bool, build_number: int or None, error: str or None)。
     """
     import time
-    url, bdir = _base_url_and_builds(base_url, builds_dir)
+    url, _ = _base_url_and_builds(base_url, builds_dir)
     target_job = (job_name or JOB_NAME or "Android").strip()
     jenkins_url = url + "/job/" + urllib.parse.quote(target_job, safe="") + "/buildWithParameters"
     auth = auth_header(instance_id)
@@ -391,11 +393,6 @@ def trigger_build(params, base_url=None, builds_dir=None, instance_id=None, job_
     except Exception:
         pass
 
-    current_build_num = 1
-    if os.path.exists(bdir):
-        build_nums = [int(d) for d in os.listdir(bdir) if d.isdigit() and os.path.isdir(os.path.join(bdir, d))]
-        current_build_num = max(build_nums) + 1 if build_nums else 1
-
     data_encoded = urllib.parse.urlencode(params).encode('utf-8')
     req = urllib.request.Request(jenkins_url, data=data_encoded, method='POST')
     req.add_header('Content-Type', 'application/x-www-form-urlencoded; charset=utf-8')
@@ -405,40 +402,30 @@ def trigger_build(params, base_url=None, builds_dir=None, instance_id=None, job_
         queue_url = None
         with _open(req, timeout=15) as response:
             if response.getcode() not in (200, 201):
-                return (False, None, f'Jenkins ??: {response.getcode()}')
+                return (False, None, f'Jenkins 响应异常 {response.getcode()}')
             queue_url = response.headers.get('Location')
 
-        # ???? Queue API ????????????????
+        # 仅接受本次排队返回的构建号。并发提交时 lastBuild 可能属于其他项目。
         if queue_url:
+            queue_url = urllib.parse.urljoin(url + "/", queue_url)
+            if urllib.parse.urlsplit(queue_url)[:2] != urllib.parse.urlsplit(url)[:2]:
+                return False, None, "构建队列地址与实例不符，请核对任务"
             queue_api = queue_url.rstrip('/') + "/api/json"
-            for _ in range(16):  # ????? 16 ?
+            for _ in range(16):
                 try:
                     q_req = urllib.request.Request(queue_api, headers={"Accept": "application/json"})
-                    q_resp = _open(q_req, timeout=6)
-                    if q_resp.getcode() == 200:
+                    with _open(q_req, timeout=6) as q_resp:
                         q_data = json.loads(q_resp.read().decode(errors='replace'))
-                        executable = q_data.get('executable') or {}
-                        real_num = executable.get('number')
-                        if isinstance(real_num, int) and real_num > 0:
-                            return (True, real_num, None)
-                        if q_data.get('cancelled'):
-                            return (False, None, '?????????')
-                except Exception:
+                    executable = q_data.get('executable') or {}
+                    number = executable.get('number')
+                    if isinstance(number, int) and number > 0:
+                        return True, number, None
+                    if q_data.get('cancelled'):
+                        return False, None, "构建排队已取消"
+                except (OSError, ValueError):
                     pass
                 time.sleep(1)
-
-        # ?????????????? lastBuild
-        time.sleep(1)
-        try:
-            r_req = urllib.request.Request(url + "/job/" + JOB_NAME + "/lastBuild/buildNumber")
-            r = _open(r_req)
-            if r.getcode() == 200:
-                real_num = int(r.read().decode().strip())
-                if real_num >= current_build_num:
-                    current_build_num = real_num
-        except Exception:
-            pass
-        return (True, current_build_num, None)
+        return False, None, "构建已提交，尚未确认任务编号，请先核对队列，避免重复提交"
     except urllib.error.HTTPError as e:
         err_msg = f'Jenkins HTTP {e.code}: {e.reason}'
         try:

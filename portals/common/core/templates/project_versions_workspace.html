@@ -1,4 +1,4 @@
-{% set pipeline_version = '20261229-pipe3' %}
+{% set pipeline_version = '20261229-pipe4' %}
 <link rel="stylesheet" href="/static/project_versions_workspace.css?v={{ pipeline_version }}">
 <link rel="stylesheet" href="/static/version_group_pipeline.css?v={{ pipeline_version }}">
 <section class="version-workspace" data-versions-workspace data-project-id="{{ project_id }}"
@@ -56,7 +56,7 @@
     <div class="vw-tools" data-pages></div>
   </template>
 </section>
-{% for file in ['project_versions_workspace_labels', 'project_versions_workspace_http', 'project_versions_workspace_scope',
+{% for file in ['project_ui/task_status', 'project_versions_workspace_labels', 'project_versions_workspace_http', 'project_versions_workspace_scope',
                 'project_versions_workspace_pipeline', 'project_versions_workspace_rows', 'project_versions_workspace_dialogs',
                 'project_version_delivery_matrix', 'project_version_release_editor', 'project_versions_workspace'] %}
 <script defer src="/static/{{ file }}.js?v={{ pipeline_version }}"></script>
