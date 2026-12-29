@@ -24,8 +24,13 @@ def login(page, base, password, username="林遥"):
     page.goto(base + "/login", wait_until="domcontentloaded", timeout=20000)
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
-    with page.expect_navigation(wait_until="domcontentloaded", timeout=20000):
-        page.locator('[name="password"]').press("Enter")
+    # A locator action otherwise inherits the shorter control timeout during the redirect.
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=20000) as destination:
+        with page.expect_response(lambda r: r.url == base + "/login" and r.request.method == "POST",
+                                  timeout=20000) as submitted:
+            page.locator('[name="password"]').press("Enter", timeout=20000)
+    assert submitted.value.status in (302, 303), submitted.value.status
+    assert destination.value and destination.value.ok and urlsplit(page.url).path != "/login", "Login failed"
 
 
 def seed_scopes():
