@@ -15,7 +15,7 @@ import unittest
 )
 class ReleaseJourneySmokeTests(unittest.TestCase):
     def test_bootstrap_gate_e2e_script(self):
-        root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         script = os.path.join(root, "scripts", "bootstrap_gate_e2e.py")
         proc = subprocess.run([sys.executable, script], cwd=root, capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

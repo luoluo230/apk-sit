@@ -8,11 +8,13 @@ import os
 import re
 import sys
 
-MACLIENT_ROOT = os.environ.get("MACLIENT_ROOT", r"E:\maclient")
-PROTOCOLS_JSON = os.path.join(MACLIENT_ROOT, "Assets", "Src", "Protocols", "protocols.json")
-PROTOCOL_DICT = os.path.join(
-    MACLIENT_ROOT, "game-server", "shared", "Protocols", "Generated", "ProtocolDictionary.cs"
-)
+if __package__:
+    from .protocol_paths import configured_protocol_paths
+else:
+    from protocol_paths import configured_protocol_paths
+
+
+PROTOCOLS_JSON, PROTOCOL_DICT = configured_protocol_paths()
 
 
 def _load_protocol_ids(path: str) -> dict[str, int]:
@@ -40,10 +42,6 @@ def _load_dictionary_ids(path: str) -> dict[str, int]:
 
 def main() -> int:
     if not os.path.isfile(PROTOCOLS_JSON):
-        allow_skip = str(os.environ.get("ALLOW_PROTOCOL_SKIP", "")).lower() in ("1", "true", "yes")
-        if allow_skip:
-            print(f"SKIP: protocols.json not found: {PROTOCOLS_JSON}")
-            return 0
         print(f"FAIL: protocols.json not found: {PROTOCOLS_JSON}", file=sys.stderr)
         return 1
     if not os.path.isfile(PROTOCOL_DICT):

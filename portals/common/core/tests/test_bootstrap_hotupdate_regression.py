@@ -74,7 +74,9 @@ class BootstrapHotupdateRegressionTests(unittest.TestCase):
             "bundle_id": "bundle-reg",
             "platform": "android",
             "env_key": "development",
-            "channel_id": "wechat",
+            "channel_id": "1001",
+            "channel_key": "wechat",
+            "project_id": "GomeKu",
             "version_name": "1.0.0",
         }
         bundle = {
@@ -83,7 +85,7 @@ class BootstrapHotupdateRegressionTests(unittest.TestCase):
             "client": {
                 "catalog_url": "https://example/catalog.bin",
                 "catalog_file_name": "catalog_1.0.0.bin",
-                "resource_relative_path": "development/wechat/android/Version_1.0.0/12",
+                "resource_relative_path": "Development/wechat/android/Version_1.0.0/12",
                 "min_client_version": "1.0.0",
                 "max_client_version": "9.9.9",
                 "rollout_percentage": 100,

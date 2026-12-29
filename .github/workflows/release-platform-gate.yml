@@ -43,49 +43,67 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
 
       - name: production secret gate
-        run: py -3 scripts/production_secret_gate.py
+        run: python -X utf8 scripts/production_secret_gate.py
 
       - name: registry integration smoke
-        run: py -3 scripts/registry_integration_smoke.py
+        run: python -X utf8 scripts/registry_integration_smoke.py
 
       - name: release order stress gate
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: py -3 scripts/release_order_stress_gate.py
+        run: python -X utf8 scripts/release_order_stress_gate.py
 
       - name: staging incident notify e2e
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: py -3 scripts/staging_incident_notify_e2e.py
+        run: python -X utf8 scripts/staging_incident_notify_e2e.py
 
       - name: grafana smoke gate
-        run: py -3 scripts/grafana_smoke_gate.py
+        run: python -X utf8 scripts/grafana_smoke_gate.py
 
       - name: pytest
-        run: py -3 -m pytest tests\ -q
+        run: python -X utf8 -m pytest tests\ -q
 
       - name: UTF-8 encoding gate
-        run: py -3 scripts/encoding_gate.py
+        run: python -X utf8 scripts/encoding_gate.py
 
       - name: OpenAPI drift check
-        run: py -3 scripts/generate_openapi.py --check
+        run: python -X utf8 scripts/generate_openapi.py --check
 
       - name: admin_routes size gate
-        run: py -3 scripts/admin_routes_size_gate.py
-
-      - name: plan closure gate
-        run: py -3 scripts/run_plan_closure_gate.py --allow-blocked
+        run: python -X utf8 scripts/admin_routes_size_gate.py
 
       - name: version module size gate
-        run: py -3 scripts/version_module_size_gate.py
+        run: python -X utf8 scripts/version_module_size_gate.py
 
       - name: release module size gate
-        run: py -3 scripts/release_module_size_gate.py
+        run: python -X utf8 scripts/release_module_size_gate.py
 
-      - name: Protocol alignment gates
+  integration-config:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - name: Require external runner inputs
         env:
-          MACLIENT_ROOT: ${{ github.workspace }}
+          MACLIENT_ROOT: ${{ vars.MACLIENT_ROOT }}
+          RELEASE_GATE_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL }}
+          UNITY_PATH: ${{ vars.UNITY_PATH }}
+          RELEASE_EVIDENCE_ROOT: ${{ vars.RELEASE_EVIDENCE_ROOT }}
         run: |
-          py -3 scripts/codegen_protocol_dictionary.py --check
-          py -3 scripts/protocol_alignment_ci_gate.py
+          $missing = @("MACLIENT_ROOT", "RELEASE_GATE_BASE_URL", "UNITY_PATH", "RELEASE_EVIDENCE_ROOT") |
+            Where-Object { ![Environment]::GetEnvironmentVariable($_) }
+          if ($missing) { throw "Missing release integration variables: $($missing -join ', ')" }
+
+  release-evidence:
+    needs: integration-config
+    runs-on: [self-hosted, Windows, release-integration]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify signed-off release evidence
+        env:
+          RELEASE_EVIDENCE_ROOT: ${{ vars.RELEASE_EVIDENCE_ROOT }}
+        run: |
+          if (!(Test-Path -LiteralPath $env:RELEASE_EVIDENCE_ROOT -PathType Container)) { throw "Release evidence directory missing" }
+          py -3 -X utf8 portals/common/core/scripts/run_plan_closure_gate.py
 
   postgres:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -99,6 +117,7 @@ jobs:
       - run: python portals/common/core/scripts/postgres_compose_pytest_gate.py
 
   client-integration:
+    needs: integration-config
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, Windows, release-integration]
     timeout-minutes: 45
@@ -113,10 +132,18 @@ jobs:
       - name: Check integration prerequisites
         run: |
           if (!$env:MACLIENT_ROOT -or !$env:RELEASE_GATE_BASE_URL) { throw "Set MACLIENT_ROOT and RELEASE_GATE_BASE_URL" }
+          if (Test-Path (Join-Path $env:MACLIENT_ROOT 'Client/Assets')) {
+            $env:MACLIENT_ROOT = Join-Path $env:MACLIENT_ROOT 'Client'
+            "MACLIENT_ROOT=$env:MACLIENT_ROOT" >> $env:GITHUB_ENV
+          }
           $asset = Join-Path $env:MACLIENT_ROOT 'Assets/Content/Resources/HotUpdateConfig.asset'
           if (!(Test-Path $asset)) { throw "Client configuration missing" }
           "HOTUPDATE_CONFIG_ASSET=$asset" >> $env:GITHUB_ENV
       - run: py -3 -m pip install -r requirements-dev.txt
+      - name: Verify generated protocol dictionary
+        run: py -3 -X utf8 scripts/codegen_protocol_dictionary.py --check
+      - name: Verify client and server message IDs
+        run: py -3 -X utf8 scripts/protocol_alignment_ci_gate.py
       - name: maclient bootstrap config gate
         run: py -3 scripts/verify_hotupdate_config_checksum.py --contract-v2
 
@@ -181,7 +208,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt
 
       - name: Run Unity session acceptance
         env:
@@ -189,10 +216,12 @@ jobs:
           UNITY_PROJECT: ${{ vars.MACLIENT_ROOT }}
           RELEASE_GATE_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL || 'http://127.0.0.1:5003' }}
         run: |
-          py -3 -c "
+          python -X utf8 -c "
           from services.unity_client_hotupdate_runner import run_unity_client_startup_acceptance
           import os, sys
           unity_project = os.environ['UNITY_PROJECT']
+          if os.path.isdir(os.path.join(unity_project, 'Client', 'Assets')):
+              unity_project = os.path.join(unity_project, 'Client')
           if not unity_project or not os.environ.get('UNITY_PATH'):
               sys.exit('Unity integration configuration missing')
           r = run_unity_client_startup_acceptance(
@@ -207,3 +236,14 @@ jobs:
           if not r.get('passed'):
               sys.exit(1)
           "
+
+  release-readiness:
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    needs: [web-gate, postgres, release-evidence, client-integration, unity-session]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all external checks and evidence
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          python -c 'import os,json,sys; results=json.loads(os.environ["RESULTS"]); print(results); sys.exit(results != ["success"] * 5)'

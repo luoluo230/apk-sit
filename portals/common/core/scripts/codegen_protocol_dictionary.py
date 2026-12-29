@@ -10,11 +10,13 @@ import sys
 
 HEADER = "// Generated from Assets/Src/Protocols/protocols.json. Do not edit by hand."
 
-MACLIENT_ROOT = os.environ.get("MACLIENT_ROOT", r"E:\maclient")
-DEFAULT_PROTOCOLS_JSON = os.path.join(MACLIENT_ROOT, "Assets", "Src", "Protocols", "protocols.json")
-DEFAULT_OUTPUT = os.path.join(
-    MACLIENT_ROOT, "game-server", "shared", "Protocols", "Generated", "ProtocolDictionary.cs"
-)
+if __package__:
+    from .protocol_paths import configured_protocol_paths
+else:
+    from protocol_paths import configured_protocol_paths
+
+
+DEFAULT_PROTOCOLS_JSON, DEFAULT_OUTPUT = configured_protocol_paths()
 
 
 def _load_message_ids(path: str) -> list[tuple[str, int]]:

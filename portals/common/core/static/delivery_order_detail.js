@@ -9,23 +9,6 @@
   const artifactStatusLabels = {registered:"已登记",available:"可用",reachable:"可达",missing:"缺失",unreachable:"不可达",invalid:"无效"};
   const artifactTypeLabels = {apk:"APK 安装包",resource:"资源包",config:"配置包",code:"代码热更包"};
   const bindingSourceLabels = {project_default:"项目默认",env_channel:"环境与渠道",env_channel_platform:"环境/渠道/平台",version:"大版本覆盖",version_override:"大版本覆盖",scope_default:"Scope默认",scope_override:"Scope覆盖",default:"项目默认"};
-  const renderClientHealthPanel = (host, health = {}) => {
-    if (!host) return;
-    const checks = health.verify_checks || [];
-    const gates = health.gate_results || [];
-    const checkRows = checks.length
-      ? `<ul class="precheck-checklist">${checks.map((row) => `<li><span class="mark ${row.ok ? "ok" : "fail"}">${row.ok ? "✓" : "!"}</span><span><strong>${esc(row.key || "check")}</strong><small>${esc(row.value || row.probe?.error || "")}</small></span></li>`).join("")}</ul>`
-      : `<div class="ui-empty">暂无验证探针结果（发布验证后将显示 catalog/config/code HEAD 检查）</div>`;
-    const gateRows = gates.length
-      ? gates.map((row) => `<div class="timeline-row"><strong>${esc(row.gate || "gate")} · ${row.passed ? "PASS" : "FAIL"}</strong><span>${esc(row.at || "")}</span></div>`).join("")
-      : `<div class="ui-empty">暂无 bootstrap gate 记录</div>`;
-    host.innerHTML = [
-      detailRow("验证探针", checks.length ? `${checks.filter((x) => x.ok).length}/${checks.length} 通过` : "未执行", health.verify_ok ? "通过" : checks.length ? "失败" : "待验证", { tone: health.verify_ok ? "success" : checks.length ? "danger" : "muted" }),
-      checkRows,
-      `<div class="rod-tab-section-title" style="margin-top:12px">Bootstrap Gate</div>`,
-      gateRows,
-    ].join("");
-  };
   const esc = DC.esc || ((value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])));
   const friendlyError = DC.friendlyError || window.uiFriendlyError || ((error, fallback = "操作失败") => {
     const raw = String((error && error.message) || error || "").trim();
@@ -575,7 +558,7 @@
     document.getElementById("orderPrecheck").innerHTML=check.created_at
       ? `${detailRow(check.ok?"预检通过":"预检阻断", check.created_at, check.ok?"通过":"失败", { tone: check.ok?"success":"danger" })}<ul class="precheck-checklist">${precheckItems.map((entry)=>`<li><span class="mark ${entry.ok?"ok":"fail"}">${entry.ok?"✓":"!"}</span><span><strong>${esc(entry.label)}</strong><small>${esc(entry.detail)}</small></span>${entry.ok?"":entry.runtimeAction?.node_id?`<button type="button" data-runtime-project="${esc(entry.runtimeAction.project_id||projectId)}" data-runtime-env="${esc(entry.runtimeAction.env_key||"")}" data-runtime-topology="${esc(entry.runtimeAction.topology_id||"")}" data-runtime-node="${esc(entry.runtimeAction.node_id||"")}">启动运行态</button>`:entry.apiAction?`<button type="button" data-next-action="${esc(entry.apiAction)}">触发构建</button>`:entry.href?`<a href="${esc(entry.href)}">查看历史</a>`:""}</li>`).join("")}</ul>`
       : `<div class="ui-empty">尚未执行预检<button class="ui-secondary" type="button" data-next-action="precheck" style="margin-left:8px">执行预检</button></div>`;
-    renderClientHealthPanel(document.getElementById("orderClientHealth"), item.client_health || {});
+    window.renderDeliveryClientHealth(document.getElementById("orderClientHealth"), item.client_health || {}, esc, detailRow);
     document.getElementById("orderExecutionBundle").innerHTML=[
       (item.approvals||[]).length
         ? (item.approvals||[]).map(x=>detailRow("审批",x.status,x.approved_by||x.requested_by||"-")).join("")

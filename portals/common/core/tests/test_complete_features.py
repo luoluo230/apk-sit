@@ -216,6 +216,7 @@ class TestActivitiesArchive(unittest.TestCase):
         self.assertEqual(len(release_rows), 1)
         self.assertEqual(release_rows[0]["kind"], "release")
 
+    @patch.dict("models.data.projects_db", {"GomeKu": {"name": "GomeKu"}})
     def test_activities_api_route(self):
         from app_new import app
 

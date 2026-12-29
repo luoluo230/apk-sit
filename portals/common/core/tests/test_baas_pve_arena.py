@@ -236,8 +236,17 @@ class BaasPveArenaTests(unittest.TestCase):
                 "replay_ticks": ticks,
             }),
         )
-        self.assertEqual(settle.status_code, 200)
+        self.assertEqual(settle.status_code, 200, settle.get_json())
         result = settle.get_json()["data"]
+        from services.baas.retention_services import top_scores
+        from services.baas.service_crud import get_feature_config
+
+        board = get_feature_config(self.service_id, "arena").get("rating_board_id") or "arena"
+        reject = self.client.post(f"{base}/leaderboards/{board}/submit", headers=headers, json={"score": 999999})
+        self.assertEqual(reject.status_code, 400)
+        self.assertIn("服务端结算", str(reject.get_json()))
+        scores = top_scores(self.service_id, board)
+        self.assertEqual(next(row["score"] for row in scores if row["player_id"] == pid), result["rating"])
         from services.baas.pve_service import _authoritative_outcome
         expected = _authoritative_outcome(seed, start_data["team_power"], start_data["defender"]["power"])
         self.assertEqual(expected["win"], result.get("win"))

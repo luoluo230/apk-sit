@@ -49,8 +49,10 @@ class ReleaseJourneyNextActionTests(unittest.TestCase):
             action = ros.resolve_release_order_next_action("p1", "ro-1")
         self.assertEqual(action["phases"], ["准备", "构建", "发版"])
         self.assertEqual(action["phase_index"], 1)
-        self.assertIn("/channels/", action["primary"]["href"])
-        self.assertIn("/release", action["primary"]["href"])
+        self.assertIn("/admin/projects/p1/versions?", action["primary"]["href"])
+        self.assertIn("channel_id=wechat", action["primary"]["href"])
+        self.assertIn("version_id=v1", action["primary"]["href"])
+        self.assertIn("action=edit_release", action["primary"]["href"])
         self.assertIn("发版", action["primary"]["label"])
 
     def test_draft_primary_is_trigger_build(self):
@@ -70,8 +72,10 @@ class ReleaseJourneyNextActionTests(unittest.TestCase):
         }
         with mock.patch.object(oc, "get_release_order", return_value=fake_order):
             action = ros.resolve_release_order_next_action("p1", "ro-2")
-        self.assertIn("/channels/", action["primary"]["href"])
-        self.assertIn("/build", action["primary"]["href"])
+        self.assertIn("/admin/projects/p1/versions?", action["primary"]["href"])
+        self.assertIn("channel_id=wechat", action["primary"]["href"])
+        self.assertIn("version_id=v1", action["primary"]["href"])
+        self.assertIn("action=focus_build", action["primary"]["href"])
         self.assertIn("构建", action["primary"]["label"])
 
     def test_ready_phase_index_is_release(self):
@@ -137,7 +141,7 @@ class WorkflowRedirectTests(unittest.TestCase):
         loc = resp.headers.get("Location") or ""
         self.assertIn("/environments/development/channels/", loc)
         self.assertIn("/build", loc)
-        self.assertIn("version_id=vc-test-1", loc)
+        self.assertIn("version_id=GomeKu%3A%3Avc-test-1", loc)
 
 
 if __name__ == "__main__":

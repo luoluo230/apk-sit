@@ -405,7 +405,7 @@ def settle_battle(
     board_id = str(cfg.get("rating_board_id") or "arena")
     if feature_enabled(service_id, "leaderboard"):
         from services.baas import retention_services
-        retention_services.submit_score(service_id, player_id, board_id, final_rating)
+        retention_services.submit_score(service_id, player_id, board_id, final_rating, arena_settlement=True)
     result["arena_state"] = get_state(service_id, player_id)
     try:
         from services.baas.afk.afk_retention_hooks import on_arena_settled

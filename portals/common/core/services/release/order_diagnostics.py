@@ -88,11 +88,9 @@ def _highlight_fields_for_section(section: str) -> List[str]:
 
 def _bootstrap_configured(project_id: str, order: dict, payload: Optional[dict] = None) -> bool:
     version = _find_version(project_id, str(order.get("version_id") or ""), str(order.get("version_code") or ""))
-    if not version:
-        return False
     from services.admin.version_service import resolve_effective_bootstrap_fields
 
-    boot = resolve_effective_bootstrap_fields(project_id, version)
+    boot = resolve_effective_bootstrap_fields(project_id, version) if version else {}
     if str(boot.get("resource_server_url") or "").strip():
         return True
     targets = (payload or {}).get("artifact_targets") or {}

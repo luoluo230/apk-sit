@@ -76,7 +76,7 @@ class ReleaseOrderDetailPageTests(unittest.TestCase):
             self.assertIn(marker, html, msg=f"missing {marker}")
 
     def test_next_action_api_for_detail_primary(self):
-        with mock.patch.object(oc, "get_release_order", return_value=self.order):
+        with mock.patch.dict("models.data.projects_db", {"GomeKu": {"name": "GomeKu"}}), mock.patch.object(oc, "get_release_order", return_value=self.order):
             with self.client.session_transaction() as sess:
                 sess["user"] = "admin"
             resp = self.client.get("/api/projects/GomeKu/release-orders/ro-p19-1/next-action")

@@ -26,6 +26,18 @@ from repositories.admin import versions_repo
 
 
 class VersionCreateTests(unittest.TestCase):
+    def make_ios_project(self):
+        import uuid
+        from repositories.admin import projects_repo
+
+        pid = "ios_" + uuid.uuid4().hex
+        projects_repo.upsert_project(pid, {
+            "name": pid, "created_by": "admin", "platforms": ["ios"], "channels": ["dev", "test"],
+        })
+        self.addCleanup(projects_repo.delete_project, pid)
+        self.addCleanup(projects_repo.delete_project_versions, pid)
+        return pid
+
     def test_expected_archive_filename_ios_uses_ipa(self):
         name = _expected_archive_filename(
             {"platform": "ios", "version_name": "1.0.0", "version_code": "12"},
@@ -47,16 +59,14 @@ class VersionCreateTests(unittest.TestCase):
         self.assertTrue(path.endswith(".ipa"))
 
     def test_build_new_version_row_ios_passes_validation(self):
-        pid = "GomeKu"
-        if not versions_repo.has_project(pid):
-            self.skipTest("GomeKu project not in test data")
+        pid = self.make_ios_project()
         data = {
             "env_key": "development",
             "platform": "ios",
             "version_name": "1.0.0",
             "version_code": "unittest_vc_ios",
             "version_status": "draft",
-            "channel_id": "1001",
+            "channel_id": "dev",
         }
         versions = versions_repo.list_versions(pid)
         row, err, status = vs._build_new_version_row(pid, "admin", data, versions)
@@ -65,9 +75,7 @@ class VersionCreateTests(unittest.TestCase):
         self.assertTrue(str((row or {}).get("apk_path") or "").endswith(".ipa"))
 
     def test_create_version_apply_all_channels_ios(self):
-        pid = "GomeKu"
-        if not versions_repo.has_project(pid):
-            self.skipTest("GomeKu project not in test data")
+        pid = self.make_ios_project()
         vc = "unittest_all_ch_ios"
         with app.test_request_context():
             from flask import session
@@ -97,7 +105,7 @@ class VersionCreateTests(unittest.TestCase):
             ]
             versions[:] = [row for row in versions if str(row.get("version_code") or "") != vc]
             versions_repo.save_versions(pid, versions)
-            self.assertGreaterEqual(len(matched), 1)
+            self.assertEqual(len(matched), 2)
             for row in matched:
                 self.assertTrue(str(row.get("apk_path") or "").endswith(".ipa"))
 

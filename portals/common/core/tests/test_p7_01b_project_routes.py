@@ -247,3 +247,13 @@ def test_acceptance_persistence_and_stale_write(login, tmp_path, monkeypatch):
     assert client.post(url, json={"status": "passed"}).status_code == 200
     assert repo.get("topo::vc1")["client_acceptance"]["status"] == "passed"
     assert "client_acceptance" not in repo.get("topo::vc2")
+
+
+def test_version_deep_link_keeps_target_when_environment_is_missing(login):
+    from urllib.parse import parse_qs, urlsplit
+
+    response = login("manager").get("/admin/projects/topo/versions?version_id=vc1&channel_id=wechat&platform=android")
+    assert response.status_code == 302
+    assert parse_qs(urlsplit(response.location).query) == {
+        "env_key": ["development"], "version_id": ["vc1"], "channel_id": ["wechat"], "platform": ["android"]
+    }

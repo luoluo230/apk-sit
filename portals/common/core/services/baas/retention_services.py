@@ -16,7 +16,17 @@ from services.baas.service_crud import feature_enabled, get_feature_config
 def _leaderboard_boards(service_id: str) -> List[Dict[str, Any]]:
     cfg = get_feature_config(service_id, "leaderboard")
     boards = cfg.get("boards") if isinstance(cfg, dict) else None
-    return [b for b in (boards or []) if isinstance(b, dict) and str(b.get("id") or "").strip()]
+    result = [b for b in (boards or []) if isinstance(b, dict) and str(b.get("id") or "").strip()]
+    if feature_enabled(service_id, "arena"):
+        arena = get_feature_config(service_id, "arena")
+        board_id = str(arena.get("rating_board_id") or "arena")
+        if not any(b["id"] == board_id for b in result):
+            result.append({
+                "id": board_id, "name": "竞技场积分榜", "metric": "rating",
+                "sort": "desc", "update_policy": "latest", "period": "none",
+                "season_id": arena.get("season_id") or "arena_s1", "limit": 100, "scope": "service",
+            })
+    return result
 
 
 def _resolve_board(service_id: str, board_id: str) -> Dict[str, Any]:
@@ -88,11 +98,14 @@ def submit_score(
     *,
     display_name: str = "",
     metric: str = "",
+    arena_settlement: bool = False,
 ) -> Dict[str, Any]:
     if not feature_enabled(service_id, "leaderboard"):
         raise ValueError("排行榜功能未启用")
     board = _resolve_board(service_id, board_id)
     bid = str(board["id"])
+    if not arena_settlement and bid == str(get_feature_config(service_id, "arena").get("rating_board_id") or "arena"):
+        raise ValueError("竞技场积分由服务端结算")
     from services.baas.config.period_keys import board_period_key
 
     period_key = board_period_key(board)

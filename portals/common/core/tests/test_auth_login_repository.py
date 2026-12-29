@@ -3,13 +3,27 @@
 
 from __future__ import annotations
 
+import uuid
+
+import pytest
+
 from app_new import app
 from repositories.admin import users_repo
 
 
-def test_login_uses_repository():
-    app.config["WTF_CSRF_ENABLED"] = False
-    username = next(iter(users_repo.list_users().keys()), "admin")
+@pytest.fixture
+def username(monkeypatch):
+    monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", False)
+    name = "test-login-" + uuid.uuid4().hex
+    users_repo.upsert_user(name, {"role": "user"})
+    try:
+        users_repo.update_password(name, "admin123")
+        yield name
+    finally:
+        users_repo.remove_user(name)
+
+
+def test_login_uses_repository(username):
     with app.test_client() as client:
         resp = client.post("/login", data={"username": username, "password": "admin123"}, follow_redirects=False)
         assert resp.status_code in (302, 303)
@@ -19,16 +33,14 @@ def test_login_uses_repository():
     assert row and row.get("last_login")
 
 
-def test_change_password_via_repository():
-    app.config["WTF_CSRF_ENABLED"] = False
-    username = next(iter(users_repo.list_users().keys()), "admin")
-    users_repo.update_password(username, "admin123")
+def test_change_password_via_repository(username):
     with app.test_client() as client:
         with client.session_transaction() as sess:
             sess["user"] = username
         resp = client.post(
             "/profile/change-password",
-            json={"current": "admin123", "new_password": "admin123"},
+            json={"current": "admin123", "new_password": "changed-test-pass"},
         )
         assert resp.status_code == 200
-        assert users_repo.verify_password(username, "admin123")
+        assert users_repo.verify_password(username, "changed-test-pass")
+        assert not users_repo.verify_password(username, "admin123")

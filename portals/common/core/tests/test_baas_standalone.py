@@ -14,8 +14,7 @@ if _CORE not in sys.path:
 
 os.environ.setdefault("APK_DEBUG", "false")
 os.environ.setdefault("FORCE_LOGIN", "false")
-os.environ["BAAS_STANDALONE"] = "1"
-os.environ["PORTAL_SERVER_FRAMEWORKS"] = "baas"
+
 
 from config import load_dotenv
 
@@ -27,6 +26,11 @@ from server_frameworks.casual_baas.standalone_app import create_baas_app
 class BaasStandaloneTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from unittest.mock import patch
+
+        env = patch.dict(os.environ, BAAS_STANDALONE="1", PORTAL_SERVER_FRAMEWORKS="baas")
+        env.start()
+        cls.addClassCleanup(env.stop)
         from repositories.admin import projects_repo
         from services.baas import auth_service
         from services.baas.service_crud import ensure_service

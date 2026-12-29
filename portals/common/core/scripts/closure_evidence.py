@@ -57,11 +57,12 @@ def write_evidence(
 
 def load_latest_evidence(gap_id: str) -> Optional[Dict[str, Any]]:
     gid = str(gap_id or "").strip().replace("/", "_")
-    if not os.path.isdir(EVIDENCE_ROOT):
+    source = os.getenv("RELEASE_EVIDENCE_ROOT") or EVIDENCE_ROOT
+    if not os.path.isdir(source):
         return None
     candidates: List[str] = []
-    for day in sorted(os.listdir(EVIDENCE_ROOT), reverse=True):
-        p = os.path.join(EVIDENCE_ROOT, day, f"{gid}.json")
+    for day in sorted(os.listdir(source), reverse=True):
+        p = os.path.join(source, day, f"{gid}.json")
         if os.path.isfile(p):
             candidates.append(p)
     if not candidates:
@@ -74,4 +75,9 @@ def evidence_status(gap_id: str) -> str:
     row = load_latest_evidence(gap_id)
     if not row:
         return "MISSING"
-    return str(row.get("status") or "MISSING").upper()
+    if not isinstance(row, dict) or row.get("gap_id") != gap_id:
+        return "FAIL"
+    status = str(row.get("status") or "MISSING").upper()
+    if status == "DONE" and (row.get("exit_code") != 0 or not row.get("command") or not row.get("timestamp")):
+        return "FAIL"
+    return status

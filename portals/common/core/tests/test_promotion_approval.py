@@ -75,6 +75,8 @@ class PromotionApprovalFlowTests(unittest.TestCase):
             "platform": "android",
             "version_name": "1.0.0",
             "version_code": "100",
+            "artifact_id": "apk-src",
+            "sha256": "a" * 64,
             "publish_status": "published",
             "release_order_id": "ro-src",
             "client": {
@@ -87,6 +89,8 @@ class PromotionApprovalFlowTests(unittest.TestCase):
             "id": "v-staging",
             "version_name": "1.0.0",
             "version_code": "100",
+            "artifact_id": "apk-src",
+            "sha256": "a" * 64,
             "apk_url": "https://example/apk.apk",
             "resource_url": "https://example/res.zip",
             "config_url": "https://example/cfg.zip",

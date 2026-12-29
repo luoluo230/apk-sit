@@ -32,6 +32,9 @@ def isolated_site(root, password):
     config.Config.APK_DIR = str(root / "apk")
     config.load_dotenv = lambda *args, **kwargs: None
     from models import db
+    from repositories.registry import _db
+
+    _db._db_mod = db
 
     assert db.__name__ == "models.db_sqlite"
     db.DB_PATH = str(root / "ui.db")
@@ -195,8 +198,11 @@ def check_projects(page, base):
 def check_pipeline(page, base):
     endpoint = base + "/admin/projects/nightbay/versions?env_key=development&channel_id=1001&platform=android"
     if OUT:
-        page.route("**/version-groups?**", lambda route: (page.screenshot(
-            path=OUT / "02-pipeline-loading.png"), route.continue_()), times=1)
+        def capture_loading(route):
+            page.screenshot(path=OUT / "02-pipeline-loading.png")
+            route.continue_()
+
+        page.route("**/version-groups?**", capture_loading, times=1)
     assert page.goto(endpoint).ok
     page.wait_for_selector('#versionGroups[aria-busy="false"]')
     assert page.locator(".vw-track").count(), page.locator("#versionGroups").inner_text()

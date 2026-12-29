@@ -39,6 +39,9 @@ def assemble_bootstrap_view_from_bundle(
     order = order if isinstance(order, Mapping) else {}
     return {
         "ok": True,
+        "channel_id": str(bundle.get("channel_id") or order.get("channel_id") or ""),
+        "channel_key": str(bundle.get("channel_key") or order.get("channel_key") or order.get("channel_name") or ""),
+        "env_key": str(bundle.get("env_key") or order.get("env_key") or ""),
         "project_id": str(bundle.get("project_id") or order.get("project_id") or ""),
         "scope_id": str(bundle.get("scope_id") or order.get("scope_id") or ""),
         "active_bundle_id": str(bundle.get("bundle_id") or ""),
@@ -169,9 +172,9 @@ def validate_hotupdate_contract(sample: Any) -> List[str]:
         "client": dict(fixture.get("bootstrap") or {}),
         "server": {"network_profile_snapshot": dict(fixture.get("network_profile") or {})},
     }
-    expected = assemble_bootstrap_view_from_bundle(bundle)
-    errors = list(validate_bootstrap_contract(expected))
-    errors.extend(compare_bootstrap_views(expected, expected))
+    expected = assemble_bootstrap_view_from_bundle(bundle, fixture)
+    errors = list(validate_bootstrap_contract(fixture))
+    errors.extend(compare_bootstrap_views(fixture, expected))
     return errors
 
 

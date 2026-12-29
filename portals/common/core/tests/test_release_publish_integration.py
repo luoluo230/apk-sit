@@ -107,27 +107,29 @@ class PublishGovernanceTests(unittest.TestCase):
             self.assertIn("release_order_id", str(ctx.exception))
 
 
+@mock.patch("services.release.bootstrap_hotupdate_regression.run_hotupdate_regression_for_order", return_value={"ok": True})
 class VerifySmokeTests(unittest.TestCase):
-    def test_verify_ok_runs_smoke_before_verified(self):
+    def test_verify_ok_runs_smoke_before_verified(self, regression):
         order = _order(status="published", bundle_id="bundle-1", scope_id="scope-1")
         verified = {**order, "status": "verified"}
         smoke = {"ok": True, "checks": [{"key": "catalog_url", "ok": True}]}
         with mock.patch.object(oc, "get_release_order", side_effect=[order, verified]), \
              mock.patch.object(oc, "_transition", side_effect=[order, verified]) as transition, \
-             mock.patch.object(opf, "run_bootstrap_smoke_for_order", return_value=smoke) as smoke_fn:
+             mock.patch("services.release.order_publish_lifecycle.run_bootstrap_smoke_for_order", return_value=smoke) as smoke_fn:
             out = ros.verify_release_order("p1", "ro-int-1", "tester", ok=True)
+        regression.assert_called_once_with("p1", "ro-int-1")
         smoke_fn.assert_called_once_with("p1", "ro-int-1")
         self.assertGreaterEqual(transition.call_count, 2)
         self.assertEqual(transition.call_args.args[3], "verified")
         self.assertEqual(out["status"], "verified")
 
-    def test_verify_smoke_fail_marks_verify_failed(self):
+    def test_verify_smoke_fail_marks_verify_failed(self, regression):
         order = _order(status="published", bundle_id="bundle-1", scope_id="scope-1")
         failed = {**order, "status": "verify_failed"}
         smoke = {"ok": False, "checks": [{"key": "catalog_url", "ok": False}]}
         with mock.patch.object(oc, "get_release_order", side_effect=[order, failed]), \
              mock.patch.object(oc, "_transition", side_effect=[order, failed]) as transition, \
-             mock.patch.object(opf, "run_bootstrap_smoke_for_order", return_value=smoke):
+             mock.patch("services.release.order_publish_lifecycle.run_bootstrap_smoke_for_order", return_value=smoke):
             out = ros.verify_release_order("p1", "ro-int-1", "tester", ok=True)
         self.assertEqual(transition.call_args.args[3], "verify_failed")
         self.assertEqual(out["status"], "verify_failed")

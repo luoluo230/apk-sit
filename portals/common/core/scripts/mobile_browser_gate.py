@@ -12,7 +12,7 @@ from werkzeug.serving import make_server
 
 TESTS = Path(__file__).resolve().parents[1] / "tests"
 sys.path.insert(0, str(TESTS))
-from test_p7_03_product_download import isolated_portal
+from player_download_cases import isolated_portal
 
 
 def seed(root, products):

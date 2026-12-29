@@ -118,14 +118,14 @@ class FieldOwnershipTests(unittest.TestCase):
 
     def test_resolve_effective_pipeline_uses_group_template(self):
         versions = versions_repo.list_versions(PROJECT_ID)
-        vc = next(v for v in versions if v["id"] == "vc-aa")
+        vc = next(v for v in versions if v["id"] == f"{PROJECT_ID}::vc-aa")
         eff = version_service.resolve_effective_pipeline(PROJECT_ID, vc)
         self.assertTrue(eff.get("apk_build", {}).get("enabled"))
         self.assertEqual(eff.get("config_export", {}).get("remote_prefix"), "MyGame")
 
     def test_resolve_effective_bootstrap_prefers_group(self):
         versions = versions_repo.list_versions(PROJECT_ID)
-        vc = next(v for v in versions if v["id"] == "vc-aa")
+        vc = next(v for v in versions if v["id"] == f"{PROJECT_ID}::vc-aa")
         boot = version_service.resolve_effective_bootstrap_fields(PROJECT_ID, vc)
         self.assertEqual(boot.get("resource_server_url"), "https://cdn.example.com")
         self.assertEqual(boot.get("catalog_file_name"), "catalog_1.0.0.bin")
@@ -142,7 +142,7 @@ class FieldOwnershipTests(unittest.TestCase):
 
     def test_resolve_jenkins_uses_group_meta_first(self):
         versions = versions_repo.list_versions(PROJECT_ID)
-        vc = next(v for v in versions if v["id"] == "vc-aa")
+        vc = next(v for v in versions if v["id"] == f"{PROJECT_ID}::vc-aa")
         jenkins = version_service.resolve_effective_jenkins(PROJECT_ID, vc)
         self.assertEqual(jenkins.get("jenkins_instance_id"), "inst-grp")
 

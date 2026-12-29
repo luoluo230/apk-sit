@@ -308,7 +308,7 @@ def update_version(project_id: str, username: str, data: Dict[str, Any]) -> Tupl
             update_payload.get("env_key") or stage_to_env_key(update_payload.get("stage") or ""),
             project_id=project_id,
         ),
-        exclude_id=vid,
+        exclude_id=current_row["id"],
     )
     if dup:
         return {

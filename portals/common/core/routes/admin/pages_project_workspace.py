@@ -81,9 +81,9 @@ def register_routes(bp, *, current_username):
 
         env_key = page_environment(project_id)
         if "env_key" not in request.args:
-            return redirect(
-                f"/admin/projects/{project_id}/versions?{urlencode({'env_key': env_key})}"
-            )
+            params = request.args.copy()
+            params["env_key"] = env_key
+            return redirect(f"/admin/projects/{project_id}/versions?{urlencode(params, doseq=True)}")
         channel_filter = str(request.args.get("channel_id") or "").strip()
         platform_filter = str(request.args.get("platform") or "").strip().lower()
         can_edit = can_edit_project(project_id, current_username())

@@ -48,6 +48,15 @@ class QualifyContractTests(unittest.TestCase):
         if not cls.api_secret:
             cls.api_secret, _ = rotate_api_secret(_TEST_PROJECT, cls.service_id)
 
+    def test_client_cannot_submit_server_events(self):
+        response = app.test_client().post(
+            f"/api/baas/v1/{self.service_id}/telemetry/events",
+            headers={"X-Baas-Api-Key": self.api_secret, "X-Baas-Service-Id": self.service_id},
+            json={"events": [{"name": "login_success", "source": "server"}]},
+        )
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertFalse(response.get_json()["ok"])
+
     def test_contract_pass_local(self):
         from services.baas.qualify.contract_runner import FlaskClientAdapter, run_contract
 

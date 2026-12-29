@@ -52,6 +52,8 @@ def ingest_events(
             if not name:
                 continue
             src = str(item.get("source") or default_source).strip().lower() or default_source
+            if not skip_client_whitelist and src != "client":
+                raise ValueError("客户端不能上报服务端事件")
             if src not in ("server", "client"):
                 src = default_source
             # Public client ingest: only dictionary client events.

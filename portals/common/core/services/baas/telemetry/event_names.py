@@ -9,6 +9,8 @@ from typing import Dict, FrozenSet
 EVENT_CATALOG: Dict[str, FrozenSet[str]] = {
     "login_success": frozenset({"server"}),
     "session_start": frozenset({"server"}),
+    "qualify_ping": frozenset({"client"}),
+    "load_ping": frozenset({"client"}),
     "app_open": frozenset({"client"}),
     "tutorial_step": frozenset({"client"}),
     "tutorial_complete": frozenset({"client", "server"}),
