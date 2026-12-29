@@ -16,8 +16,14 @@ def registry(tmp_path, monkeypatch):
     if not use_pg:
         monkeypatch.setenv("DATABASE_URL", "sqlite://")
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(_db, "_db_mod", None)
-    db = _db.db_module()
+    from models import db
+    # Worker threads must see the same isolated database as the main thread,
+    # including when an earlier test already opened a thread-local connection.
+    db.reset_db_connection(close_all=True)
+    if not use_pg:
+        monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "contract.db"))
+        monkeypatch.setattr(db, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(_db, "_db_mod", db)
     assert db.__file__.endswith("db_postgres.py" if use_pg else "db_sqlite.py")
     db.init_db()
     repo = ProjectRepository()
