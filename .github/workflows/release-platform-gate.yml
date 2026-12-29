@@ -65,6 +65,10 @@ jobs:
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/manager" --manager
       - name: Check scoped diagnostics, alert isolation and CSV
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/diagnostics" --diagnostics
+      - name: Check platform account pagination, permissions and scoped imports
+        run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/accounts" --accounts
+      - name: Check populated project members, protected owner and responsive search
+        run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/members" --members-board
       - name: Check five roles, navigation and permission revocation
         run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/roles" --roles
       - name: Check task retry, attachment access, bulk actions and messages

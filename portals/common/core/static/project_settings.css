@@ -2,7 +2,7 @@
 .ops-shell-app[data-page="project-settings"] { background: #f4f6fa; }
 .delivery-app.settings-app {
   color: #17243d;
-  margin: 4px 8px;
+  margin: 0;
   font: 14px/22px "Microsoft YaHei", sans-serif;
 }
 .settings-app > h1 {
@@ -34,7 +34,8 @@
 }
 .settings-app .settings-tab:hover { color: #2059d3; }
 .settings-app .settings-tab.is-active {
-  box-shadow: inset 0 -3px #2059d3;
+  box-sizing: border-box;
+  border-bottom: 3px solid #2059d3;
   color: #2059d3;
   font-weight: bold;
 }
@@ -64,7 +65,15 @@
   width: 17px;
   pointer-events: none;
 }
-.settings-app .settings-query input { width: 100%; min-width: 0; padding-left: 39px; }
+.settings-app #settingsInviteUsername {
+  width: 100%;
+  min-width: 0;
+  padding: 0 14px 2px 39px;
+  color: #324767;
+  border-color: #ccd8ea;
+  border-radius: 8px;
+}
+.settings-app #settingsInviteUsername:focus { border-color: #2059d3; }
 .settings-app .settings-invite input::placeholder { color: #637592; }
 .settings-app .settings-invite select { width: 105px; }
 .settings-app .settings-invite button {
@@ -98,9 +107,9 @@
   border-bottom: 1px solid #e5ebf4;
 }
 .settings-app .settings-list th { background: #f5f7fb; color: #526481; font-weight: 400; height: 46px; }
-.settings-app .settings-list :is(th, td):first-child { width: 29.35%; padding-left: 24px; }
-.settings-app .settings-list :is(th, td):nth-child(2) { width: 20.4%; }
-.settings-app .settings-list :is(th, td):last-child { width: 16%; text-align: right; padding-right: 24px; color: #526481; }
+.settings-app .settings-list :is(th, td):first-child { width: 29.302%; padding-left: 24px; }
+.settings-app .settings-list :is(th, td):nth-child(2) { width: 20.465%; }
+.settings-app .settings-list :is(th, td):last-child { width: 18.374%; text-align: right; padding-right: 24px; color: #526481; }
 .settings-app .settings-list tbody tr:last-child td { border-bottom: none; }
 .settings-app .settings-list tbody tr:hover { background: #f8faff; }
 .settings-app .settings-list select { width: min(100%, 332px); }
@@ -114,17 +123,23 @@
   color: #2059d3;
   background: #eaf1ff;
 }
-.settings-app tr:nth-child(even) .settings-person span { color: #087157; background: #e3f6ef; }
+.settings-app tr:is(:nth-child(5n+2), :nth-child(5n)) .settings-person span { color: #087157; background: #e3f6ef; }
 .settings-app tr:nth-child(5n+3) .settings-person span { color: #915300; background: #fff4dc; }
 .settings-app .settings-owner { color: #2059d3; background: #eaf1ff; font-size: 13px; padding: 4px 10px; border-radius: 16px; }
-.settings-app .settings-list button { color: #c9323f; font: inherit; border: 0; background: none; padding: 8px 0; }
+.settings-app .settings-list td:last-child { font-size: 13px; }
+@media (forced-colors: none) {
+  .settings-app :is(.settings-list, .settings-invite) select {
+    appearance: none;
+    padding-right: 38px;
+    background: white url(/static/project_ui/svg/global_chevron_down.svg) right 14px center / 17px no-repeat;
+  }
+}
+.settings-app .settings-list button { color: #c9323f; font: inherit; font-size: 14px; border: 0; background: none; padding: 8px 0; }
 .settings-app .settings-list button:hover { text-decoration: underline; }
 .settings-app .settings-message { margin: 0; padding: 24px; text-align: center; color: #526481; }
 .settings-app .settings-message[role="alert"] { color: #c9323f; }
 .settings-app .settings-message button { margin-left: 12px; }
 @media (max-width: 767px) {
-  .ops-shell-app[data-page="project-settings"] { background: #f4f6fa; }
-.delivery-app.settings-app { margin: 0; }
   .settings-app .settings-tabs { gap: 16px; padding: 0 12px; }
   .settings-app .settings-tab { font-size: 14px; height: 48px; }
   .settings-app .settings-invite { flex-wrap: wrap; padding: 12px; }

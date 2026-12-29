@@ -403,6 +403,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--members-board" in sys.argv:
+                from platform_members_board import check_members_board
+                check_members_board(page, base, out)
+                return
             if "--settings" in sys.argv:
                 from platform_setting_cases import check_settings
                 check_settings(page, base, out)

@@ -38,15 +38,26 @@ def source(path):
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-def compare(matrix, analytics, target):
+def compare(matrix, analytics, target, populated=None):
     target.mkdir(parents=True, exist_ok=True)
     results = {}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 2904, "height": 952})
-        for key, index in SCREENS.items():
-            ref = OUT / f"p7-platform-{key}-reference.png"
-            actual = matrix / f"surface-{index}-1440.png" if index is not None else analytics
+        captures = [(key, key, matrix / f"surface-{index}-1440.png" if index is not None else analytics)
+                    for key, index in SCREENS.items()]
+        for folder in populated or []:
+            count = len(captures)
+            for name, index in SCREENS.items():
+                capture = folder / f"surface-{index}-1440.png"
+                if index is not None and capture.is_file():
+                    if any(key == name + "-populated" for key, _, _ in captures):
+                        raise ValueError(f"Duplicate supplemental capture for {name}")
+                    captures.append((name + "-populated", name, capture))
+            if len(captures) == count:
+                raise ValueError(f"No supplemental captures found in {folder}")
+        for key, reference, actual in captures:
+            ref = OUT / f"p7-platform-{reference}-reference.png"
             board = target / f"{key}.html"
             board.write_text(
                 '<!doctype html><meta charset="utf-8"><style>body{margin:0;display:flex;gap:24px;'
@@ -68,5 +79,6 @@ if __name__ == "__main__":
     parser.add_argument("matrix", type=Path)
     parser.add_argument("analytics", type=Path)
     parser.add_argument("target", type=Path)
+    parser.add_argument("--populated", type=Path, action="append", help="Also compare additional populated states at 1440x900")
     args = parser.parse_args()
-    raise SystemExit(compare(args.matrix, args.analytics, args.target))
+    raise SystemExit(compare(args.matrix, args.analytics, args.target, args.populated))

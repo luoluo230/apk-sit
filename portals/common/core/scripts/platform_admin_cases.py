@@ -186,7 +186,8 @@ def check_directory(page, base, out):
     assert rows.count() == 8 and pager.get_by_label("上一页").is_disabled()
     assert not table.locator('[data-username="admin"] button').count()
     assert page.locator("#importFile").is_hidden()
-    page.screenshot(path=out / "directory.png")
+    capture = page.screenshot(path=out / "directory.png", timeout=15000)
+    (out / "surface-19-1440.png").write_bytes(capture)
     for width in (1920, 1440, 1280, 1024, 768, 390, 375):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
@@ -203,7 +204,7 @@ def check_directory(page, base, out):
             page.wait_for_function("""() => document.querySelector('details[open] .account-menu')?.style.top""")
             rect = menu.bounding_box()
             assert rect["x"] >= 0 and rect["x"] + rect["width"] <= width and rect["y"] + rect["height"] <= 900, rect
-            page.screenshot(path=out / f"menu-{width}.png")
+            page.screenshot(path=out / f"menu-{width}.png", timeout=15000)
             page.keyboard.press("Escape")
             assert not menu.is_visible() and summary.evaluate("el => el === document.activeElement")
     page.set_viewport_size({"width": 1440, "height": 900})
