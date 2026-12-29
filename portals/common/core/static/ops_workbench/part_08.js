@@ -166,12 +166,45 @@
       }).join("");
       topoSel.value = state.topologyId;
     }
-    const copySel = $("topologyCopySource");
-    if (copySel) {
-      copySel.innerHTML = '<option value="">请选择要复制的拓扑（可选）</option>' + (state.topologies || []).map((item) => (
-        '<option value="' + esc(item.topology_id) + '">' + esc(item.name || item.topology_id) + "</option>"
-      )).join("");
+  }
+
+  function refreshCopySources() {
+    const source = $("topologyCopySource");
+    const env = $("topologyCreateEnv").value;
+    source.replaceChildren(new Option("请选择要复制的拓扑（可选）", ""));
+    source.disabled = state.readOnly || env !== state.envKey || !state.managerTopologies;
+    if (env !== state.envKey) {
+      source.options[0].textContent = "仅支持复制当前环境内的拓扑";
+    } else {
+      for (const item of state.managerTopologies || []) {
+        source.add(new Option(item.name || item.topology_id, item.topology_id));
+      }
     }
+  }
+
+  function toggleBlueprintOptions() {
+    const panel = $("topologyBlueprintOptions");
+    panel.hidden = !panel.hidden;
+    $("btnManageBlueprints").setAttribute("aria-expanded", String(!panel.hidden));
+    if (panel.hidden) return;
+    panel.replaceChildren();
+    for (const bp of state.blueprints || []) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.disabled = state.readOnly;
+      const count = bp.nodes.reduce((n, item) => n + Number(item.count ?? 1), 0);
+      btn.textContent = (bp.name || bp.blueprint_id) + " · " + count + " 个节点 · "
+        + bp.edges.length + " 条连线规则\n" + (bp.desc || "");
+      btn.onclick = () => {
+        $("topologyCreateBlueprint").value = bp.blueprint_id;
+        $("topologyCopySource").value = "";
+        toggleBlueprintOptions();
+        $("topologyCreateBlueprint").focus();
+      };
+      panel.append(btn);
+    }
+    if (!panel.childElementCount) panel.textContent = "暂无可用蓝图";
+    panel.scrollIntoView({block: "nearest"});
   }
 
   function renderTopologyManagerList() {
@@ -199,13 +232,13 @@
       const nodeCount = Number(item.node_count || 0);
       const edgeCount = Number(item.edge_count || 0);
       const envCls = envTagClass(item.env_key);
-      const running = status === "RUNNING";
+      const tone = ({RUNNING: "ok", STARTING: "pending", STOPPING: "pending", FAILED: "error"})[status] || "muted";
       const label = ({RUNNING: "运行中", STOPPED: "已停止", DRAFT: "草稿",
-        STARTING: "启动中", STOPPING: "停止中", FAILED: "失败"})[status] || "未知";
+        STARTING: "启动中", STOPPING: "停止中", FAILED: "失败", DISABLED: "已禁用", ARCHIVED: "已归档"})[status] || "未知";
       return '<tr>'
         + '<td>' + esc(item.name || item.topology_id) + (item.is_default ? ' <span class="state-pill state-info">默认</span>' : '') + '</td>'
         + '<td><span class="env-tag ' + envCls + '">' + esc(envLabel(item.env_key)) + '</span></td>'
-        + '<td><span class="status-dot-line"><span class="status-dot ' + (running ? 'ok' : 'muted') + '"></span>' + esc(label) + '</span></td>'
+        + '<td><span class="status-dot-line"><span class="status-dot ' + tone + '"></span>' + esc(label) + '</span></td>'
         + '<td>' + esc(item.version_label || "-") + '</td>'
         + '<td>' + esc(formatTime(item.updated_at)) + '</td>'
         + '<td>' + esc(item.owner || "-") + '</td>'
@@ -246,17 +279,21 @@
     if (modal) modal.classList.remove("hidden");
     setModalOpen(true);
     const body = $("topologyRegistryRows");
+    $("topologyCreateError").textContent = "";
+    state.managerTopologies = null;
+    renderScopeSelectors();
+    refreshCopySources();
     if (body) body.innerHTML = '<tr><td colspan="9">正在加载拓扑列表...</td></tr>';
     OpsApi.loadTopologies({ project_id: state.projectId, env_key: state.envKey }).then((resp) => {
       if (resp && resp.ok !== false && Array.isArray(resp.topologies)) {
-        state.managerTopologies = resp.topologies;
+        state.managerTopologies = resp.topologies.filter(item => item.env_key === state.envKey);
+        refreshCopySources();
       } else {
         if (body) body.textContent = "拓扑列表加载失败，请重新打开";
         return;
       }
       renderTopologyManagerList();
     });
-    renderScopeSelectors();
   }
 
   function closeTopologyManager() {
@@ -274,39 +311,40 @@
   }
 
   async function createOrCopyTopologyFromForm() {
-    const name = String((($("topologyCreateName") || {}).value || "")).trim();
-    if (!name) { toast("请输入拓扑名称", "warn"); return; }
-    const envKey = String((($("topologyCreateEnv") || {}).value || state.envKey || "production")).trim();
-    const blueprintId = String((($("topologyCreateBlueprint") || {}).value || "")).trim();
-    const copySource = String((($("topologyCopySource") || {}).value || "")).trim();
-    const owner = String((($("topologyCreateOwner") || {}).value || "运维管理员")).trim();
-    const description = String((($("topologyCreateDesc") || {}).value || "")).trim();
-    let resp;
-    if (copySource) {
-      resp = await OpsApi.copyTopology({
-        project_id: state.projectId,
-        env_key: envKey,
-        source_topology_id: copySource,
-        name,
-        owner,
-        description,
-      });
-    } else {
-      resp = await OpsApi.createTopology({
-        project_id: state.projectId,
-        env_key: envKey,
-        name,
-        owner,
-        description,
-        blueprint_id: blueprintId || "",
-      });
-    }
-    if (!resp || resp.ok === false) {
-      toast((resp && (resp.message || resp.error)) || "创建拓扑失败", "error");
+    const submit = $("btnSubmitCreateTopology");
+    if (state.readOnly || submit.disabled) return;
+    const hint = $("topologyCreateError");
+    const name = $("topologyCreateName").value.trim();
+    hint.textContent = "";
+    if (!name) {
+      hint.textContent = "请输入拓扑名称";
+      $("topologyCreateName").focus();
       return;
     }
-    if (!resp.topology_id) return toast("未返回新拓扑编号，请刷新列表", "error");
-    switchScope({project_id: state.projectId, env_key: envKey, topology_id: resp.topology_id});
+    const envKey = $("topologyCreateEnv").value;
+    const payload = { project_id: state.projectId, env_key: envKey, name,
+      description: $("topologyCreateDesc").value.trim() };
+    const copySource = $("topologyCopySource").value;
+    const blueprintId = $("topologyCreateBlueprint").value;
+    if (copySource && blueprintId) {
+      hint.textContent = "请单独选择复制来源或蓝图";
+      return;
+    }
+    submit.disabled = true;
+    try {
+      const resp = copySource
+        ? await OpsApi.copyTopology({...payload, source_topology_id: copySource})
+        : await OpsApi.createTopology({...payload, blueprint_id: blueprintId});
+      if (!resp?.ok || !resp.topology_id) {
+        hint.textContent = resp?.message || "创建拓扑失败，请刷新列表后重试";
+        submit.disabled = false;
+        return;
+      }
+      switchScope({project_id: state.projectId, env_key: envKey, topology_id: resp.topology_id});
+    } catch {
+      hint.textContent = "未收到创建结果，请刷新列表确认";
+      submit.disabled = false;
+    }
   }
 
   async function setDefaultTopology(topologyId) {

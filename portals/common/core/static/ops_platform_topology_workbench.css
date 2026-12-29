@@ -3590,9 +3590,7 @@
 }
 
 .ops-topology-app ~ #topologyManagerModal #topologyManagerCreatePane {
-  margin-top: 18px;
-  border-top: 1px solid var(--tw-border);
-  padding-top: 14px;
+  margin-top: 14px;
 }
 
 .ops-topology-app ~ #topologyManagerModal .btn {
@@ -3611,6 +3609,25 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+
+#topologyCreateError:not(:empty) { color: #b42318; margin-top: 10px; }
+
+#topologyBlueprintOptions button {
+  display: block;
+  width: 100%;
+  margin-block: 8px;
+  padding: 10px;
+  border: 1px solid var(--tw-border);
+  border-radius: 6px;
+  background: white;
+  text-align: left;
+  white-space: pre-line;
+  line-height: 1.7;
+  color: var(--tw-label);
+  cursor: pointer;
+}
+
+#topologyBlueprintOptions button:hover { border-color: var(--tw-primary); }
 
 .ops-topology-app ~ .topology-modal .topology-manager-table-wrap {
   overflow: auto;

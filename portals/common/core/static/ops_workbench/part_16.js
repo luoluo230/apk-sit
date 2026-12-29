@@ -198,7 +198,7 @@
     }
     if ($("topologyManagerNext")) {
       $("topologyManagerNext").onclick = () => {
-        const total = Math.ceil((state.topologies || []).length / (state.topologyManagerPageSize || 10));
+        const total = Math.ceil((state.managerTopologies || []).length / (state.topologyManagerPageSize || 10));
         if (state.topologyManagerPage < total) {
           state.topologyManagerPage += 1;
           renderTopologyManagerList();

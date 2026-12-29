@@ -1,14 +1,17 @@
   function bindEventsActions() {
-    if ($("btnManageBlueprints")) {
-      $("btnManageBlueprints").onclick = () => {
-        openTopologyManager();
-        document.querySelectorAll("[data-topology-manager-tab]").forEach((tab) => {
-          if (tab.getAttribute("data-topology-manager-tab") === "topologyManagerCreatePane") tab.click();
-        });
-        const bp = $("topologyCreateBlueprint");
-        if (bp) bp.focus();
-      };
-    }
+    $("btnManageBlueprints").onclick = toggleBlueprintOptions;
+    $("topologyCreateEnv").onchange = refreshCopySources;
+    $("topologyCopySource").onchange = (event) => {
+      if (event.target.value) $("topologyCreateBlueprint").value = "";
+    };
+    $("topologyCreateBlueprint").onchange = (event) => {
+      if (event.target.value) $("topologyCopySource").value = "";
+    };
+    $("topologyManagerPageSize").onchange = (event) => {
+      state.topologyManagerPageSize = Number(event.target.value);
+      state.topologyManagerPage = 1;
+      renderTopologyManagerList();
+    };
     if ($("btnExportLogs")) $("btnExportLogs").onclick = exportCurrentLogs;
     const settings = $("logSettings");
     const trigger = $("btnLogSettings");
@@ -292,7 +295,10 @@
           return;
         }
         if (copyId) {
-          if ($("topologyCopySource")) $("topologyCopySource").value = String(copyId);
+          $("topologyCreateEnv").value = state.envKey;
+          refreshCopySources();
+          $("topologyCreateBlueprint").value = "";
+          $("topologyCopySource").value = String(copyId);
           document.querySelectorAll("[data-topology-manager-tab]").forEach((tab) => {
             if (tab.getAttribute("data-topology-manager-tab") === "topologyManagerCreatePane") tab.click();
           });

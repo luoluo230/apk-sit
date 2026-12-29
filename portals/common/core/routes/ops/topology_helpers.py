@@ -26,6 +26,8 @@ def check_topology_access():
         "/api/ops-platform/change-governance/summary", "/api/ops-platform/change-governance/freeze",
         "/api/ops-platform/action-targets", "/api/ops-platform/action", "/api/ops-platform/node/daemon-action",
         "/api/ops-platform/node-onboarding",
+        "/api/ops-platform/topologies/create", "/api/ops-platform/topologies/copy",
+        "/api/ops-platform/topology/apply-blueprint",
     } or path.startswith("/api/ops-platform/actions/"):
         data = request.args if request.method in ("GET", "HEAD") else request.get_json(silent=True)
         project_id = data.get("project_id") if isinstance(data, dict) else None

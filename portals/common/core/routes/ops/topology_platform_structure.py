@@ -17,8 +17,9 @@ from services.release.topology_binding_service import (
 )
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_blueprint import empty_diagram, populate_blueprint
 
-from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog
+from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog, require_scoped_topology
 
 
 @bp.route("/api/ops-platform/topology/structured/add-existing-target", methods=["POST"])
@@ -199,86 +200,17 @@ def ops_platform_apply_blueprint():
     if not bid:
         return jsonify({"ok": False, "error": "missing_blueprint_id"}), 400
 
-    bp_item = None
-    for item in ops_helpers._load_topology_blueprints():
-        if isinstance(item, dict) and str(item.get("blueprint_id") or "") == bid:
-            bp_item = item
-            break
-    if not bp_item:
-        return jsonify({"ok": False, "error": "blueprint_not_found"}), 404
-
-    presets = ops_helpers._load_node_presets()
-    preset_map = {str(p.get("preset_id") or ""): p for p in presets if isinstance(p, dict)}
+    if not ops_helpers._allow_ops_execute():
+        return jsonify(ok=False, error="forbidden"), 403
+    if not topology_id:
+        return jsonify(ok=False, error="missing_topology_id"), 400
+    require_scoped_topology(project_id, payload.get("env_key"), topology_id)
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
+    registry = topo["registry"]
     if replace_existing:
-        topo = {"nodes": [], "edges": [], "meta": {"viewport": {"x": 0, "y": 0, "zoom": 1}, "version": 1, "updated_at": ops_helpers._now_iso()}}
-    existing_ids = set(str(n.get("id") or "") for n in (topo.get("nodes") or []) if isinstance(n, dict))
-    created_node_ids: List[str] = []
-    created_by_preset: Dict[str, List[str]] = {}
-
-    plan_nodes = bp_item.get("nodes") if isinstance(bp_item.get("nodes"), list) else []
-    for entry in plan_nodes:
-        if not isinstance(entry, dict):
-            continue
-        preset_id = str(entry.get("preset_id") or "").strip()
-        count = max(1, min(20, int(entry.get("count") or 1)))
-        preset = preset_map.get(preset_id)
-        if not preset:
-            continue
-        for idx in range(count):
-            new_id = f"{preset_id}-{uuid.uuid4().hex[:6]}"
-            while new_id in existing_ids:
-                new_id = f"{preset_id}-{uuid.uuid4().hex[:6]}"
-            existing_ids.add(new_id)
-            role = str(preset.get("role") or "business")
-            node_kind = ops_helpers._infer_node_kind(role, str(preset.get("kind") or ""))
-            contract = ops_helpers._load_node_contract(preset_id) or {}
-            default_port = int(preset.get("default_port") or contract.get("default_port") or 0)
-            daemon_defaults = ops_helpers._contract_daemon_defaults(preset_id, default_port) if preset_id else {}
-            created_node_ids.append(new_id)
-            created_by_preset.setdefault(preset_id, []).append(new_id)
-            remote_ui = {"port": default_port} if default_port > 0 else {}
-            network_ui = {"endpoints": [f"127.0.0.1:{default_port}"]} if default_port > 0 else {}
-            node_ports = ops_helpers._gateway_blueprint_ports() if preset_id == "gateway_http" else ops_helpers._normalize_ports(node_kind, None)
-            topo["nodes"].append(
-                {
-                    "id": new_id,
-                    "name": f"{str(preset.get('name') or preset_id)}-{idx + 1}",
-                    "server_id": new_id,
-                    "preset_id": preset_id,
-                    "project_id": project_id,
-                    "env": str(registry.get("env_key") or env_key or "production"),
-                    "role": role,
-                    "kind": node_kind,
-                    "desc": str(preset.get("default_desc") or ""),
-                    "bizStatus": "normal",
-                    "owner": "ops-admin",
-                    "daemon_profile": str(preset.get("daemon_profile") or ""),
-                    "daemon_start_cmd": str(daemon_defaults.get("StartCommand") or ""),
-                    "daemon_stop_cmd": str(daemon_defaults.get("StopCommand") or ""),
-                    "daemon_port": default_port,
-                    "x": 160.0,
-                    "y": 160.0,
-                    "tags": [str(preset.get("category") or ""), role],
-                    "ui": {
-                        "x": 160.0,
-                        "y": 160.0,
-                        "w": 220,
-                        "h": 90,
-                        "color": "#0f172a",
-                        "locked": False,
-                        "ports": node_ports,
-                        "remote": remote_ui,
-                        "network": network_ui,
-                    },
-                }
-            )
-
-    ops_helpers._layout_blueprint_nodes_by_layer(topo, created_node_ids)
-
-    plan_edges = bp_item.get("edges") if isinstance(bp_item.get("edges"), list) else []
-    ops_helpers._apply_topology_blueprint_edges(topo, created_by_preset, plan_edges)
+        topo = empty_diagram()
+        topo["meta"].update(replace_all=True, layout_locked=False)
+    created_node_ids = populate_blueprint(topo, bid, project_id, env_key, str(session.get("user") or "admin"))
 
     saved_topo = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
     log_audit("ops_platform_apply_blueprint", f"blueprint={bid}; created={len(created_node_ids)}; project={project_id}")

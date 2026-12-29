@@ -17,6 +17,7 @@ from services.release.topology_binding_service import (
 )
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_blueprint import empty_diagram, populate_blueprint
 from routes.ops.topology_helpers import require_scoped_topology
 
 from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog
@@ -180,6 +181,12 @@ def ops_platform_topologies_create():
         return jsonify({"ok": False, "error": "missing_project_id"}), 400
     if not name:
         return jsonify({"ok": False, "error": "missing_name"}), 400
+    if payload.get("source_topology_id"):
+        return jsonify(ok=False, error="invalid_source", message="请单独选择复制来源或蓝图"), 400
+    blueprint_id = str(payload.get("blueprint_id") or "").strip()
+    diagram = empty_diagram()
+    if blueprint_id:
+        populate_blueprint(diagram, blueprint_id, project_id, env_key, str(session.get("user") or "admin"))
     topology_id = "topology-" + uuid.uuid4().hex[:10]
     rows = ops_helpers._load_topology_registry()
     is_first_for_env = not any(
@@ -197,7 +204,7 @@ def ops_platform_topologies_create():
             "version_label": "v1.0.0",
             "owner": str(session.get("user") or "admin"),
             "description": str(payload.get("description") or "").strip(),
-            "blueprint_id": str(payload.get("blueprint_id") or "").strip(),
+            "blueprint_id": blueprint_id,
             "is_default": is_first_for_env,
             "status": "draft",
             "created_at": ops_helpers._now_iso(),
@@ -207,7 +214,7 @@ def ops_platform_topologies_create():
     rows.append(row)
     ops_helpers._save_topology_registry(rows)
     contents = ops_helpers._load_topology_contents()
-    contents[topology_id] = {"nodes": [], "edges": [], "meta": {"viewport": {"x": 0, "y": 0, "zoom": 1}, "version": 1, "updated_at": ops_helpers._now_iso(), "layout_mode": "structured"}}
+    contents[topology_id] = diagram
     ops_helpers._save_topology_contents(contents)
     log_audit("ops_platform_topology_create", f"project={project_id}; env={env_key}; topology={topology_id}")
     return jsonify({"ok": True, "topology_id": topology_id, "registry": row, "topologies": ops_helpers._list_topologies(project_id, env_key)})
@@ -226,6 +233,9 @@ def ops_platform_topologies_copy():
     name = str(payload.get("name") or "").strip()
     if not project_id or not source_topology_id or not name:
         return jsonify({"ok": False, "error": "missing_required_fields"}), 400
+    if str(payload.get("blueprint_id") or "").strip():
+        return jsonify(ok=False, error="invalid_source", message="请单独选择复制来源或蓝图"), 400
+    require_scoped_topology(project_id, payload.get("env_key"), source_topology_id)
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, source_topology_id)
     source_row = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
     if not source_row:

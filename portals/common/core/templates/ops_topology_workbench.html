@@ -418,11 +418,12 @@
         <label class="topology-field"><span>项目名称</span><input id="topologyCreateProjectName" class="inp" value="{{ project_id }}" readonly></label>
         <label class="topology-field required"><span>拓扑名称</span><input id="topologyCreateName" class="inp" aria-required="true" maxlength="50" placeholder="请输入拓扑名称"><span id="topologyCreateNameCount" class="topology-char-count">0/50</span><small>建议使用清晰的名称，便于识别和管理</small></label>
         <label class="topology-field required"><span>环境类型</span><select id="topologyCreateEnv" class="sel"></select><small>选择该拓扑所属的环境</small></label>
-        <label class="topology-field"><span>从蓝图创建</span><div class="topology-field-inline"><select id="topologyCreateBlueprint" class="sel"><option value="">请选择蓝图（可选）</option></select><button id="btnManageBlueprints" class="btn btn-link" type="button">管理蓝图</button></div><small>基于蓝图快速创建拓扑结构</small></label>
+        <label class="topology-field"><span>从蓝图创建</span><div class="topology-field-inline"><select id="topologyCreateBlueprint" class="sel"><option value="">请选择蓝图（可选）</option></select><button id="btnManageBlueprints" aria-expanded="false" aria-controls="topologyBlueprintOptions" class="btn btn-link" type="button">管理蓝图</button></div><small>基于蓝图快速创建拓扑结构</small></label>
         <label class="topology-field"><span>说明</span><textarea id="topologyCreateDesc" class="txt" rows="3" maxlength="200" placeholder="请输入说明（选填）"></textarea><span id="topologyCreateDescCount" class="topology-char-count">0/200</span></label>
         <label class="topology-field"><span>复制现有拓扑</span><select id="topologyCopySource" class="sel"><option value="">请选择要复制的拓扑（可选）</option></select><small>复制后将创建一个新的拓扑副本</small></label>
-        <label class="topology-field"><span>负责人</span><input id="topologyCreateOwner" class="inp" placeholder="运维管理员"></label>
       </div>
+      <div id="topologyBlueprintOptions" hidden></div>
+      <div id="topologyCreateError" role="alert"></div>
       <div class="topology-modal-footer"><button id="btnCancelCreateTopology" class="btn" type="button">取消</button><button id="btnSubmitCreateTopology" class="btn primary" type="button">创建</button></div>
     </div>
   </div>

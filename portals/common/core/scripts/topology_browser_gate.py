@@ -1,5 +1,6 @@
 """Test stale deep links against a disposable portal and real Chrome."""
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from threading import Thread
 import json
 import hashlib
@@ -152,7 +153,7 @@ def check_canvas(page, out):
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261229-diagram-v11'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261229-diagram-v12'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeSvg .edge-remove").count() == 0
@@ -328,8 +329,9 @@ def check_canvas(page, out):
     page.locator("#topologyCreateName").fill("新建隔离拓扑")
     with page.expect_response(lambda r: r.url.endswith("/topologies/create")) as created:
         page.locator("#btnSubmitCreateTopology").click()
-    new_id = created.value.json()["topology_id"]
-    page.wait_for_url("**/*topology_id=" + new_id)
+    assert created.value.ok, created.value.status
+    page.wait_for_url("**/*topology_id=topology-*")
+    new_id = parse_qs(urlsplit(page.url).query)["topology_id"][0]
     assert page.locator(".ops-topology-app").get_attribute("data-topology-id") == new_id
     page.locator("#nodeLayer").wait_for(state="attached")
     fresh = page.request.get(page.url.split("/admin/")[0] + API + "topology",
@@ -467,6 +469,12 @@ def main(out):
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(6500)
             login(page, base, password)
+            if "--manager" in sys.argv:
+                from topology_manager_cases import check_manager
+                seed_scopes()
+                check_manager(page, base, out)
+                browser.close()
+                return
             if "--agent" in sys.argv:
                 from agent_scope_cases import check_agent_scope
                 seed_scopes()

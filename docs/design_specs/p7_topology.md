@@ -93,7 +93,7 @@ scope-v10 沿用四张原稿和下方十一维清单。工具行使用自绘 16p
 |工具|恢复选择器与规则提示，角色、状态、语义、色板两列，属性标签同一行|色板、工具图标、节点间距浮层和底部按钮行数|
 |节点|快捷模板改为图标在上，四个名称均无截断，当前节点和检查器联动|分组模板区、卡片图标与连线旁标签密度|
 |测试|运行、测试与锁定刷新仍真实联动，空任务不显示虚拟进度|模式与测试按钮分组、底部日志区高度|
-|管理|只读项目字段、两列表单、输入框内计数、列表与创建同屏。新建再切回原图通过|保留负责人输入；标题、分页和说明文字样式有差异|
+|管理|只读项目字段、两列表单、输入框内计数、列表与创建同屏。新建再切回原图通过|旧版有多余负责人输入，标题、分页和说明文字样式有差异|
 
 六节点工具态画布宽度按 1920、1440、1280、1024、768、390、375 顺序为 952、674、566、531、708、330、315。七档无整页溢出。上述差异仍阻止严格视觉一致结论。
 
@@ -132,3 +132,9 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 在 core 下执行 py -3 scripts/isolated_gameserver_gate.py --server-bin <GameServer目录> --agent-bin <ServerAgent.exe> --canvas --unity <Unity.exe>。ServerAgent 用 dotnet build Server/tools/ServerAgent/ServerAgent.csproj -c Release -o <独立目录>。依赖仅绑定本地随机端口。以 Chrome 打开 test-project 的 development 环境与 test-topology 画布，分别点击全部启动、全部停止。两次首次提交均等待审批并确认无派单。隔离审核账号通过 HTTP 审批后从画布重试，核对任务 ID、Agent 身份、子进程路径与 PID、服务监听、画布节点、断线恢复和实际 WebSocket 握手。
 
 本机证据 docs/evidence/2026-12-29/04C/agentReal7.log。启动 job-3b439f9fca674ebe 由在线 Agent 创建网关进程 38324，监听 57397，停止 job-46eb4ba6101c4202 后该进程与端口均退出。随后同一隔离环境下单独启动七节点，验证 Chrome 下发、读回、7 种非法变更拒绝、Unity Editor 握手及全部临时进程退出。七节点未做跨主机部署。suite57.log 共 248 项通过。严格对图仍按四态检查。
+
+### 管理弹层增量验收 diagram-v12
+
+沿用上述十一维清单和 topology-workbench-manager-modal-reference.png。P7 外壳保留。双栏表单三行，负责人在列表展示登录账号。分页高亮，运行、过渡、失败、草稿分别用绿、黄、红、灰。窄屏可滚动。管理蓝图可查看模板构成并选择。蓝图与同环境复制互斥，提交中禁用。失效来源保留输入，提示重选。通过 create、copy、apply-blueprint、detail 和页面重载比对节点、连线、归属、绑定以及替换后旧节点是否清除。
+
+基线 2c3579a。以临时项目和真实登录会话运行 scripts/topology_browser_gate.py，常规入口及 --manager 均通过。证据位于 04C/canvas44.log、review44/comparison.png、manager3.log、manager3/manager-four.png、suite61.log。首轮 canvas43 读取已跳转的 POST 响应体失败，改用成功状态、目标 URL 和详情读回验证。七档无弹层横向溢出。列表使用当前环境，分页 10+2 和 20 条切换通过。四种框架节点/连线分别为 6/6、9/15、12/26、3/2。替换清除旧图，追加保留新图，副本不影响原图。错误环境、失效源、无效蓝图与同时指定来源均无新增登记。双击只创建一次，负责人来自会话。功能及两栏三行结构通过，标题字形、行距、按钮与全图仍有可见差异，严格视觉 PARTIAL。
