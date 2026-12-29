@@ -154,7 +154,8 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             + f'<script src="/static/baas_gm_ops_analytics.js?v={DELIVERY_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_runtime.js?v={DELIVERY_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_afk_retention.js?v={DELIVERY_ASSET_VER}"></script>'
-            + f'<script src="/static/baas_gm_console.js?v={DELIVERY_ASSET_VER}"></script>'
+            + f'<script src="/static/baas_gm_catalog.js?v={DELIVERY_ASSET_VER}-catalog1"></script>'
+            + f'<script src="/static/baas_gm_console.js?v={DELIVERY_ASSET_VER}-catalog1"></script>'
         )
     else:
         css = f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'

@@ -68,8 +68,8 @@ from routes.admin.project_constants import PROJECT_PHASES, PROJECT_ROLES
 
 bp = Blueprint('admin_routes', __name__, url_prefix='')
 
-from routes.admin.views.site_config import (
-    render_site_config_page,
+from routes.admin.views.site_config import render_site_config_page
+from routes.admin.views.site_visual_editor import (
     render_site_config_visual_editor,
     visual_editor_normalize_modules,
 )
