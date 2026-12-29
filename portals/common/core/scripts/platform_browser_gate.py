@@ -342,18 +342,8 @@ def check_build_settings(page, base, out):
 
 
 def check_surfaces(page, base, out, document):
-    # Only pages that may run with a disposable local project and no external credentials.
-    paths = ["/admin/" + part for part in (
-        "api-docs approval audit-log build-nodes channels infra-nodes jenkins members my-tasks "
-        "notifications products products/new rbac reports search server-management settings site-config "
-        "site-config/editor/dev users"
-    ).split()] + [f"/admin/projects/{PID}/" + part for part in (
-        "actions activities agents audit-log change-governance channel-bindings channels diagnostics docs "
-        "download-center members ops server-management settings tasks tasks/stats test-devices topologies topology-bindings"
-    ).split()] + ["/docs", "/docs/new", document, document + "/edit", document + "/permissions",
-                  "/workspace", "/admin/products/qa-product/edit",
-                  "/admin/jenkins/edit", "/admin/jenkins/instance-log",
-                  f"/admin/projects/{PID}/agent-detail", f"/admin/projects/{PID}/agent-device-local"]
+    from platform_surfaces import surface_paths
+    paths = surface_paths(PID, document)
     results = []
     errors = []
     page.on("pageerror", lambda error: errors.append(type(error).__name__))

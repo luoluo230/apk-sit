@@ -20,6 +20,10 @@ from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 from platform_performance_cases import PAGES, platform_task
+from platform_surfaces import focus_task, performance_routes, prepare_pages
+
+DESTINATIONS = {}
+DOCUMENT = ""
 
 PROJECT = "/admin/projects/canvasqa/"
 CASES = {
@@ -129,9 +133,14 @@ def sample(page, base, name, out, mode, repeat):
     record = {"name": name, "mode": mode, "repeat": repeat, "errors": errors}
     try:
         path, ready = CASES[name]
+        expected = DESTINATIONS.get(name, path).format(document=DOCUMENT)
+        path = path.format(document=DOCUMENT)
         response = page.goto(base + path, wait_until="domcontentloaded", timeout=40000)
-        assert response.ok and urlsplit(page.url).path == urlsplit(path).path, response.status
+        record["destination"] = urlsplit(page.url).path
+        assert response.ok and record["destination"] == urlsplit(expected).path, (response.status, page.url)
         page.locator(ready).first.wait_for(timeout=25000)
+        if name == "00-api-docs":
+            assert page.locator("#swagger-ui .opblock-tag").count(), "OpenAPI definitions unavailable"
         if name == "accounts":
             page.locator('tr[data-username="林遥"]').wait_for()
         record["ready"] = round(page.evaluate("performance.now()"))
@@ -167,6 +176,13 @@ def sample(page, base, name, out, mode, repeat):
             record["reused"] = sum(s["reused"] for s in record["selections"])
             print("Selection median ms and reused nodes", record["median_ms"], record["reused"], flush=True)
             assert record["reused"] == 24, "selection replaced live node cards"
+        elif name in ("04-channels", "25-channel-bindings"):
+            key = "channels" if name == "04-channels" else "channel_bindings"
+            data = response.json()
+            assert isinstance(data[key], list)
+            record["json_items"] = len(data[key])
+        elif name in DESTINATIONS:
+            record["focus"] = focus_task(page, name)
         else:
             task(page, name)
         record["interaction"] = round((perf_counter() - started) * 1000)
@@ -213,6 +229,9 @@ def measure(browser, base, password, out, samples, profile):
     login.fill("[name=password]", password)
     with login.expect_navigation(wait_until="domcontentloaded"):
         login.press("[name=password]", "Enter")
+    global DOCUMENT
+    if DESTINATIONS and not DOCUMENT:
+        DOCUMENT = prepare_pages(login, base, "canvasqa")
     if "directory" in profile:
         csv = "username,password,role\n" + "".join(
             f"长中文账号验收测试{i:04d},{secrets.token_urlsafe()},user\n" for i in range(1000))
@@ -254,7 +273,20 @@ def main():
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--profile", nargs="+", choices=["normal", "slow", "zoom", "selection", "directory"], default=["normal", "slow", "zoom"])
     parser.add_argument("--platform", action="store_true", help="Measure the additional 12 platform and operations pages")
+    parser.add_argument("--surfaces", action="store_true", help="Compare all 50 routes including redirects and keyboard focus")
+    parser.add_argument("--only", nargs="+", help="Restrict to named surfaces for a focused retest")
     args = parser.parse_args()
+    if args.surfaces:
+        if args.platform or {"directory", "selection"}.intersection(args.profile):
+            parser.error("--surfaces accepts only normal, slow or zoom")
+        pages, destinations = performance_routes("canvasqa")
+        if args.only and not set(args.only).issubset(pages):
+            parser.error("unknown route name")
+        CASES.clear()
+        CASES.update({k: v for k, v in pages.items() if not args.only or k in args.only})
+        DESTINATIONS.update(destinations)
+    elif args.only:
+        parser.error("--only requires --surfaces")
     if args.platform:
         CASES.clear()
         CASES.update(PAGES)
