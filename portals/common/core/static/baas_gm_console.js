@@ -678,6 +678,7 @@
 
   var runtimePanel = window.BaasGmRuntime
     ? window.BaasGmRuntime.create({
+        serviceId, envKey,
         api: api,
         toast: toast,
         canEdit: canEdit,

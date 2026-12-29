@@ -204,6 +204,9 @@
 .baas-gm .baas-kpi-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .baas-gm .baas-kpi-chip { padding: 4px 10px; background: #fff; border: 1px solid #e4e7ec; border-radius: 6px; font-size: 12px; color: #344054; }
 .baas-gm .baas-kpi-chip b { color: var(--color-primary, #1677ff); font-weight: 600; }
+.baas-gm #gmGsHealth[data-state="online"] b { color: #087157; }
+.baas-gm #gmGsHealth[data-state="degraded"] b { color: #915300; }
+.baas-gm #gmGsHealth[data-state="error"], .baas-gm #gmGsHealth[data-state="offline"] b { color: #c9323f; }
 /* —— 运营驾驶舱：对齐 delivery ui-panel / pm-kpi 视觉 —— */
 .baas-gm .baas-tel-toolbar {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;

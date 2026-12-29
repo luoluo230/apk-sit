@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,8 +26,8 @@ def _ops_base() -> str:
 def _ops_headers(actor: str, reason: str = "baas-gm") -> Dict[str, str]:
     return {
         "Content-Type": "application/json",
-        "X-Ops-Key": os.environ.get("GAME_OPS_WRITE_KEY", "ops-write-key-2026"),
-        "X-Ops-Actor": actor or "gm",
+        "X-Ops-Key": os.environ.get("GAME_OPS_WRITE_KEY", ""),
+        "X-Ops-Actor": urllib.parse.quote(actor or "gm", safe=""),
         "X-Ops-Role": "SuperAdmin",
         "X-Ops-Reason": reason or "baas-gm",
     }
@@ -36,28 +37,44 @@ def _ops_request(path: str, *, method: str = "GET", body: Optional[dict] = None,
     url = _ops_base().rstrip("/") + path
     data = None
     headers = _ops_headers(actor)
+    if method != "GET" and not headers["X-Ops-Key"].strip():
+        return {"success": False, "message": "缺少运维写入凭据"}
     if body is not None:
         data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=12) as resp:
             raw = resp.read().decode("utf-8")
-            return json.loads(raw) if raw else {"success": True}
+            response = json.loads(raw)
+            if isinstance(response, dict):
+                return response
+            return {"success": False, "message": "网关返回格式错误"}
     except urllib.error.HTTPError as exc:
         raw = exc.read().decode("utf-8", errors="replace")
         try:
             detail = json.loads(raw)
         except json.JSONDecodeError:
             detail = {"success": False, "message": raw, "status": exc.code}
-        detail.setdefault("success", False)
+        if not isinstance(detail, dict):
+            detail = {}
+        detail["success"] = False
         detail["status"] = exc.code
         return detail
-    except urllib.error.URLError as exc:
-        return {"success": False, "message": str(exc.reason or exc), "reachable": False}
+    except (OSError, ValueError):
+        return {"success": False, "message": "网关无有效响应，请核对操作记录", "reachable": False}
 
 
 def ops_health(actor: str = "gm") -> Dict[str, Any]:
-    return _ops_request("/ops/ready", actor=actor)
+    target = gateway_id()
+    if not target:
+        return {"success": False, "message": "未指定唯一的运维网关"}
+    result = _ops_request("/ops/ready?gatewayId=" + target, actor=actor)
+    gateway = result.get("gateway")
+    if (not isinstance(gateway, dict) or gateway.get("id") != target
+            or not isinstance(gateway.get("running"), bool)):
+        return {"success": False, "message": "无法核实网关状态，请检查连接与版本"}
+    return {"success": True, "target": target, "running": gateway["running"],
+            "ready": result.get("success") is True}
 
 
 def kick_session(session_or_token: str, *, actor: str = "gm") -> Dict[str, Any]:
@@ -84,18 +101,53 @@ def execute_action(
         "Payload": payload or {},
         "DryRun": bool(dry_run),
     }
-    return _ops_request("/ops/action", method="POST", body=body, actor=actor)
+    response = _ops_request("/ops/action", method="POST", body=body, actor=actor)
+    result = response.get("data")
+    if response.get("success") is not True or not isinstance(result, dict):
+        return {"success": False, "message": "运维请求未确认，请核对网关连接和凭据"}
+    code = result.get("ResultCode", result.get("resultCode"))
+    if code != ("OPS_DRY_RUN_OK" if dry_run else "OPS_OK"):
+        error = "指定网关未运行或不属于此实例" if code == "OPS_INVALID_TARGET" else "运维操作未全部成功，请核对操作记录"
+        return {"success": False, "message": error}
+    return {"success": True, "result": result.get("Data", result.get("data"))}
 
 
-def trigger_maintenance(message: str, *, target: str = "gateway-cn-1", actor: str = "gm") -> Dict[str, Any]:
-    msg = str(message or "服务器维护中，请稍后再试").strip()
-    return execute_action("maintenance", target=target, payload={"message": msg}, actor=actor)
+def gateway_id() -> str:
+    target = os.environ.get("GAME_OPS_GATEWAY_ID", "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", target) or target.lower() == "all":
+        return ""
+    return target
+
+
+def trigger_maintenance(message: str, *, actor: str = "gm") -> Dict[str, Any]:
+    target = gateway_id()
+    if not target:
+        return {"success": False, "message": "未指定唯一的运维网关"}
+    response = execute_action("maintenance_broadcast", target=target, payload={"message": message}, actor=actor)
+    if not response["success"]:
+        return response
+    result = response.get("result")
+    if isinstance(result, dict):
+        sent = result.get("Sent", result.get("sent"))
+        failed = result.get("Failed", result.get("failed"))
+        if (result.get("Target", result.get("target")) == target and type(sent) is int and sent >= 0
+                and type(failed) is int and failed == 0):
+            return {"success": True, "target": target, "sent": sent}
+    return {"success": False, "message": "未收到匹配的广播回执，请核对网关版本"}
 
 
 def stop_gateway(message: str = "", *, actor: str = "gm") -> Dict[str, Any]:
-    if message:
-        trigger_maintenance(message, actor=actor)
-    return execute_action("stop", target="gateway-cn-1", actor=actor)
+    target = gateway_id()
+    if not target:
+        return {"success": False, "message": "未指定唯一的运维网关"}
+    response = execute_action("gateway_stop", target=target, payload={"message": message}, actor=actor)
+    if not response["success"]:
+        return response
+    result = response.get("result")
+    if (not isinstance(result, dict) or result.get("Target", result.get("target")) != target
+            or result.get("state") != "Offline"):
+        return {"success": False, "message": "未收到匹配的停服回执，请核对网关版本"}
+    return {"success": True, "target": target, "state": "Offline"}
 
 
 def stop_all_servers(*, actor: str = "gm") -> Dict[str, Any]:

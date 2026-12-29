@@ -27,9 +27,12 @@ def register_baas_gm_runtime_routes(bp, prefix: str) -> None:
     @bp.route(f"{prefix}/gameserver/health", methods=["GET"])
     @baas_service_required
     def baas_gm_gameserver_health(project_id: str, service_id: str):
+        if not gameserver_bridge_service.is_bound_service(service_id):
+            return baas_fail_exc(ValueError("运维网关未绑定当前服务"), http_status=409)
         data = gameserver_bridge_service.ops_health(actor=_actor())
-        ok = data.get("success") is True or data.get("reachable") is not False
-        return jsonify({"ok": ok, "data": data})
+        if not data.get("success"):
+            return baas_fail_exc(ValueError(data["message"]), http_status=503)
+        return jsonify(ok=True, data=data)
 
     @bp.route(f"{prefix}/gameserver/kick", methods=["POST"])
     @baas_service_required
@@ -58,13 +61,25 @@ def register_baas_gm_runtime_routes(bp, prefix: str) -> None:
         if not gameserver_bridge_service.is_bound_service(service_id):
             return baas_fail_exc(ValueError("运维网关未绑定当前服务"), http_status=409)
         body = request.get_json(silent=True) or {}
-        message = str(body.get("message") or "服务器维护中，请稍后再试")
-        data = gameserver_bridge_service.trigger_maintenance(message, actor=_actor())
+        message = body.get("message") if isinstance(body, dict) else None
+        if (not isinstance(message, str) or not message.strip()
+                or len(message.strip().encode("utf-16-le", errors="replace")) > 1000):
+            return baas_fail_exc(ValueError("广播内容不能为空或超过 500 个字符"), http_status=400)
+        if not gameserver_bridge_service.gateway_id():
+            return baas_fail_exc(ValueError("未指定唯一的运维网关"), http_status=409)
+        if isinstance(body, dict) and body.get("gateway_id", gameserver_bridge_service.gateway_id()) != gameserver_bridge_service.gateway_id():
+            return baas_fail_exc(ValueError("网关已变更，请重新选择"), http_status=409)
+        data = gameserver_bridge_service.trigger_maintenance(message.strip(), actor=_actor())
         from models.db import log_audit_db
 
-        log_audit_db("default", _actor(), "baas_gm_maintenance", f"{service_id} {message[:80]}", "")
         ok = data.get("success") is True
-        return jsonify({"ok": ok, "data": data}), (200 if ok else 502)
+        target = gameserver_bridge_service.gateway_id()
+        details = f"{service_id} gateway={target} sent={data.get('sent', '-')} {message.strip()[:80]}"
+        action = "baas_gm_maintenance_broadcast" if ok else "baas_gm_maintenance_broadcast_failed"
+        log_audit_db("default", _actor(), action, details, "")
+        if not ok:
+            return baas_fail_exc(ValueError(data["message"]), http_status=502)
+        return jsonify(ok=True, data=data)
 
     @bp.route(f"{prefix}/rooms/replays", methods=["GET"])
     @baas_service_required
@@ -126,10 +141,20 @@ def register_baas_gm_runtime_routes(bp, prefix: str) -> None:
         if not gameserver_bridge_service.is_bound_service(service_id):
             return baas_fail_exc(ValueError("运维网关未绑定当前服务"), http_status=409)
         body = request.get_json(silent=True) or {}
-        message = str(body.get("message") or "服务器维护中，请稍后再试")
-        data = gameserver_bridge_service.stop_gateway(message, actor=_actor())
+        if not gameserver_bridge_service.gateway_id():
+            return baas_fail_exc(ValueError("未指定唯一的运维网关"), http_status=409)
+        if isinstance(body, dict) and body.get("gateway_id", gameserver_bridge_service.gateway_id()) != gameserver_bridge_service.gateway_id():
+            return baas_fail_exc(ValueError("网关已变更，请重新选择"), http_status=409)
+        message = body.get("message") if isinstance(body, dict) else None
+        if (not isinstance(message, str) or not message.strip()
+                or len(message.strip().encode("utf-16-le", errors="replace")) > 1000):
+            return baas_fail_exc(ValueError("断线通知不能为空或超过 500 个字符"), http_status=400)
+        data = gameserver_bridge_service.stop_gateway(message.strip(), actor=_actor())
         from models.db import log_audit_db
 
-        log_audit_db("default", _actor(), "baas_gm_stop_gateway", f"{service_id} {message[:80]}", "")
         ok = data.get("success") is True
-        return jsonify({"ok": ok, "data": data}), (200 if ok else 502)
+        action = "baas_gm_stop_gateway" if ok else "baas_gm_stop_gateway_failed"
+        log_audit_db("default", _actor(), action, f"{service_id} gateway={gameserver_bridge_service.gateway_id()} {message[:80]}", "")
+        if not ok:
+            return baas_fail_exc(ValueError(data["message"]), http_status=502)
+        return jsonify(ok=True, data=data)

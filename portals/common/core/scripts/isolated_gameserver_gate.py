@@ -308,6 +308,11 @@ def run(root, args, stack):
     if args.canvas:
         # Let Windows release all portal database handles before deleting the test directory.
         run_browser(root, nodes, key, cluster)
+    if args.broadcast:
+        from gateway_notice_gate import run_notice_checks
+        gateway_id = next(n["ServerId"] for n in nodes if n["Type"] == "Gateway")
+        run_notice_checks(cluster, key, gateway_id, args.broadcast)
+        assert all(probe(cluster).values())
     if args.unity:
         exercise_unity(root, args, cluster)
         assert all(probe(cluster).values())
@@ -321,6 +326,7 @@ def main():
     parser.add_argument("--server-bin", type=Path)
     parser.add_argument("--unity", type=Path, help="Run the companion maclient Unity Editor test")
     parser.add_argument("--agent-bin", type=Path, help="Use the actual local ServerAgent executable to control Gateway")
+    parser.add_argument("--broadcast", type=Path, help="Verify signed-in notice delivery from both GM portals")
     parser.add_argument("--canvas", action="store_true", help="Save to the isolated cluster in Chrome")
     parser.add_argument("--lifecycle", action="store_true", help="Also start and stop the isolated gateway from Chrome")
     parser.add_argument("--mongo", type=Path, default=Path("C:/Program Files/MongoDB/Server/6.0/bin/mongod.exe"))

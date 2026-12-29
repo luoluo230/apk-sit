@@ -87,3 +87,14 @@ Chrome 两种部署各自验证范围面板、左右卡片和弹窗的尺寸，�
 roles3 使用 P7 统一确认弹窗，标题、环境、服务及全服范围可读，勾选前发送禁用，取消或 Esc 关闭并归还焦点，重复触发只出现一份弹窗。全服取消不得发送，定向发送仍按服务校验。
 
 保留失败记录 GitHub Actions 52550346259 的原生对话框检查。04C/gmroles5.log 和 gmstandaloneRoles5.log 两种部署检查双击单弹窗、未勾选禁止提交、Esc 取消归还焦点、取消无请求与定向提交回读。
+
+### 04C.3 仅广播增量 · eecb661
+
+沿用上方 11 项及集成、独立双入口设计。运行页保持当前标题、字段、蓝色广播、危险停服红色；两者操作独立，确认层复用 P7 键盘、焦点、取消和禁用样式。广播确认列出服务、环境和消息，空白、越界、未绑定、错误目标和拒写均明确提示。读取 /gameserver/health，写入 /gameserver/maintenance 仅执行 maintenance_broadcast，禁止以保存停服文案或在线探活充作送达。仅统计绑定网关在线登录连接的发送结果，无连接显示 0，失败明确提示。以收包、心跳、实际写入和审计回读作为单机证据。玩家端页面不在范围。
+
+#### 联调与部署条件
+
+- 配套 maclient 57ab93b9。运维进程显式设置 GAME_OPS_SERVICE_ID（服务）、GAME_OPS_GATEWAY_ID（同一 GameServer 进程内唯一网关）、GAME_OPS_HOST、GAME_OPS_PORT 和 GAME_OPS_WRITE_KEY。写入不再使用硬编码口令。禁止空目标、通配符及跨服务操作。通信限受信任内网或回环，凭据交由部署环境注入。旧版 Ops 不能提供匹配回执时显示失败。停服走 gateway_stop，禁止先保存广播再调用通用 stop。
+- Chrome /admin/projects/cloudcape/baas-gm/cloudcape-dev-01?env_key=development，使用 /api/projects/cloudcape/baas/services/cloudcape-dev-01/gm 下的 gameserver/health、gameserver/maintenance、gameserver/stop、maintenance。网关运行、未就绪、停止分别绿、橙、红，停止后禁止重复执行。确认取消无副作用，双击一次，错误网关 HTTP 502，跨服务 409，失败与成功分开审计。
+- docs/evidence/2026-12-29/04C/notice6.log、notice6/{integrated,standalone}。脚本 isolated_gameserver_gate.py 配 --server-bin、--agent-bin、--canvas、--broadcast <新目录>、--unity。真实临时进程、七节点、Agent 双会话审批、下发与读回。使用 websocket-client 登录后仅收到一次 10163，未登录连接无包，前后心跳和访客写入正常。写入暂停时广播仍可收取，维护状态未改变，恢复后写入成功。停服前收到 10009 及指定原因，只有选中网关对外关闭，Ops、认证及游戏中继继续在线，重启后按钮与就绪恢复。两入口均 PASS，最后临时进程已停止。
+- Unity 6000.3.29f1 已编译 HotUpdate、Assembly-CSharp 并实测引导握手。GameNetworkGateway.OnMaintenanceNotice 提供消息事件，无玩家界面改版。收包测试使用协议客户端，未做移动设备 UI 验证。suite71 为 295 项和 5 个子测试，20 条弃用警告。仅为单机开发环境证据，04C.2 视觉仍 PARTIAL。

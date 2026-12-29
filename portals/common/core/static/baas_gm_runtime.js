@@ -113,15 +113,76 @@
       }
     }
 
+    let gateway = null;
+    let healthSequence = 0;
+    function syncGatewayButtons() {
+      ["gmGsMaintBtn", "gmGsStopBtn", "gmGsKickBtn"].forEach(function (id) {
+        const button = document.getElementById(id);
+        if (button) button.disabled = !canEdit || !gateway?.running || !!button.dataset.busy;
+      });
+    }
+
     async function loadGsHealth() {
-      var host = document.getElementById("gmGsHealth");
+      const host = document.getElementById("gmGsHealth");
       if (!host) return;
+      const request = ++healthSequence;
+      gateway = null;
+      syncGatewayButtons();
+      host.dataset.state = "loading";
+      host.textContent = "正在核实网关状态…";
       try {
-        var d = await api("/gameserver/health");
-        host.innerHTML = '<span class="baas-kpi-chip">Ops <b>' + (d.success === true || d.ready ? "在线" : "可达") + "</b></span>";
-      } catch (e) {
-        host.innerHTML = '<span class="baas-kpi-chip">Ops <b>离线</b></span><span class="meta">' + esc(e.message) + "</span>";
+        const data = await api("/gameserver/health");
+        if (request !== healthSequence) return;
+        gateway = data;
+        host.dataset.state = !data.running ? "offline" : data.ready ? "online" : "degraded";
+        const status = data.running ? (data.ready ? "在线" : "运行中，依赖未就绪") : "未运行";
+        host.innerHTML = '<span class="baas-kpi-chip">' + esc(data.target) + ' <b>' + status + "</b></span>";
+      } catch (error) {
+        if (request === healthSequence) {
+          host.dataset.state = "error";
+          host.textContent = error.message;
+        }
+      } finally {
+        if (request === healthSequence) syncGatewayButtons();
       }
+    }
+
+    function bindGatewayAction(id, broadcast) {
+      const button = document.getElementById(id);
+      if (!button || !canEdit) return;
+      button.onclick = async function () {
+        if (button.disabled || button.dataset.busy || !gateway?.running) return;
+        const selected = gateway.target;
+        const message = document.getElementById("gmGsMessage").value.trim();
+        if (!message || message.length > 500) return toast("请填写 1 至 500 个字符的通知", "error");
+        button.dataset.busy = "1";
+        try {
+          const agreed = await window.PortalUI.confirmAction({
+            title: broadcast ? "发送维护广播？" : "停止网关？",
+            message: broadcast ? "仅通知在线玩家，不暂停写入，不停止网关。" : "在线玩家将收到断线通知。此操作会中断连接。",
+            details: {"服务": ctx.serviceId, "环境": ctx.envKey, "网关": selected, "通知": message},
+            action: broadcast ? "发送广播" : "停止网关",
+            danger: !broadcast
+          });
+          if (!agreed) return;
+          button.disabled = true;
+          const result = await api(broadcast ? "/gameserver/maintenance" : "/gameserver/stop", {
+            method: "POST", body: JSON.stringify({message, gateway_id: selected})
+          });
+          if (broadcast) {
+            toast("网关 " + result.target + " 已向 " + result.sent + " 个在线连接发送广播", "success");
+          } else {
+            toast("网关 " + result.target + " 已停止", "success");
+            loadGsHealth();
+          }
+          onAudit();
+        } catch (error) {
+          toast(error.message, "error");
+        } finally {
+          delete button.dataset.busy;
+          syncGatewayButtons();
+        }
+      };
     }
 
     function bind() {
@@ -142,27 +203,8 @@
             .catch(function (e) { toast(e.message, "error"); });
         };
       }
-      var gsMaintBtn = document.getElementById("gmGsMaintBtn");
-      if (gsMaintBtn) {
-        gsMaintBtn.onclick = function () {
-          api("/gameserver/maintenance", {
-            method: "POST",
-            body: JSON.stringify({ message: document.getElementById("gmGsMessage").value.trim() })
-          }).then(function () { toast("维护广播已触发", "success"); onAudit(); })
-            .catch(function (e) { toast(e.message, "error"); });
-        };
-      }
-      var gsStopBtn = document.getElementById("gmGsStopBtn");
-      if (gsStopBtn) {
-        gsStopBtn.onclick = function () {
-          if (!confirm("确认停服 Gateway？在线玩家将收到踢线通知。")) return;
-          api("/gameserver/stop", {
-            method: "POST",
-            body: JSON.stringify({ message: document.getElementById("gmGsMessage").value.trim() })
-          }).then(function () { toast("停服指令已发送", "success"); loadGsHealth(); onAudit(); })
-            .catch(function (e) { toast(e.message, "error"); });
-        };
-      }
+      bindGatewayAction("gmGsMaintBtn", true);
+      bindGatewayAction("gmGsStopBtn", false);
       var roomRefreshBtn = document.getElementById("gmRoomRefreshBtn");
       if (roomRefreshBtn) {
         roomRefreshBtn.onclick = function () {

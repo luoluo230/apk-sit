@@ -592,3 +592,39 @@ def test_member_lookup_only_returns_role_fields(login, role):
     for obj in (detail["project"], detail["data"]["project"]):
         for key in ("game_key", "git_ssh_key_path", "build_config"):
             assert (key in obj) == (role != "reader")
+
+
+@pytest.mark.parametrize("action", ["maintenance", "stop"])
+def test_gateway_actions_require_scope_and_confirmed_business_result(login, monkeypatch, action):
+    from services.baas import gameserver_bridge_service as bridge
+
+    url = "/api/projects/baas/baas/services/svc_dev/gm/gameserver/" + action + "?env_key=development"
+    body = {"message": "仅测试"}
+    client = login("editor")
+    monkeypatch.setenv("GAME_OPS_SERVICE_ID", "svc_dev")
+    monkeypatch.setenv("GAME_OPS_GATEWAY_ID", "gateway-qa")
+    calls = []
+    result = {"success": True, "data": {"ResultCode": "OPS_INVALID_TARGET"}}
+
+    def ops(path, **kwargs):
+        calls.append((path, kwargs["body"]))
+        return result
+
+    monkeypatch.setattr(bridge, "_ops_request", ops)
+    for role in ("outside", "reader", "ops"):
+        assert login(role).post(url, json=body).status_code == 403
+    for invalid in ({"message": []}, ["test"], {"message": " "}, {"message": "字" * 501}):
+        assert client.post(url, json=invalid).status_code == 400
+    for target in ("", "*", "all", "gate,other"):
+        monkeypatch.setenv("GAME_OPS_GATEWAY_ID", target)
+        assert client.post(url, json=body).status_code == 409
+    assert not calls
+    monkeypatch.setenv("GAME_OPS_GATEWAY_ID", "gateway-qa")
+    assert client.post(url, json=body).status_code == 502
+    assert len(calls) == 1 and calls[0][0] == "/ops/action"
+    assert calls[0][1]["Target"] == "gateway-qa"
+    assert calls[0][1]["ActionType"] == ("gateway_stop" if action == "stop" else "maintenance_broadcast")
+    result["data"] = {"ResultCode": "OPS_OK", "Data": {"Target": "wrong", "state": "Offline", "Failed": 0, "Sent": 1}}
+    assert client.post(url, json=body).status_code == 502
+    result["data"]["Data"]["Target"] = "gateway-qa"
+    assert client.post(url, json=body).status_code == 200
