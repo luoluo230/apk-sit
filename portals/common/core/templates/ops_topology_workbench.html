@@ -150,6 +150,7 @@
                 <button id="canvasQuickUndo" class="topology-canvas-icon-btn" type="button" title="撤销"><svg viewBox="0 0 24 24"><path d="M7 7h8a4 4 0 010 8H9M7 11l-3-3 3-3"/></svg></button>
                 <button id="canvasQuickRedo" class="topology-canvas-icon-btn" type="button" title="重做"><svg viewBox="0 0 24 24"><path d="M17 7H9a4 4 0 000 8h6M17 11l3-3-3-3"/></svg></button>
                 <button id="canvasQuickFocus" class="topology-canvas-icon-btn" type="button" title="适应画布"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+                <button id="spacingToggle" class="topology-canvas-icon-btn" type="button" title="节点间距" aria-label="节点间距" aria-controls="spacingPanel" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6M16 14v6"/></svg></button>
               </div>
               <select id="canvasZoomSelect" class="sel topology-zoom-select tw-hidden"><option value="100">100%</option><option value="75">75%</option><option value="50">50%</option><option value="125">125%</option></select>
               <button id="canvasViewGrid" class="topology-canvas-float-btn tw-hidden" type="button">网格</button>
@@ -160,7 +161,7 @@
                 <button id="zoomResetBtn" class="topology-canvas-icon-btn" type="button"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
                 <button id="zoomLockBtn" class="topology-canvas-icon-btn" type="button"><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0110 0v3M6 11h12v9H6v-9z"/></svg></button>
               </div>
-              <div class="topology-canvas-spacing-bar" aria-label="节点间距">
+              <div id="spacingPanel" class="topology-canvas-spacing-bar" aria-label="节点间距" hidden>
                 <div class="topology-spacing-title">节点间距</div>
                 <label class="topology-spacing-row">
                   <span class="topology-spacing-label">横向</span>
@@ -398,9 +399,9 @@
       <div class="topology-manager-pagination">
         <span id="topologyManagerPageInfo">共 0 条</span>
         <div class="topology-manager-page-btns">
-          <button id="topologyManagerPrev" class="btn btn-ghost" type="button">上一页</button>
-          <span id="topologyManagerPageNum">1</span>
-          <button id="topologyManagerNext" class="btn btn-ghost" type="button">下一页</button>
+          <button id="topologyManagerPrev" class="btn btn-ghost" type="button" aria-label="上一页" disabled><svg width="14" height="14" viewBox="0 0 16 16"><path d="m10 3-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+          <span id="topologyManagerPageNum" aria-current="page">1</span>
+          <button id="topologyManagerNext" class="btn btn-ghost" type="button" aria-label="下一页" disabled><svg width="14" height="14" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
           <select id="topologyManagerPageSize" class="sel"><option value="10">10 条/页</option><option value="20">20 条/页</option></select>
         </div>
       </div>

@@ -74,6 +74,19 @@
   padding: 16px 20px;
 }
 .ops-topology-app ~ #topologyManagerModal .topology-manager-tabs { gap: 22px; }
+.ops-topology-app #spacingToggle[aria-expanded="true"] { background: #e6f4ff; color: #1677ff; }
+.ops-topology-app ~ #topologyManagerModal .topology-manager-page-btns :is(button, #topologyManagerPageNum) {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+}
+.ops-topology-app ~ #topologyManagerModal .topology-manager-page-btns button:disabled { opacity: .5; cursor: default; }
+.ops-topology-app ~ #topologyManagerModal .topology-manager-page-btns #topologyManagerPageNum { color: #1677ff; border-color: currentColor; }
 .ops-topology-app ~ #topologyManagerModal .topology-manager-tab { font-size: 13px; }
 .ops-topology-app ~ #topologyManagerModal .topology-modal-section-title {
   font-size: 15px;

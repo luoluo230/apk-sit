@@ -7,6 +7,7 @@
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
+    canvas.onclick = null;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
     const nodes = (state.topology.nodes || []).filter((n) => !(n.ui || {}).list_only);
@@ -24,7 +25,10 @@
     const worldW = Math.max(1, maxX - minX + pad * 2);
     const worldH = Math.max(1, maxY - minY + pad * 2);
     const scale = Math.min(w / worldW, h / worldH);
-    const nodePos = {};
+    const offsetX = (w - worldW * scale) / 2;
+    const offsetY = (h - worldH * scale) / 2;
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
     edges.forEach((edge) => {
       const a = getNode(edge.from);
       const b = getNode(edge.to);
@@ -48,7 +52,6 @@
       const y = ((ui.y || 0) - minY + pad) * scale;
       const nw = Math.max(6, (ui.w || 180) * scale);
       const nh = Math.max(4, (ui.h || 96) * scale);
-      nodePos[n.id] = { x, y, w: nw, h: nh };
       ctx.fillStyle = (ROLE_COLOR[String(n.role || "").toLowerCase()] || {}).bg1 || "#ffffff";
       ctx.fillRect(x, y, nw, nh);
       ctx.strokeStyle = roleColor(n.role);
@@ -66,10 +69,11 @@
     ctx.strokeStyle = "rgba(24, 144, 255, 0.45)";
     ctx.lineWidth = 1;
     ctx.strokeRect(vx + 0.5, vy + 0.5, vw - 1, vh - 1);
+    ctx.restore();
     canvas.onclick = (ev) => {
       const r = canvas.getBoundingClientRect();
-      const cx = ev.clientX - r.left;
-      const cy = ev.clientY - r.top;
+      const cx = (ev.clientX - r.left) * w / r.width - offsetX;
+      const cy = (ev.clientY - r.top) * h / r.height - offsetY;
       const worldX = minX - pad + cx / scale;
       const worldY = minY - pad + cy / scale;
       state.topology.meta.viewport = {
@@ -177,7 +181,9 @@
     const pageSize = state.topologyManagerPageSize || 10;
     const page = Math.max(1, state.topologyManagerPage || 1);
     const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-    if (page > totalPages) state.topologyManagerPage = totalPages;
+    state.topologyManagerPage = Math.min(page, totalPages);
+    $("topologyManagerPrev").disabled = state.topologyManagerPage <= 1;
+    $("topologyManagerNext").disabled = state.topologyManagerPage >= totalPages;
     const start = (state.topologyManagerPage - 1) * pageSize;
     const pageRows = rows.slice(start, start + pageSize);
     const info = $("topologyManagerPageInfo");

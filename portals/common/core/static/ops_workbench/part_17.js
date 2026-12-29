@@ -305,6 +305,23 @@
     const shell = $("canvasShell");
     if (!shell) return;
     bindNodeDragging(shell);
+    const spacing = $("spacingPanel");
+    const toggle = $("spacingToggle");
+    function showSpacing(open) {
+      spacing.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open) $("layoutRankGapRange").focus();
+    }
+    toggle.onclick = () => showSpacing(spacing.hidden);
+    document.addEventListener("pointerdown", event => {
+      if (!spacing.hidden && !spacing.contains(event.target) && !toggle.contains(event.target)) showSpacing(false);
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !spacing.hidden) {
+        showSpacing(false);
+        toggle.focus();
+      }
+    });
     const zoomLock = $("zoomLockBtn");
     if (zoomLock) {
       zoomLock.setAttribute("aria-pressed", "false");

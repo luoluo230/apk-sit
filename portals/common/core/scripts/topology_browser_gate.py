@@ -112,6 +112,10 @@ def check_canvas(page, out):
     page.wait_for_timeout(450)
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     page.screenshot(path=out / "tools.png")
+    page.click("#spacingToggle")
+    assert page.is_visible("#spacingPanel")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#spacingPanel") and page.locator("#spacingToggle").evaluate("el => el === document.activeElement")
     agent_url = "**/api/ops-platform/agents?*"
     page.route(agent_url, lambda route: route.abort())
     page.locator("#nodeLayer").get_by_text("探活中断").first.wait_for()
@@ -210,6 +214,7 @@ def check_canvas(page, out):
     page.locator('#btnManageTopologyHeader').click()
     page.locator('#topologyRegistryRows [data-topology-open]').first.wait_for()
     assert "测试环境拓扑" not in page.locator("#topologyRegistryRows").inner_text()
+    assert page.is_disabled("#topologyManagerPrev") and page.is_disabled("#topologyManagerNext")
     page.screenshot(path=out / "manager.png")
     page.locator("#btnCreateTopologyFromModal").click()
     page.locator("#topologyCreateName").fill("新建隔离拓扑")

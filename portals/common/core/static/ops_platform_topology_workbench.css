@@ -1761,8 +1761,8 @@
 
 .ops-topology-app .topology-canvas-spacing-bar {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  left: 12px;
+  top: 56px;
   z-index: 6;
   width: 196px;
   padding: 8px 10px;
@@ -1922,7 +1922,7 @@
 .ops-topology-app .structured-node.tw-node {
   border: 1px solid var(--node-accent, #91d5ff) !important;
   border-radius: var(--tw-radius-lg) !important;
-  background: var(--node-bg, #fff) !important;
+  background: #fff !important;
   box-shadow: var(--tw-shadow) !important;
   overflow: visible !important;
   min-height: 108px !important;
@@ -3733,8 +3733,8 @@
     height: auto;
   }
   .ops-topology-app .topology-canvas-spacing-bar {
-    width: 62%;
-    right: 6px;
+    width: min(196px, 78%);
+    left: 6px;
     box-sizing: border-box;
   }
 }
