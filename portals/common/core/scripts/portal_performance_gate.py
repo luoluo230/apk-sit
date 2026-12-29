@@ -127,6 +127,8 @@ def sample(page, base, name, out, mode, repeat):
         response = page.goto(base + path, wait_until="domcontentloaded", timeout=40000)
         assert response.ok and urlsplit(page.url).path == urlsplit(path).path, response.status
         page.locator(ready).first.wait_for(timeout=25000)
+        if name == "accounts":
+            page.locator('tr[data-username="林遥"]').wait_for()
         record["ready"] = round(page.evaluate("performance.now()"))
         record["dom"] = round(page.evaluate("performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd"))
         if mode == "zoom":
@@ -136,10 +138,20 @@ def sample(page, base, name, out, mode, repeat):
         record["overflow"] = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         started = page.evaluate("performance.now()")
         if mode == "selection":
+            cdp = page.context.new_cdp_session(page)
+            cdp.send("Performance.enable")
+            def metrics():
+                return {item["name"]: item["value"] for item in cdp.send("Performance.getMetrics")["metrics"]}
+            before = metrics()
             record["selections"] = time_selection(page)
+            after = metrics()
+            cdp.detach()
+            record["cpu_ms"] = {k: round(1000 * (after[k] - before[k]), 1)
+                                for k in ("ScriptDuration", "LayoutDuration", "RecalcStyleDuration") }
             record["median_ms"] = median(s["ms"] for s in record["selections"])
             record["reused"] = sum(s["reused"] for s in record["selections"])
             print("Selection median ms and reused nodes", record["median_ms"], record["reused"], flush=True)
+            assert record["reused"] == 24, "selection replaced live node cards"
         else:
             task(page, name)
         record["interaction"] = round(page.evaluate("performance.now()") - started)
@@ -184,7 +196,7 @@ def measure(browser, base, password, out, samples, profile):
     login.close()
     rows = []
     for mode in profile:
-        for repeat in range(samples if mode == "normal" else 1):
+        for repeat in range(samples if mode in ("normal", "selection") else 1):
             for name in (["topology"] if mode == "selection" else CASES):
                 context = browser if mode == "zoom" else browser.new_context(
                     storage_state=state, viewport={"width": 1440, "height": 900})

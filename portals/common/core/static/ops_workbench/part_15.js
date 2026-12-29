@@ -68,7 +68,10 @@
       syncLiveFlowVisualsForMode();
     }
     redrawGraph();
+    syncInspectorPermissions(effectiveMode);
+  }
 
+  function syncInspectorPermissions(effectiveMode) {
     const lock = effectiveMode !== "edit" || state.readOnly;
     if (state.readOnly) {
       ["btnCreateTopologyHeader", "btnCreateTopologyFromModal", "btnSubmitCreateTopology", "btnRunStartAll",
@@ -146,7 +149,6 @@
       layoutStructuredGraph();
     }
     renderScene();
-    redrawGraph();
     scheduleFitGraphToViewport();
     state.history.past = [snapshotTopology()];
     state.history.future = [];
@@ -171,8 +173,6 @@
 
   function touchRuntimeStatusUi() {
     const modeChanged = inferWorkbenchModeFromRuntime();
-    syncLiveFlowVisualsForMode();
-    redrawGraph();
     renderRuntimeNodeList();
     fillTestNodeOptions();
     applyModeUI();
@@ -181,7 +181,8 @@
     const curNode = currentNodeId ? getNode(currentNodeId) : null;
     if (curNode) {
       updateInspectorHeader(curNode);
-      openNodeEditor(currentNodeId);
+      if (pendingBindingNode !== currentNodeId) fillAgentSelect(currentNodeId);
+      renderMonitorPanel(currentNodeId);
     }
   }
 
@@ -242,13 +243,10 @@
     ]);
     if (!isCurrent()) return;
     const [bindingsRes, agentsRes] = critical.map((r) => r.status === "fulfilled" ? r.value : { ok: false, error: String(r.reason || "request_failed") });
-    if (!applyBindingsPayload(bindingsRes)) warns.push("绑定");
-    else touchRuntimeStatusUi();
-    if (!applyAgents(agentsRes, "Agent")) {
-      // keep bindings visible even when agents fails
-    } else {
-      touchRuntimeStatusUi();
-    }
+    const bindingsReady = applyBindingsPayload(bindingsRes);
+    if (!bindingsReady) warns.push("绑定");
+    const agentsReady = applyAgents(agentsRes, "Agent");
+    if (bindingsReady || agentsReady) touchRuntimeStatusUi();
 
     setTopologyHint(warns.length ? ("部分状态数据加载失败: " + warns.join("、") + "，画布仍可操作") : "", warns.length ? "warn" : "");
 

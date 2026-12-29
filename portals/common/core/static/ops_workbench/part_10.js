@@ -47,9 +47,13 @@
     }).join("") + "</div>";
   }
 
+  const nodeMarkup = new WeakMap();
+
   function drawNodes() {
     const layer = $("nodeLayer");
-    layer.innerHTML = "";
+    // A live sample can arrive between pointerdown and click. Preserve card identity and focus.
+    const existing = new Map(Array.from(layer.children, card => [card.dataset.graphNode, card]));
+    let index = 0;
     const runtime = runtimeById();
     (state.topology.nodes || []).forEach((n) => {
       if ((n.ui || {}).list_only) return;
@@ -90,8 +94,10 @@
       const seqAnim = probeOk && isFlow && (flowSt === "RUNNING" || flowSt === "STARTING");
       const liveRunning = probeOk && (nodeIsLiveRunning(n, ag, aid, runtimeStatus) || seqAnim);
 
-      const el = document.createElement("div");
-      el.dataset.graphNode = n.id;
+      const id = String(n.id);
+      const el = existing.get(id) || document.createElement("div");
+      existing.delete(id);
+      el.dataset.graphNode = id;
       el.className = "node structured-node tw-node"
         + (hasIn ? " has-in-port" : "")
         + (state.selection.nodes.has(n.id) ? " sel" : "")
@@ -110,7 +116,7 @@
       el.style.setProperty("--node-accent", palette.border);
       el.style.setProperty("--node-glow", palette.glow || "rgba(37,99,235,.18)");
       el.style.setProperty("--node-bg", palette.bg1 || "#ffffff");
-      el.innerHTML = '<div class="node-top-accent"></div>'
+      const html = '<div class="node-top-accent"></div>'
         + '<div class="node-role-strip"></div>'
         + (structuredMode() ? "" : (drawPorts(n, "in") + drawPorts(n, "out")))
         + (isEditMode() ? '<button class="node-remove-btn" type="button" data-node-id="' + esc(n.id) + '" title="删除节点"></button>' : "")
@@ -127,9 +133,15 @@
         +   '<div class="node-status-line status-' + esc(statusCls) + '"><span class="node-status-dot"></span>' + esc(statusText) + '</div>'
         +   agentLine
         + '</div>';
+      if (nodeMarkup.get(el) !== html) {
+        el.innerHTML = html;
+        nodeMarkup.set(el, html);
+      }
       el.onclick = (ev) => { ev.stopPropagation(); openNodeEditor(n.id); };
-      layer.appendChild(el);
+      if (layer.children[index] !== el) layer.insertBefore(el, layer.children[index] || null);
+      index++;
     });
+    existing.forEach(card => card.remove());
 
     layer.querySelectorAll(".node-add-btn").forEach((btn) => {
       btn.onclick = (ev) => {

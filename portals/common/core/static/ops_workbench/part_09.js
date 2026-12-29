@@ -73,11 +73,6 @@
     if (card) card.setAttribute("data-inspector-layout", layout);
     const roleLabelEl = document.querySelector("#basicInfoPanel .topology-field[data-field='role'] .topology-field-label");
     if (roleLabelEl) roleLabelEl.textContent = layout === "nodes" ? "节点类型" : "角色";
-    const nid = String(($("insNodeId") || {}).value || "").trim() || selectedNodeId();
-    if (nid) {
-      const n = getNode(nid);
-      if (n && $("insNodeDesc")) $("insNodeDesc").value = String(n.desc || "");
-    }
   }
 
   function syncInspectorAgentBasicFromMain() {

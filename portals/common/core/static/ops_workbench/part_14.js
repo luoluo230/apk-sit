@@ -108,6 +108,7 @@
   }
 
   function clearTestHighlight() {
+    if (!state.highlight.nodes.size && !state.highlight.edges.size) return;
     state.highlight = { nodes: new Set(), edges: new Set() };
     redrawGraph();
   }

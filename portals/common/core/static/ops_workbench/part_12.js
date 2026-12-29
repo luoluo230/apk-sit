@@ -109,6 +109,8 @@
     });
   }
 
+  let pendingBindingNode = "";
+
   function fillAgentSelect(nodeId) {
     const sel = $("insNodePrimaryAgent");
     const basicSel = $("insNodePrimaryAgentBasic");
@@ -139,6 +141,7 @@
     fillServiceSelect(nodeId, current);
     updateInspectorDeployFields(nodeId);
     const onAgentChange = (source) => {
+      pendingBindingNode = nodeId;
       const aid = String((source && source.value) || "");
       if (sel && source !== sel) sel.value = aid;
       if (basicSel && source !== basicSel) basicSel.value = aid;
@@ -151,7 +154,10 @@
     if (basicSel) basicSel.onchange = () => onAgentChange(basicSel);
     const svcSel = $("insNodeService");
     if (svcSel) {
-      svcSel.onchange = () => updateInspectorDeployFields(nodeId);
+      svcSel.onchange = () => {
+        pendingBindingNode = nodeId;
+        updateInspectorDeployFields(nodeId);
+      };
     }
   }
 
@@ -222,9 +228,17 @@
     box.setAttribute("aria-hidden", show ? "false" : "true");
   }
 
+  function syncNodeSelection() {
+    for (const card of $("nodeLayer").children) {
+      card.classList.toggle("sel", state.selection.nodes.has(card.dataset.graphNode));
+    }
+  }
+
   function openNodeEditor(nodeId) {
     const n = getNode(nodeId);
     if (!n) return;
+    pendingBindingNode = "";
+    const hadEdge = !!state.selection.edgeId;
     state.selection.nodes = new Set([nodeId]);
     state.selection.edgeId = "";
     const card = $("nodeInspectorCard");
@@ -260,9 +274,10 @@
     renderNodeConnections(nodeId);
     renderMonitorPanel(nodeId);
     refreshInspectorLayout(state.activeLeftTab || "tools");
-    applyModeUI();
+    syncInspectorPermissions(displayWorkbenchMode());
     updateInspectorHeader(n);
-    drawNodes();
+    syncNodeSelection();
+    if (hadEdge) drawEdgePaths();
   }
 
   function refreshPortSummary(node) {
@@ -325,6 +340,7 @@
   }
 
   function closeNodeEditor() {
+    pendingBindingNode = "";
     state.selection.nodes.clear();
     const card = $("nodeInspectorCard");
     if (card) card.removeAttribute("data-selected-node-id");
@@ -343,5 +359,5 @@
     renderTagChips([]);
     renderMonitorPanel("");
     updateInspectorHeader(null);
-    drawNodes();
+    syncNodeSelection();
   }

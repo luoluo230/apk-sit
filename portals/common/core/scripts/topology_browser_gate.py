@@ -153,7 +153,7 @@ def check_canvas(page, out):
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261229-diagram-v12'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-diagram-v13'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeSvg .edge-remove").count() == 0
@@ -162,13 +162,18 @@ def check_canvas(page, out):
     assert page.is_visible("#spacingPanel")
     page.keyboard.press("Escape")
     assert page.is_hidden("#spacingPanel") and page.locator("#spacingToggle").evaluate("el => el === document.activeElement")
+    field = page.locator("#insNodeDesc")
+    original = field.input_value()
+    field.fill("未保存的节点说明")
     agent_url = "**/api/ops-platform/agents?*"
     page.route(agent_url, lambda route: route.abort())
     page.locator("#nodeLayer").get_by_text("探活中断").first.wait_for()
     page.unroute(agent_url)
     page.locator("#nodeLayer").get_by_text("探活中断").first.wait_for(state="hidden")
     page.locator("#nodeLayer > *").first.wait_for()
-    print("Agent polling disconnected and recovered", flush=True)
+    assert field.input_value() == "未保存的节点说明"
+    field.fill(original)
+    print("Agent polling disconnected and recovered, draft retained", flush=True)
     overflow = []
     for width in (1920, 1440, 1280, 1024, 768, 390, 375):
         page.set_viewport_size({"width": width, "height": 900})
@@ -251,6 +256,8 @@ def check_canvas(page, out):
     page.locator("#edgeSvg .edge.sel").first.wait_for()
     assert page.locator("#edgeSvg .edge-remove").count() == 1
     card.click()
+    assert not page.locator("#edgeSvg .edge.sel, #edgeSvg .edge-remove").count()
+    assert page.locator("#nodeLayer .sel").count() == 1
     assert page.locator("#insNodeId").input_value() == node_id
     page.locator('[data-topology-left-tab="nodes"]').click()
     page.wait_for_timeout(250)
