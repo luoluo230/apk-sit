@@ -10,11 +10,12 @@ from typing import Any, Dict, Tuple
 
 from flask import send_file
 
-from repositories.admin import reports_repo, users_repo
+from repositories.admin import reports_repo
+from services.admin.report_scope import ReportScope
 from data.projects import can_view_project, has_project
 
 
-def template_scope(item):
+def template_scope(item, catalogue=None):
     config = item.get("config")
     nested = config.get("project_id") if isinstance(config, dict) else ""
     top = str(item.get("project_id") or "").strip()
@@ -22,11 +23,19 @@ def template_scope(item):
     if top and nested and top != nested:
         return None
     project_id = top or nested
-    return project_id if not project_id or has_project(project_id) else None
+    if not project_id:
+        return ""
+    exists = project_id in catalogue if catalogue is not None else has_project(project_id)
+    return project_id if exists else None
 
 
 def create_template(username: str, data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
-    name = (data.get("name") or "").strip()
+    if (not isinstance(data, dict) or not isinstance(data.get("name", ""), str)
+            or not isinstance(data.get("description", ""), str) or not isinstance(data.get("config", {}), dict)
+            or not isinstance(data.get("project_id", ""), str)
+            or not isinstance(data.get("config", {}).get("project_id", ""), str)):
+        return {"error": "请检查模板名称、说明和项目"}, 400
+    name = data.get("name", "").strip()
     if not name:
         return {"error": "模板名称不能为空"}, 400
 
@@ -55,12 +64,10 @@ def create_template(username: str, data: Dict[str, Any]) -> Tuple[Dict[str, Any]
     return {"success": True, "id": tid}, 200
 
 
-def _compute_gate_pass_rate() -> float:
+def _compute_gate_pass_rate(scope):
     from services.build_history_service import _load_records, _resolve_build_status
 
-    records = _load_records()[-80:]
-    if not records:
-        return 1.0
+    records = [r for r in _load_records() if scope.allows(r.get("project_id"))][-80:]
     cache: dict = {}
     passed = total = 0
     for rec in records:
@@ -70,34 +77,32 @@ def _compute_gate_pass_rate() -> float:
         total += 1
         if status == "SUCCESS":
             passed += 1
-    return round(passed / total, 3) if total else 1.0
+    return round(passed / total, 3) if total else None
 
 
-def _compute_cluster_health() -> tuple[int, int]:
+def _compute_cluster_health(scope):
+    from services.ops.heartbeat_samples import current_heartbeat
     try:
         from services.ops.storage import _load_agent_registry_v2
 
         reg = _load_agent_registry_v2()
         total = online = 0
-        for row in (reg or {}).values():
-            if not isinstance(row, dict):
+        for key, row in (reg or {}).items():
+            if not isinstance(row, dict) or not scope.allows(row.get("project_id")):
                 continue
             total += 1
-            st = str(row.get("effective_status") or row.get("status") or "").upper()
-            if st in ("ONLINE", "RUNNING", "READY"):
+            if current_heartbeat(row.get("project_id"), row.get("env_key"), row.get("agent_id") or key):
                 online += 1
         return online, total
     except Exception:
-        return 0, 0
+        return None, None
 
 
-def dashboard_catalog(username: str) -> Tuple[Dict[str, Any], int]:
-    """§11.3 dashboard: draggable cards, chart types, filters, scheduled email."""
-    from repositories.admin import reports_repo
-
-    download_total = sum(count for _, count in reports_repo.download_stats_items())
-    gate_pass_rate = _compute_gate_pass_rate()
-    cluster_online, cluster_total = _compute_cluster_health()
+def dashboard_catalog(username: str, project_id="") -> Tuple[Dict[str, Any], int]:
+    scope = ReportScope(username, project_id)
+    download_total = sum(scope.stats(reports_repo.download_stats_items()).values())
+    gate_pass_rate = _compute_gate_pass_rate(scope)
+    cluster_online, cluster_total = _compute_cluster_health(scope)
     cards = [
         {
             "id": "downloads",
@@ -137,7 +142,7 @@ def dashboard_catalog(username: str) -> Tuple[Dict[str, Any], int]:
         "cards": cards,
         "filters": {
             "time_range": ["7d", "30d", "90d"],
-            "project_id": [],
+            "project_id": sorted(scope.visible),
             "channel": [],
         },
         "schedule": {
@@ -158,33 +163,19 @@ def run_template(username: str, template_id: str):
         return "报表项目已失效，请重新选择", 409
     if template_project_id and not can_view_project(template_project_id, username):
         return "无权查看该项目", 403
-    admin = (users_repo.get_user(username) or {}).get("role") in ("admin", "super_admin")
-    visibility = {}
-
-    def includes(filename):
-        project = reports_repo.parse_project(filename)
-        if project not in visibility:
-            pid = reports_repo.resolve_project(project)
-            if template_project_id:
-                visibility[project] = pid == template_project_id
-            else:
-                visibility[project] = admin or (bool(pid) and can_view_project(pid, username))
-        return visibility[project]
+    scope = ReportScope(username, template_project_id)
+    stats = scope.stats(reports_repo.download_stats_items())
 
     buf = io.StringIO()
     w = csv_module.writer(buf)
     w.writerow(["文件名", "项目", "版本", "下载次数", "统计时间"])
 
-    for fname, count in sorted(reports_repo.download_stats_items(), key=lambda x: -x[1]):
-        if not includes(fname):
-            continue
-        w.writerow([fname, reports_repo.parse_project(fname), reports_repo.parse_version(fname), count, datetime.now().strftime("%Y-%m-%d %H:%M")])
+    for fname, count in sorted(stats.items(), key=lambda x: -x[1]):
+        w.writerow([fname, scope.project(fname) or "未归属", reports_repo.parse_version(fname), count, datetime.now().strftime("%Y-%m-%d %H:%M")])
 
     buf.write("\n下载事件明细（最近）\n")
     w.writerow(["日期", "文件名", "来源", "IP"])
-    for e in reports_repo.load_events()[-5000:]:
-        if not includes(e.get("filename", "")):
-            continue
+    for e in list(scope.events(reports_repo.load_events()))[-5000:]:
         w.writerow([e.get("date", ""), e.get("filename", ""), e.get("source", ""), e.get("ip", "")])
 
     bin_buf = io.BytesIO(buf.getvalue().encode("utf-8-sig"))

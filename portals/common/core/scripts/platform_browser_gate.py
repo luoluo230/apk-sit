@@ -36,6 +36,7 @@ def check_account(page, base, password, out):
     page.check('#editModulesList input[value="gm_ops"]')
     page.check('#editModulesList input[value="docs"]')
     page.check('#editModulesList input[value="reports"]')
+    page.check('#editModulesList input[value="dashboard"]')
     page.check('#editModulesList input[value="approval"]')
     page.check('#editModulesList input[value="notifications"]')
     with page.expect_response("**/admin/users/update") as saved:
@@ -409,6 +410,10 @@ def main(out):
             replacement = check_account(page, base, password, out)
             peer = browser.new_page()
             check_members(page, peer, base, replacement, out)
+            from report_browser_cases import check_reports
+            check_reports(page, peer, base, out, USER)
+            if "--knowledge" in sys.argv:
+                return
             check_admin_flows(page, base)
             check_release_scope(page, peer, base, out)
             check_editor(page, base, out)
@@ -420,6 +425,8 @@ def main(out):
             if "--matrix" in sys.argv:
                 check_surfaces(page, base, out, document)
         except Exception:
+            if "peer" in locals() and not peer.is_closed():
+                peer.screenshot(path=out / "peer-failure.png")
             page.screenshot(path=out / "failure.png")
             raise
         finally:

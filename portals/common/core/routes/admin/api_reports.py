@@ -18,7 +18,7 @@ def reports_run_response(username: str, template_id: str):
 
 
 def reports_dashboard_response(username: str):
-    payload, status = report_service.dashboard_catalog(username)
+    payload, status = report_service.dashboard_catalog(username, request.args.get("project_id"))
     return jsonify(payload), status
 
 

@@ -11,6 +11,14 @@
 - /admin/projects/<id>/members → settings?tab=members，GET /admin/projects/get/<id> 后邀请、切换、确认移除 POST /admin/projects/update。只改所选成员，职业标签与编辑权限分离。重复邀请、无效用户、无权限、旧角色或取消均不写入。刷新与第二会话的真实读写结果对照。
 - 其余五批按 04D.2–6 核对实际路由、控制器和接口，归档脱敏证据。口令不得回显到提示或日志。
 
+## 04D.4 报表及分析增量
+
+以 1b073ba 为基线，沿用本页十一维清单和 P7 工作室外壳。报表、数据分析和文档正式对照位分别为 docs/design_assets/p7-platform-reports-reference.png、p7-platform-analytics-reference.png、p7-platform-docs-reference.png。现有表单、指标、图表和下载操作沿用 pm 控件及原字号，表格横向滚动限制在面板内。两张表各 20 条，分页操作沿用紧凑按钮，边界禁用，选中值与页码写入地址。筛选重置页码，模板创建中禁止重复，失败红色提示保留输入，成功跳转所属项目首页。六档检查长名称、空态与回读。
+
+报表中心 /admin/reports 和 /admin/reports/templates、/run、/dashboard，数据分析 /dashboard、/dashboard/export 与 /api/analytics 下的六条统计请求，均须先核验可见项目，再过滤、汇总、分页或写入。无权限、过期或歧义项目不能退回全量。撤权后历史导出和下载入口也要复查。统计基于下载记录和历史构建，无有效样本不得补通过率，Agent 在线数仅看当前进程 15 秒内的真实心跳。分析导出只对有数据分析权限的账号显示。
+
+复验记录为 docs/evidence/2026-12-29/04C/knowledge5.log、suite51.log 及 04D/knowledge5/reports-page2.png、analytics.png。Chrome 两个账号、三种相近文件前缀，验证 21 条模板与 21 次导出分别翻页、切项目后重新定位、断网保留并重试、退出项目后旧下载地址 403、失效项目 404。六条分析 API 与页面发起的五次请求按项目过滤。区间下载量与分布读下载事件，累计排行读文件计数，历史文件不在磁盘时分布仍保留。点击扇区带项目及日期返回筛选页。两页六档复测无整页横向溢出。实际响应内联脚本经 node --check，227 项回归通过。正式原图未归档，严格视觉 BLOCKED。
+
 ## 04D.5 开发者站编辑器增量
 
 沿用上述十一维检查和现有独立深色编辑器，正式对照位 p7-platform-editor-reference.png。桌面大于 1280 时恢复模板声明的 280px 模块库、中间弹性画布、360px 属性栏，间距 24px。窄屏单列，1024 及以下只用属性面板改坐标。保留头部返回、保存和原生选择控件。浅色文字配半透明深底，焦点描边，隐藏标记与不可操作状态可分辨。无 KPI 和实时数据。

@@ -3,46 +3,54 @@
 
 import html
 
-from models.data import export_records_db, projects_db, report_templates_db, resolve_project_id
-from routes.admin.views.common import clean_display_text, visible_project_choices
+from urllib.parse import urlencode
+
+from repositories.admin import reports_repo
+from routes.admin.views.common import clean_display_text
+from routes.admin.views.list_pager import list_page
+from services.admin.report_scope import ReportScope
+from services.authz import can_access_module
 from services.admin.report_service import template_scope
 
 
 def render_reports_page(username, selected_project_id):
-    project_choices = visible_project_choices(username)
+    scope = ReportScope(username, selected_project_id)
 
-    def project_label(project_id):
-        resolved_id = resolve_project_id(project_id)
-        payload = (projects_db.get(resolved_id) if resolved_id else None) or {}
-        return clean_display_text(
-            payload.get('name') if isinstance(payload, dict) else '',
-            resolved_id or project_id or '全部项目',
-        )
+    def project_label(pid):
+        return clean_display_text((scope.projects.get(pid) or {}).get("name"), pid or "全部项目")
 
-    visible_ids = {item['id'] for item in project_choices} | {''}
-    all_templates = [item for item in report_templates_db
-                     if isinstance(item, dict) and template_scope(item) in visible_ids]
-    template_project_map = {
-        str(item.get('id') or '').strip(): template_scope(item)
-        for item in all_templates
-        if isinstance(item, dict)
-    }
-    templates = list(all_templates)
-    if selected_project_id:
-        templates = [item for item in templates if template_scope(item) == selected_project_id]
-    templates.sort(key=lambda x: x.get('created_at') or '', reverse=True)
-    recs = [r for r in export_records_db if r.get('user') == username][-50:]
+    project_choices = sorted(({"id": pid, "name": project_label(pid)} for pid in scope.visible),
+                             key=lambda item: (item["name"], item["id"]))
+    visible_ids = scope.visible | {""}
+    template_projects = {}
+    templates = []
+    for row in reports_repo.list_templates():
+        if not isinstance(row, dict):
+            continue
+        pid = template_scope(row, scope.projects)
+        if pid not in visible_ids:
+            continue
+        template_projects[row["id"]] = pid
+        if not selected_project_id or pid == selected_project_id:
+            templates.append(row)
+    templates.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    templates, template_nav = list_page(templates, "templates_page")
 
-    def export_project_id(item):
-        resolved = resolve_project_id((item.get('project_id') or ((item.get('params') or {}).get('project_id')) or '').strip()) or ''
-        if resolved:
-            return resolved
-        template_id = str(item.get('template_id') or '').strip()
-        return template_project_map.get(template_id, '')
-
-    if selected_project_id:
-        recs = [item for item in recs if export_project_id(item) == selected_project_id]
-    recs.reverse()
+    recs = []
+    for record in reversed(reports_repo.list_exports()):
+        if not isinstance(record, dict) or record.get("user") != username:
+            continue
+        pid = template_projects.get(record.get("template_id"))
+        recorded = template_scope({"project_id": record.get("project_id"), "config": record.get("params")}, scope.projects)
+        if pid is None or recorded is None or (recorded and recorded != pid):
+            continue
+        if not selected_project_id or selected_project_id == pid:
+            recs.append(dict(record, project_id=pid))
+    recs, export_nav = list_page(recs, "exports_page")
+    analytics = ""
+    if can_access_module("dashboard"):
+        query = "?" + urlencode({"project": selected_project_id}) if selected_project_id else ""
+        analytics = f'<a class="pm-btn" href="/dashboard/export{query}">数据分析导出</a>'
 
     project_filter_opts = ''.join(
         f'<option value="{html.escape(item["id"])}"'
@@ -55,11 +63,11 @@ def render_reports_page(username, selected_project_id):
     trows = ''.join(
         '<tr>'
         f'<td>{html.escape(t.get("name") or "")}</td>'
-        f'<td>{html.escape(project_label(template_scope(t)))}</td>'
+        f'<td>{html.escape(project_label(template_projects[t["id"]]))}</td>'
         f'<td>{html.escape((t.get("created_at") or "")[:19])}</td>'
         f'<td><a class="pm-btn pm-btn--compact" href="/admin/reports/run/{t.get("id")}">一键生成</a></td>'
         '</tr>'
-        for t in templates[:20]
+        for t in templates
     ) if templates else (
         '<tr><td colspan="4"><div class="pm-placeholder-page">'
         '<h2>暂无模板</h2><p>先创建报表模板，再一键生成 CSV。</p></div></td></tr>'
@@ -68,7 +76,7 @@ def render_reports_page(username, selected_project_id):
         '<tr>'
         f'<td>{(r.get("exported_at") or "")[:19]}</td>'
         f'<td>{html.escape(r.get("template_name") or "")}</td>'
-        f'<td>{html.escape(project_label(export_project_id(r)))}</td>'
+        f'<td>{html.escape(project_label(r["project_id"]))}</td>'
         f'<td>{html.escape(str(r.get("format") or "csv"))}</td>'
         '</tr>'
         for r in recs
@@ -84,7 +92,7 @@ def render_reports_page(username, selected_project_id):
         <p>创建报表模板并一键生成 CSV，也可跳转数据分析导出。</p>
       </div></div>
       <div class="pm-page-head-actions">
-        <a class="pm-btn" href="/dashboard/export">数据分析导出</a>
+        {analytics}
       </div>
     </header>
     <form class="pm-filter-bar" method="get">
@@ -92,7 +100,7 @@ def render_reports_page(username, selected_project_id):
       <button type="submit" class="pm-btn pm-btn--primary">筛选</button>
       <a class="pm-btn" href="/admin/reports">重置</a>
     </form>
-    <section class="studio-section">
+    <section class="studio-section" id="templates_page">
       <div class="studio-section-head"><h2>报表模板</h2></div>
       <div class="studio-config-panel">
         <form id="reportTemplateForm" class="studio-form-grid">
@@ -101,6 +109,7 @@ def render_reports_page(username, selected_project_id):
           <div class="studio-form-field"><label>说明</label><input type="text" id="tplDesc" placeholder="选填"></div>
           <div class="studio-form-field"><label>&nbsp;</label><button type="submit" class="pm-btn pm-btn--primary">创建模板</button></div>
         </form>
+        <div id="reportFeedback" role="alert" style="color:#a8071a;overflow-wrap:anywhere"></div>
       </div>
       <div class="pm-table-panel overflow-x-auto">
         <table class="pm-table">
@@ -108,8 +117,9 @@ def render_reports_page(username, selected_project_id):
           <tbody>{trows}</tbody>
         </table>
       </div>
+      {template_nav}
     </section>
-    <section class="studio-section">
+    <section class="studio-section" id="exports_page">
       <div class="studio-section-head"><h2>导出记录</h2></div>
       <div class="pm-table-panel overflow-x-auto">
         <table class="pm-table">
@@ -117,22 +127,7 @@ def render_reports_page(username, selected_project_id):
           <tbody>{rrows}</tbody>
         </table>
       </div>
+      {export_nav}
     </section>
-    <script>
-    document.getElementById("reportTemplateForm").onsubmit = function(e) {{
-      e.preventDefault();
-      var name = document.getElementById("tplName").value.trim();
-      var desc = document.getElementById("tplDesc").value.trim();
-      var projectId = document.getElementById("tplProjectId").value;
-      fetch("/admin/reports/templates", {{
-        method: "POST",
-        headers: {{ "Content-Type": "application/json" }},
-        credentials: "same-origin",
-        body: JSON.stringify({{ name: name, description: desc, project_id: projectId, config: {{ project_id: projectId }} }})
-      }}).then(function(r) {{ return r.json(); }}).then(function(d) {{
-        if (d.error) alert(d.error); else location.reload();
-      }});
-      return false;
-    }};
-    </script>
+    <script src="/static/admin/report_templates.js?v=20261229-1"></script>
     '''

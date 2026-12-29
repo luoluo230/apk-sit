@@ -253,7 +253,7 @@ def admin_approval_page():
 @bp.route('/admin/reports')
 @admin_required('reports')
 def admin_reports_page():
-    selected_project_id = resolve_project_id((request.args.get('project_id') or '').strip()) or ''
+    selected_project_id = request.args.get('project_id', '').strip()
     return _admin_layout(render_reports_page(_current_username(), selected_project_id), '报表中心')
 
 

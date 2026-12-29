@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from data._store import EXPORT_RECORDS_FILE, REPORT_TEMPLATES_FILE, load_document
+from repositories.admin import shared_documents
 from models.data import (
     report_templates_db,
     export_records_db,
-    save_report_templates,
-    save_export_records,
     log_audit,
     resolve_project_id,
     download_stats,
@@ -19,21 +19,23 @@ from models.data import (
 
 
 def list_templates() -> List[Dict[str, Any]]:
-    return report_templates_db
+    return load_document(REPORT_TEMPLATES_FILE, [])
+
+
+def list_exports():
+    return load_document(EXPORT_RECORDS_FILE, [])
 
 
 def append_template(item: Dict[str, Any]) -> None:
-    report_templates_db.append(item)
-    save_report_templates()
+    report_templates_db[:] = shared_documents.append(REPORT_TEMPLATES_FILE, item)
 
 
 def find_template(template_id: str) -> Dict[str, Any] | None:
-    return next((t for t in report_templates_db if t.get("id") == template_id), None)
+    return next((t for t in list_templates() if t.get("id") == template_id), None)
 
 
 def append_export_record(item: Dict[str, Any]) -> None:
-    export_records_db.append(item)
-    save_export_records()
+    export_records_db[:] = shared_documents.append(EXPORT_RECORDS_FILE, item)
 
 
 def audit(action: str, target: str) -> None:

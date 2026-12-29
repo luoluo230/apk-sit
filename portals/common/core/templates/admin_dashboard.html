@@ -3,7 +3,7 @@
     <div class="pm-page-head-main">
       <div class="pm-page-head-text">
         <h1>数据分析</h1>
-        <p>下载趋势、项目分布、渠道与地域统计。</p>
+        <p>日期筛选影响区间下载量、项目分布与导出明细。排行与版本按累计下载统计。</p>
       </div>
     </div>
     <div class="pm-page-head-actions">
@@ -30,7 +30,7 @@
 
   <div class="pm-kpi-row analytics-kpi">
     <article class="pm-kpi"><div class="pm-kpi-body"><span>总安装包数</span><strong>{{ total_packages }}</strong></div></article>
-    <article class="pm-kpi"><div class="pm-kpi-body"><span>总下载量</span><strong>{{ total_downloads }}</strong></div></article>
+    <article class="pm-kpi"><div class="pm-kpi-body"><span>区间下载量</span><strong>{{ total_downloads }}</strong></div></article>
     <article class="pm-kpi"><div class="pm-kpi-body"><span>总大小</span><strong>{{ "%.1f"|format(total_size_mb) }} MB</strong></div></article>
     <article class="pm-kpi"><div class="pm-kpi-body"><span>项目数</span><strong>{{ project_count }}</strong></div></article>
   </div>
@@ -41,11 +41,11 @@
       <div class="pm-panel-body">
         <script type="application/json" id="projectDataJson">{{ project_data | tojson }}</script>
         <div class="analytics-chart-box"><canvas id="projectChart"></canvas></div>
-        <p class="analytics-hint ui-explain">点击某段可进一步筛查该项目的版本或下载趋势。</p>
+        <p class="analytics-hint ui-explain">点击项目扇区或选择上方项目，查看该项目的版本和下载趋势。</p>
       </div>
     </section>
     <section class="pm-list-panel">
-      <div class="pm-panel-head"><h2>下载排行 TOP 10</h2></div>
+      <div class="pm-panel-head"><h2>累计下载排行 TOP 10</h2></div>
       <div class="pm-table-panel">
         <table class="pm-table">
           <thead><tr><th>排名</th><th>文件名</th><th>下载次数</th></tr></thead>
@@ -85,10 +85,16 @@
 <style>
 .analytics-page .analytics-filter{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
 .analytics-page .pm-field{display:flex;flex-direction:column;gap:4px;min-width:140px}
+.analytics-page .pm-field select{max-width:100%}
+.analytics-page .pm-field{max-width:100%}
 .analytics-page .pm-field span{font-size:12px;color:#667085}
 .analytics-page .analytics-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
 .analytics-page .analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .analytics-page .analytics-block{margin-bottom:12px}
+.analytics-page .analytics-grid > *, .analytics-page .analytics-chart-box{min-width:0}
+.analytics-page .analytics-chart-box canvas{max-width:100%}
+.analytics-page .pm-table-panel{max-width:100%;overflow-x:auto}
+.analytics-page .pm-panel-body{overflow-wrap:anywhere}
 .analytics-page .analytics-chart-box{height:300px;position:relative}
 .analytics-page .analytics-chart-box--sm{height:220px}
 .analytics-page .analytics-hint{margin:8px 0 0;font-size:12px;color:#667085;line-height:18px}
@@ -99,7 +105,7 @@
 .analytics-page .analytics-more{margin:0 0 12px;padding:12px 14px;border:1px solid #e5eaf3;border-radius:10px;background:#fafbfc}
 .analytics-page .analytics-more>summary{cursor:pointer;font-size:13px;font-weight:600;color:#475467}
 .analytics-page .analytics-more[open]>summary{margin-bottom:12px}
-@media (max-width:960px){.analytics-page .analytics-grid{grid-template-columns:1fr}}
+@media (max-width:960px){.analytics-page .analytics-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -144,6 +150,14 @@
           responsive: true,
           maintainAspectRatio: false,
           animation: false,
+          onClick: function(event, points) {
+            if (!points.length) return;
+            var pid = projectIds[points[0].index];
+            if (!pid) return;
+            var select = document.querySelector(".analytics-filter select[name=project]");
+            select.value = pid;
+            select.form.requestSubmit();
+          },
           plugins: { legend: { position: "bottom" } }
         }
       });
@@ -156,6 +170,11 @@
     var el = document.getElementById(id);
     if (el) el.textContent = text;
   }
+  function escapeValue(value) {
+    const node = document.createElement("span");
+    node.textContent = String(value);
+    return node.innerHTML;
+  }
   function setHtml(id, html) {
     var el = document.getElementById(id);
     if (el) el.innerHTML = html;
@@ -165,6 +184,8 @@
     if (tip) tip.classList.remove("is-hidden");
   }
   function fetchJson(url) {
+    const project = {{ project_filter | tojson }};
+    if (project) url += "?project=" + encodeURIComponent(project);
     return fetch(url, opts).then(function(response) {
       if (!response.ok) throw new Error(response.status);
       return response.json();
@@ -210,7 +231,7 @@
   fetchJson("/api/analytics/version-stats").then(function(d) {
     try {
       var html = (d && d.items && d.items.length)
-        ? d.items.slice(0, 10).map(function(x) { return "<div>" + x.project + " v" + x.version + "：" + x.downloads + " 次 (" + x.pct + "%)</div>"; }).join("")
+        ? d.items.slice(0, 10).map(function(x) { return "<div>" + escapeValue(x.project) + " v" + escapeValue(x.version) + "：" + x.downloads + " 次 (" + x.pct + "%)</div>"; }).join("")
         : "<span class=\"pm-empty-dash\">暂无</span>";
       setHtml("versionStats", html);
     } catch (e) {
@@ -238,7 +259,7 @@
   fetchJson("/api/analytics/region-stats").then(function(d) {
     try {
       var html = (d && d.items && d.items.length)
-        ? d.items.slice(0, 10).map(function(x) { return "<div>" + x.country + " " + x.count + " 次</div>"; }).join("")
+        ? d.items.slice(0, 10).map(function(x) { return "<div>" + escapeValue(x.country) + " " + x.count + " 次</div>"; }).join("")
         : "<span class=\"pm-empty-dash\">暂无地域数据</span>";
       setHtml("regionStats", html);
     } catch (e) {

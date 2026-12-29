@@ -11,18 +11,17 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from urllib.parse import quote as url_quote
 
-from flask import Blueprint, jsonify, render_template, render_template_string, request, send_file
+from flask import Blueprint, jsonify, render_template, render_template_string, request, send_file, session
 
 from config import Config
 from models.data import (
     download_stats,
-    extract_project_name,
     extract_version_from_filename,
     iter_package_files,
     load_download_events,
-    projects_db,
 )
 from services.authz import admin_required
+from services.admin.report_scope import ReportScope
 
 bp = Blueprint("dashboard_routes", __name__, url_prefix="")
 
@@ -46,6 +45,14 @@ def _ip_to_country(ip):
     return _region_cache[ip]
 
 
+def _scope():
+    return ReportScope(session["user"], request.args.get("project"))
+
+
+def _events():
+    return _scope().events(load_download_events())
+
+
 def _parse_date_range():
     now = datetime.now()
     from_date = (request.args.get("from") or "").strip()
@@ -58,7 +65,8 @@ def _parse_date_range():
         from_d = datetime.strptime(from_date, "%Y-%m-%d").date()
         to_d = datetime.strptime(to_date, "%Y-%m-%d").date()
     except ValueError:
-        return None, None, from_date, to_date
+        from flask import abort
+        abort(400, "请选择有效的起止日期")
     if from_d > to_d:
         from_d, to_d = to_d, from_d
         from_date, to_date = from_d.strftime("%Y-%m-%d"), to_d.strftime("%Y-%m-%d")
@@ -68,22 +76,20 @@ def _parse_date_range():
 @bp.route("/api/analytics/downloads-by-date")
 @admin_required("dashboard")
 def api_downloads_by_date():
-    project = (request.args.get("project") or "").strip()
+    scope = _scope()
+    project = scope.selected
     from_d, to_d, from_date, to_date = _parse_date_range()
     group_by = (request.args.get("group_by") or "day").strip().lower()
     if group_by not in ("day", "week"):
         group_by = "day"
     if not project:
         return jsonify({"error": "missing project"}), 400
-    if not from_d or not to_d:
-        return jsonify({"labels": [], "data": []})
 
     buckets = {}
     if group_by == "week":
-        current = from_d
+        current = from_d - timedelta(days=from_d.weekday())
         while current <= to_d:
-            week_start = current - timedelta(days=current.weekday())
-            buckets[week_start.strftime("%Y-%m-%d")] = 0
+            buckets[current.strftime("%Y-%m-%d")] = 0
             current += timedelta(days=7)
     else:
         current = from_d
@@ -91,10 +97,7 @@ def api_downloads_by_date():
             buckets[current.strftime("%Y-%m-%d")] = 0
             current += timedelta(days=1)
 
-    for event in load_download_events():
-        filename = event.get("filename") or ""
-        if extract_project_name(filename) != project:
-            continue
+    for event in scope.events(load_download_events()):
         date_str = event.get("date") or ""
         try:
             event_date = datetime.strptime(date_str, "%Y-%m-%d").date()
@@ -115,12 +118,11 @@ def api_downloads_by_date():
 @bp.route("/api/analytics/trends")
 @admin_required("dashboard")
 def api_trends():
-    events = load_download_events()
+    events = _events()
     today = datetime.now().date()
     week_counts = {}
     for index in range(8):
-        week_end = today - timedelta(days=index * 7)
-        week_start = week_end - timedelta(days=6)
+        week_start = today - timedelta(days=today.weekday() + index * 7)
         week_counts[week_start.strftime("%Y-%m-%d")] = 0
     for event in events:
         date_str = event.get("date")
@@ -155,8 +157,9 @@ def api_trends():
 @admin_required("dashboard")
 def api_version_stats():
     by_project_version = defaultdict(lambda: {"downloads": 0})
-    for filename, count in download_stats.items():
-        project = extract_project_name(filename)
+    scope = _scope()
+    for filename, count in scope.stats(download_stats.items()).items():
+        project = (scope.project(filename) or "未归属")
         version = extract_version_from_filename(filename) or "未知"
         by_project_version[(project, version)]["downloads"] += count
     items = [
@@ -174,7 +177,7 @@ def api_version_stats():
 @admin_required("dashboard")
 def api_source_stats():
     counts = {"site": 0, "qr": 0, "direct": 0}
-    for event in load_download_events():
+    for event in _events():
         source = (event.get("source") or "site").strip().lower()
         counts[source] = counts.get(source, 0) + 1
     total = sum(counts.values())
@@ -203,7 +206,7 @@ def api_source_stats():
 def api_region_stats():
     cutoff = (datetime.now() - timedelta(days=90)).strftime("%Y-%m-%d")
     by_country = defaultdict(int)
-    for event in load_download_events():
+    for event in _events():
         if (event.get("date") or "") < cutoff:
             continue
         ip = (event.get("ip") or "").strip()
@@ -216,7 +219,8 @@ def api_region_stats():
 @bp.route("/api/analytics/retention")
 @admin_required("dashboard")
 def api_retention():
-    events = load_download_events()
+    scope = _scope()
+    events = list(scope.events(load_download_events()))
     total = len(events)
     ips = {(event.get("ip") or "").strip() for event in events if (event.get("ip") or "").strip()}
     distinct = len(ips)
@@ -226,7 +230,7 @@ def api_retention():
             "total_downloads": total,
             "distinct_ips": distinct,
             "avg_per_ip": avg,
-            "total_all_time": sum(download_stats.values()),
+            "total_all_time": sum(scope.stats(download_stats.items()).values()),
         }
     )
 
@@ -236,51 +240,44 @@ def api_retention():
 @admin_required("dashboard")
 def dashboard_page():
     from_d, to_d, from_date, to_date = _parse_date_range()
-    project_filter = (request.args.get("project") or "").strip()
+    scope = _scope()
+    project_filter = scope.selected
+    stats = scope.stats(download_stats.items())
+    projects_db = scope.projects
     now = datetime.now()
 
     try:
         total_packages = 0
         total_size = 0
-        project_stats = defaultdict(lambda: {"count": 0, "size": 0, "downloads": 0})
+        counts = defaultdict(int)
+        package_projects = set()
         for filename, filepath in iter_package_files():
-            project_name = extract_project_name(filename)
-            if project_filter and project_name != project_filter:
+            if not scope.allows(scope.project(filename)):
                 continue
+            package_projects.add(scope.project(filename))
             stat = os.stat(filepath)
-            downloads = download_stats.get(filename, download_stats.get(os.path.basename(filename), 0))
             total_packages += 1
             total_size += stat.st_size
-            project_stats[project_name]["count"] += 1
-            project_stats[project_name]["size"] += stat.st_size
-            project_stats[project_name]["downloads"] += downloads
 
-        total_downloads = 0
-        events = load_download_events()
-        if from_d and to_d:
-            for event in events:
-                date_str = (event.get("date") or "")[:10]
-                if from_date <= date_str <= to_date:
-                    if not project_filter or extract_project_name(event.get("filename") or "") == project_filter:
-                        total_downloads += 1
-        else:
-            total_downloads = sum(download_stats.values())
+        for event in scope.events(load_download_events()):
+            date_str = (event.get("date") or "")[:10]
+            if from_date <= date_str <= to_date:
+                counts[scope.project(event.get("filename")) or ""] += 1
+        total_downloads = sum(counts.values())
 
         project_data = {
             project_id: {
-                "name": projects_db.get(project_id, {}).get("name", project_id),
-                "count": stats["downloads"],
+                "name": projects_db.get(project_id, {}).get("name") or project_id or "未归属",
+                "count": count,
             }
-            for project_id, stats in project_stats.items()
+            for project_id, count in counts.items()
         }
-        all_top = download_stats.items()
-        if project_filter:
-            all_top = [(filename, count) for filename, count in all_top if extract_project_name(filename) == project_filter]
+        all_top = stats.items()
         top_rows = [
             {"rank": index, "filename": filename, "downloads": count}
             for index, (filename, count) in enumerate(sorted(all_top, key=lambda item: -item[1])[:10], 1)
         ]
-        project_option_ids = set(projects_db.keys()) | set(project_stats.keys())
+        project_option_ids = scope.visible
         project_options = [
             {
                 "id": project_id,
@@ -311,7 +308,7 @@ def dashboard_page():
         "admin_dashboard.html",
         export_params=export_params,
         from_date=from_date,
-        project_count=len(project_stats),
+        project_count=len((package_projects | set(counts)) - {""}),
         project_data=project_data,
         project_filter=project_filter,
         project_options=project_options,
@@ -329,20 +326,19 @@ def dashboard_page():
 @admin_required("dashboard")
 def dashboard_export():
     _, _, from_date, to_date = _parse_date_range()
-    project_filter = (request.args.get("project") or "").strip()
+    scope = _scope()
+    stats = scope.stats(download_stats.items())
 
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(["文件名", "项目", "版本", "下载次数", "统计时间"])
 
-    items = list(download_stats.items())
-    if project_filter:
-        items = [(filename, count) for filename, count in items if extract_project_name(filename) == project_filter]
+    items = stats.items()
     for filename, count in sorted(items, key=lambda item: -item[1]):
         writer.writerow(
             [
                 filename,
-                extract_project_name(filename),
+                (scope.project(filename) or "未归属"),
                 extract_version_from_filename(filename),
                 count,
                 datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -352,11 +348,9 @@ def dashboard_export():
     writer.writerow([])
     writer.writerow([f"下载事件明细：{from_date} 至 {to_date}"])
     writer.writerow(["日期", "文件名", "来源", "IP"])
-    events = load_download_events()
+    events = list(scope.events(load_download_events()))
     if from_date and to_date:
         events = [event for event in events if from_date <= (event.get("date") or "")[:10] <= to_date]
-    if project_filter:
-        events = [event for event in events if extract_project_name(event.get("filename") or "") == project_filter]
     for event in events[-5000:]:
         writer.writerow([event.get("date", ""), event.get("filename", ""), event.get("source", ""), event.get("ip", "")])
 
