@@ -406,7 +406,7 @@
         "可回滚到历史 Bundle 或撤回当前线上版本。",
         `${summaryGrid(rows)}${bundleList}`,
         `<button type="button" class="cj-btn warn" id="cjRollback">回滚到选定 Bundle</button>
-        <button type="button" class="cj-btn warn" id="cjUnpublish">撤回下线</button>
+        <button type="button" class="cj-btn warn" id="cjUnpublish" ${state.active_bundle_id ? "" : "disabled"}>撤回下线</button>
         ${oid ? `<button type="button" class="cj-btn neutral" id="cjCancelOrder">取消发布单</button>` : ""}`,
         "pending",
       );
@@ -505,7 +505,7 @@
         const reason = promptReason("回滚");
         await api(`/api/projects/${encodeURIComponent(projectId)}/scopes/${encodeURIComponent(scopeId)}/rollback`, {
           method: "POST",
-          body: JSON.stringify({ bundle_id: bundleId, reason }),
+          body: JSON.stringify({ bundle_id: bundleId, reason, expected_active_bundle_id: state.active_bundle_id }),
         });
         toast("已回滚");
         load();
@@ -514,10 +514,10 @@
     document.getElementById("cjUnpublish")?.addEventListener("click", async () => {
       if (!scopeId) return toast("缺少 Scope", "error");
       try {
-        const reason = promptReason("撤回下线");
+        const reason = promptReason("撤回下线 " + state.active_bundle_id);
         await api(`/api/projects/${encodeURIComponent(projectId)}/scopes/${encodeURIComponent(scopeId)}/unpublish`, {
           method: "POST",
-          body: JSON.stringify({ reason }),
+          body: JSON.stringify({ reason, expected_active_bundle_id: state.active_bundle_id }),
         });
         toast("已撤回下线");
         load();

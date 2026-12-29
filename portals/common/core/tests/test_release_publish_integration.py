@@ -94,6 +94,13 @@ class PublishGovernanceTests(unittest.TestCase):
                 ros.publish_release_order("p1", "ro-int-1", "tester")
             self.assertIn("审批", str(ctx.exception))
 
+    def test_scope_changes_require_confirmation(self):
+        with mock.patch("services.release.storage.find_scope", return_value={"project_id": "p1", "env_key": "development"}):
+            with self.assertRaisesRegex(ValueError, "确认"):
+                ros.activate_bundle_on_scope("p1", "scope-dev", "bundle", "qa", release_order_id="order")
+            with self.assertRaisesRegex(ValueError, "确认"):
+                ros.unpublish_scope("p1", "scope-dev", "qa")
+
     def test_scope_publish_production_blocked_by_default(self):
         with mock.patch("services.release.storage.find_scope", return_value={"project_id": "p1", "env_key": "production"}):
             with self.assertRaises(ValueError) as ctx:

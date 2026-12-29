@@ -198,6 +198,83 @@ def check_editor(page, base, out):
     print("editor failure, retry, visibility, z order and layout reloaded", flush=True)
 
 
+def check_release_scope(page, peer, base, out):
+    from models.db import get_cursor
+    from repositories import release_orders, release_publication
+    from repositories.registry.version_row_repo import get_version_row_repository
+    from services.release.bundle_service import find_active_bundle
+    from services.release.order_crud import get_release_order
+    from services.release.storage import find_scope, upsert_scope
+
+    sid = "teamqa-dev"
+    api = f"/api/projects/{PID}/scopes/{sid}/"
+    scope = dict(project_id=PID, scope_id=sid, env_key="development", channel_id="qa1", platform="android")
+    upsert_scope({**scope, "active_bundle_id": ""})
+    for code in ("1", "2"):
+        order, bid = "order-" + code, "pkg-" + code
+        now = "2026-12-29T15:00:0" + code
+        version = {**scope, "id": PID + "::" + code, "version_name": "1.0." + code, "version_code": code}
+        get_version_row_repository().save(version["id"], PID, version)
+        release_orders.insert(order_id=order, project_id=PID, env_key="development", channel_id="qa1",
+                              platform="android", version=version, scope=scope, binding={}, status="publishing",
+                              reason="test", record_payload={}, actor="林遥", now=now)
+        bundle = {**scope, "bundle_id": bid, "publish_status": "published", "release_order_id": order,
+                  "server": {"topology_id": "team-qa", "runtime_run_id": "run"},
+                  "client": {"platform": "android", "version_name": version["version_name"], "version_code": code}}
+        release_publication.publish(get_release_order(PID, order), bundle, "林遥", now)
+        with get_cursor() as cur:
+            cur.execute("UPDATE release_orders SET status='verified' WHERE release_order_id=?", (order,))
+
+    def post(action, data, status=200, actor=page):
+        result = actor.evaluate("""async ([path,data])=>{
+            const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)});
+            return [res.status,await res.json()];
+        }""", [api + action, data])
+        assert result[0] == status, (action, result[0], result[1].get("error"))
+        return result[1].get("data")
+
+    target = dict(bundle_id="pkg-1", expected_active_bundle_id="pkg-2")
+    post("publish-bundle", target, 400)
+    post("publish-bundle", dict(target, mode="rollback"), 400)
+    post("publish-bundle", dict(target, release_order_id="order-2"), 400)
+    target["release_order_id"] = "order-1"
+    post("publish-bundle", target, 403, peer)
+    assert post("publish-bundle", target)["status"] == "published"
+    assert post("publish-bundle", dict(target, expected_active_bundle_id="pkg-1"))["status"] == "already_active"
+    post("unpublish", {}, 400)
+    post("unpublish", {"expected_active_bundle_id": "pkg-2"}, 400)
+    assert find_scope(sid)["active_bundle_id"] == "pkg-1"
+    assert get_version_row_repository().get(PID + "::1")["active_bundle_id"] == "pkg-1"
+    print("HTTP order match, switch, duplicate, stale withdrawal and permission checks", flush=True)
+    page.goto(base + f"/admin/projects/{PID}/versions?env_key=development&channel_id=qa1&platform=android&version_name=1.0.1&version_id=teamqa%3A%3A1")
+    withdraw = page.locator('[data-do="withdraw"]')
+    withdraw.wait_for()
+    for width in (1440, 1280, 1920, 768, 375, 390):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+    page.set_viewport_size({"width": 1440, "height": 900})
+    withdraw.click()
+    modal = page.locator("dialog.p7-confirm[open]")
+    assert "pkg-1" in modal.inner_text()
+    modal.get_by_text("取消").click()
+    assert find_scope(sid)["active_bundle_id"] == "pkg-1"
+    withdraw.click()
+    modal.locator("input").fill("隔离撤下检查")
+    page.screenshot(path=out / "withdraw.png")
+    with page.expect_response("**/unpublish") as result:
+        modal.locator("button[data-tone=danger]").click()
+    assert result.value.ok and result.value.json()["data"]["revoked_bundle_id"] == "pkg-1"
+    page.reload()
+    page.get_by_text("已下线", exact=True).first.wait_for()
+    assert not withdraw.count() and not find_active_bundle(sid, platform="android")
+    assert not find_scope(sid)["active_bundle_id"]
+    assert get_version_row_repository().get(PID + "::1")["active_bundle_id"] == ""
+    post("unpublish", {"expected_active_bundle_id": "pkg-1"}, 400)
+    print("withdrawal cancelled, confirmed, no fallback after refresh", flush=True)
+
+
+
 def check_surfaces(page, base, out):
     # Only pages that may run with a disposable local project and no external credentials.
     paths = ["/admin/" + part for part in (
@@ -259,8 +336,10 @@ def main(out):
         try:
             login(page, base, password)
             replacement = check_account(page, base, password, out)
-            check_members(page, browser.new_page(), base, replacement, out)
+            peer = browser.new_page()
+            check_members(page, peer, base, replacement, out)
             check_admin_flows(page, base)
+            check_release_scope(page, peer, base, out)
             check_editor(page, base, out)
             if "--matrix" in sys.argv:
                 check_surfaces(page, base, out)

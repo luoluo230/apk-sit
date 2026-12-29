@@ -25,6 +25,7 @@ def register_scope_lifecycle_routes(bp) -> None:
                 scope_id,
                 str(payload.get("bundle_id") or "").strip(),
                 _actor(),
+                expected_active_bundle_id=payload.get("expected_active_bundle_id"),
                 reason=str(payload.get("reason") or ""),
             )
             return jsonify({"ok": True, "data": data})
@@ -42,6 +43,7 @@ def register_scope_lifecycle_routes(bp) -> None:
                 project_id,
                 scope_id,
                 _actor(),
+                expected_active_bundle_id=payload.get("expected_active_bundle_id"),
                 reason=str(payload.get("reason") or ""),
             )
             return jsonify({"ok": True, "data": data})

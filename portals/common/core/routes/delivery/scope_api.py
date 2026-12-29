@@ -268,6 +268,8 @@ def register_scope_routes(bp) -> None:
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
         payload = request.get_json(silent=True) or {}
+        if str(payload.get("mode") or "").strip().lower() == "rollback":
+            return jsonify(ok=False, error="回滚请使用交付线回滚入口"), 400
         try:
             data = activate_bundle_on_scope(
                 project_id,
@@ -278,6 +280,7 @@ def register_scope_routes(bp) -> None:
                 gray_ratio=str(payload.get("gray_ratio") or ""),
                 reason=str(payload.get("reason") or ""),
                 release_order_id=str(payload.get("release_order_id") or payload.get("order_id") or "").strip(),
+                expected_active_bundle_id=payload.get("expected_active_bundle_id"),
             )
             return jsonify({"ok": True, "data": data})
         except ValueError as exc:

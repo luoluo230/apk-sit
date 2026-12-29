@@ -61,7 +61,8 @@
     const build = job ? history.find(item => String(item.build_number) === String(job) &&
       (!instance || instance === item.instance_id)) : history[0];
     const missing = blockers(group, row, order);
-    const published = live.includes(status) || (!order && !!row?.active_bundle_id);
+    const inactive = live.includes(status) && order.bundle_id && order.bundle_id !== order.active_bundle_id;
+    const published = live.includes(status) && !inactive || (!order && !!row?.active_bundle_id);
     const running = status === "building" || build?.building;
     const failed = status === "build_failed" || failures.includes(build?.result);
     // An old file or acceptance must never unlock a newer failed/running attempt.
@@ -70,12 +71,16 @@
     const older = verifiedAt && build?.started_at && Date.parse(verifiedAt) < Date.parse(build.started_at);
     const decision = !older && artifact && row.client_acceptance?.status;
     const accepted = published || decision === "passed";
-    const closed = ended.includes(status);
+    const closed = ended.includes(status) || !!inactive;
     const readonly = group.status === "archived" || ["archived", "disabled"].includes(row?.version_status);
     const common = {group, row, order, build, missing, artifact, accepted, published, readonly, closed,
       links: vw.links(group, row, order)};
     function step(index, title, desc, action, label, tone = "primary") {
       return {...common, index, title, desc, action, label, tone};
+    }
+    if (inactive) {
+      const label = order.active_bundle_id ? "已被替换" : "已下线";
+      return step(0, label, label, "release", "查看上线信息", "warning");
     }
     if (closed) return step(0, statusText[status], statusText[status], "new", "添加 VersionCode", "warning");
     if (published) return step(3, statusText[status] || "已上线", statusText[status] || "已上线",

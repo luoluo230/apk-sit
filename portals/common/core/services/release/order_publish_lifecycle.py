@@ -6,10 +6,10 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List
 
-from models.db import get_cursor, init_db
+from repositories import release_scope_changes
 from repositories import gray_rollout, release_rollback
 from services.release.env_registry import normalize_release_env_key
-from services.release.order_helpers import _decode, _json, _now_iso
+from services.release.order_helpers import _now_iso
 
 
 def _order_crud():
@@ -278,6 +278,7 @@ def activate_bundle_on_scope(
     gray_ratio: str = "",
     reason: str = "",
     release_order_id: str = "",
+    expected_active_bundle_id: str | None = None,
 ) -> Dict[str, Any]:
     """Activate an existing bundle as the live bundle for a scope (publish specified)."""
     sid = str(scope_id or "").strip()
@@ -300,86 +301,25 @@ def activate_bundle_on_scope(
     order_id = str(release_order_id or "").strip()
     if mode_key not in {"rollback"} and not order_id:
         raise ValueError("Scope 直发必须绑定发布单 release_order_id")
-    init_db()
-    now = _now_iso()
-    with get_cursor() as cur:
-        target_row = cur.execute("SELECT payload FROM release_bundles WHERE bundle_id=?", (bid,)).fetchone()
-        if not target_row:
-            raise ValueError("目标 Bundle 不存在")
-        target_bundle = _decode(target_row["payload"], {}) or {}
-        if str(target_bundle.get("scope_id") or "") != sid:
-            raise ValueError("Bundle 不属于该交付线 Scope")
-        current = cur.execute(
-            "SELECT bundle_id, payload FROM release_bundles WHERE scope_id=? AND publish_status='published' ORDER BY published_at DESC LIMIT 1",
-            (sid,),
-        ).fetchone()
-        if current and current["bundle_id"] == bid:
-            return {"scope_id": sid, "bundle_id": bid, "status": "already_active", "bundle": target_bundle}
-        if current:
-            current_payload = _decode(current["payload"], {}) or {}
-            current_payload["publish_status"] = "superseded"
-            current_payload["updated_at"] = now
-            cur.execute(
-                "UPDATE release_bundles SET publish_status='superseded', payload=?, updated_at=? WHERE bundle_id=?",
-                (_json(current_payload), now, current["bundle_id"]),
-            )
-        target_bundle["publish_status"] = "published"
-        target_bundle["publish_mode"] = str(mode or "full")
-        if order_id:
-            target_bundle["release_order_id"] = order_id
-        if gray_ratio:
-            target_bundle["gray_ratio"] = str(gray_ratio)
-        if reason:
-            target_bundle["publish_reason"] = reason
-        target_bundle["published_at"] = now
-        target_bundle["published_by"] = actor
-        target_bundle["updated_at"] = now
-        target_bundle["supersedes_bundle_id"] = str(current["bundle_id"]) if current else ""
-        cur.execute(
-            "UPDATE release_bundles SET publish_status='published', payload=?, published_at=?, published_by=?, updated_at=? WHERE bundle_id=?",
-            (_json(target_bundle), now, actor, now, bid),
-        )
-        cur.execute(
-            "UPDATE release_scopes SET active_bundle_id=?, updated_at=? WHERE scope_id=?",
-            (bid, now, sid),
-        )
-    return {"scope_id": sid, "bundle_id": bid, "status": "published", "bundle": target_bundle}
+    if not isinstance(expected_active_bundle_id, str):
+        raise ValueError("请刷新并确认当前生效包")
+    return release_scope_changes.change(
+        scope_row, expected_active_bundle_id, actor, _now_iso(), target=bid, order_id=order_id,
+        mode=mode_key, gray_ratio=gray_ratio, reason=reason,
+    )
 
 
-def unpublish_scope(project_id: str, scope_id: str, actor: str, *, reason: str = "") -> Dict[str, Any]:
-    """Withdraw live bundle from scope (not rollback to another version)."""
-    sid = str(scope_id or "").strip()
-    if not sid:
-        raise ValueError("scope_id 必填")
+def unpublish_scope(project_id: str, scope_id: str, actor: str, *, reason: str = "",
+                    expected_active_bundle_id: str | None = None) -> Dict[str, Any]:
+    """Withdraw the confirmed active bundle without selecting a fallback."""
     from services.release.storage import find_scope
 
-    if (find_scope(sid) or {}).get("project_id") != project_id:
+    scope = find_scope(scope_id) or {}
+    if scope.get("project_id") != project_id:
         raise ValueError("交付线不属于当前项目")
-    init_db()
-    now = _now_iso()
-    with get_cursor() as cur:
-        current = cur.execute(
-            "SELECT bundle_id, payload FROM release_bundles WHERE scope_id=? AND publish_status='published' ORDER BY published_at DESC LIMIT 1",
-            (sid,),
-        ).fetchone()
-        if not current:
-            raise ValueError("当前 Scope 没有线上生效 Bundle")
-        payload = _decode(current["payload"], {}) or {}
-        payload["publish_status"] = "revoked"
-        payload["revoked_at"] = now
-        payload["revoked_by"] = actor
-        if reason:
-            payload["revoke_reason"] = reason
-        payload["updated_at"] = now
-        cur.execute(
-            "UPDATE release_bundles SET publish_status='revoked', payload=?, updated_at=? WHERE bundle_id=?",
-            (_json(payload), now, current["bundle_id"]),
-        )
-        cur.execute(
-            "UPDATE release_scopes SET active_bundle_id='', updated_at=? WHERE scope_id=?",
-            (now, sid),
-        )
-    return {"scope_id": sid, "revoked_bundle_id": current["bundle_id"], "status": "revoked"}
+    if expected_active_bundle_id is None:
+        raise ValueError("请刷新并确认要撤下的生效包")
+    return release_scope_changes.change(scope, expected_active_bundle_id, actor, _now_iso(), reason=reason)
 
 
 def rollback_scope_to_bundle(
@@ -389,6 +329,7 @@ def rollback_scope_to_bundle(
     actor: str,
     *,
     reason: str = "",
+    expected_active_bundle_id: str | None = None,
 ) -> Dict[str, Any]:
     """Rollback scope to a specific historical bundle."""
     result = activate_bundle_on_scope(
@@ -397,8 +338,8 @@ def rollback_scope_to_bundle(
         target_bundle_id,
         actor,
         mode="rollback",
+        expected_active_bundle_id=expected_active_bundle_id,
         reason=reason or "scope rollback",
     )
     result["status"] = "rolled_back"
     return result
-

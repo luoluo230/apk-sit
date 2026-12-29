@@ -238,7 +238,7 @@ def _platform_state_for_journey(project_id: str, env_key: str, line: Dict[str, A
         "artifact_ready": artifact_ready,
         "order_status": order_status,
         "release_order_id": str(order.get("release_order_id") or "") if order else "",
-        "active_bundle_id": str(active_bundle.get("bundle_id") or line.get("bundle_id") or ""),
+        "active_bundle_id": str(active_bundle.get("bundle_id") or ""),
         "topology_id": str(line.get("topology_id") or ""),
         "build_config_href": build_config_href(project_id, version) if version else "",
         "versions": _versions_for_channel_platform(project_id, env_key, cid, platform),

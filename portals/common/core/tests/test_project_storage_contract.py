@@ -529,6 +529,97 @@ def test_one_publication_per_confirmed_bundle(registry, monkeypatch):
                 cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))
 
 
+@pytest.mark.parametrize("mixed", [False, True])
+def test_scope_switch_and_withdrawal(registry, monkeypatch, mixed):
+    from models.db import get_cursor
+    from repositories import release_orders, release_publication
+    from services.release.order_crud import get_release_order
+    from services.release.storage import find_scope, upsert_scope
+    from services.release.bundle_service import find_active_bundle
+    from services.release.order_publish_lifecycle import activate_bundle_on_scope, unpublish_scope
+
+    repo, pid = registry
+    repo.save(pid, {"name": "qa", "created_by": "qa"})
+    sid = "s-" + pid
+    scope = dict(project_id=pid, scope_id=sid, env_key="development", channel_id="qa", platform="android")
+    ids = [str(i) + pid for i in range(3)]
+    bids = ["b-" + oid for oid in ids]
+    now = "2026-12-29T15:00:00"
+
+    def switch(index, expected, order=None):
+        return activate_bundle_on_scope(pid, sid, bids[index], "qa", release_order_id=order or ids[index],
+                                        expected_active_bundle_id=expected, reason="test")
+
+    def revoke(expected):
+        return unpublish_scope(pid, sid, "qa", expected_active_bundle_id=expected, reason="test")
+
+    def state():
+        with get_cursor() as cur:
+            rows = cur.execute("SELECT bundle_id, publish_status FROM release_bundles WHERE scope_id=?", (sid,)).fetchall()
+            events = cur.execute("SELECT event_type, actor FROM release_order_events WHERE release_order_id IN (?,?,?)",
+                                 tuple(ids)).fetchall()
+        return (find_scope(sid)["active_bundle_id"], {r["bundle_id"]: r["publish_status"] for r in rows},
+                sorted((r["event_type"], r["actor"]) for r in events))
+
+    def race(index):
+        try:
+            return (revoke(bids[2]) if mixed and index == 1 else switch(index, bids[2]))["status"]
+        except ValueError:
+            return "stale"
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("injected")
+
+    try:
+        upsert_scope({**scope, "active_bundle_id": ""})
+        for oid, bid in zip(ids, bids):
+            release_orders.insert(order_id=oid, project_id=pid, env_key="development", channel_id="qa",
+                                  platform="android", version={"id": "v", "version_code": "1", "version_name": "1.0"},
+                                  scope=scope, binding={}, status="publishing", reason="test", record_payload={},
+                                  actor="qa", now=now)
+            bundle = {**scope, "bundle_id": bid, "publish_status": "published", "release_order_id": oid,
+                      "server": {"topology_id": "qa", "runtime_run_id": "run"},
+                      "client": {"platform": "android", "version_name": "1.0", "version_code": "1"}}
+            release_publication.publish(get_release_order(pid, oid), bundle, "qa", now)
+
+        before = state()
+        assert switch(2, bids[2])["status"] == "already_active"
+        with pytest.raises(ValueError):
+            switch(0, bids[2], ids[1])
+        with pytest.raises(ValueError):
+            unpublish_scope(pid + "other", sid, "qa", expected_active_bundle_id=bids[2])
+        with pytest.raises(ValueError):
+            revoke(bids[0])
+        assert state() == before
+        from repositories import release_scope_changes as changes
+        for operation, hook in ((switch, "_write_bundle"), (switch, "append_event"), (revoke, "append_event")):
+            with monkeypatch.context() as patch:
+                patch.setattr(changes, hook, fail)
+                with pytest.raises(RuntimeError, match="injected"):
+                    operation(*([0, bids[2]] if operation == switch else [bids[2]]))
+            assert state() == before
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(race, [0, 1]))
+        assert results.count("stale") == 1
+        current, statuses, events = state()
+        assert len(events) == len(before[2]) + 1
+        assert {bid for bid, status in statuses.items() if status == "published"} == ({current} if current else set())
+        with pytest.raises(ValueError):
+            revoke(bids[2])
+        if current:
+            assert current in bids[:2]
+            assert revoke(current)["revoked_bundle_id"] == current
+        assert state()[0] == "" and not find_active_bundle(sid, platform="android")
+        assert ("scope_revoked", "qa") in state()[2]
+        with pytest.raises(ValueError):
+            revoke("")
+    finally:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM release_order_events WHERE release_order_id IN (?,?,?)", tuple(ids))
+            for table in ("release_bundles", "release_orders", "release_scopes"):
+                cur.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))
+
+
 def test_runtime_run_roundtrip_and_final_state(registry):
     from models.db import get_cursor
     from repositories import runtime_runs

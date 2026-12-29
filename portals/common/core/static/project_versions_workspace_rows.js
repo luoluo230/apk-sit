@@ -80,11 +80,13 @@
     const symbol = danger || pipe.index === 0 ? icon("warn") : platform
       ? `<span class="vw-artifact-icon" aria-hidden="true" style="--symbol:url('/static/project_ui/svg/file_${platform}.svg')"></span>` : icon("check");
     const write = ["retry", "edit", "new"].includes(pipe.action);
+    const revoke = vw.canWithdraw(pipe)
+      ? '<button type="button" data-do="withdraw" class="p7-button" data-tone="danger">撤回下线</button>' : "";
     const reason = pipe.action === "retry" && vw.root.dataset.canBuild !== "true" ? "无构建权限"
       : write && !canEdit ? "当前账号仅可查看" : write && pipe.readonly ? "归档或失效版本不可操作" : "";
     return `<div class="vw-result" data-color="${danger ? "danger" : "primary"}">
       <div><strong>${symbol}${esc(title)}</strong><p>${esc(hint)}</p></div>
-      <div class="vw-actions">${secondary}${button(pipe.action, pipe.label, true, glyph, reason)}</div>
+      <div class="vw-actions">${secondary}${revoke}${button(pipe.action, pipe.label, true, glyph, reason)}</div>
     </div>`;
   }
 
