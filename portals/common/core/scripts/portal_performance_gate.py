@@ -145,6 +145,9 @@ def sample(page, base, name, out, mode, repeat):
             page.locator('tr[data-username="林遥"]').wait_for()
         record["ready"] = round(page.evaluate("performance.now()"))
         record["dom"] = round(page.evaluate("performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd"))
+        if name == "19-users":
+            page.locator('#usersTable tr[data-username="林遥"]').wait_for(timeout=25000)
+            record["account_ready"] = round(page.evaluate("performance.now()"))
         if mode == "zoom":
             record["viewport"] = page.evaluate("[innerWidth,innerHeight]")
             record["zoom"] = page.evaluate("devicePixelRatio")

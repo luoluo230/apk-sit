@@ -186,6 +186,11 @@ def check_directory(page, base, out):
     assert rows.count() == 8 and pager.get_by_label("上一页").is_disabled()
     assert not table.locator('[data-username="admin"] button').count()
     assert page.locator("#importFile").is_hidden()
+    assets = page.evaluate("""performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname)""")
+    assert "/static/project_ui/pm-modal.css" in assets
+    assert not any(path.endswith(("ops_workspace_pages.css", "project_environment_detail.css",
+                                  "pm-kpi.css", "pm-table.css", "pm-drawer.css",
+                                  "pm-filter-bar.css", "pm-stepper.css")) for path in assets)
     capture = page.screenshot(path=out / "directory.png", timeout=15000)
     (out / "surface-19-1440.png").write_bytes(capture)
     for width in (1920, 1440, 1280, 1024, 768, 390, 375):

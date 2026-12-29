@@ -9,7 +9,7 @@ from flask import has_request_context, render_template, render_template_string, 
 
 from models.data import projects_db
 from services.authz import can_access_module, has_scope, is_admin
-from services.ops.shared_bootstrap import OPS_COMPACT_CSS, OPS_SHELL_ASSET_VER, PM_UI_CSS
+from services.ops.shared_bootstrap import ACCOUNT_UI_CSS, OPS_COMPACT_CSS, OPS_SHELL_ASSET_VER, PM_UI_CSS
 from services.ops.topology_registry import _resolve_ops_env_key, _resolve_ops_project_id
 from services.ops.topology_service import _env_label
 from services.ops.platform_nav import GLOBAL_PAGES
@@ -120,7 +120,7 @@ def _render_ops_page(
         show_notifications=can_access_module("notifications"),
         show_projects=can_access_module("projects"),
         breadcrumb_module=breadcrumb_module or "项目工作区",
-        extra_css=PM_UI_CSS + OPS_COMPACT_CSS + extra_css,
+        extra_css=(ACCOUNT_UI_CSS if active_page == 'users' else PM_UI_CSS + OPS_COMPACT_CSS) + extra_css,
         extra_js=extra_js,
         csrf_token=_ops_csrf_token(),
         ops_shell_asset_ver=OPS_SHELL_ASSET_VER,

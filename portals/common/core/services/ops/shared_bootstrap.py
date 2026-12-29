@@ -124,17 +124,24 @@ _probe_pool = ThreadPoolExecutor(max_workers=10, thread_name_prefix="ops-probe")
 
 PROBE_INTERVAL_SEC = 5.0
 
-PM_UI_CSS = (
+_PM_SHELL_CSS = (
     '<link rel="stylesheet" href="/static/project_ui/ui-microcopy-cleanup.css?v=20260729-v2">'
     '<link rel="stylesheet" href="/static/project_ui/pm-shell.css?v=20260625-pm9">'
+)
+_PM_PROJECT_CSS = (
     '<link rel="stylesheet" href="/static/project_ui/pm-kpi.css?v=20260625-pm9">'
     '<link rel="stylesheet" href="/static/project_ui/pm-table.css?v=20261029-pm10">'
     '<link rel="stylesheet" href="/static/project_ui/pm-drawer.css?v=20260625-pm9">'
     '<link rel="stylesheet" href="/static/project_ui/pm-filter-bar.css?v=20260625-pm9">'
     '<link rel="stylesheet" href="/static/project_ui/pm-stepper.css?v=20260625-pm9">'
+)
+_PM_DIALOG_CSS = (
     '<link rel="stylesheet" href="/static/project_ui/pm-modal.css?v=20261029-pm11">'
     '<link rel="stylesheet" href="/static/project_ui/product_polish.css?v=20261230-pp8">'
 )
+
+PM_UI_CSS = _PM_SHELL_CSS + _PM_PROJECT_CSS + _PM_DIALOG_CSS
+ACCOUNT_UI_CSS = _PM_SHELL_CSS + _PM_DIALOG_CSS
 
 from services.ui_assets import PLATFORM_ASSET_VERSION as OPS_SHELL_ASSET_VER
 
