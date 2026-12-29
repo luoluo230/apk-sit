@@ -197,6 +197,74 @@ def capture_workspace(page, out, state):
     page.wait_for_timeout(350)
 
 
+def check_node_toolbar(page):
+    picker = page.locator("#canvasZoomSelect")
+    grid = page.locator("#canvasViewGrid")
+    align = page.locator("#canvasViewAlign")
+    cards = page.locator("#nodeLayer [data-graph-node]")
+
+    def positions():
+        return cards.evaluate_all("els=>els.map(e=>[e.offsetLeft,e.offsetTop])")
+
+    def camera():
+        return page.locator("#scene").evaluate("""e=>{
+          const m = new DOMMatrix(e.style.transform);
+          const canvas = document.getElementById('canvasShell');
+          return [(canvas.clientWidth/2-m.e)/m.a, (canvas.clientHeight/2-m.f)/m.a, m.a];
+        }""")
+
+    assert picker.is_visible() and align.is_enabled()
+    original = positions()
+    x, y, _ = camera()
+    picker.select_option("75")
+    a, b, zoom = camera()
+    assert abs(a-x) < .01 and abs(b-y) < .01 and zoom == .75, (x, y, a, b, zoom)
+    page.locator("#zoomLockBtn").click()
+    assert picker.is_disabled()
+    page.keyboard.press("Control+0")
+    assert camera() == [a, b, zoom]
+    page.locator("#zoomLockBtn").click()
+    page.locator("#canvasQuickFocus").click()
+    value = picker.locator("option:checked").text_content()
+    print("Node mode zoom", value, flush=True)
+    assert value == page.locator("#zoomLabel").text_content()
+    assert abs(float(value[:-1]) - 100*camera()[2]) <= .51
+    grid.press("Space")
+    assert grid.get_attribute("aria-pressed") == "false" and page.is_hidden(".ops-grid-bg")
+    grid.press("Enter")
+    assert grid.get_attribute("aria-pressed") == "true" and page.is_visible(".ops-grid-bg")
+    assert original == positions()
+    first, second = [cards.nth(i).bounding_box() for i in (0, 1)]
+    page.mouse.move(first["x"] + first["width"]/2, first["y"] + first["height"]/2)
+    page.mouse.down()
+    page.mouse.move(second["x"] + second["width"]/2, second["y"] + second["height"]/2, steps=5)
+    page.mouse.up()
+    stacked = positions()
+    assert stacked != original
+    align.click()
+    page.locator("#opsToast").filter(has_text="对齐后节点会重叠").wait_for()
+    assert positions() == stacked
+    page.keyboard.press("Control+z")
+    assert positions() == original
+    align.click()
+    aligned = positions()
+    assert original != aligned and all(x % 20 == y % 20 == 0 for x, y in aligned), aligned
+    align.click()
+    page.locator("#opsToast").filter(has_text="节点已在网格上").wait_for()
+    page.locator("#canvasQuickUndo").click()
+    assert positions() == original, (positions(), original)
+    page.locator("#canvasQuickRedo").click()
+    assert positions() == aligned
+    with page.expect_response(lambda r: r.url.endswith("/topology/save")) as saved:
+        page.locator("#toolSave").click()
+    assert saved.value.ok
+    page.reload()
+    cards.first.wait_for()
+    assert positions() == aligned, (positions(), aligned)
+    page.locator('[data-topology-left-tab="nodes"]').click()
+    print("Zoom center, lock, grid toggle, collision rejection, snap, undo, redo and saved positions PASS", flush=True)
+
+
 def check_canvas(page, out):
     page.locator("#nodeLayer > *").first.wait_for()
     selector = page.locator("#topologySelector")
@@ -206,7 +274,7 @@ def check_canvas(page, out):
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-diagram-v20'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-diagram-v21'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeSvg .edge-remove").count() == 0
@@ -331,13 +399,36 @@ def check_canvas(page, out):
     names = page.locator("#presetQuickBar .quick-name")
     assert names.count() and names.evaluate_all("items => items.every(el => el.scrollWidth <= el.clientWidth)")
     capture_workspace(page, out, "nodes")
+    check_node_toolbar(page)
     assert page.locator("#runtimeNodeCount").inner_text() == "（6）"
     assert page.locator(".preset-group-grid").count() == 4
-    for width in (1440, 1280, 1024, 768, 390, 375):
+    for width in (1920, 1440, 1280, 1024, 768, 390, 375):
         page.set_viewport_size({"width": width, "height": 900})
-        page.wait_for_timeout(150)
+        page.wait_for_timeout(350)
         metrics = page.locator('[data-left-panel="nodes"]').evaluate(
             "el => [el.clientWidth, el.scrollWidth, document.documentElement.scrollWidth]")
+        assert page.evaluate("""() => {
+          const shell = document.querySelector('#canvasShell').getBoundingClientRect();
+          const rects = selector => Array.from(document.querySelectorAll(selector), el => el.getBoundingClientRect());
+          const top = rects('.topology-canvas-zoombar,.topology-canvas-float-left,.topology-mini-map-card,#edgeLabelSvg .edge-route-label text');
+          return rects('#nodeLayer [data-graph-node]').every(a =>
+            a.left >= shell.left && a.right <= shell.right && a.top >= shell.top && a.bottom <= shell.bottom &&
+            !top.some(b => b.width && b.height &&
+              a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
+        }"""), (width, "node mode canvas bounds")
+        tools = page.locator(".topology-canvas-float-left")
+        assert tools.evaluate("""bar => {
+          const rect = bar.getBoundingClientRect();
+          const zoom = document.querySelector('.topology-canvas-zoombar').getBoundingClientRect();
+          return rect.right < zoom.left &&
+            [...bar.querySelectorAll('button,select')].every(item => {
+              const r = item.getBoundingClientRect();
+              return r.width >= 28 && r.bottom <= rect.bottom && r.right <= rect.right &&
+                item.scrollHeight <= item.clientHeight && item.scrollWidth <= item.clientWidth + 1;
+            });
+        }"""), (width, "toolbar overflow")
+        if width in (375, 1440):
+            page.locator("#canvasShell").screenshot(path=out / f"node-grid-{width}.png")
         print("node library", width, metrics, flush=True)
         assert metrics[1] <= metrics[0] and metrics[2] <= width
         if width == 1024:
@@ -364,6 +455,7 @@ def check_canvas(page, out):
     with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
         page.locator('[data-mode-value="run"]').click()
     assert mode.value.ok
+    assert all(page.is_disabled("#" + key) for key in ("canvasQuickUndo", "canvasQuickRedo", "canvasViewAlign"))
     page.screenshot(path=out / "run.png")
     with page.expect_response(lambda r: r.url.endswith("/topology/workbench-mode")) as mode:
         page.locator('[data-mode-value="test"]').click()
@@ -381,6 +473,7 @@ def check_canvas(page, out):
     assert mode.value.ok
     page.wait_for_timeout(250)
     capture_workspace(page, out, "test")
+    assert page.is_disabled("#canvasViewAlign")
     assert page.locator("#modeHint").is_visible()
     assert page.locator("#testStartNode").is_visible() and page.is_disabled("#testStartNode")
     page.locator('[name="testScope"][value="segment"]').check()
@@ -517,6 +610,7 @@ def check_access(browser, base, password, *, canvas_ui=True):
             tab.locator('[data-topology-left-tab="mode"]').click()
             tab.locator('[data-mode-value="edit"]').click()
             assert tab.locator("#toolSave").is_enabled() == (name == "editor")
+            assert tab.locator("#canvasViewAlign").is_enabled() == (name == "editor")
             tab.locator('[data-topology-left-tab="tools"]').click()
             tab.locator('[data-graph-node="game-01"]').click()
             assert tab.locator("#btnSaveNodeTools").is_enabled() == (name == "editor")

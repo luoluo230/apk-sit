@@ -1629,7 +1629,7 @@
   color: var(--tw-primary);
 }
 
-.ops-topology-app .topology-zoom-select {
+.ops-topology-app select.topology-zoom-select.sel {
   width: 72px;
   height: 28px !important;
   min-height: 28px !important;
@@ -1699,6 +1699,45 @@
   opacity: 1 !important;
   pointer-events: none;
   overflow: hidden;
+}
+
+.ops-topology-app .grid-hidden .ops-grid-bg { display: none; }
+.ops-topology-app[data-left-tab="nodes"] .ops-grid-bg {
+  --grid-line: rgba(70,104,152,.048);
+  background-image:
+    repeating-linear-gradient(to right, var(--grid-line) 0 1px, transparent 1px var(--step, 20px)),
+    repeating-linear-gradient(to bottom, var(--grid-line) 0 1px, transparent 1px var(--step, 20px)) !important;
+  background-position: var(--grid-x, 0) 0, 0 var(--grid-y, 0);
+  background-size: calc(100% + var(--step, 20px)) calc(100% + var(--step, 20px)) !important;
+}
+
+.ops-topology-app:not([data-left-tab="nodes"]) :is(.topology-zoom-select,.canvas-grid-controls) { display: none; }
+.ops-topology-app .topology-canvas-float-left > * { flex: none; white-space: nowrap; }
+.ops-topology-app .canvas-grid-controls {
+  display: flex;
+  gap: 4px;
+  border-left: 1px solid var(--tw-border);
+  padding-left: 6px;
+}
+.ops-topology-app .canvas-grid-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  border-color: transparent;
+}
+.ops-topology-app .canvas-grid-controls svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.ops-topology-app .topology-canvas-float-left :disabled { opacity: .5; cursor: not-allowed; }
+@container (max-width: 457px) {
+  .ops-topology-app .canvas-grid-controls span { display: none; }
+  .ops-topology-app .canvas-grid-controls button { width: 28px; padding: 0; }
+}
+@container (max-width: 368px) {
+  .ops-topology-app[data-left-tab="nodes"] .topology-canvas-float-left { width: 148px; flex-wrap: wrap; }
+  .ops-topology-app .canvas-grid-controls { padding: 0; border: 0; }
+  .ops-topology-app .topology-canvas-float-left select.topology-zoom-select.sel { margin: 0; width: 68px; }
+  .ops-topology-app[data-left-tab="nodes"] .topology-canvas-spacing-bar { top: 90px; }
 }
 
 .ops-topology-app .topology-canvas-float-left {

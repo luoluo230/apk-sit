@@ -56,32 +56,46 @@
     const tools = shell.querySelector(".topology-canvas-float-left");
     const mini = shell.querySelector(".topology-mini-map-card");
     const zoomBar = shell.querySelector(".topology-canvas-zoombar");
-    const gutter = (zoomBar?.offsetWidth || 0) + 28;
+    // Cache geometry before considering either side of the zoom controls.
+    const toolsRight = tools ? tools.offsetLeft + tools.offsetWidth + 12 : 0;
+    const toolsBottom = tools ? tools.offsetTop + tools.offsetHeight + 12 : 0;
+    const miniRight = mini ? mini.offsetLeft + mini.offsetWidth + 12 : 0;
+    const miniTop = mini ? mini.offsetTop - 12 : ch;
+    const zoomLeft = zoomBar ? zoomBar.offsetLeft - 12 : cw;
+    const zoomBottom = zoomBar ? zoomBar.offsetTop + zoomBar.offsetHeight + 12 : 0;
     const gw = Math.max(1, maxX - minX);
     const gh = Math.max(1, maxY - minY);
-    let zoom = Math.min(1.1, Math.max(1, cw - gutter - 16) / gw, Math.max(1, ch - 32) / gh);
-    let x, y;
-    // Keep the left overlays clear without shrinking the whole drawing to their combined height.
-    for (let pass = 0; pass < 12; pass++) {
-      x = Math.round((cw - gutter + 16 - gw * zoom) / 2 - minX * zoom);
+    function place(gutter, zoom, preferCenter = false) {
+      const x = Math.round((cw - gutter + 16 - gw * zoom) / 2 - minX * zoom);
       let top = 16 - minY * zoom;
       let bottom = ch - 16 - maxY * zoom;
       for (const n of nodes) {
         const left = x + Number(n.ui.x || 0) * zoom;
+        const right = left + Number(n.ui.w || 240) * zoom;
         const nodeY = Number(n.ui.y || 0);
-        if (tools && left < tools.offsetLeft + tools.offsetWidth + 12) {
-          top = Math.max(top, tools.offsetTop + tools.offsetHeight + 12 - nodeY * zoom);
-        }
-        if (mini && left < mini.offsetLeft + mini.offsetWidth + 12) {
-          bottom = Math.min(bottom, mini.offsetTop - 12 - (nodeY + nodeRenderHeight(n)) * zoom);
-        }
+        if (left < toolsRight) top = Math.max(top, toolsBottom - nodeY * zoom);
+        if (right > zoomLeft) top = Math.max(top, zoomBottom - nodeY * zoom);
+        if (left < miniRight) bottom = Math.min(bottom, miniTop - (nodeY + nodeRenderHeight(n)) * zoom);
       }
-      y = Math.round(Math.max(top, Math.min(bottom, (ch - gh * zoom) / 2 - minY * zoom)));
-      if (top <= bottom || pass === 11) break;
-      zoom *= 0.92;
+      if (top > bottom) return null;
+      const center = (ch - gh * zoom) / 2 - minY * zoom;
+      const y = Math.round(Math.max(top, Math.min(bottom, center)));
+      // Keep useful margins above and below the graph when the toolbar is tall.
+      if (preferCenter && Math.abs(y - center) > ch * .09) return null;
+      return { x, y, zoom };
     }
+    // Use the space below the zoom bar when possible. Keep a full gutter if a tall
+    // right-hand column would otherwise force cards underneath the controls.
+    const safeGutter = Math.max(16, cw - zoomLeft + 4);
+    const fullZoom = Math.min(1.1, Math.max(1, cw - 32) / gw, Math.max(1, ch - 32) / gh);
+    let viewport = place(16, fullZoom, true);
+    let zoom = Math.min(fullZoom, Math.max(1, cw - safeGutter - 16) / gw);
+    for (let pass = 0; !viewport && pass < 24; pass++, zoom *= .92) {
+      viewport = place(safeGutter, zoom);
+    }
+    if (!viewport) return;
     if (!state.topology.meta || typeof state.topology.meta !== "object") state.topology.meta = {};
-    state.topology.meta.viewport = { x, y, zoom };
+    state.topology.meta.viewport = viewport;
     renderScene();
   }
 
@@ -409,12 +423,43 @@
       }));
   }
 
+  function zoomAroundCenter(zoom) {
+    const shell = $("canvasShell");
+    if (!shell || state.zoomLocked || !Number.isFinite(zoom) || zoom <= 0) return;
+    const v = view();
+    const cx = shell.clientWidth / 2;
+    const cy = shell.clientHeight / 2;
+    const scale = zoom / v.zoom;
+    state.topology.meta.viewport = {x: cx - (cx - v.x) * scale, y: cy - (cy - v.y) * scale, zoom};
+    renderScene();
+  }
+
+  function syncCanvasView(v) {
+    const percent = String(Math.round(v.zoom * 100));
+    const label = $("zoomLabel");
+    if (label && label.textContent !== percent + "%") label.textContent = percent + "%";
+    const picker = $("canvasZoomSelect");
+    if (picker && picker.dataset.zoom !== String(v.zoom)) {
+      picker.dataset.zoom = String(v.zoom);
+      const custom = picker.querySelector('[value="current"]');
+      custom.textContent = percent + "%";
+      const preset = Number(percent) / 100 === v.zoom && picker.querySelector('[value="' + percent + '"]');
+      picker.value = preset ? percent : "current";
+    }
+    const shell = $("canvasShell");
+    if (!shell) return;
+    shell.classList.toggle("grid-hidden", !state.showGrid);
+    const step = CANVAS_GRID * v.zoom;
+    const origin = value => ((value % step + step) % step - step) + "px";
+    shell.style.setProperty("--step", step + "px");
+    shell.style.setProperty("--grid-x", origin(v.x));
+    shell.style.setProperty("--grid-y", origin(v.y));
+  }
+
   function renderScene() {
     const v = view();
     $("scene").style.transform = "translate(" + v.x + "px," + v.y + "px) scale(" + v.zoom + ")";
-    if ($("zoomLabel")) $("zoomLabel").textContent = Math.round(v.zoom * 100) + "%";
-    const shell = $("canvasShell");
-    if (shell) shell.classList.toggle("grid-hidden", !state.showGrid);
+    syncCanvasView(v);
     renderMiniMap();
   }
 

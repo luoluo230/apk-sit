@@ -151,21 +151,18 @@
       renderScene();
       toast("视图已适应画布", "ok");
     };
-    if ($("canvasZoomSelect")) {
-      $("canvasZoomSelect").onchange = () => {
-        const pct = Number($("canvasZoomSelect").value || 100) / 100;
-        const v = view();
-        v.zoom = pct;
-        state.topology.meta.viewport = v;
-        renderScene();
-        if ($("zoomLabel")) $("zoomLabel").textContent = Math.round(pct * 100) + "%";
+    const zoomPicker = $("canvasZoomSelect");
+    if (zoomPicker) zoomPicker.onchange = () => zoomAroundCenter(Number(zoomPicker.value) / 100);
+    const gridButton = $("canvasViewGrid");
+    if (gridButton) {
+      const refresh = () => {
+        gridButton.classList.toggle("is-active", state.showGrid);
+        gridButton.setAttribute("aria-pressed", String(state.showGrid));
       };
-    }
-    if ($("canvasViewGrid")) {
-      $("canvasViewGrid").classList.toggle("is-active", state.showGrid);
-      $("canvasViewGrid").onclick = () => {
+      refresh();
+      gridButton.onclick = () => {
         state.showGrid = !state.showGrid;
-        $("canvasViewGrid").classList.toggle("is-active", state.showGrid);
+        refresh();
         renderScene();
       };
     }

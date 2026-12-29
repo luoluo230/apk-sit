@@ -52,8 +52,8 @@
       fitGraphToViewport();
       renderScene();
     };
-    if ($("zoomInBtn")) $("zoomInBtn").onclick = () => { state.topology.meta.viewport.zoom = Math.min(2.5, Number(view().zoom || 1) * 1.1); renderScene(); };
-    if ($("zoomOutBtn")) $("zoomOutBtn").onclick = () => { state.topology.meta.viewport.zoom = Math.max(0.1, Number(view().zoom || 1) * 0.9); renderScene(); };
+    if ($("zoomInBtn")) $("zoomInBtn").onclick = () => zoomAroundCenter(Math.min(2.5, view().zoom * 1.1));
+    if ($("zoomOutBtn")) $("zoomOutBtn").onclick = () => zoomAroundCenter(Math.max(0.1, view().zoom * 0.9));
     bindLayoutSpacingControls();
     if ($("btnValidateTopology")) $("btnValidateTopology").onclick = () => {
       const result = validateTopologyLocal();

@@ -142,18 +142,21 @@
   function restoreTopologySnapshot(snap) {
     if (!snap) return;
     try {
+      const viewport = view();
       state.topology = JSON.parse(snap);
+      state.topology.meta.viewport = viewport;
       normalizeTopology();
       layoutStructuredGraph();
       redrawGraph();
+      renderMiniMap();
       renderRuntimeNodeList();
       fillTestNodeOptions();
     } catch (_) {}
   }
 
   function updateHistoryButtons() {
-    const canUndo = state.history.past.length > 1;
-    const canRedo = state.history.future.length > 0;
+    const canUndo = isEditMode() && state.history.past.length > 1;
+    const canRedo = isEditMode() && state.history.future.length > 0;
     ["toolUndo", "toolUndoInline", "canvasQuickUndo"].forEach((id) => {
       const el = $(id);
       if (el) el.disabled = !canUndo;
@@ -165,6 +168,7 @@
   }
 
   function undoTopology() {
+    if (!isEditMode()) return;
     if (state.history.past.length <= 1) {
       toast("没有可撤销的操作", "warn");
       return;
@@ -178,6 +182,7 @@
   }
 
   function redoTopology() {
+    if (!isEditMode()) return;
     if (!state.history.future.length) {
       toast("没有可重做的操作", "warn");
       return;
@@ -189,17 +194,37 @@
     logMode("已重做拓扑编辑", "info");
   }
 
+  const CANVAS_GRID = 20;
+
   function alignNodesToGrid() {
-    if (isTestMode()) { toast("测试模式禁止对齐", "warn"); return; }
-    const grid = 20;
-    (state.topology.nodes || []).forEach((n) => {
-      if (!n.ui) n.ui = {};
-      n.ui.x = Math.round((n.ui.x || 0) / grid) * grid;
-      n.ui.y = Math.round((n.ui.y || 0) / grid) * grid;
+    if (!isEditMode()) return;
+    const snap = value => Math.round(Number(value || 0) / CANVAS_GRID) * CANVAS_GRID;
+    const cards = (state.topology.nodes || []).filter(n => n.ui && !n.ui.list_only)
+      .map(n => ({n, x: n.ui.locked ? n.ui.x : snap(n.ui.x), y: n.ui.locked ? n.ui.y : snap(n.ui.y),
+        w: Number(n.ui.w || 240), h: nodeRenderHeight(n)}));
+    if (!cards.length) return toast("暂无可对齐的节点", "warn");
+    if (cards.every(({n, x, y}) => n.ui.x === x && n.ui.y === y)) {
+      return toast("节点已在网格上", "info");
+    }
+    // Reject the entire operation before moving any card if snapping would stack nodes.
+    cards.sort((a, b) => a.x - b.x);
+    for (let i = 0; i < cards.length; i++) {
+      const a = cards[i];
+      for (let j = i + 1; j < cards.length && cards[j].x < a.x + a.w; j++) {
+        const b = cards[j];
+        if (a.y < b.y + b.h && b.y < a.y + a.h) return toast("对齐后节点会重叠，请先拉开间距", "warn");
+      }
+    }
+    cards.forEach(({n, x, y}) => {
+      if (n.ui.locked) return;
+      Object.assign(n.ui, {x, y});
+      Object.assign(n, {x, y});
     });
+    state.topology.meta.layout_locked = true;
     pushHistory();
     redrawGraph();
-    toast("节点已对齐到网格", "ok");
+    renderMiniMap();
+    toast("节点已对齐，请保存拓扑", "ok");
   }
 
   function toggleSidebar() {
@@ -282,7 +307,8 @@
 
   function syncToolButtonsForMode() {
     const editable = isEditMode();
-    ["toolConnect", "toolUndoInline", "toolRedoInline", "toolSaveInline", "toolSave", "btnApplyBlueprint", "btnAutoBindAgents"].forEach((id) => {
+    updateHistoryButtons();
+    ["toolConnect", "canvasViewAlign", "toolSaveInline", "toolSave", "btnApplyBlueprint", "btnAutoBindAgents"].forEach((id) => {
       const el = $(id);
       if (el) el.disabled = !editable;
     });
@@ -352,6 +378,7 @@
     if (!n) {
       n = document.createElement("div");
       n.id = "opsToast";
+      n.setAttribute("role", "status");
       n.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;padding:10px 12px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-size:12px;box-shadow:0 10px 20px rgba(2,6,23,.25);opacity:0;transform:translateY(8px);transition:all .18s ease";
       document.body.appendChild(n);
     }
