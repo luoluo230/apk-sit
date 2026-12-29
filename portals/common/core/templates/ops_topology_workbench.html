@@ -281,7 +281,7 @@
                   <label class="topology-field"><span>服务实例</span><div class="topology-field-inline"><input id="insNodeServiceSummary" class="inp" readonly placeholder="0 个实例"><button id="btnInsServiceDetail" class="topology-link-btn" type="button">查看详情</button></div></label>
                   <label class="topology-field"><span>部署版本</span><div class="topology-field-inline"><input id="insNodeDeployVersionBasic" class="inp" readonly placeholder="-"><button id="btnInsDeployHistory" class="topology-link-btn" type="button">查看历史</button></div></label>
                   <label class="topology-field"><span>远端启动端口</span><input id="insNodeRemotePortBasic" class="inp" type="number" min="1" max="65535"></label>
-                  <label class="topology-field"><span>节点通信地址</span><div class="topology-copy-field"><input id="insNodeEndpointsBasic" class="inp" placeholder="10.0.1.15:9501"><button id="btnCopyEndpointBasic" class="btn btn-icon-only" type="button" title="复制"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V6a2 2 0 012-2h10"/></svg></button></div></label>
+                  <label class="topology-field"><span>节点通信地址</span><div class="topology-copy-field"><input id="insNodeEndpointsBasic" class="inp" placeholder="主机或 IP 与端口"><button id="btnCopyEndpointBasic" class="btn btn-icon-only" type="button" title="复制" aria-label="复制节点通信地址" disabled><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V6a2 2 0 012-2h10"/></svg></button></div></label>
                 </div>
                 <label class="topology-field" data-layout="nodes"><span>说明</span><textarea id="insNodeNotes" class="txt" rows="2" placeholder="补充说明"></textarea></label>
                 <div id="insDaemonSection" class="topology-daemon-section is-hidden" data-layout="nodes">
@@ -315,7 +315,7 @@
                   <label class="topology-field"><span>部署版本</span><input id="insNodeDeployVersion" class="inp" readonly placeholder="-"></label>
                   <label class="topology-field"><span>服务实例数</span><input id="insNodeServiceCount" class="inp" readonly placeholder="0"></label>
                   <label class="topology-field"><span>远端启动端口</span><input id="insNodeRemotePort" class="inp" type="number" min="1" max="65535"></label>
-                  <label class="topology-field"><span>节点通信地址</span><div class="topology-copy-field"><input id="insNodeEndpoints" class="inp" placeholder="10.0.1.15:9501"><button id="btnCopyEndpoint" class="btn btn-icon-only" type="button" title="复制"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V6a2 2 0 012-2h10"/></svg></button></div></label>
+                  <label class="topology-field"><span>节点通信地址</span><div class="topology-copy-field"><input id="insNodeEndpoints" class="inp" placeholder="主机或 IP 与端口"><button id="btnCopyEndpoint" class="btn btn-icon-only" type="button" title="复制" aria-label="复制节点通信地址" disabled><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V6a2 2 0 012-2h10"/></svg></button></div></label>
                 </div>
                 <label class="topology-field topology-field-check"><input id="insNodeVisibleConsole" type="checkbox" checked><span>远端启动时显示黑窗口</span></label>
               </div>
@@ -396,6 +396,15 @@
   </div>
 </div>
 
+<dialog id="nodeDeploymentHistory" aria-labelledby="deploymentHistoryTitle">
+  <div class="deployment-heading">
+    <h3 id="deploymentHistoryTitle">节点部署历史</h3>
+    <button id="closeDeploymentHistory" type="button" aria-label="关闭部署历史" autofocus>×</button>
+  </div>
+  <div id="deploymentHistoryScope"></div>
+  <div id="deploymentHistoryList" role="status" aria-live="polite"></div>
+  <button type="button" id="retryDeploymentHistory" hidden>重新加载</button>
+</dialog>
 <div id="topologyManagerModal" class="topology-modal hidden" role="dialog" aria-modal="true" aria-labelledby="topologyManagerTitle">
   <div class="topology-modal-card topology-modal-xl">
     <div class="topology-modal-header">

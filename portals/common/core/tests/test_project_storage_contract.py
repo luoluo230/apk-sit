@@ -642,3 +642,26 @@ def test_runtime_run_roundtrip_and_final_state(registry):
     finally:
         with get_cursor() as cur:
             cur.execute("DELETE FROM ops_runtime_runs WHERE project_id=?", (pid,))
+
+
+def test_node_deployment_history_isolated_across_queue_pages(registry, monkeypatch):
+    from config import Config
+    from services.ops import storage
+    from services.ops.server_deploy_dispatch import node_deployments
+
+    _, pid = registry
+    # Exercise the SQL-backed job queue with each backend in storage_rehearsal.
+    monkeypatch.setattr(Config, "USE_SQLITE", True)
+    deployment = {"node_id": "game", "target": "game", "status": "FAILED",
+                  "action_type": "deploy_server_artifact", "created_at": "2026-12-01T01:02:03Z"}
+    payload = {"project_id": pid, "env_key": "testing", "service_id": "game",
+               "topology_id": "alpha", "server_release_id": "release", "version_label": "v1"}
+    jobs = [dict(deployment, job_id=pid + "-000", payload=payload)]
+    for i in range(1, 53):
+        jobs.append(dict(deployment, job_id=f"{pid}-{i:03d}", payload=dict(payload, topology_id="beta")))
+    storage._save_agent_jobs(jobs)
+    assert node_deployments(pid, "testing", "alpha", "game") == [
+        dict(status="FAILED", created_at=deployment["created_at"], release_id="release", version="v1")]
+    assert len(node_deployments(pid, "testing", "beta", "game")) == 20
+    assert not node_deployments(pid, "production", "beta", "game")
+    assert not node_deployments(pid + "-foreign", "testing", "alpha", "game")

@@ -28,6 +28,7 @@ def check_inspector(page, base, out):
     page.goto(canvas)
     select("tools")
     capture_workspace(page, out, "tools")
+    check_network_fields(page, base, scope, update, read, save, select)
     initial = read()["desc"]
     page.fill("#insNodeDesc", "未写入的描述")
     page.route(update, lambda route: route.fulfill(status=503, json={"ok": False, "message": "写入中断"}))
@@ -201,3 +202,40 @@ def check_lifecycle(page, base, select, out, target):
             tab.close()
     assert _load_agent_jobs() == jobs
     print("Selected Agent/service, start vs restart, stale link, freeze, no unapproved jobs PASS", flush=True)
+
+
+def check_network_fields(page, base, scope, update, read, save, select):
+    from urllib.parse import urlsplit
+    host = urlsplit(base)
+    main = page.locator('[data-inspector-tab="agentPanel"]')
+    basic = page.locator('[data-inspector-tab="basicInfoPanel"]')
+    original = read()["ui"]
+    for port in (-1, 0.5, True, 65536, "bad"):
+        payload = dict(scope, node_id="game-01", patch={"ui": {"remote": {"port": port}}})
+        result = page.request.post(update, data=payload)
+        assert result.status == 400 and result.json()["error"] == "invalid_port", result.status
+    assert read()["ui"] == original
+    main.click()
+    page.fill("#insNodeRemotePort", "65536")
+    page.click("#btnSaveNodeTools")
+    expect(page.locator("#opsToast")).to_contain_text("65535")
+    assert read()["ui"] == original
+    for suffix, endpoint, port in (("", host.netloc, str(host.port)), ("Basic", "", "")):
+        (basic if suffix else main).click()
+        page.fill("#insNodeRemotePort" + suffix, port)
+        page.fill("#insNodeEndpoints" + suffix, endpoint)
+        for other in ("", "Basic"):
+            expect(page.locator("#insNodeRemotePort" + other)).to_have_value(port)
+            expect(page.locator("#insNodeEndpoints" + other)).to_have_value(endpoint)
+            assert page.is_disabled("#btnCopyEndpoint" + other) == (not endpoint)
+        save("#btnSaveNodeTools")
+        actual = read()["ui"]
+        assert actual["remote"]["port"] == int(port or 0), actual
+        assert actual["network"]["endpoints"] == ([endpoint] if endpoint else []), actual
+        page.reload()
+        select("tools")
+        basic.click()
+        expect(page.locator("#insNodeRemotePortBasic")).to_have_value(port)
+        expect(page.locator("#insNodeEndpointsBasic")).to_have_value(endpoint)
+        assert page.is_disabled("#btnCopyEndpointBasic") == (not endpoint)
+    print("Port validation, two-way network editing, save, reload and clear PASS", flush=True)

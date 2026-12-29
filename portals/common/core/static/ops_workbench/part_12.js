@@ -268,7 +268,7 @@
     const eps = (((n.ui || {}).network || {}).endpoints || []);
     const epText = Array.isArray(eps) && eps.length ? eps.join(",") : "";
     $("insNodeEndpoints").value = epText;
-    syncInspectorPortFieldsFromMain();
+    mirrorInspectorInput(inspectorEndpointIds, $("insNodeEndpoints"));
     state.selectedPort = null;
     fillAgentSelect(nodeId);
     renderNodeConnections(nodeId);
@@ -277,7 +277,7 @@
     syncInspectorPermissions(displayWorkbenchMode());
     updateInspectorHeader(n);
     syncNodeSelection();
-    if (hadEdge) drawEdgePaths();
+    if (hadEdge) drawEdges();
   }
 
   function refreshPortSummary(node) {
@@ -350,6 +350,7 @@
       if (el) el.value = "";
     });
     if ($("insNodeKind")) $("insNodeKind").value = "standard";
+    mirrorInspectorInput(inspectorEndpointIds, $("insNodeEndpoints"));
     if ($("insNodePrimaryAgentBasic")) $("insNodePrimaryAgentBasic").innerHTML = '<option value="">未绑定</option>';
     if ($("insNodeRole")) $("insNodeRole").selectedIndex = 0;
     if ($("insNodeBizStatus")) $("insNodeBizStatus").selectedIndex = 0;

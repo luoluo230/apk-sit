@@ -429,6 +429,31 @@ def _normalize_agent_job_from_sqlite(row: Dict[str, Any]) -> Dict[str, Any]:
     return job
 
 
+def iter_node_deploy_jobs(project_id: str, node: str):
+    """Page past unrelated jobs, independently of the active queue retention window."""
+    if not _use_sqlite():
+        records = (row for row in _load_agent_jobs() if isinstance(row, dict))
+        yield from sorted(records, key=lambda row: str(row.get("created_at") or ""), reverse=True)
+        return
+    from models.db import init_db, _db_lock, _get_conn
+    init_db()
+    cursor = None
+    while True:
+        values = [project_id, node]
+        sql = ("SELECT job_id, project_id, target, action, params, created_at, status FROM ops_agent_jobs "
+               "WHERE project_id=? AND target=? AND action='deploy_server_artifact' ")
+        if cursor:
+            sql += "AND (created_at < ? OR (created_at = ? AND job_id < ?)) "
+            values.extend([cursor["created_at"], cursor["created_at"], cursor["job_id"]])
+        with _db_lock:
+            rows = _get_conn().execute(sql + "ORDER BY created_at DESC, job_id DESC LIMIT 50", values).fetchall()
+        for raw in rows:
+            yield _normalize_agent_job_from_sqlite(dict(raw))
+        if len(rows) < 50:
+            return
+        cursor = rows[-1]
+
+
 def _sqlite_load_agent_jobs() -> List[Dict[str, Any]]:
     from models.db import init_db, _db_lock, _get_conn
     init_db()

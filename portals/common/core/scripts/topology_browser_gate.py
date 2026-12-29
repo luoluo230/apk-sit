@@ -292,14 +292,14 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-diagram-v23")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-inspector-v24")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-diagram-v23'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-inspector-v24'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
-    assert page.locator("#edgeSvg .edge-remove").count() == 0
+    assert page.locator("#edgeLabelSvg .edge-remove").count() == 0
     capture_workspace(page, out, "tools")
     check_incoming_paths(page)
     page.click("#spacingToggle")
@@ -398,9 +398,9 @@ def check_canvas(page, out):
     assert point, "no selectable link"
     page.mouse.click(*point)
     page.locator("#edgeSvg .edge.sel").first.wait_for()
-    assert page.locator("#edgeSvg .edge-remove").count() == 1
+    assert page.locator("#edgeLabelSvg .edge-remove").count() == 1
     card.click()
-    assert not page.locator("#edgeSvg .edge.sel, #edgeSvg .edge-remove").count()
+    assert not page.locator("#edgeSvg .edge.sel, #edgeLabelSvg .edge-remove").count()
     assert page.locator("#nodeLayer .sel").count() == 1
     assert page.locator("#insNodeId").input_value() == node_id
     page.locator('[data-topology-left-tab="nodes"]').click()
@@ -689,6 +689,8 @@ def main(out):
                 from topology_inspector_cases import check_inspector
                 seed_scopes()
                 check_inspector(page, base, out)
+                from topology_deployment_cases import check_deployments
+                check_deployments(page, browser, base, password, app, out)
                 browser.close()
                 return
             if "--manager" in sys.argv:

@@ -151,6 +151,8 @@
   };
   api.loadProjects = (status) => api.getJSON('/api/projects' + (status ? ('?status=' + encodeURIComponent(status)) : ''));
   api.loadTopologies = (scope) => api.getJSON(withScope('/api/ops-platform/topologies', scope));
+  api.nodeDeployments = (scope, node) => api.getJSON(
+    withScope('/api/ops-platform/topology/node/deployments', scope) + '&node_id=' + encodeURIComponent(node));
   api.loadTopologyDetail = (scope) => api.getJSON(withScope('/api/ops-platform/topologies/detail', scope));
   api.createTopology = (payload) => api.postJSON('/api/ops-platform/topologies/create', payload || {});
   api.copyTopology = (payload) => api.postJSON('/api/ops-platform/topologies/copy', payload || {});

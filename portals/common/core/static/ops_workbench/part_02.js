@@ -353,8 +353,7 @@
     } else {
       refreshLeftPanelChrome(state.activeLeftTab || "tools");
     }
-    const fields = body ? body.querySelectorAll("input, select, textarea, button") : [];
-    fields.forEach((el) => { el.disabled = !!empty; });
+    if (body) body.inert = !!empty;
   }
 
   function formatTime(value, withSeconds) {

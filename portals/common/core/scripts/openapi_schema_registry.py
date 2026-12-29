@@ -9,6 +9,19 @@ from typing import Any, Dict, List, Tuple
 REF = "#/components/schemas/"
 
 COMPONENT_SCHEMAS: Dict[str, Dict[str, Any]] = {
+    "NodeDeploymentHistory": {
+        "type": "object", "required": ["ok", "entries"],
+        "properties": {
+            "ok": {"type": "boolean"},
+            "entries": {
+                "type": "array", "maxItems": 20,
+                "items": {"type": "object", "additionalProperties": False,
+                          "required": ["created_at", "status", "version", "release_id"],
+                          "properties": {name: {"type": "string"} for name in
+                                         ("created_at", "status", "version", "release_id")}},
+            },
+        },
+    },
     "ApiError": {
         "type": "object",
         "required": ["ok", "error"],
@@ -245,6 +258,7 @@ COMPONENT_SCHEMAS: Dict[str, Dict[str, Any]] = {
 }
 
 EXACT_ROUTE_SCHEMAS: Dict[Tuple[str, str], Dict[str, str]] = {
+    ("/api/ops-platform/topology/node/deployments", "get"): {"response": "NodeDeploymentHistory"},
     ("/api/user/favorites", "get"): {"response": "UserFavoritesResponse"},
     ("/api/user/favorites", "put"): {"request": "UserFavorites", "response": "UserFavoritesResponse"},
     ("/api/user/favorites/toggle-page", "post"): {"request": "ToggleFavoriteRequest", "response": "UserFavoritesResponse"},
@@ -280,6 +294,9 @@ COMMON_QUERY_PARAMS: Dict[str, Dict[str, Any]] = {
 
 def _infer_query_params(path: str, endpoint: str) -> List[Dict[str, Any]]:
     params: List[Dict[str, Any]] = []
+    if path == "/api/ops-platform/topology/node/deployments":
+        return [{"name": key, "in": "query", "required": True, "schema": {"type": "string", "minLength": 1}}
+                for key in ("project_id", "env_key", "topology_id", "node_id")]
     if "/release-journey" in path or "/build-journey" in path:
         params.extend([dict(COMMON_QUERY_PARAMS[k]) for k in ("platform", "version_id", "bundle_id")])
     if "/admin/search" in path:
@@ -382,6 +399,8 @@ def enrich_operation(method: str, endpoint: str, rule: str, op: Dict[str, Any]) 
     }
     if not path.startswith("/api/"):
         op["responses"]["200"] = _json_response("HtmlPageResponse", "OK")
+    if path == "/api/ops-platform/topology/node/deployments":
+        op["responses"]["409"] = _json_response("ApiError", "Topology no longer available in this scope")
     if path == "/docs/client_bootstrap_contract":
         op["responses"]["200"] = {"description": "Bootstrap contract",
                                   "content": {"text/markdown": {"schema": {"type": "string"}}}}

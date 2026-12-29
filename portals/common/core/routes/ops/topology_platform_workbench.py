@@ -129,6 +129,27 @@ def ops_platform_topology_save():
 
 
 
+@bp.route("/api/ops-platform/topology/node/deployments")
+@admin_required("gm_ops")
+def ops_platform_node_deployments():
+    if not ops_helpers._allow_ops_view():
+        return jsonify(ok=False, error="forbidden"), 403
+    keys = ("project_id", "env_key", "topology_id", "node_id")
+    if any(len(request.args.getlist(key)) != 1 or not request.args[key].strip() for key in keys):
+        return jsonify(ok=False, error="scope_required", message="请重新选择拓扑和节点"), 400
+    project, env, topology, node = (request.args[key] for key in keys)
+    env = ops_helpers._normalize_env_key(env)
+    require_scoped_topology(project, env, topology)
+    graph = ops_helpers._load_topology_scoped(project, env, topology)
+    if not any(isinstance(n, dict) and n.get("id") == node for n in graph.get("nodes") or []):
+        return jsonify(ok=False, error="node_not_found", message="节点已失效，请重新选择"), 404
+    from services.ops.server_deploy_dispatch import node_deployments
+
+    response = jsonify(ok=True, entries=node_deployments(project, env, topology, node))
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.route("/api/ops-platform/topology/node/update", methods=["POST"])
 @admin_required("gm_ops")
 def ops_platform_topology_node_update():
@@ -153,6 +174,18 @@ def ops_platform_topology_node_update():
     if not target:
         return jsonify({"ok": False, "error": "node not found"}), 404
 
+    ui = patch.get("ui")
+    remote = ui.get("remote") if isinstance(ui, dict) else None
+    for settings, field in ((patch, "daemon_port"), (remote, "port")):
+        if not isinstance(settings, dict) or field not in settings:
+            continue
+        port = settings[field]
+        if port is None or port == "":
+            settings[field] = 0
+        elif isinstance(port, bool) or not str(port).isascii() or not str(port).isdigit() or len(str(port)) > 5 or int(port) > 65535:
+            return jsonify(ok=False, error="invalid_port", message="端口须为 1 至 65535 的整数，或留空"), 400
+        else:
+            settings[field] = int(port)
     if "role" in patch:
         target["role"] = str(patch.get("role") or "business")
     if "name" in patch:

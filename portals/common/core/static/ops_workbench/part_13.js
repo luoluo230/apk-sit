@@ -13,8 +13,10 @@
 
   async function persistSelectedNode() {
     if (!isEditMode()) { toast("仅编辑模式可保存节点属性", "warn"); return; }
-    syncInspectorPortFieldsFromBasic();
-    syncInspectorAgentMainFromBasic();
+    if (inspectorPortIds.some(id => $(id) && !$(id).validity.valid)) {
+      toast("端口须为 1 至 65535 的整数，或留空", "warn");
+      return;
+    }
     const id = selectedNodeId();
     if (!id) { toast("请先选中要保存的节点", "warn"); return; }
     const current = getNode(id);
@@ -48,7 +50,7 @@
     n.ui = n.ui || {};
     n.ui.color = normalizeHexColor(colorRaw || n.ui.color, n.ui.color || "#0f172a");
     n.ui.remote = n.ui.remote || {};
-    const remotePort = Number(($("insNodeRemotePort") && $("insNodeRemotePort").value) || ($("insNodeDaemonPort") && $("insNodeDaemonPort").value) || 0);
+    const remotePort = Number($("insNodeRemotePort").value);
     n.ui.remote.port = (Number.isFinite(remotePort) && remotePort > 0) ? remotePort : 0;
     if (isInfraDaemonNode(n)) {
       n.daemon_port = (Number.isFinite(remotePort) && remotePort > 0) ? remotePort : 0;

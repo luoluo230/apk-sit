@@ -75,34 +75,42 @@
     if (roleLabelEl) roleLabelEl.textContent = layout === "nodes" ? "节点类型" : "角色";
   }
 
-  function syncInspectorAgentBasicFromMain() {
-    const main = $("insNodePrimaryAgent");
-    const basic = $("insNodePrimaryAgentBasic");
-    if (main && basic && basic.value !== main.value) basic.value = main.value;
+  const inspectorPortIds = ["insNodeRemotePort", "insNodeRemotePortBasic", "insNodeDaemonPort"];
+  const inspectorEndpointIds = ["insNodeEndpoints", "insNodeEndpointsBasic"];
+
+  function mirrorInspectorInput(ids, source) {
+    ids.forEach(id => {
+      const target = $(id);
+      if (target && target !== source) target.value = source.value;
+    });
+    if (ids === inspectorEndpointIds) {
+      ["btnCopyEndpoint", "btnCopyEndpointBasic"].forEach(id => {
+        if ($(id)) $(id).disabled = !source.value.trim();
+      });
+    }
   }
 
-  function syncInspectorAgentMainFromBasic() {
-    const main = $("insNodePrimaryAgent");
-    const basic = $("insNodePrimaryAgentBasic");
-    if (main && basic && main.value !== basic.value) main.value = basic.value;
-  }
-
-  function syncInspectorPortFieldsFromMain() {
-    const port = $("insNodeRemotePort");
-    const portBasic = $("insNodeRemotePortBasic");
-    const eps = $("insNodeEndpoints");
-    const epsBasic = $("insNodeEndpointsBasic");
-    if (port && portBasic) portBasic.value = port.value;
-    if (eps && epsBasic) epsBasic.value = eps.value;
-  }
-
-  function syncInspectorPortFieldsFromBasic() {
-    const port = $("insNodeRemotePort");
-    const portBasic = $("insNodeRemotePortBasic");
-    const eps = $("insNodeEndpoints");
-    const epsBasic = $("insNodeEndpointsBasic");
-    if (port && portBasic) port.value = portBasic.value;
-    if (eps && epsBasic) eps.value = epsBasic.value;
+  function bindNetworkFields() {
+    for (const ids of [inspectorPortIds, inspectorEndpointIds]) {
+      for (const id of ids) {
+        const input = $(id);
+        if (input) input.oninput = () => mirrorInspectorInput(ids, input);
+      }
+    }
+    ["", "Basic"].forEach(suffix => {
+      const button = $("btnCopyEndpoint" + suffix);
+      if (!button) return;
+      button.onclick = async () => {
+        const value = $("insNodeEndpoints" + suffix).value.trim();
+        if (!value) return;
+        try {
+          await navigator.clipboard.writeText(value);
+          toast("已复制节点通信地址", "ok");
+        } catch (_) {
+          toast("复制失败", "error");
+        }
+      };
+    });
   }
 
   function bindInspectorTabs() {
@@ -283,24 +291,6 @@
         motion2.setAttribute("path", d);
         particle2.appendChild(motion2);
         svg.appendChild(particle2);
-      }
-      const slots = edgeDecorSlots(edge);
-      if (slots && isEditMode() && state.selection.edgeId === edge.id) {
-        const del = document.createElementNS("http://www.w3.org/2000/svg", "g");
-        del.setAttribute("class", "edge-remove");
-        del.setAttribute("transform", "translate(" + Math.round(slots.delete.x) + "," + Math.round(slots.delete.y) + ")");
-        del.setAttribute("title", "删除连线");
-        const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        c.setAttribute("r", "9");
-        const minus = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        minus.setAttribute("text-anchor", "middle");
-        minus.setAttribute("y", "4");
-        minus.setAttribute("font-size", "14");
-        minus.textContent = "−";
-        del.appendChild(c);
-        del.appendChild(minus);
-        del.onclick = (ev) => { ev.stopPropagation(); confirmStructuredDeleteEdge(edge.id); };
-        svg.appendChild(del);
       }
     });
     renderMiniMap();

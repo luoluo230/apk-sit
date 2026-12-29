@@ -87,31 +87,7 @@
     const btnDeleteNodeEl = $("btnDeleteNode");
     if (btnDeleteNodeEl) btnDeleteNodeEl.onclick = deleteNode;
     if ($("btnDeleteNodeNodes")) $("btnDeleteNodeNodes").onclick = deleteNode;
-    if ($("btnCopyEndpoint")) {
-      $("btnCopyEndpoint").onclick = async () => {
-        const val = String(($("insNodeEndpoints") || {}).value || "");
-        if (!val) return;
-        try {
-          await navigator.clipboard.writeText(val);
-          toast("已复制节点通信地址", "ok");
-        } catch (_) {
-          toast("复制失败", "error");
-        }
-      };
-    }
-    if ($("btnCopyEndpointBasic")) {
-      $("btnCopyEndpointBasic").onclick = async () => {
-        syncInspectorPortFieldsFromBasic();
-        const val = String(($("insNodeEndpointsBasic") || {}).value || "");
-        if (!val) return;
-        try {
-          await navigator.clipboard.writeText(val);
-          toast("已复制节点通信地址", "ok");
-        } catch (_) {
-          toast("复制失败", "error");
-        }
-      };
-    }
+    bindNetworkFields();
     if ($("btnInsServiceDetail")) {
       $("btnInsServiceDetail").onclick = () => {
         const tabs = document.querySelectorAll("[data-inspector-tab]");
@@ -120,17 +96,7 @@
         });
       };
     }
-    if ($("btnInsDeployHistory")) {
-      $("btnInsDeployHistory").onclick = () => {
-        toast("部署历史将在后续版本接入", "info");
-      };
-    }
-    if ($("insNodeRemotePortBasic")) {
-      $("insNodeRemotePortBasic").oninput = () => syncInspectorPortFieldsFromBasic();
-    }
-    if ($("insNodeEndpointsBasic")) {
-      $("insNodeEndpointsBasic").oninput = () => syncInspectorPortFieldsFromBasic();
-    }
+    bindDeploymentHistory();
     function requestLifecycleAction(action) {
       const nid = selectedNodeId();
       if (!nid || state.readOnly) return;

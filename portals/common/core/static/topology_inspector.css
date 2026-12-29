@@ -322,3 +322,46 @@
     border-color: #084bc4;
   }
 }
+
+.ops-topology-app .topology-copy-field button:disabled { cursor: not-allowed; opacity: .45; }
+#nodeDeploymentHistory {
+  margin: auto;
+  width: min(680px, 100% - 32px);
+  max-height: calc(100dvh - 64px);
+  border: 0;
+  padding: 0 20px 20px;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 12px 40px rgb(23 43 77 / 20%);
+  color: #1d2939;
+  font-family: inherit; font-size: 13px; line-height: 1.5;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+#nodeDeploymentHistory::backdrop { background: rgb(15 23 42 / 32%); }
+#nodeDeploymentHistory .deployment-heading {
+  position: sticky; top: 0; background: white;
+  display: flex; align-items: center; justify-content: space-between; min-height: 54px;
+}
+#nodeDeploymentHistory h3 { font-size: 16px; margin: 0; }
+#nodeDeploymentHistory button { background: none; border: 0; cursor: pointer; color: #175cd3; }
+#nodeDeploymentHistory button:hover { background: #eff6ff; }
+#nodeDeploymentHistory button:focus-visible { outline: 2px solid #1677ff; }
+#closeDeploymentHistory { width: 30px; height: 30px; font-size: 19px; border-radius: 5px; }
+#deploymentHistoryScope, #nodeDeploymentHistory .deploy-muted { font-size: 12px; color: #52627a; }
+#deploymentHistoryList { margin: 14px 0 8px; }
+#nodeDeploymentHistory .deploy-row {
+  display: grid; align-items: center; grid-template-columns: 1.2fr 1fr 1.5fr 56px;
+  padding: 10px; gap: 10px; border-bottom: 1px solid #edf0f5;
+}
+#nodeDeploymentHistory .deploy-labels { background: #f7f9fc; font-weight: 600; }
+#nodeDeploymentHistory .deploy-error, #deploymentHistoryList.is-error { color: #ce241a; }
+#nodeDeploymentHistory .deploy-ok { color: #067647; }
+#nodeDeploymentHistory .deploy-active { color: #175cd3; }
+#nodeDeploymentHistory .deploy-waiting { color: #a15c00; }
+@media (max-width: 600px) {
+  #nodeDeploymentHistory .deploy-row { grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+  #nodeDeploymentHistory .deploy-labels { display: none; }
+  #nodeDeploymentHistory .deploy-row span:nth-child(2)::before { content: "版本 "; }
+  #nodeDeploymentHistory .deploy-row span:nth-child(3)::before { content: "发布单 "; }
+}

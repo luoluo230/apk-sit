@@ -8,6 +8,31 @@ from typing import Any, Dict, List
 from services.ops.agent_registry import _enqueue_agent_job
 
 
+def node_deployments(project: str, env: str, topology: str, node: str) -> List[Dict[str, str]]:
+    """Return only the display fields of explicitly scoped deployment attempts."""
+    from services.ops.storage import iter_node_deploy_jobs
+
+    scope = dict(project_id=project, env_key=env, topology_id=topology, service_id=node)
+    rows = []
+    for job in iter_node_deploy_jobs(project, node):
+        if not isinstance(job, dict) or job.get("action_type") != "deploy_server_artifact":
+            continue
+        if job.get("node_id") != node or job.get("target") != node or job.get("project_id") not in (None, "", project):
+            continue
+        payload = job.get("payload")
+        if not isinstance(payload, dict) or any(payload.get(k) != v for k, v in scope.items()):
+            continue
+        rows.append({
+            "created_at": str(job.get("created_at") or ""),
+            "status": str(job.get("status") or ""),
+            "version": str(payload.get("version_label") or ""),
+            "release_id": str(payload.get("server_release_id") or ""),
+        })
+        if len(rows) == 20:
+            break
+    return rows
+
+
 def apply_deploy_job_report(job: Dict[str, Any], status: str, *, actor: str) -> Dict[str, Any] | None:
     """When an agent reports a server deploy job, update the server release."""
     action = str((job or {}).get("action_type") or "").strip().lower()

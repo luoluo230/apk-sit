@@ -1915,7 +1915,7 @@
   pointer-events: stroke;
 }
 
-.ops-topology-app .edges .edge-remove,
+.ops-topology-app .edge-labels .edge-remove,
 .ops-topology-app .edges .edge-route-label {
   pointer-events: all;
 }
@@ -2307,10 +2307,10 @@
   stroke-width: 1.5;
 }
 
-.ops-topology-app .edge-remove text {
-  fill: var(--tw-primary);
-  font-size: 16px;
-  font-weight: 700;
+.ops-topology-app .edge-remove path {
+  stroke: var(--tw-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
   pointer-events: none;
 }
 

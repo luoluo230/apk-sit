@@ -86,12 +86,19 @@ def check_edits(page, api, scope, out):
         assert point, name
         page.mouse.click(*point)
         expect(page.locator("#edgeSvg path.edge.sel")).to_have_id("edge-path-edge-" + name)
-        button = page.locator("#edgeSvg .edge-remove")
+        button = page.locator("#edgeLabelSvg .edge-remove")
         expect(button).to_be_visible()
-        assert button.evaluate("""el => {
-          const box = el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
-        }"""), name
+        misses = button.evaluate("""el => {
+          const b = el.getBoundingClientRect();
+          const blocked = [];
+          for (const [dx,dy] of [[0,0],[.16,0],[-.16,0],[0,.16],[0,-.16]]) {
+            const x = b.x + b.width * (.5+dx), y = b.y + b.height * (.5+dy);
+            const target = document.elementFromPoint(x,y);
+            if (!el.contains(target)) blocked.push([x,y,target?.tagName,target?.id,target?.getAttribute("class")]);
+          }
+          return blocked;
+        }""")
+        assert not misses, (name, misses)
         return button
 
     def remove(name, code):

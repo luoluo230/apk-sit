@@ -1,7 +1,11 @@
 """Exercise detail reads and lifecycle transitions against the scoped HTTP site."""
 
 
+from time import monotonic
+
+
 def check_lifecycle(tab, out):
+    tab.bring_to_front()
     calls = []
     tab.on("request", lambda req: calls.append(req.url) if "/services/logs?" in req.url or
            "/agent/detail?" in req.url else None)
@@ -63,10 +67,19 @@ def check_lifecycle(tab, out):
     before = len(calls)
     tab.wait_for_timeout(5300)
     assert len(calls) == before, calls
+    # Measure two actual refreshes. A fixed sleep can finish before Chrome delivers
+    # its next timer task on a busy worker, or miss a second overlapping interval.
+    ticks = []
+    tab.on("request", lambda req: ticks.append(monotonic()) if "/agent/detail?" in req.url else None)
     with tab.expect_response(lambda r: "/agent/detail?" in r.url) as restored:
         tab.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
     assert restored.value.ok and "include=all" in restored.value.url
-    tab.wait_for_timeout(5300)
-    assert len(calls) == before + 2 and "include=core" in calls[-1], calls
+    for expected in (2, 3):
+        refreshed = tab.wait_for_event("response", predicate=lambda r: "/agent/detail?" in r.url, timeout=8500)
+        assert refreshed.ok and "include=core" in refreshed.url, calls
+        assert len(calls) == before + expected and len(ticks) == expected, calls
+    gaps = [round(b - a, 2) for a, b in zip(ticks, ticks[1:])]
+    print("Real page restore and refresh intervals", gaps, flush=True)
+    assert min(gaps) > 3.5 and max(gaps) < 8.5, gaps
     assert tab.locator("#serviceLogModal").is_hidden()
     print("Agent detail: log refusal, retry, dismiss, pagehide and single timer restore PASS", flush=True)
