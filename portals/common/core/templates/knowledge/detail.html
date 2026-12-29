@@ -7,7 +7,7 @@
   <h2>{{ doc.title }}</h2>
   <div class="doc-buttons">
     <span>{{ projects.get(doc.project_id, '受限项目') if doc.project_id else '未关联' }}</span>
-    <span>{{ modules.get(doc.module, '—') }} / {{ categories.get(doc.category, '—') }}</span>
+    <span>{{ modules.get(doc.module, doc.module or '—') }} / {{ categories.get(doc.category, doc.category or '—') }}</span>
     {% if tags(doc) %}<span class="pm-tag">{{ tags(doc) }}</span>{% endif %}
     {% if doc.pinned %}<span class="pm-tag">置顶</span>{% endif %}
     <span>创建者 {{ doc.created_by }}</span><span>更新于 {{ (doc.updated_at or '')[:19]|replace('T',' ') }}</span>

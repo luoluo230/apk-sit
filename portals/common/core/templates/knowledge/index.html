@@ -1,24 +1,28 @@
 {% from "knowledge/base.html" import actions, options with context %}
-<link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-doc4">
+<link rel="stylesheet" href="/static/admin/records.css?v=20261230-5">
+<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-doc5">
+{% macro icon(name, tone) %}<img src="{{ icon_src(name, tone) or '/static/project_ui/svg/' ~ name ~ '.svg' }}" alt="">{% endmacro %}
 <section class="record-page knowledge doc-index" data-suffix="{{ suffix }}">
 <div class="record-heading">
   <h1>{{ title }}</h1>
   {% if project_back %}<a class="record-btn back" href="{{ project_back }}">返回项目文档</a>{% endif %}
-  <a class="record-btn primary" href="/docs/new{{ suffix }}">新建文档</a>
+  <a class="record-btn primary" href="/docs/new{{ suffix }}">{{ icon('action_add', 'white') }}新建文档</a>
 </div>
 <div id="docError" role="alert" hidden></div>
 <div class="insight-metrics">
+  {% set symbols = [('nav_doc','active'), ('kpi_change','success'), ('global_user','warning'), ('action_favorite','active')] %}
   {% for label, count in metrics %}
-  <div class="record-card"><i aria-hidden="true"></i><div>{{ label }}<strong>{{ count }}</strong></div></div>
+  <div class="record-card"><i aria-hidden="true">{{ icon(*symbols[loop.index0]) }}</i><div>{{ label }}<strong>{{ count }}</strong></div></div>
   {% endfor %}
 </div>
 <form class="record-filter" action="/docs">
   {% for key in ('from_project', 'env_key') if args.get(key) %}<input type="hidden" name="{{ key }}" value="{{ args[key] }}">{% endfor %}
-  <input type="search" id="docSearch" name="q" aria-label="搜索文档" value="{{ args.q }}" placeholder="搜索标题、创建者、标签">
+  <label class="doc-search">{{ icon('global_search', 'search') }}
+    <input type="search" id="docSearch" name="q" aria-label="搜索文档" value="{{ args.q }}" placeholder="搜索标题、创建者、标签">
+  </label>
   <select id="docProjectFilter" name="project_id" aria-label="项目">{{ options(projects, args.project_id, '全部项目') }}</select>
-  <select id="docModFilter" name="module" aria-label="模块">{{ options(modules, args.module, '全部模块') }}</select>
-  <select id="docCatFilter" name="category" aria-label="分类">{{ options(categories, args.category, '全部分类') }}</select>
+  <select id="docModFilter" name="module" aria-label="模块">{{ options(modules, args.module, '全部模块', legacy=true) }}</select>
+  <select id="docCatFilter" name="category" aria-label="分类">{{ options(categories, args.category, '全部分类', legacy=true) }}</select>
   <button class="record-btn primary">筛选</button><a class="record-btn" href="{{ reset }}">重置</a>
 </form>
 <section class="record-card" id="page">
@@ -31,7 +35,7 @@
     <thead><tr><th>标题</th><th>项目</th><th>创建者</th><th>更新时间</th><th>操作</th></tr></thead>
     <tbody>{% for row in items %}
       <tr><td>{% if row.pinned %}<span class="record-tag amber">置顶</span> {% endif %}<a href="/docs/{{ row.id }}{{ suffix }}">{{ row.title }}</a>
-        {% if row.module or row.category %}<small>{{ modules.get(row.module, '—') }} / {{ categories.get(row.category, '—') }}</small>{% endif %}</td>
+        {% if row.module or row.category %}<small>{{ modules.get(row.module, row.module or '—') }} / {{ categories.get(row.category, row.category or '—') }}</small>{% endif %}</td>
         <td>{{ projects.get(row.project_id, '受限项目') if row.project_id else '未关联' }}</td>
         <td>{{ row.created_by }}</td><td>{{ (row.updated_at or '')[:16]|replace('T',' ') }}</td>
         <td><div class="doc-controls">{{ actions(row) }}</div></td></tr>

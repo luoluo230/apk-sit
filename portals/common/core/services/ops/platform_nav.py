@@ -1,8 +1,4 @@
 """Platform navigation for the P7 management and project workspaces."""
-from base64 import b64encode
-from functools import lru_cache
-from pathlib import Path
-import re
 from urllib.parse import quote, urlencode
 
 from services.authz import get_visible_modules
@@ -25,28 +21,6 @@ STUDIO_ITEMS = (
     ("dashboard", "dashboard", "数据分析", "/dashboard", "performance"),
     ("reports", "reports", "报表中心", "/admin/reports", "build_artifact"),
 )
-
-
-ICON_COLORS = {"nav": b"#374c6d", "active": b"#2059d3", "text": b"#17243d", "search": b"#637592"}
-HEADER_ICONS = {"global_menu", "global_help", "global_bell", "global_search", "global_chevron_down", "action_next"}
-
-
-@lru_cache(maxsize=80)
-def nav_icon_src(icon, tone=""):
-    """Inline only the packaged sidebar glyphs, without changing the image element."""
-    if icon not in HEADER_ICONS and not re.fullmatch(r"nav_[a-z0-9_]+", icon):
-        return ""
-    path = Path(__file__).resolve().parents[2] / "static" / "project_ui" / "svg" / (icon + ".svg")
-    try:
-        with path.open("rb") as stream:
-            data = stream.read(2049)
-    except OSError:
-        return ""
-    if not data or len(data) > 2048:
-        return ""
-    if tone in ICON_COLORS:
-        data = re.sub(rb'stroke="#[a-fA-F0-9]+"', b'stroke="' + ICON_COLORS[tone] + b'"', data)
-    return "data:image/svg+xml;base64," + b64encode(data).decode("ascii")
 
 
 def platform_sections(items, section, project, env, page, members_tab):

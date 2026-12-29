@@ -15,6 +15,7 @@ from services.admin import knowledge as docs
 from services.admin.user_favorites_service import get_user_favorites
 from services.admin.document_templates import DOC_MODULES, DOC_CATEGORIES, DOC_TEMPLATES
 from services.authz import admin_required
+from services.ui_assets import platform_icon_src
 from services.ops.helpers import _render_ops_page
 
 bp = Blueprint("docs", __name__)
@@ -79,6 +80,7 @@ def docs_list_page():
     if not args.get("from_project"):
         reset.pop("project_id", None)
     return _page("index", "文档中心", args, items=items, pager=Markup(pager), metrics=metrics,
+                 icon_src=platform_icon_src,
                  attachments=attachments, templates=DOC_TEMPLATES, reset=url_for(".docs_list_page", **reset))
 
 

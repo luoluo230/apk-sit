@@ -17,18 +17,19 @@
 .insight-metrics i::before {content:"";width:24px;height:24px;background:currentColor;mask:var(--symbol) center/contain no-repeat}
 .insight-metrics :nth-child(2)>i {background:#e3f6ef;color:#087157}
 .insight-metrics :nth-child(3)>i {background:#fff4dc;color:#915300}
-.doc-index .insight-metrics>:first-child {--symbol:url(../project_ui/svg/nav_doc.svg)}
-.doc-index .insight-metrics>:nth-child(2) {--symbol:url(../project_ui/svg/kpi_change.svg)}
-.doc-index .insight-metrics>:nth-child(3) {--symbol:url(../project_ui/svg/global_user.svg)}
-.doc-index .insight-metrics>:nth-child(4) {--symbol:url(../project_ui/svg/action_favorite.svg)}
+.doc-index .insight-metrics i::before,.doc-index .record-heading .record-btn::before {display:none}
+.doc-index .insight-metrics img {width:24px;height:24px}
+.doc-index .record-heading img,.doc-index .doc-search img {width:17px;height:17px}
+.doc-index .doc-search {position:relative;display:flex;align-items:center;min-width:0;margin:0;flex:1 0 150px}
+.doc-index .doc-search img {position:absolute;left:15px;pointer-events:none}
 .doc-index .record-heading {flex-wrap:wrap}
 .doc-index .record-heading h1 {margin-right:auto}
 .doc-index .doc-templates {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:20px 24px}
-.doc-index .doc-controls {display:flex;gap:18px;justify-content:flex-end}
+.doc-index .doc-controls {display:flex;gap:14px;justify-content:flex-end}
+.doc-index .doc-controls .pm-btn + a {margin-left:.3em}
 .doc-index .doc-controls .pm-btn {height:auto;min-height:32px;padding:0;margin:0;border:0;background:none;box-shadow:none;font:inherit;font-weight:bold;cursor:pointer}
 .doc-index .doc-controls a.pm-btn { color:#2059d3; }
-.doc-index .doc-controls [data-delete] {color:#c9323f}
-.doc-index .doc-controls [data-delete]:hover {text-decoration:underline}
+.doc-index .doc-controls [data-delete] {color:#c9323f;font-weight:400}
 @media(max-width:1220px) {
   .insight-metrics .record-card {padding:16px;gap:10px}
   .insight-metrics strong {font-size:21px}
@@ -43,6 +44,7 @@
   .insight-metrics i::before {width:18px;height:18px}
   .doc-index .doc-templates,.report-page #reportTemplateForm {padding:12px}
   .doc-index .doc-templates b {width:100%}
+  .doc-index .insight-metrics img {width:18px;height:18px}
   .doc-index .record-scroll table {min-width:750px}
   .report-page #reportTemplateForm :is(input,select) {flex-basis:100%}
   .report-page .report-history {padding-right:12px}
@@ -98,10 +100,23 @@
   .analytics-page .distribution {padding:16px}
 }
 
-@media (forced-colors: none) {
-  .doc-index .record-filter select {
-    appearance: none;
-    padding-right: 35px;
-    background: #fff url(../project_ui/svg/global_chevron_down.svg) right 14px center / 17px no-repeat;
+@media (forced-colors:none) and (min-width:761px) {
+  .doc-index .record-filter select {width:119px}
+  @supports (field-sizing:content) {
+    .doc-index .record-filter select {width:auto;min-width:119px;max-width:min(16em,100%);field-sizing:content}
   }
 }
+.doc-index .record-filter #docSearch {
+  border:1px solid #ccd8ea;
+  border-radius:8px;
+  width:100%;
+  padding:0 14px 2px 39px;
+  background:white!important;
+  font:inherit;
+}
+@media (max-width:760px) {
+  .doc-index .doc-search {flex-basis:100%}
+}
+.doc-index .record-filter #docSearch::placeholder {color:#637592}
+.doc-index .doc-controls .pm-btn:hover {text-decoration:underline}
+.doc-index .doc-controls .pm-btn:focus-visible {outline:2px solid currentColor;outline-offset:2px}

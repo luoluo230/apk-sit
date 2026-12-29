@@ -16,8 +16,8 @@
         {{ options(projects, doc.project_id, '未关联') }}
       </select>
     </label>
-    <label class="studio-form-field">模块<select name="module">{{ options(modules, doc.module, '选择模块') }}</select></label>
-    <label class="studio-form-field">分类<select name="category">{{ options(categories, doc.category, '选择分类') }}</select></label>
+    <label class="studio-form-field">模块<select name="module">{{ options(modules, doc.module, '选择模块', legacy=true) }}</select></label>
+    <label class="studio-form-field">分类<select name="category">{{ options(categories, doc.category, '选择分类', legacy=true) }}</select></label>
     <label class="studio-form-field">标签<input name="tags" value="{{ tags(doc) }}" maxlength="500" placeholder="用逗号分隔"></label>
     <label><input type="checkbox" name="pinned" {% if doc.pinned %}checked{% endif %}> 置顶</label>
     <label class="studio-form-field studio-form-field--full">正文（Markdown）

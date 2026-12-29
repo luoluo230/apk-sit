@@ -99,12 +99,12 @@
 .notice-page .record-tag {white-space:normal;overflow-wrap:anywhere;box-decoration-break:clone}
 .notice-page .record-scroll td:nth-child(2) {max-width:16em;white-space:normal}
 @media(min-width:761px) {
-  .notice-page .record-pager :is(a,span[aria-disabled]) {min-width:0;padding-inline:11px}
-  .notice-page .record-pager [aria-disabled] {opacity:1;cursor:default}
-  .notice-page .record-pager a[aria-current] {color:#2059d3;border-color:#2059d3;background:#eaf1ff}
+  :is(.notice-page,.doc-index) .record-pager :is(a,span[aria-disabled]) {min-width:0;padding-inline:11px}
+  :is(.notice-page,.doc-index) .record-pager [aria-disabled] {opacity:1;cursor:default}
+  :is(.notice-page,.doc-index) .record-pager a[aria-current] {color:#2059d3;border-color:#2059d3;background:#eaf1ff}
 }
 @media(forced-colors:none) {
-  .notice-page .record-filter select {
+  :is(.notice-page,.doc-index) .record-filter select {
     appearance:none;
     padding-right:46px;
     background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10L12 15L17 10' fill='none' stroke='%23324767' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 14px center/17px no-repeat;

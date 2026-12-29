@@ -1,5 +1,5 @@
 """Two independent sessions on a disposable portal for document access and navigation."""
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from platform_admin_cases import post
 from report_browser_cases import check_widths
@@ -18,6 +18,7 @@ def check_documents(page, peer, base, out, username):
     assert peer.request.get(base + "/docs?project_id=teamqa").status == 403
     assert page.request.get(base + "/docs?project_id=missing").status == 404
     assert page.request.get(base + "/docs/client_bootstrap_contract").ok
+    check_legacy_filters(page, base, pid)
     check_templates(page, base, out, pid)
     page.get_by_text("运维手册", exact=True).filter(visible=True).click()
     assert "故障标题" in page.input_value("textarea")
@@ -171,6 +172,37 @@ def check_documents(page, peer, base, out, username):
     upsert_project(pid, {"created_by": "林遥", "name": "文档项目"})
     peer.set_default_timeout(30000)
 
+
+
+def check_legacy_filters(page, base, pid):
+    origin = page.url
+    values = {"module": "归档模块", "category": "旧类型 <A> & B"}
+    created = post(page, "/docs", dict(title="归档验收", project_id=pid, **values))
+    doc = base + "/docs/" + created["id"]
+    assert page.goto(origin + "&" + urlencode(values)).ok
+    for key, value in values.items():
+        field = page.locator(f'.record-filter select[name="{key}"]')
+        assert field.input_value() == value
+        assert field.locator("option:checked").inner_text() == value + "（历史值）"
+    page.locator(".record-filter button").click()
+    page.locator("#page tbody").get_by_text("归档验收", exact=True).wait_for()
+    assert page.locator("#page tbody tr").count() == 1
+    page.locator("#page tbody").get_by_text("编辑", exact=True).click()
+    for key, value in values.items():
+        assert page.input_value(f'#docForm [name="{key}"]') == value
+    page.fill("textarea", "只更改正文")
+    with page.expect_response(doc) as saved:
+        page.click("#docForm button[type=submit]")
+    assert saved.value.ok
+    page.locator(".knowledge article").wait_for()
+    assert "归档模块 / 旧类型 <A> & B" in page.locator(".knowledge").inner_text()
+    page.get_by_text("返回列表", exact=True).click()
+    page.locator(".record-filter").get_by_text("重置", exact=True).click()
+    assert page.input_value("#docProjectFilter") == pid
+    assert not page.input_value("#docModFilter") and not page.input_value("#docCatFilter")
+    assert "from_project=" + pid in page.url
+    page.goto(origin)
+    print("Historic filters, literal labels, body-only update and scoped reset PASS", flush=True)
 
 
 def check_templates(page, base, out, pid):

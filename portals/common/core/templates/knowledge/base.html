@@ -1,5 +1,6 @@
-{% macro options(choices, selected, label) %}
+{% macro options(choices, selected, label, legacy=false) %}
 <option value="">{{ label }}</option>
+{% if legacy and selected and selected not in choices %}<option value="{{ selected }}" selected>{{ selected }}（历史值）</option>{% endif %}
 {% for key, text in choices.items() %}<option value="{{ key }}" {% if key == selected %}selected{% endif %}>{{ text }}</option>{% endfor %}
 {% endmacro %}
 {% macro actions(row) %}
