@@ -190,3 +190,76 @@ def test_overdue_approval_claim_and_exact_tier(registry, monkeypatch):
         with get_cursor() as cur:
             for table in ("release_order_events", "release_approvals", "release_orders"):
                 cur.execute(f"DELETE FROM {table} WHERE release_order_id=?", (oid,))
+
+
+def test_player_identity_and_rotation(registry):
+    from repositories import baas_players as players
+
+    _, sid = registry
+    pid = "player-" + sid
+    now = "2026-12-28T00:00:00"
+    try:
+        with players.transaction() as cur:
+            players.insert(cur, sid, pid, "guest", "install", "访客", "{}", "one", "", now)
+            assert not players.get(cur, sid + "-other", pid)
+            assert players.by_identity(cur, sid, "guest", "install")["player_id"] == pid
+            bound = players.bind(cur, sid, pid, "tester", "测试", "{}", "install", now)
+            assert bound["auth_provider"] == "password"
+            assert players.by_installation(cur, sid, "install")["player_id"] == pid
+            assert not players.by_installation(cur, sid + "-other", "install")
+            players.rotate_session(cur, bound, "two", "", now)
+        with pytest.raises(ValueError, match="会话"):
+            with players.transaction() as cur:
+                players.rotate_session(cur, bound, "three", "", now)
+        with players.transaction() as cur:
+            assert not players.session(cur, sid, pid, "one")
+            assert players.session(cur, sid, pid, "two")["display_name"] == "测试"
+    finally:
+        with players.transaction() as cur:
+            for table in ("baas_player_identity_aliases", "baas_players"):
+                cur.execute(f"DELETE FROM {table} WHERE service_id=? AND player_id=?", (sid, pid))
+
+
+def test_wallet_races_and_rollback(registry):
+    from models.db import get_cursor
+    from repositories import baas_wallets as wallet
+    from services.baas.wallet_helpers import credit_wallet, debit_wallet
+
+    _, sid = registry
+    pid = "player-" + sid
+    now = "2026-12-28T00:00:00"
+
+    def spend(index):
+        try:
+            with get_cursor() as cur:
+                return debit_wallet(cur, sid, pid, "gold", 7)
+        except ValueError as exc:
+            assert "余额不足" in str(exc)
+            return -1
+
+    def buy(index):
+        try:
+            wallet.purchase(sid, pid, "item", "gold", 1, 1, sid + str(index), now)
+            return True
+        except ValueError as exc:
+            assert "限购" in str(exc)
+            return False
+
+    try:
+        with get_cursor() as cur:
+            assert credit_wallet(cur, sid, pid, "gold", 10) == 10
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(spend, range(2))) == [-1, 3]
+            assert sum(pool.map(buy, range(2))) == 1
+        with pytest.raises(RuntimeError):
+            with get_cursor() as cur:
+                assert credit_wallet(cur, sid, pid, "gold", 5) == 7
+                raise RuntimeError("rollback")
+        assert wallet.balances(sid, pid, [("gold", 99)], now) == {"gold": 2}
+        with get_cursor() as cur:
+            assert not wallet.get(cur, sid + "-other", pid, "gold")
+            assert wallet.adjust(cur, sid, pid, "gold", -4, now) == 0
+    finally:
+        with get_cursor() as cur:
+            for table in ("baas_shop_orders", "baas_wallets"):
+                cur.execute(f"DELETE FROM {table} WHERE service_id=? AND player_id=?", (sid, pid))

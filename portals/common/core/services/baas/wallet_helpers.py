@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
+from repositories import baas_wallets as wallets_repo
 from services.baas.helpers import _now_iso
-from services.baas.retention_services import _wallet_row
 
 
 def get_balance(cur, service_id: str, player_id: str, currency_id: str) -> int:
-    row = _wallet_row(cur, service_id, player_id, currency_id)
+    row = wallets_repo.get(cur, service_id, player_id, currency_id)
     return int(row["balance"] or 0) if row else 0
 
 
@@ -17,17 +17,7 @@ def credit_wallet(cur, service_id: str, player_id: str, currency_id: str, amount
     delta = int(amount or 0)
     if delta <= 0:
         return get_balance(cur, service_id, player_id, cid)
-    # Add the delta in SQL so concurrent PVE/idle transactions cannot overwrite a balance.
-    cur.execute(
-        """
-        INSERT INTO baas_wallets (service_id, player_id, currency_id, balance, updated_at)
-        VALUES (?,?,?,?,?)
-        ON CONFLICT(service_id, player_id, currency_id) DO UPDATE SET
-            balance=baas_wallets.balance+excluded.balance, updated_at=excluded.updated_at
-        """,
-        (service_id, player_id, cid, delta, _now_iso()),
-    )
-    return get_balance(cur, service_id, player_id, cid)
+    return wallets_repo.adjust(cur, service_id, player_id, cid, delta, _now_iso())
 
 
 def debit_wallet(cur, service_id: str, player_id: str, currency_id: str, amount: int) -> int:
@@ -35,17 +25,7 @@ def debit_wallet(cur, service_id: str, player_id: str, currency_id: str, amount:
     cost = int(amount or 0)
     if cost <= 0:
         return get_balance(cur, service_id, player_id, cid)
-    balance = get_balance(cur, service_id, player_id, cid)
-    if balance < cost:
+    balance = wallets_repo.debit(cur, service_id, player_id, cid, cost, _now_iso())
+    if balance is None:
         raise ValueError("余额不足")
-    balance -= cost
-    cur.execute(
-        """
-        INSERT INTO baas_wallets (service_id, player_id, currency_id, balance, updated_at)
-        VALUES (?,?,?,?,?)
-        ON CONFLICT(service_id, player_id, currency_id) DO UPDATE SET
-            balance=excluded.balance, updated_at=excluded.updated_at
-        """,
-        (service_id, player_id, cid, balance, _now_iso()),
-    )
     return balance

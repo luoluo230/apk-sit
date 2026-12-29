@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from repositories import baas_wallets as wallets_repo
 from typing import Any, Dict, List, Optional
 
 from models.db import get_cursor, init_db, log_audit_db
@@ -59,10 +60,7 @@ def get_player_detail(service_id: str, player_id: str) -> Dict[str, Any]:
         ).fetchone()
         if not row:
             raise ValueError("玩家不存在")
-        wallets = cur.execute(
-            "SELECT currency_id, balance, updated_at FROM baas_wallets WHERE service_id=? AND player_id=?",
-            (service_id, player_id),
-        ).fetchall()
+        wallets = wallets_repo.list_rows(cur, service_id, player_id)
         mail_count = cur.execute(
             "SELECT COUNT(*) AS cnt FROM baas_mail_messages WHERE service_id=? AND player_id=?",
             (service_id, player_id),
@@ -87,21 +85,7 @@ def adjust_wallet(
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
-        row = cur.execute(
-            "SELECT balance FROM baas_wallets WHERE service_id=? AND player_id=? AND currency_id=?",
-            (service_id, player_id, cid),
-        ).fetchone()
-        balance = int(row["balance"] or 0) if row else 0
-        balance = max(0, balance + change)
-        cur.execute(
-            """
-            INSERT INTO baas_wallets (service_id, player_id, currency_id, balance, updated_at)
-            VALUES (?,?,?,?,?)
-            ON CONFLICT(service_id, player_id, currency_id) DO UPDATE SET
-                balance=excluded.balance, updated_at=excluded.updated_at
-            """,
-            (service_id, player_id, cid, balance, now),
-        )
+        balance = wallets_repo.adjust(cur, service_id, player_id, cid, change, now)
     log_audit_db("default", actor, "baas_gm_wallet", f"{service_id}/{player_id} {cid} {change:+d} {reason}", "")
     return {"currency_id": cid, "balance": balance, "delta": change}
 
@@ -921,7 +905,7 @@ def gm_set_tower_floor(service_id: str, player_id: str, floor: int, *, tower_id:
 
 
 def gm_set_vip(service_id: str, player_id: str, vip_level: int, vip_exp: int = 0, *, actor: str = "") -> Dict[str, Any]:
-    from services.baas.afk.afk_vip_service import add_vip_exp, get_state
+    from services.baas.afk.afk_vip_service import get_state
 
     init_db()
     with get_cursor() as cur:

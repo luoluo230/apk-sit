@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from repositories import baas_wallets as wallets_repo
 from typing import Any, Dict, List
 
 from models.db import get_cursor, init_db
@@ -189,36 +190,15 @@ def top_scores(
 # --- Economy ---
 
 
-def _wallet_row(cur, service_id: str, player_id: str, currency_id: str):
-    return cur.execute(
-        "SELECT * FROM baas_wallets WHERE service_id=? AND player_id=? AND currency_id=?",
-        (service_id, player_id, currency_id),
-    ).fetchone()
+_wallet_row = wallets_repo.get
 
 
 def get_wallet(service_id: str, player_id: str) -> Dict[str, Any]:
     if not feature_enabled(service_id, "economy"):
         return {"balances": {}}
     cfg = get_feature_config(service_id, "economy")
-    init_db()
-    with get_cursor() as cur:
-        rows = cur.execute(
-            "SELECT currency_id, balance FROM baas_wallets WHERE service_id=? AND player_id=?",
-            (service_id, player_id),
-        ).fetchall()
-        balances = {str(r["currency_id"]): int(r["balance"] or 0) for r in rows}
-        for cur_def in cfg.get("currencies") or []:
-            cid = str(cur_def.get("id") or "")
-            if cid and cid not in balances:
-                balances[cid] = int(cur_def.get("initial") or 0)
-                cur.execute(
-                    """
-                    INSERT INTO baas_wallets (service_id, player_id, currency_id, balance, updated_at)
-                    VALUES (?,?,?,?,?)
-                    """,
-                    (service_id, player_id, cid, balances[cid], _now_iso()),
-                )
-    return {"balances": balances}
+    currencies = [(str(item.get("id") or ""), int(item.get("initial") or 0)) for item in cfg.get("currencies") or []]
+    return {"balances": wallets_repo.balances(service_id, player_id, currencies, _now_iso())}
 
 
 def shop_catalog(service_id: str) -> List[Dict[str, Any]]:
@@ -253,37 +233,8 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
     price = int(product.get("price") or 0)
     currency = str(product.get("currency_id") or "gold")
     limit_per_player = int(product.get("limit_per_player") or 0)
-    init_db()
-    with get_cursor() as cur:
-        if limit_per_player > 0:
-            bought = cur.execute(
-                "SELECT COUNT(*) AS cnt FROM baas_shop_orders WHERE service_id=? AND player_id=? AND product_id=?",
-                (service_id, player_id, pid),
-            ).fetchone()
-            if int(bought["cnt"] or 0) >= limit_per_player:
-                raise ValueError("已达限购次数")
-        wallet = _wallet_row(cur, service_id, player_id, currency)
-        balance = int(wallet["balance"] or 0) if wallet else 0
-        if balance < price:
-            raise ValueError("余额不足")
-        now = _now_iso()
-        cur.execute(
-            """
-            INSERT INTO baas_wallets (service_id, player_id, currency_id, balance, updated_at)
-            VALUES (?,?,?,?,?)
-            ON CONFLICT(service_id, player_id, currency_id) DO UPDATE SET
-                balance=excluded.balance, updated_at=excluded.updated_at
-            """,
-            (service_id, player_id, currency, balance - price, now),
-        )
-        order_id = new_id("ord_")
-        cur.execute(
-            """
-            INSERT INTO baas_shop_orders (order_id, service_id, player_id, product_id, price, currency_id, created_at)
-            VALUES (?,?,?,?,?,?,?)
-            """,
-            (order_id, service_id, player_id, pid, price, currency, now),
-        )
+    order_id = new_id("ord_")
+    wallets_repo.purchase(service_id, player_id, pid, currency, price, limit_per_player, order_id, _now_iso())
     from services.baas.telemetry.emit import emit_safe
 
     emit_safe(

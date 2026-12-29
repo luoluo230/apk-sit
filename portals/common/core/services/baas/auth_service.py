@@ -3,13 +3,12 @@
 
 from __future__ import annotations
 
-import json
 import re
 import hashlib
 import hmac
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
-from models.db import get_cursor, init_db
+from repositories import baas_players as players
 from services.baas.helpers import _json_dump, _json_load, _now_iso, new_id, new_player_token, token_expiry
 from services.baas.service_crud import feature_enabled, get_feature_config
 
@@ -51,24 +50,10 @@ def guest_login(service_id: str, *, display_name: str = "", guest_id: str = "") 
     if not cfg.get("guest_login_enabled", True):
         raise ValueError("游客登录未启用")
     external_id = _guest_external_id(guest_id)
-    init_db()
-    with get_cursor() as cur:
-        existing = cur.execute(
-            "SELECT * FROM baas_players WHERE service_id=? AND auth_provider='guest' AND external_id=?",
-            (service_id, external_id),
-        ).fetchone()
-        # A guest upgraded in place keeps its opaque installation identity in
-        # a normalized, indexed alias table.  This avoids an O(player-count)
-        # profile_json scan on normal application startup.
+    with players.transaction() as cur:
+        existing = players.by_identity(cur, service_id, "guest", external_id)
         if not existing and guest_id:
-            existing = cur.execute(
-                """
-                SELECT p.* FROM baas_player_identity_aliases a
-                JOIN baas_players p ON p.service_id=a.service_id AND p.player_id=a.player_id
-                WHERE a.service_id=? AND a.alias_type='guest_installation' AND a.alias_value=?
-                """,
-                (service_id, external_id),
-            ).fetchone()
+            existing = players.by_installation(cur, service_id, external_id)
         if existing:
             _assert_not_banned(service_id, existing["player_id"])
             return _refresh_token(cur, existing, cfg)
@@ -97,15 +82,8 @@ def password_login(service_id: str, *, username: str, password: str) -> Dict[str
     pwd = str(password or "").strip()
     if not uname or not pwd:
         raise ValueError("用户名和密码必填")
-    init_db()
-    with get_cursor() as cur:
-        row = cur.execute(
-            """
-            SELECT * FROM baas_players
-            WHERE service_id=? AND auth_provider='password' AND external_id=?
-            """,
-            (service_id, uname),
-        ).fetchone()
+    with players.transaction() as cur:
+        row = players.by_identity(cur, service_id, "password", uname)
         if not row:
             # Do not reveal whether a password account has been registered.
             raise ValueError("账号或密码错误")
@@ -117,10 +95,7 @@ def password_login(service_id: str, *, username: str, password: str) -> Dict[str
         # while every active account converges to the stronger representation.
         if not str(profile.get("password_hash") or "").startswith(_PASSWORD_PBKDF2_PREFIX + "$"):
             profile["password_hash"] = _hash_password(pwd, profile.get("password_salt") or "")
-            cur.execute(
-                "UPDATE baas_players SET profile_json=?, updated_at=? WHERE service_id=? AND player_id=?",
-                (_json_dump(profile), _now_iso(), service_id, row["player_id"]),
-            )
+            players.update_profile(cur, service_id, row["player_id"], _json_dump(profile), _now_iso())
         _assert_not_banned(service_id, row["player_id"])
         return _refresh_token(cur, row, cfg)
 
@@ -135,12 +110,8 @@ def register_password(service_id: str, *, username: str, password: str, display_
         raise ValueError("用户名至少 3 个字符")
     if len(pwd) < 6:
         raise ValueError("密码至少 6 个字符")
-    init_db()
-    with get_cursor() as cur:
-        exists = cur.execute(
-            "SELECT 1 FROM baas_players WHERE service_id=? AND auth_provider='password' AND external_id=?",
-            (service_id, uname),
-        ).fetchone()
+    with players.transaction() as cur:
+        exists = players.by_identity(cur, service_id, "password", uname)
         if exists:
             raise ValueError("账号已存在")
         salt = new_id("s_")
@@ -179,19 +150,12 @@ def bind_password(
     if len(pwd) < 6:
         raise ValueError("密码至少 6 个字符")
 
-    init_db()
-    with get_cursor() as cur:
-        row = cur.execute(
-            "SELECT * FROM baas_players WHERE service_id=? AND player_id=?",
-            (service_id, player_id),
-        ).fetchone()
+    with players.transaction() as cur:
+        row = players.get(cur, service_id, player_id)
         if not row:
             raise ValueError("玩家不存在")
         _assert_not_banned(service_id, player_id)
-        existing = cur.execute(
-            "SELECT player_id FROM baas_players WHERE service_id=? AND auth_provider='password' AND external_id=?",
-            (service_id, uname),
-        ).fetchone()
+        existing = players.by_identity(cur, service_id, "password", uname)
         if existing and str(existing["player_id"]) != str(player_id):
             raise ValueError("账号已存在")
 
@@ -204,53 +168,23 @@ def bind_password(
         profile["password_salt"] = salt
         profile["password_hash"] = _hash_password(pwd, salt)
         name = str(display_name or "").strip() or str(row["display_name"] or uname)
-        cur.execute(
-            """
-            UPDATE baas_players
-            SET auth_provider='password', external_id=?, display_name=?, profile_json=?, updated_at=?
-            WHERE service_id=? AND player_id=?
-            """,
-            (uname, name, _json_dump(profile), _now_iso(), service_id, player_id),
-        )
-        if guest_external_id:
-            now = _now_iso()
-            cur.execute(
-                """
-                INSERT INTO baas_player_identity_aliases (
-                    service_id, alias_type, alias_value, player_id, created_at, updated_at
-                ) VALUES (?, 'guest_installation', ?, ?, ?, ?)
-                ON CONFLICT(service_id, alias_type, alias_value) DO UPDATE SET
-                    player_id=excluded.player_id, updated_at=excluded.updated_at
-                """,
-                (service_id, guest_external_id, player_id, now, now),
-            )
-        bound = cur.execute(
-            "SELECT * FROM baas_players WHERE service_id=? AND player_id=?",
-            (service_id, player_id),
-        ).fetchone()
+        bound = players.bind(cur, service_id, player_id, uname, name, _json_dump(profile),
+                             guest_external_id, _now_iso())
         return _refresh_token(cur, bound, cfg)
 
 
 def refresh_token(service_id: str, player_id: str, token: str) -> Dict[str, Any]:
     cfg = _ensure_login_enabled(service_id)
-    init_db()
-    with get_cursor() as cur:
-        row = cur.execute(
-            "SELECT * FROM baas_players WHERE service_id=? AND player_id=? AND token=?",
-            (service_id, player_id, token),
-        ).fetchone()
+    with players.transaction() as cur:
+        row = players.session(cur, service_id, player_id, token)
         if not row:
             raise ValueError("会话无效")
         return _refresh_token(cur, row, cfg)
 
 
 def resolve_player(service_id: str, player_id: str, token: str) -> Dict[str, Any]:
-    init_db()
-    with get_cursor() as cur:
-        row = cur.execute(
-            "SELECT * FROM baas_players WHERE service_id=? AND player_id=? AND token=?",
-            (service_id, player_id, token),
-        ).fetchone()
+    with players.transaction() as cur:
+        row = players.session(cur, service_id, player_id, token)
         if not row:
             raise ValueError("未授权")
         expires = str(row["token_expires_at"] or "")
@@ -308,64 +242,17 @@ def _create_session(
     now = _now_iso()
     expires = token_expiry(ttl)
     prof = dict(profile or {})
-    init_db()
-    if cur is None:
-        with get_cursor() as inner:
-            inner.execute(
-                """
-                INSERT INTO baas_players (
-                    player_id, service_id, auth_provider, external_id, display_name,
-                    profile_json, token, token_expires_at, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    player_id,
-                    service_id,
-                    provider,
-                    external_id,
-                    display_name,
-                    _json_dump(prof),
-                    token,
-                    expires,
-                    now,
-                    now,
-                ),
-            )
-            from services.baas.hero_service import bootstrap_new_player
+    from contextlib import nullcontext
 
-            bootstrap_new_player(inner, service_id, player_id)
-            try:
-                from services.baas.afk.afk_player_bootstrap import bootstrap_new_player as afk_bootstrap
-                afk_bootstrap(inner, service_id, player_id)
-            except Exception:
-                pass
-    else:
-        cur.execute(
-            """
-            INSERT INTO baas_players (
-                player_id, service_id, auth_provider, external_id, display_name,
-                profile_json, token, token_expires_at, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?)
-            """,
-            (
-                player_id,
-                service_id,
-                provider,
-                external_id,
-                display_name,
-                _json_dump(prof),
-                token,
-                expires,
-                now,
-                now,
-            ),
-        )
+    with (players.transaction() if cur is None else nullcontext(cur)) as writer:
+        players.insert(writer, service_id, player_id, provider, external_id, display_name,
+                       _json_dump(prof), token, expires, now)
         from services.baas.hero_service import bootstrap_new_player
 
-        bootstrap_new_player(cur, service_id, player_id)
+        bootstrap_new_player(writer, service_id, player_id)
         try:
             from services.baas.afk.afk_player_bootstrap import bootstrap_new_player as afk_bootstrap
-            afk_bootstrap(cur, service_id, player_id)
+            afk_bootstrap(writer, service_id, player_id)
         except Exception:
             pass
     try:
@@ -391,10 +278,7 @@ def _refresh_token(cur, row, cfg: Dict[str, Any]) -> Dict[str, Any]:
     ttl = int(cfg.get("token_ttl_hours") or 168)
     expires = token_expiry(ttl)
     now = _now_iso()
-    cur.execute(
-        "UPDATE baas_players SET token=?, token_expires_at=?, updated_at=? WHERE player_id=?",
-        (token, expires, now, row["player_id"]),
-    )
+    players.rotate_session(cur, row, token, expires, now)
     data = _player_row(row)
     data["token"] = token
     data["token_expires_at"] = expires

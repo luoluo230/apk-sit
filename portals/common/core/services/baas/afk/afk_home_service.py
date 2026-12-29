@@ -1,8 +1,8 @@
 """Authoritative account progress and the AFK home presentation contract."""
 from __future__ import annotations
 import json
+from repositories import baas_wallets as wallets_repo
 from datetime import datetime, timezone
-from pathlib import Path
 from models.db import get_cursor, init_db
 from services.baas.helpers import _json_dump, _json_load, _now_iso
 from services.baas.afk.afk_config_loader import _REPO_ROOT
@@ -71,8 +71,7 @@ def get_home(service_id, player_id):
     init_db()
     with get_cursor() as cur:
         account = account_progress(_account(cur, service_id, player_id).get("total_exp", 0))
-        rows = cur.execute("SELECT currency_id,balance FROM baas_wallets WHERE service_id=? AND player_id=?",
-                           (service_id,player_id)).fetchall()
+        rows = wallets_repo.list_rows(cur, service_id, player_id)
     wallet = {str(row["currency_id"]): int(row["balance"] or 0) for row in rows}
     return dict(account, schema_version=1, server_utc_ticks=utc_ticks(),
         gold=wallet.get("gold",0), diamond=wallet.get("diamond",0),

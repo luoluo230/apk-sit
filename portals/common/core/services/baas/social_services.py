@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from repositories import baas_wallets as wallets_repo
 from typing import Any, Dict, List
 
 from models.db import get_cursor, init_db
@@ -22,23 +23,8 @@ def create_guild(service_id: str, player_id: str, name: str) -> Dict[str, Any]:
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
-        if create_cost > 0:
-            wallet = cur.execute(
-                "SELECT balance FROM baas_wallets WHERE service_id=? AND player_id=? AND currency_id=?",
-                (service_id, player_id, "gold"),
-            ).fetchone()
-            balance = int(wallet["balance"] or 0) if wallet else 0
-            if balance < create_cost:
-                raise ValueError("创建公会费用不足")
-            cur.execute(
-                """
-                INSERT INTO baas_wallets (service_id, player_id, currency_id, balance, updated_at)
-                VALUES (?,?,?,?,?)
-                ON CONFLICT(service_id, player_id, currency_id) DO UPDATE SET
-                    balance=excluded.balance, updated_at=excluded.updated_at
-                """,
-                (service_id, player_id, "gold", balance - create_cost, now),
-            )
+        if create_cost > 0 and wallets_repo.debit(cur, service_id, player_id, "gold", create_cost, now) is None:
+            raise ValueError("创建公会费用不足")
         cur.execute(
             """
             INSERT INTO baas_guilds (guild_id, service_id, name, leader_player_id, member_count, payload_json, created_at, updated_at)
