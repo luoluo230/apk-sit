@@ -9,7 +9,8 @@ SUITES = (
     "project_onboarding", "project_landing", "p4_01_baas_nav_realms", "shell_nav",
     "order_state_machine", "release_env_registry", "release_build_identity",
     "release_policy_service", "scope_resolver", "p7_01b_project_routes",
-    "production_startup_gates", "p7_ci_inputs", "p7_brand_profile", "p7_app_factory", "project_registry", "baas_scale_profiles", "project_storage_contract",
+    "production_startup_gates", "p7_ci_inputs", "p7_brand_profile", "p7_app_factory", "p7_archive",
+    "project_registry", "baas_scale_profiles", "project_storage_contract",
 )
 
 

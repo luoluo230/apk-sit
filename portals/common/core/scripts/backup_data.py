@@ -6,15 +6,14 @@ APK 下载中心 - 数据备份脚本（跨平台：Windows / macOS）
 用法：python scripts/backup_data.py
 或：  python -m scripts.backup_data
 
-备份范围：data/*.json、data/workspaces、data/project_icons、
+备份范围：data/*.json、SQLite 在线快照、data/workspaces、data/project_icons、
          data/task_uploads、data/product_media、data/doc_attachments
          （不含 jenkins_instances，因其包含构建产物体积较大）
-输出：backups/apk-site-YYYYMMDD-HHMMSS.zip
+输出：backups/apk-site-YYYYMMDD-HHMMSS-ffffff.zip
 """
 
 import os
 import sys
-import zipfile
 from datetime import datetime
 
 # 项目根目录
@@ -57,35 +56,13 @@ def run_backup():
     backup_dir = _resolve_path(os.getenv('BACKUP_DIR', 'backups'), _ROOT)
     os.makedirs(backup_dir, exist_ok=True)
 
-    timestamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    timestamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     zip_name = 'apk-site-%s.zip' % timestamp
     zip_path = os.path.join(backup_dir, zip_name)
 
-    to_backup = []
-    if os.path.isdir(data_dir):
-        for name in os.listdir(data_dir):
-            if name.endswith('.json') or name.endswith('.db'):
-                to_backup.append(os.path.join(data_dir, name))
-        for sub in ('workspaces', 'project_icons', 'task_uploads', 'product_media', 'doc_attachments'):
-            sub_path = os.path.join(data_dir, sub)
-            if os.path.isdir(sub_path):
-                for root, dirs, files in os.walk(sub_path):
-                    for f in files:
-                        if not f.startswith('.'):
-                            to_backup.append(os.path.join(root, f))
+    from scripts.data_archive import create_archive
 
-    count = 0
-    base_for_arc = os.path.dirname(data_dir) if os.path.dirname(data_dir) else _ROOT
-    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-        for path in to_backup:
-            if os.path.isfile(path):
-                try:
-                    arcname = os.path.relpath(path, base_for_arc)
-                except ValueError:
-                    arcname = os.path.basename(path)
-                zf.write(path, arcname)
-                count += 1
-
+    count = create_archive(data_dir, zip_path)
     return zip_path, count
 
 

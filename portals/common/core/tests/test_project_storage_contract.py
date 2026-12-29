@@ -47,3 +47,24 @@ def test_project_id_has_one_creator(registry):
         won = list(pool.map(lambda i: repo.insert_once(pid, {"index": i}), range(2)))
     assert won.count(True) == 1
     assert repo.get(pid) == {"index": won.index(True)}
+
+
+def test_version_patch_is_scoped_and_rejects_stale_snapshots(registry):
+    from repositories.registry.version_row_repo import VersionRowRepository
+
+    projects, pid = registry
+    assert projects.insert_once(pid, {"name": "并发验收"})
+    versions = VersionRowRepository()
+    vid = pid + "::v1"
+    try:
+        versions.save(vid, pid, {"version_name": "1.0.0", "version_code": "1"})
+        snapshot = versions.get(vid)
+        assert not versions.update_if_unchanged(pid + "-other", snapshot, {"notes": "wrong scope"})
+        assert versions.update_if_unchanged(pid, snapshot, {"notes": "已验收"})
+        assert not versions.update_if_unchanged(pid, snapshot, {"notes": "stale"})
+        assert versions.get(vid)["notes"] == "已验收"
+        versions.delete(vid)
+        assert not versions.update_if_unchanged(pid, snapshot, {"notes": "resurrected"})
+        assert versions.get(vid) is None
+    finally:
+        versions.delete_project(pid)

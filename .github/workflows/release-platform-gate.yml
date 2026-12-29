@@ -115,6 +115,8 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install -r portals/common/core/requirements-dev.txt psycopg2-binary
       - run: python portals/common/core/scripts/postgres_compose_pytest_gate.py
+      - name: Rehearse SQLite migration and PostgreSQL dump recovery
+        run: python portals/common/core/scripts/storage_rehearsal.py --pg-bin "$(pg_config --bindir)"
 
   client-integration:
     needs: integration-config

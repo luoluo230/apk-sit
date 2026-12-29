@@ -1,37 +1,29 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""从备份 ZIP 恢复 data 目录。"""
-
-import os
+"""Restore an archive into a new directory without replacing a live data store."""
+import argparse
+from pathlib import Path
+import sqlite3
 import sys
 import zipfile
 
-_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_SCRIPT_DIR)
-sys.path.insert(0, _ROOT)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config import DATA_DIR
+from scripts.data_archive import restore_archive
 
 
 def main(argv=None):
-    argv = argv or sys.argv[1:]
-    if not argv:
-        print('用法: python scripts/restore_backup.py backups/apk-site-xxxx.zip')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--destination", type=Path, default=Path(DATA_DIR))
+    args = parser.parse_args(argv)
+    try:
+        count = restore_archive(args.archive, args.destination)
+    except (OSError, ValueError, sqlite3.DatabaseError, zipfile.BadZipFile) as exc:
+        print(f"恢复失败，请使用新的 --destination 目录。{exc}", file=sys.stderr)
         return 1
-    backup_path = os.path.abspath(argv[0])
-    if not os.path.isfile(backup_path):
-        print('备份文件不存在: %s' % backup_path)
-        return 1
-    with zipfile.ZipFile(backup_path, 'r') as zf:
-        members = [m for m in zf.namelist() if m.startswith('data/')]
-        if not members:
-            print('备份中未找到 data/ 内容')
-            return 1
-        zf.extractall(_ROOT, members)
-    print('恢复完成: %s' % backup_path)
-    print('已恢复到: %s' % DATA_DIR)
+    print(f"已恢复 {count} 个文件至 {args.destination.resolve()}")
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

@@ -125,6 +125,9 @@ def apply_postgres(database_url: str, sqlite_path: str) -> Dict[str, Any]:
                 "selected_columns": selected,
                 "attempted": len(values),
             }
+        from models.db_postgres import sync_serial_sequences
+
+        sync_serial_sequences(pg, {name for name, info in migrated_tables.items() if info["attempted"]})
         pg.commit()
     except Exception:
         pg.rollback()

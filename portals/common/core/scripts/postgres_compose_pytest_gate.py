@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 CORE = os.path.join(ROOT, "portals", "common", "core")
@@ -38,8 +39,14 @@ def main() -> int:
             return 2
         if _run([sys.executable, "-c", "from models.db import init_db; init_db()"], CORE, pg_env):
             return 1
-        if _run([sys.executable, "scripts/migrate_sqlite_to_postgres.py", "--dry-run"], CORE, pg_env):
-            return 1
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, "apk_site.db")
+            seed = ("import sys,config; config.DATA_DIR=sys.argv[1]; "
+                    "from models import db_sqlite; db_sqlite.init_db(); db_sqlite.reset_db_connection(close_all=True)")
+            if _run([sys.executable, "-c", seed, tmp], CORE, {"DATABASE_URL": "sqlite://", "USE_SQLITE": "true"}):
+                return 1
+            if _run([sys.executable, "scripts/migrate_sqlite_to_postgres.py", "--sqlite", source, "--dry-run"], CORE, pg_env):
+                return 1
         if _run([sys.executable, "-m", "pytest", "-q", "tests/test_project_storage_contract.py"], CORE, pg_env):
             return 1
     finally:

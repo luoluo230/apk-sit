@@ -12,8 +12,6 @@ import psycopg2
 from contextlib import contextmanager
 from datetime import datetime
 
-import os
-
 from config import DATA_DIR
 
 DATABASE_URL = os.environ.get('DATABASE_URL', '')
@@ -1405,16 +1403,15 @@ def init_db():
                 conn.execute("ALTER TABLE baas_leaderboard_scores ADD COLUMN metric TEXT DEFAULT ''")
             _mark_migration(conn, "baas_leaderboard_period_v1")
         # Restore / seed can leave SERIAL sequences behind MAX(id); resync every boot.
-        _resync_pg_serial_sequences(conn)
+        sync_serial_sequences(conn._raw)
         conn.commit()
         _schema_initialized = True
 
 
-def _resync_pg_serial_sequences(conn) -> None:
-    """Align Postgres SERIAL sequences with MAX(id) so INSERT does not UniqueViolation."""
-    raw = getattr(conn, "_raw", None)
-    if raw is None:
-        return
+def sync_serial_sequences(raw, tables=None) -> None:
+    """Advance imported SERIAL columns without rewinding allocated IDs."""
+    from psycopg2 import sql
+
     cur = raw.cursor()
     try:
         cur.execute(
@@ -1432,13 +1429,30 @@ def _resync_pg_serial_sequences(conn) -> None:
         )
         rows = cur.fetchall()
         for table_name, column_name, seq_name in rows:
-            if not seq_name:
+            if not seq_name or (tables is not None and table_name not in tables):
                 continue
-            cur.execute(
-                f'SELECT COALESCE(MAX("{column_name}"), 0) FROM "{table_name}"'
-            )
-            max_id = int(cur.fetchone()[0] or 0)
-            cur.execute("SELECT setval(%s, %s, %s)", (seq_name, max(max_id, 1), max_id > 0))
+            table = sql.Identifier(table_name)
+            column = sql.Identifier(column_name)
+            maximum = sql.SQL("SELECT MAX({}) FROM {}").format(column, table)
+            cur.execute(maximum)
+            highest = cur.fetchone()[0]
+            if highest is None:
+                continue
+            cur.execute("SELECT pg_sequence_last_value(%s::regclass)", (seq_name,))
+            last = cur.fetchone()[0]
+            if last is not None and last >= highest:
+                continue
+            # Serialize the final read with writers. A normal boot with an
+            # up-to-date sequence needs no write lock.
+            cur.execute(sql.SQL("LOCK TABLE {} IN SHARE ROW EXCLUSIVE MODE").format(table))
+            cur.execute(maximum)
+            highest = cur.fetchone()[0]
+            if highest is not None and highest > 0:
+                cur.execute(
+                    "SELECT setval(%s::regclass, %s, true) "
+                    "WHERE COALESCE(pg_sequence_last_value(%s::regclass), 0) < %s",
+                    (seq_name, highest, seq_name, highest),
+                )
     finally:
         cur.close()
 
