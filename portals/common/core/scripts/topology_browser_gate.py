@@ -20,10 +20,10 @@ API = "/api/ops-platform/"
 
 
 def login(page, base, password, username="林遥"):
-    page.goto(base + "/login")
+    page.goto(base + "/login", wait_until="domcontentloaded", timeout=20000)
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
-    with page.expect_navigation():
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=20000):
         page.locator('[name="password"]').press("Enter")
 
 
@@ -403,6 +403,7 @@ def check_access(browser, base, password):
     from repositories.admin.users_repo import upsert_user
     canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?env_key={ENV}&topology_id=default-qa"
     scope = {**SCOPE, "topology_id": "default-qa"}
+    tabs = {}
     for name in ("reader", "outside", "editor"):
         upsert_user(name, {"role": "user", "allowed_modules": ["gm_ops", "projects"],
                            "password": hashlib.sha256(password.encode()).hexdigest()})
@@ -412,7 +413,7 @@ def check_access(browser, base, password):
         read = tab.request.get(base + API + "topology", params=scope)
         assert read.status == (403 if name == "outside" else 200), (name, read.status)
         if name != "outside":
-            tab.goto(canvas)
+            tab.goto(canvas, wait_until="domcontentloaded", timeout=20000)
             tab.locator("[data-graph-node]").first.wait_for()
             assert tab.locator("#toolSave").is_disabled()
             tab.locator('[data-topology-left-tab="mode"]').click()
@@ -426,7 +427,8 @@ def check_access(browser, base, password):
             assert tab.request.post(base + API + "cluster/sync", data=scope).status == 403
             assert tab.request.post(base + API + "node/add-from-preset",
                                     data={**scope, "preset_id": "gateway_http"}).status == 403
-        tab.close()
+        tabs[name] = tab
+    return tabs
 
 
 def main(out):
@@ -444,7 +446,9 @@ def main(out):
             page.set_default_timeout(6500)
             login(page, base, password)
             check_links(page, base, out)
-            check_access(browser, base, password)
+            tabs = check_access(browser, base, password)
+            from agent_scope_cases import check_agent_scope
+            check_agent_scope(page, tabs, base, out)
             check_sample(page, base, out)
             browser.close()
         finally:

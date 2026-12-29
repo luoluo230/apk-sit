@@ -111,7 +111,7 @@ def ops_platform_topology_save():
     saved = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
     pid = str(registry.get("project_id") or project_id or "")
     tid = str(registry.get("topology_id") or topology_id or "")
-    agent_stat = ops_helpers._upsert_agents_from_topology(pid, saved.get("nodes") if isinstance(saved.get("nodes"), list) else [])
+    agent_stat = ops_helpers._upsert_agents_from_topology(pid, saved.get("nodes") or [], env_key)
     purge_stat = {}
     saved_meta = saved.get("meta") if isinstance(saved.get("meta"), dict) else {}
     if saved_meta.get("runtime_topology") or ops_helpers._project_uses_runtime_topology(pid):

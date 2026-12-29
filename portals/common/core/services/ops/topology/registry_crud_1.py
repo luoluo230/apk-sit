@@ -39,11 +39,6 @@ def _agent_matches_env(item: Dict[str, Any], env_key: str = "") -> bool:
     if not env_key:
         return True
     env = _normalize_env_key(env_key)
-    if isinstance(item, dict):
-        aid = str(item.get("agent_id") or "").strip()
-        pid = str(item.get("project_id") or "").strip()
-        if aid == CANONICAL_LOCAL_AGENT_ID and pid and _project_uses_runtime_topology(pid):
-            return True
     agent_env = _normalize_env_key(str((item or {}).get("env_key") or (item or {}).get("env") or "production"))
     return agent_env == env
 

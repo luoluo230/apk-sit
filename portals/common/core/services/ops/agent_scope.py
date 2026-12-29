@@ -36,6 +36,33 @@ def same_scope(node, payload):
     return not requested or _normalize_env_key(env) == _normalize_env_key(requested)
 
 
+def owned_by(record, scope):
+    return bool(record and scope.get("project_id") and scope.get("env_key")
+                and record.get("project_id") == scope["project_id"] and same_scope(record, scope))
+
+
+def job_in_scope(job, project_id, env_key):
+    """Legacy unscoped jobs are visible only in the global administrator queue."""
+    if not project_id and not env_key:
+        return True
+    payload = job.get("payload") if isinstance(job.get("payload"), dict) else {}
+    owner = job.get("project_id") or payload.get("project_id")
+    env = job.get("env_key") or job.get("env") or payload.get("env_key") or payload.get("env")
+    if not owner or not env:
+        return False
+    scope = {"project_id": project_id or owner, "env_key": env_key or env}
+    return same_scope(scope, job) and same_scope(scope, payload)
+
+
+def binding_keys(bindings, agent_ids, scope):
+    from services.ops.topology_service import _load_topology_registry
+
+    topologies = {row["topology_id"] for row in _load_topology_registry()
+                  if isinstance(row, dict) and row.get("topology_id") and owned_by(row, scope)}
+    return [key for key, aid in bindings.items()
+            if aid in agent_ids and "::" in key and key.split("::", 1)[0] in topologies]
+
+
 def enrolled(node, agent_id, node_id, registry, *, registering=False):
     if not agent_id or not node_id or node.get("id") != node_id or not node.get("enabled", True):
         return False

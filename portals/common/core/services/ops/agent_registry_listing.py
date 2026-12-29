@@ -173,7 +173,7 @@ def _agents_v2_for_project(project_id: str = "", env_key: str = "") -> List[Dict
         if not isinstance(v, dict):
             continue
         item = _normalize_agent_descriptor_v2(v)
-        if pid and item.get("project_id") and item.get("project_id") != pid:
+        if pid and item.get("project_id") != pid:
             continue
         if env and not _agent_matches_env(item, env):
             continue
@@ -211,7 +211,8 @@ def _service_row_from_parts(sid: str, agent: Dict[str, Any], src: Dict[str, Any]
     return {
         "service_id": sid,
         "node_id": node_id,
-        "agent_id": str(agent.get("agent_id") or ""),
+        "agent_id": str(src.get("agent_id") or agent.get("agent_id") or ""),
+        "env_key": str(agent.get("env_key") or "production"),
         "device_id": str(agent.get("device_id") or ""),
         "project_id": str(agent.get("project_id") or ""),
         "service_type": service_type,

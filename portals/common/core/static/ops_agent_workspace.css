@@ -266,6 +266,11 @@
   box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.12);
 }
 
+.ops-agent-app .agent-card.is-unknown {
+  border-left-color: #98a2b3;
+  background: linear-gradient(180deg, #f8fafc 0%, #fff 100%);
+}
+
 .ops-agent-app .agent-card.is-warning {
   border-left-color: #faad14;
   background: linear-gradient(180deg, #fff7e6 0%, #fff 100%);

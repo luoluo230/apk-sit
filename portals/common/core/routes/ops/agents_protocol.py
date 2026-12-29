@@ -9,6 +9,7 @@ from models.data import log_audit
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from services.ops.storage import save_agent_changes
 from services.ops.heartbeat_samples import record_heartbeat
 from services.ops.agent_scope import enrolled, same_scope, scoped_jobs, job_transaction
 
@@ -86,11 +87,11 @@ def ops_platform_agent_register():
     reg_v2[agent_id]["stale"] = False
     reg_v2[agent_id].pop("stale_reason", None)
     reg_v2[agent_id].pop("superseded_by", None)
-    ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
+    changes = ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
     record_heartbeat(reg_v2[agent_id], payload)
     if isinstance(payload.get("metrics"), dict):
         ops_helpers._append_realtime_agent_sample({**reg_v2[agent_id], "metrics": payload["metrics"]})
-    ops_helpers._save_agent_registry_v2(reg_v2)
+    save_agent_changes({**changes, agent_id: reg_v2[agent_id]})
     if agent_id == CANONICAL_LOCAL_AGENT_ID:
         ops_helpers._consolidate_runtime_agents_to_canonical(str(payload.get("project_id") or node.get("project_id") or ""))
     upgrade = ops_helpers._desired_agent_upgrade(agent_id, policy)
@@ -175,11 +176,11 @@ def ops_platform_agent_heartbeat():
     reg_v2[agent_id]["stale"] = False
     reg_v2[agent_id].pop("stale_reason", None)
     reg_v2[agent_id].pop("superseded_by", None)
-    ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
+    changes = ops_helpers._mark_duplicate_runtime_agents(reg_v2, agent_id, node_id)
     record_heartbeat(reg_v2[agent_id], payload)
     if isinstance(payload.get("metrics"), dict):
         ops_helpers._append_realtime_agent_sample({**reg_v2[agent_id], "metrics": payload["metrics"]})
-    ops_helpers._save_agent_registry_v2(reg_v2)
+    save_agent_changes({**changes, agent_id: reg_v2[agent_id]})
     with job_transaction():
         all_jobs = ops_helpers._load_agent_jobs()
         jobs = list(scoped_jobs(all_jobs, node, agent_id))
@@ -401,7 +402,7 @@ def ops_platform_agent_report():
         cur_agent["run_state"] = runtime.get("state") or cur_agent.get("run_state") or ""
         cur_agent["updated_at"] = ops_helpers._now_iso()
         reg_v2[agent_id] = ops_helpers._normalize_agent_descriptor_v2(cur_agent)
-        ops_helpers._save_agent_registry_v2(reg_v2)
+        save_agent_changes({agent_id: reg_v2[agent_id]})
 
     server_release = None
     server_release_error = ""

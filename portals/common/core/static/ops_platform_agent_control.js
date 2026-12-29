@@ -352,6 +352,7 @@
     const cardClass = [
       "agent-card",
       selected ? "is-selected" : "",
+      row.status === "UNKNOWN" ? "is-unknown" : "",
       row.status === "WARN" ? "is-warning" : "",
       row.status === "OFFLINE" ? "is-offline" : "",
     ].join(" ").trim();
@@ -559,7 +560,7 @@
     nodes.editHostIp.value = String(agent.host_ip || agent.host_name || "");
     nodes.editDisplayName.value = String(agent.display_name || row && row.title || "");
     nodes.editPort.value = String(agent.remote_game_server_port || agent.port || "");
-    nodes.editRunState.value = "";
+    nodes.editRunState.value = String(agent.status || "等待心跳");
     nodes.editDesc.value = String(agent.desc || "");
   }
 
@@ -593,7 +594,6 @@
       display_name: String(nodes.editDisplayName.value || "").trim(),
       port: Number(nodes.editPort.value || 0),
       remote_game_server_port: Number(nodes.editPort.value || 0),
-      run_state: String(nodes.editRunState.value || "").trim(),
       desc: String(nodes.editDesc.value || "").trim(),
       create_if_missing: state.createMode,
     };
@@ -625,7 +625,7 @@
       port: port,
     });
     if (!ensureOk(response, "探测失败")) return;
-    toast("探测请求已提交", "success");
+    toast("连通性正常，耗时 " + response.rtt_ms + " ms", "success");
     await loadAll();
   }
 
@@ -679,8 +679,8 @@
   }
 
   async function fetchJobCounts() {
-    const pendingResponse = await window.OpsApi.agentJobs("", "PENDING", 200);
-    const runningResponse = await window.OpsApi.agentJobs("", "RUNNING", 200);
+    const pendingResponse = await window.OpsApi.agentJobs("", "PENDING", 200, state.projectId, state.envKey);
+    const runningResponse = await window.OpsApi.agentJobs("", "RUNNING", 200, state.projectId, state.envKey);
     state.summaryExtra.pending = pendingResponse && pendingResponse.ok ? Number(pendingResponse.count || 0) : 0;
     state.summaryExtra.running = runningResponse && runningResponse.ok ? Number(runningResponse.count || 0) : 0;
   }

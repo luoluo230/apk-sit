@@ -207,7 +207,8 @@
     if (opts.live) q.push('live=1');
     return api.getJSON('/api/ops-platform/agents' + (q.length ? ('?' + q.join('&')) : ''));
   };
-  api.agentDevices = (projectId) => api.getJSON('/api/ops-platform/agents/devices' + (projectId ? ('?project_id=' + encodeURIComponent(projectId)) : ''));
+  api.agentDevices = (projectId, envKey) => api.getJSON('/api/ops-platform/agents/devices?' +
+    new URLSearchParams({ project_id: projectId, env_key: envKey }));
   api.upsertAgent = (payload) => api.postJSON('/api/ops-platform/agents/upsert', payload);
   api.cleanupExpiredAgents = (payload) => api.postJSON('/api/ops-platform/agents/cleanup-expired', payload || {});
   api.probeAgent = (payload) => api.postJSON('/api/ops-platform/agents/probe', payload || {});
@@ -224,6 +225,8 @@
   api.serviceAction = (payload) => api.postJSON('/api/ops-platform/services/action', payload || {});
   api.serviceLogs = (params) => {
     const q = [];
+    if (params?.agent_id) q.push('agent_id=' + encodeURIComponent(params.agent_id));
+    if (params?.env_key) q.push('env_key=' + encodeURIComponent(params.env_key));
     const p = params || {};
     if (p.project_id || p.projectId) q.push('project_id=' + encodeURIComponent(p.project_id || p.projectId));
     if (p.service_id || p.serviceId) q.push('service_id=' + encodeURIComponent(p.service_id || p.serviceId));
@@ -236,8 +239,10 @@
     return api.getJSON('/api/ops-platform/services/logs' + (q.length ? ('?' + q.join('&')) : ''));
   };
   api.autoBindAgents = (payload) => api.postJSON('/api/ops-platform/topology/auto-bind-agents', payload || {});
-  api.agentJobs = (nodeId, status, limit) => {
+  api.agentJobs = (nodeId, status, limit, projectId, envKey) => {
     const q = [];
+    if (projectId) q.push('project_id=' + encodeURIComponent(projectId));
+    if (envKey) q.push('env_key=' + encodeURIComponent(envKey));
     if (nodeId) q.push('node_id=' + encodeURIComponent(nodeId));
     if (status) q.push('status=' + encodeURIComponent(status));
     if (limit) q.push('limit=' + encodeURIComponent(limit));
@@ -248,6 +253,7 @@
     const q = [];
     if (projectId) q.push('project_id=' + encodeURIComponent(projectId));
     if (agentId) q.push('agent_id=' + encodeURIComponent(agentId));
+    if (opts.env_key) q.push('env_key=' + encodeURIComponent(opts.env_key));
     if (opts.include) q.push('include=' + encodeURIComponent(String(opts.include)));
     if (opts.live) q.push('live=1');
     return api.getJSON('/api/ops-platform/agent/detail' + (q.length ? ('?' + q.join('&')) : ''));

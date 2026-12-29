@@ -212,7 +212,8 @@ def _probe_background_tick() -> None:
                 canonical["probe_rtt_ms"] = float(pr_main.get("rtt_ms") or 0.0)
             _append_realtime_agent_sample(canonical)
             reg[CANONICAL_LOCAL_AGENT_ID] = canonical
-            _save_agent_registry_v2(reg)
+            from services.ops.storage import save_agent_changes
+            save_agent_changes({CANONICAL_LOCAL_AGENT_ID: canonical})
             if svc_changed:
                 with _probe_cache_lock:
                     _probe_change_seq += 1
@@ -388,6 +389,7 @@ def _refresh_runtime_service_probes_from_topology(
         canonical["updated_at"] = _now_iso()
         canonical["metrics"] = _sample_local_control_metrics()
         reg[CANONICAL_LOCAL_AGENT_ID] = canonical
-        _save_agent_registry_v2(reg)
+        from services.ops.storage import save_agent_changes
+        save_agent_changes({CANONICAL_LOCAL_AGENT_ID: canonical})
         _append_realtime_agent_sample(canonical)
     return {"live_count": live_count, "total": total, "gateway_live": gateway_live, "ops_live": ops_live}

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from services.ops.agent_scope import job_in_scope, owned_by, same_scope
 from services.ops import shared_bootstrap as _boot
 
 globals().update({k: getattr(_boot, k) for k in dir(_boot) if not k.startswith("__")})
@@ -43,13 +44,14 @@ def _build_agent_detail(
     project_id: str,
     agent_id: str,
     *,
+    env_key: str = "",
     include: str = "all",
     force_live: bool = False,
 ) -> Optional[Dict[str, Any]]:
     target_agent_id = str(agent_id or "").strip()
     if not target_agent_id:
         return None
-    logical_agents = _logical_agents_for_project(project_id)
+    logical_agents = _logical_agents_for_project(project_id, env_key)
     logical_hit = next(
         (
             item for item in logical_agents
@@ -64,6 +66,7 @@ def _build_agent_detail(
     primary_agent_id = str(logical_hit.get("agent_id") or "").strip()
     hit = reg.get(primary_agent_id) if isinstance(reg.get(primary_agent_id), dict) else {}
     agent = dict(logical_hit)
+    env_key = _normalize_env_key(env_key or agent.get("env_key"))
     if project_id and str(agent.get("project_id") or "").strip() and str(agent.get("project_id") or "").strip() != project_id:
         return None
 
@@ -105,9 +108,10 @@ def _build_agent_detail(
     services = [dict(s) for s in (logical_hit.get("services") or []) if isinstance(s, dict)]
     services_from_cache = _should_use_cached_service_state(services, force_live=force_live)
     has_embedded = any(_is_embedded_cluster_service(s) for s in services)
-    if force_live:
+    local_runtime = primary_agent_id == CANONICAL_LOCAL_AGENT_ID and _project_uses_runtime_topology(project_id)
+    if force_live and local_runtime:
         _reconcile_all_gameserver_daemon_states()
-    cluster_status_map = _fetch_cluster_runtime_status_cached()
+    cluster_status_map = _fetch_cluster_runtime_status_cached([agent]) if local_runtime else {}
     if not services_from_cache:
         services = _refresh_services_live_state(
             services,
@@ -126,14 +130,19 @@ def _build_agent_detail(
         agent["metrics_live"] = False
     services = _apply_service_metrics_from_agent(services, agent)
     node_id = str(agent.get("node_id") or (member_node_ids[0] if member_node_ids else "")).strip()
-    node = _resolve_ops_dispatch_node(project_id, node_id) if want_node or _agent_detail_include_wants(include_set, "all") else {}
+    node = _resolve_ops_dispatch_node(project_id, node_id, env_key) if want_node or _agent_detail_include_wants(include_set, "all") else {}
 
     jobs: List[Dict[str, Any]] = []
     jobs_all = _load_agent_jobs() if want_jobs or _agent_detail_include_wants(include_set, "all") else []
     for item in reversed(jobs_all):
         if not isinstance(item, dict):
             continue
-        if member_node_ids and str(item.get("node_id") or "").strip() not in member_node_ids:
+        if not job_in_scope(item, project_id, env_key):
+            continue
+        desired = (item.get("payload") or {}).get("desired_agent_id")
+        if desired and desired not in member_agent_ids:
+            continue
+        if not desired and str(item.get("node_id") or "").strip() not in member_node_ids:
             continue
         jobs.append(item)
         if len(jobs) >= 30:
@@ -162,6 +171,10 @@ def _build_agent_detail(
     def _matches_logical_scope(item: Dict[str, Any]) -> bool:
         if not isinstance(item, dict):
             return False
+        if not same_scope({"project_id": project_id, "env_key": env_key}, item):
+            return False
+        if not item.get("project_id") or not (item.get("env_key") or item.get("env")):
+            return any(_value_contains_token(item, aid) for aid in member_agent_ids)
         for key in ("agent_id", "node_id", "device_id", "host_ip", "service_id", "target", "desired_service_id", "desired_server_id"):
             value = str(item.get(key) or "").strip()
             if value and value in scope_tokens:
@@ -247,7 +260,8 @@ def _build_agent_detail(
         },
     }
     if want_node or _agent_detail_include_wants(include_set, "all"):
-        detail["node"] = node or {}
+        detail["node"] = {k: node[k] for k in ("id", "name", "project_id", "env", "enabled", "server_id")
+                          if node and k in node}
     if want_jobs or _agent_detail_include_wants(include_set, "all"):
         detail["jobs"] = jobs
     if want_events or _agent_detail_include_wants(include_set, "all"):
@@ -280,18 +294,22 @@ def _resolve_agent_from_node(node_id: str) -> Dict[str, str]:
                 break
     return {"service_id": service_id, "agent_id": agent_id}
 
-def _mark_duplicate_runtime_agents(registry: Dict[str, Any], canonical_agent_id: str, node_id: str) -> None:
+def _mark_duplicate_runtime_agents(registry: Dict[str, Any], canonical_agent_id: str, node_id: str) -> dict:
+    changed = {}
     if not isinstance(registry, dict) or not canonical_agent_id or not node_id:
-        return
+        return changed
+    owner = registry.get(canonical_agent_id) or {}
     now = _now_iso()
     for agent_id, item in registry.items():
         if agent_id == canonical_agent_id or not isinstance(item, dict):
             continue
         if str(item.get("node_id") or "").strip() != node_id:
             continue
-        if _member_registration_origin(item) == "cluster.sync":
+        if not owned_by(item, owner) or _member_registration_origin(item) == "cluster.sync":
             continue
         item["stale"] = True
         item["stale_reason"] = "duplicate_runtime_agent"
         item["superseded_by"] = canonical_agent_id
         item["updated_at"] = now
+        changed[agent_id] = item
+    return changed

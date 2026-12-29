@@ -8,6 +8,11 @@ from models.data import log_audit
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from routes.ops.topology_helpers import require_scoped_topology
+from services.ops.storage import save_agent_changes
+from services.ops.agent_scope import binding_keys, owned_by
+from services.ops.constants import CANONICAL_LOCAL_AGENT_ID
+
 
 @bp.route("/api/ops-platform/services")
 @admin_required("gm_ops")
@@ -39,10 +44,8 @@ def ops_platform_services_upsert():
     hit = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
     if not hit:
         return jsonify({"ok": False, "error": "agent_not_found"}), 404
-    if project_id:
-        ag_project = str(hit.get("project_id") or "").strip()
-        if ag_project and ag_project != project_id:
-            return jsonify({"ok": False, "error": "OPS_AGENT_NOT_IN_PROJECT", "error_code": "OPS_AGENT_NOT_IN_PROJECT"}), 409
+    if not owned_by(hit, payload):
+        return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 不在当前项目或环境中"), 409
 
     services = hit.get("services") if isinstance(hit.get("services"), list) else []
     idx = -1
@@ -85,7 +88,7 @@ def ops_platform_services_upsert():
     hit["services"] = services
     hit["updated_at"] = now
     reg[agent_id] = ops_helpers._normalize_agent_descriptor_v2(hit)
-    ops_helpers._save_agent_registry_v2(reg)
+    save_agent_changes({agent_id: reg[agent_id]})
     return jsonify({"ok": True, "service": svc_obj})
 
 
@@ -108,10 +111,8 @@ def ops_platform_services_delete():
     hit = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
     if not hit:
         return jsonify({"ok": False, "error": "agent_not_found"}), 404
-    if project_id:
-        ag_project = str(hit.get("project_id") or "").strip()
-        if ag_project and ag_project != project_id:
-            return jsonify({"ok": False, "error": "OPS_AGENT_NOT_IN_PROJECT", "error_code": "OPS_AGENT_NOT_IN_PROJECT"}), 409
+    if not owned_by(hit, payload):
+        return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 不在当前项目或环境中"), 409
 
     services = hit.get("services") if isinstance(hit.get("services"), list) else []
     remove_index = -1
@@ -127,7 +128,7 @@ def ops_platform_services_delete():
     if remove_index < 0:
         logical_service = next(
             (
-                svc for svc in ops_helpers._services_for_project(project_id)
+                svc for svc in ops_helpers._services_for_project(project_id, payload["env_key"])
                 if isinstance(svc, dict)
                 and str(svc.get("service_id") or "").strip() == service_id
                 and str(svc.get("agent_id") or "").strip() == agent_id
@@ -152,12 +153,13 @@ def ops_platform_services_delete():
     reg[agent_id] = ops_helpers._normalize_agent_descriptor_v2(hit)
 
     bindings = ops_helpers._load_node_service_bindings() or {}
-    removed_binding_nodes = [str(node_id or "").strip() for node_id, bound_service_id in bindings.items() if str(bound_service_id or "").strip() == service_id]
+    keys = binding_keys(ops_helpers._load_node_agent_bindings(), {agent_id}, payload)
+    removed_binding_nodes = [key for key in keys if bindings.get(key) == service_id]
     for node_id in removed_binding_nodes:
         bindings.pop(node_id, None)
 
     ops_helpers._save_node_service_bindings(bindings)
-    ops_helpers._save_agent_registry_v2(reg)
+    save_agent_changes({agent_id: reg[agent_id]})
     log_audit("ops_platform_services_delete", f"agent_id={agent_id}; service_id={service_id}; bindings={','.join(removed_binding_nodes)}")
     return jsonify(
         {
@@ -176,6 +178,17 @@ def ops_platform_services_delete():
 def ops_platform_services_logs():
     project_id = str(request.args.get("project_id") or "").strip()
     service_id = str(request.args.get("service_id") or "").strip()
+    if not ops_helpers._allow_ops_view():
+        return jsonify(ok=False, error="forbidden"), 403
+    env_key = request.args.get("env_key", "").strip()
+    agent_id = request.args.get("agent_id", "").strip()
+    # This reader accesses only the local daemon log, never a remote Agent's log.
+    local = ops_helpers._load_agent_registry_v2().get(CANONICAL_LOCAL_AGENT_ID)
+    if (agent_id != CANONICAL_LOCAL_AGENT_ID or not owned_by(local, request.args)
+            or not ops_helpers._project_uses_runtime_topology(project_id)
+            or not any(row.get("agent_id") == agent_id and row.get("service_id") == service_id
+                       for row in ops_helpers._services_for_project(project_id, env_key))):
+        return jsonify(ok=False, error="service_log_unavailable", message="当前环境没有该服务的本地日志"), 404
     level = str(request.args.get("level") or "all").strip().lower()
     query = str(request.args.get("q") or "").strip()
     try:
@@ -219,22 +232,32 @@ def ops_platform_services_action():
     if not service_id:
         return jsonify({"ok": False, "error": "missing_service_id"}), 400
 
-    service_hit = None
-    for svc in ops_helpers._services_for_project(project_id):
-        if isinstance(svc, dict) and str(svc.get("service_id") or "").strip() == service_id:
-            service_hit = svc
-            break
+    env_key = ops_helpers._normalize_env_key(payload["env_key"])
+    topology_id = str(payload.get("topology_id") or "").strip()
+    agent_id = str(payload.get("agent_id") or "").strip()
+    hint = str(payload.get("node_id") or "").strip()
+    require_scoped_topology(project_id, env_key, topology_id)
+    if topology_id:
+        agents = ops_helpers._resolve_scope_agent_bindings_for_scope(topology_id, project_id, env_key)
+        services = ops_helpers._resolve_scope_service_bindings_for_scope(topology_id, project_id, env_key)
+        if not agent_id or agents.get(hint) != agent_id or services.get(hint) != service_id:
+            return jsonify(ok=False, error="binding_changed", message="节点绑定已变化，请重新选择"), 409
+    matches = [svc for svc in ops_helpers._services_for_project(project_id, env_key)
+               if svc.get("service_id") == service_id and (not agent_id or svc.get("agent_id") == agent_id)]
+    if len(matches) > 1:
+        return jsonify(ok=False, error="service_ambiguous", message="请选择具体的 Agent"), 409
+    service_hit = matches[0] if matches else None
     if not service_hit:
         return jsonify({"ok": False, "error": "service_not_found", "error_code": "OPS_SERVICE_NOT_FOUND"}), 404
 
-    topology_node_id = ops_helpers._resolve_topology_node_id_for_service(
-        project_id,
-        service_id,
-        str(payload.get("node_id") or service_hit.get("node_id") or "").strip(),
-    )
+    topology_node_id = hint if topology_id else str(service_hit.get("node_id") or service_id)
+    if hint and hint != topology_node_id:
+        return jsonify(ok=False, error="service_node_changed", message="服务节点已变化，请重新选择"), 409
     agent_id = str(service_hit.get("agent_id") or payload.get("agent_id") or "").strip()
     reg = ops_helpers._load_agent_registry_v2()
     agent_desc = reg.get(agent_id) if agent_id and isinstance(reg.get(agent_id), dict) else {}
+    if not owned_by(agent_desc, payload):
+        return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 不在当前项目或环境中"), 409
     dispatch_node_id = str((agent_desc or {}).get("node_id") or "").strip()
     if not dispatch_node_id:
         dispatch_node_id = topology_node_id
@@ -252,12 +275,17 @@ def ops_platform_services_action():
     if not action_type:
         return jsonify({"ok": False, "error": "unsupported_action"}), 400
 
-    env_key = ops_helpers._normalize_env_key(service_hit.get("env_key") or service_hit.get("env") or payload.get("env_key"))
-    topology_node = ops_helpers._resolve_ops_dispatch_node(project_id, topology_node_id, env_key)
+    topology_node = ops_helpers._resolve_ops_dispatch_node(project_id, topology_node_id, env_key, topology_id)
+    if topology_node and (topology_node.get("id") != topology_node_id or not owned_by(topology_node, payload)):
+        return jsonify(ok=False, error="service_node_changed", message="服务节点已变化，请重新选择"), 409
     if not topology_node:
         return jsonify({"ok": False, "error": "topology_node_not_found", "message": "未找到拓扑节点"}), 404
 
     body_payload = {
+        "project_id": project_id,
+        "env_key": env_key,
+        "topology_id": topology_id,
+        "desired_agent_id": agent_id,
         "run_mode": "direct",
         "desired_role": str(service_hit.get("service_type") or ""),
         "desired_service_id": service_id,
@@ -269,14 +297,7 @@ def ops_platform_services_action():
     operator = str(session.get("user") or "admin")
     ticket_id = "OPS-SVC-" + uuid.uuid4().hex[:8]
 
-    use_direct = (
-        agent_id == CANONICAL_LOCAL_AGENT_ID
-        or (ops_helpers._project_uses_runtime_topology(project_id) and ops_helpers._is_external_daemon_node(topology_node))
-        or (ops_helpers._project_uses_runtime_topology(project_id) and agent_id == CANONICAL_LOCAL_AGENT_ID)
-    )
-    if ops_helpers._project_uses_runtime_topology(project_id):
-        use_direct = True
-
+    use_direct = agent_id == CANONICAL_LOCAL_AGENT_ID and ops_helpers._project_uses_runtime_topology(project_id)
     if use_direct:
         result = ops_helpers._execute_canonical_service_action(
             project_id,
@@ -314,7 +335,12 @@ def ops_platform_services_action():
     node = ops_helpers._resolve_ops_dispatch_node(project_id, dispatch_node_id, env_key)
     if not node:
         return jsonify({"ok": False, "error": "dispatch_node_not_found", "error_code": "OPS_SERVICE_DISPATCH_NODE_MISSING"}), 404
+    if not owned_by(node, payload) or node.get("id") != dispatch_node_id:
+        return jsonify(ok=False, error="dispatch_scope_mismatch", message="派单节点已变化，请重新选择"), 409
     req = {
+        "project_id": project_id,
+        "env_key": env_key,
+        "agent_id": agent_id,
         "node_id": dispatch_node_id,
         "action_type": action_type,
         "target": service_id,

@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="/static/ops_agent_workspace.css?v=20260717-workspace-v5">
+<link rel="stylesheet" href="/static/ops_agent_workspace.css?v=20261229-scope-2">
 <div class="ops-agent-app" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-page="agent-control">
   <header class="ops-page-head">
     <div class="ops-page-head-main">
@@ -106,12 +106,7 @@
         <label><span>端口</span><input id="editPort" type="number" min="1" max="65535"></label>
         <label>
           <span>状态</span>
-          <select id="editRunState">
-            <option value="">不变</option>
-            <option value="ONLINE">ONLINE</option>
-            <option value="DEGRADED">DEGRADED</option>
-            <option value="OFFLINE">OFFLINE</option>
-          </select>
+          <input id="editRunState" readonly value="等待心跳" />
         </label>
         <label class="agent-form-grid-wide"><span>备注</span><textarea id="editDesc" rows="2"></textarea></label>
       </div>
@@ -123,5 +118,5 @@
     </div>
   </div>
 </div>
-<script src="/static/ops_platform_api.js?v=20260717-workspace-v5"></script>
-<script src="/static/ops_platform_agent_control.js?v=20261229-agent-stream"></script>
+<script src="/static/ops_platform_api.js?v=20261229-scope-1"></script>
+<script src="/static/ops_platform_agent_control.js?v=20261229-scope-2"></script>

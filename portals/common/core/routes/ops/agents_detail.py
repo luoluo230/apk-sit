@@ -6,7 +6,8 @@ from routes.ops.common import *  # noqa: F403
 from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import log_audit
-from services.authz import admin_required
+from services.authz import admin_required, is_super_admin_or_admin
+from services.ops.agent_scope import job_in_scope
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
 
@@ -20,10 +21,14 @@ def ops_platform_agent_jobs():
     node_id = str(request.args.get("node_id") or "").strip()
     status = str(request.args.get("status") or "").strip().upper()
     limit = max(1, min(200, int(request.args.get("limit") or 50)))
+    project_id = request.args.get("project_id", "").strip()
+    env_key = request.args.get("env_key", "").strip()
     rows = ops_helpers._load_agent_jobs()
     out: List[Dict[str, Any]] = []
     for item in reversed(rows):
         if not isinstance(item, dict):
+            continue
+        if not job_in_scope(item, project_id, env_key):
             continue
         if node_id and str(item.get("node_id") or "") != node_id:
             continue
@@ -32,8 +37,9 @@ def ops_platform_agent_jobs():
         out.append(item)
         if len(out) >= limit:
             break
-    reg = ops_helpers._load_agent_registry_v2()
-    return jsonify({"ok": True, "count": len(out), "jobs": out, "agents": [ops_helpers._normalize_agent_descriptor_v2(x) for x in reg.values() if isinstance(x, dict)], "policy": ops_helpers._load_agent_policy()})
+    agents = ops_helpers._agents_v2_for_project(project_id, env_key)
+    return jsonify(ok=True, count=len(out), jobs=out, agents=agents,
+                   policy=ops_helpers._load_agent_policy() if is_super_admin_or_admin() else {})
 
 
 
@@ -49,7 +55,8 @@ def ops_platform_agent_detail():
     force_live = str(request.args.get("live") or "").strip().lower() in ("1", "true", "yes")
     if not agent_id:
         return jsonify({"ok": False, "error": "missing_agent_id"}), 400
-    detail = ops_helpers._build_agent_detail(project_id, agent_id, include=include, force_live=force_live)
+    detail = ops_helpers._build_agent_detail(project_id, agent_id, include=include, force_live=force_live,
+                                             env_key=request.args.get("env_key", ""))
     if not detail:
         return jsonify({"ok": False, "error": "agent_not_found"}), 404
     return jsonify({"ok": True, **detail})
@@ -66,7 +73,7 @@ def ops_platform_agent_audit():
     limit = max(1, min(200, int(request.args.get("limit") or 60)))
     if not agent_id:
         return jsonify({"ok": False, "error": "missing_agent_id"}), 400
-    detail = ops_helpers._build_agent_detail(project_id, agent_id)
+    detail = ops_helpers._build_agent_detail(project_id, agent_id, env_key=request.args.get("env_key", ""))
     if not detail:
         return jsonify({"ok": False, "error": "agent_not_found"}), 404
     return jsonify(
@@ -83,7 +90,7 @@ def ops_platform_agent_audit():
 @bp.route("/api/ops-platform/agent/policy", methods=["GET", "POST"])
 @admin_required("gm_ops")
 def ops_platform_agent_policy():
-    if not ops_helpers._allow_ops_execute():
+    if not is_super_admin_or_admin() or not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
     if request.method == "GET":
         return jsonify({"ok": True, "policy": ops_helpers._load_agent_policy()})

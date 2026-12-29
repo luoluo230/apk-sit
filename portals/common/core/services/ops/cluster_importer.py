@@ -232,6 +232,7 @@ def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
                     "agent_id": CANONICAL_LOCAL_AGENT_ID,
                     "device_id": CANONICAL_LOCAL_DEVICE_ID,
                     "project_id": pid,
+                    "env_key": env,
                     "display_name": str(srv.get("DisplayName") or srv_id),
                     "service_type": role,
                     "cluster_relay_port": (srv.get("Metadata") or {}).get("ClusterRelayPort"),
@@ -270,7 +271,7 @@ def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
         for aid, item in reg.items():
             if not isinstance(item, dict) or aid == CANONICAL_LOCAL_AGENT_ID:
                 continue
-            if str(item.get("project_id") or "") not in ("", pid):
+            if item.get("project_id") != pid or _normalize_env_key(item.get("env_key") or item.get("env")) != env:
                 continue
             nid = str(item.get("node_id") or "").strip()
             if (nid and nid in active_node_ids) or str(aid).endswith("-cn-1"):

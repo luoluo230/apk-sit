@@ -1,14 +1,21 @@
 """Agent registration and maintenance operations."""
 import socket
+from time import perf_counter
 import uuid
 
 from flask import session
 from models.data import log_audit
-from datetime import datetime
+from datetime import datetime, timezone
 
 from flask import jsonify, request
 from services.authz import admin_required
+from services.ops.storage import delete_agent_snapshots, save_agent_changes
+from services.ops.agent_scope import binding_keys, owned_by
 from routes.ops import bp, deps as ops_helpers
+
+
+def _wrong_agent():
+    return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 与当前项目或环境不匹配，请重新选择"), 409
 
 
 @bp.route("/api/ops-platform/agents/upsert", methods=["POST"])
@@ -22,6 +29,19 @@ def ops_platform_agents_upsert():
         return jsonify({"ok": False, "error": "missing_agent_id"}), 400
     reg = ops_helpers._load_agent_registry_v2()
     hit = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else {}
+    if hit and not owned_by(hit, payload):
+        return _wrong_agent()
+    ports = {}
+    for key in ("port", "remote_game_server_port"):
+        if key not in payload:
+            continue
+        try:
+            value = int(str(payload[key] or 0))
+            if not 0 <= value <= 65535:
+                raise ValueError
+        except ValueError:
+            return jsonify(ok=False, error="OPS_AGENT_PORT_INVALID", error_code="OPS_AGENT_PORT_INVALID"), 400
+        ports[key] = value
     create_if_missing = bool(payload.get("create_if_missing"))
     if not hit:
         if not create_if_missing:
@@ -33,14 +53,15 @@ def ops_platform_agents_upsert():
             "device_id": str(payload.get("device_id") or payload.get("host_name") or "unknown-device"),
             "host_name": str(payload.get("host_name") or ""),
             "project_id": str(payload.get("project_id") or ""),
-            "status": str(payload.get("status") or "ONLINE"),
+            "env_key": ops_helpers._normalize_env_key(payload["env_key"]),
+            "status": "UNKNOWN",
             "version": str(payload.get("version") or ""),
-            "last_seen": now,
+            "last_seen": "",
             "display_name": str(payload.get("display_name") or agent_id),
-            "port": int(payload.get("port") or 0),
-            "remote_game_server_port": int(payload.get("remote_game_server_port") or payload.get("port") or 0),
+            "port": ports.get("port", 0),
+            "remote_game_server_port": ports.get("remote_game_server_port", ports.get("port", 0)),
             "desc": str(payload.get("desc") or ""),
-            "run_state": str(payload.get("run_state") or "ONLINE"),
+            "run_state": "UNKNOWN",
             "region": str(payload.get("region") or ""),
             "zone": str(payload.get("zone") or ""),
             "rack": str(payload.get("rack") or ""),
@@ -56,33 +77,18 @@ def ops_platform_agents_upsert():
             "updated_at": now,
             "transport": {"mode": "remote", "local_bus": {"enabled": False, "endpoint": "", "auth_mode": "token"}},
         }
-    if "port" in payload:
-        try:
-            port_val = int(payload.get("port") or 0)
-            if port_val < 0 or port_val > 65535:
-                return jsonify({"ok": False, "error": "OPS_AGENT_PORT_INVALID", "error_code": "OPS_AGENT_PORT_INVALID"}), 400
-            hit["port"] = port_val
-        except Exception:
-            return jsonify({"ok": False, "error": "OPS_AGENT_PORT_INVALID", "error_code": "OPS_AGENT_PORT_INVALID"}), 400
+    hit.update(ports)
     for k in ("host_name", "device_id", "project_id", "node_id", "region", "zone", "rack", "host_ip"):
         if k in payload:
             hit[k] = str(payload.get(k) or "")
-    if "remote_game_server_port" in payload:
-        try:
-            rgp = int(payload.get("remote_game_server_port") or 0)
-            if rgp < 0 or rgp > 65535:
-                return jsonify({"ok": False, "error": "OPS_AGENT_PORT_INVALID", "error_code": "OPS_AGENT_PORT_INVALID"}), 400
-            hit["remote_game_server_port"] = rgp
-        except Exception:
-            return jsonify({"ok": False, "error": "OPS_AGENT_PORT_INVALID", "error_code": "OPS_AGENT_PORT_INVALID"}), 400
     if "network" in payload and isinstance(payload.get("network"), dict):
         hit["network"] = payload.get("network")
-    for k in ("display_name", "desc", "run_state", "status"):
+    for k in ("display_name", "desc"):
         if k in payload:
             hit[k] = str(payload.get(k) or "")
     hit["updated_at"] = ops_helpers._now_iso()
     reg[agent_id] = ops_helpers._normalize_agent_descriptor_v2(hit)
-    ops_helpers._save_agent_registry_v2(reg)
+    save_agent_changes({agent_id: reg[agent_id]})
     log_audit("ops_platform_agents_upsert", f"agent_id={agent_id}")
     return jsonify({"ok": True, "agent": reg[agent_id]})
 
@@ -103,8 +109,16 @@ def ops_platform_agents_probe():
         port = 0
     if not host or port <= 0 or port > 65535:
         return jsonify({"ok": False, "error": "invalid_host_or_port", "message": "请提供有效的 IP 和端口"}), 400
+    record = ops_helpers._load_agent_registry_v2().get(agent_id)
+    if not record:
+        return jsonify(ok=False, error="agent_not_found", message="请先保存 Agent 再探测"), 404
+    if not owned_by(record, payload):
+        return _wrong_agent()
+    if host not in (record.get("host_ip"), record.get("host_name")) or port not in (
+            record.get("port"), record.get("remote_game_server_port")):
+        return jsonify(ok=False, error="probe_target_changed", message="请先保存探测地址再重试"), 409
     timeout_sec = 2.0
-    start = datetime.utcnow()
+    start = perf_counter()
     ok = False
     err = ""
     try:
@@ -112,33 +126,16 @@ def ops_platform_agents_probe():
             ok = True
     except Exception as ex:
         err = str(ex)
-    spent = max(0.0, (datetime.utcnow() - start).total_seconds() * 1000.0)
-    out = {
-            "ok": ok,
-            "host_name": host,
-            "port": port,
-            "rtt_ms": round(spent, 1),
-            "message": ("连通性正常" if ok else ("连通性失败: " + (err or "unknown"))),
-            "error": ("" if ok else err),
-        }
-    if agent_id:
-        reg = ops_helpers._load_agent_registry_v2()
-        hit = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
-        if hit:
-            hit["probe_status"] = "PASS" if ok else "FAIL"
-            hit["probe_at"] = ops_helpers._now_iso()
-            hit["probe_rtt_ms"] = round(spent, 1)
-            hit["updated_at"] = ops_helpers._now_iso()
-            reg[agent_id] = ops_helpers._normalize_agent_descriptor_v2(hit)
-            ops_helpers._save_agent_registry_v2(reg)
-            out["agent_id"] = agent_id
-            out["probe_status"] = hit["probe_status"]
-    return jsonify(
-        {
-            **out
-        }
-    )
-
+    rtt = round((perf_counter() - start) * 1000, 1)
+    hit = ops_helpers._load_agent_registry_v2().get(agent_id)
+    if not owned_by(hit, payload) or any(hit.get(k) != record.get(k) for k in (
+            "port", "remote_game_server_port", "host_name", "host_ip")):
+        return _wrong_agent()
+    now = ops_helpers._now_iso()
+    hit.update(probe_status="PASS" if ok else "FAIL", probe_at=now, probe_rtt_ms=rtt, updated_at=now)
+    save_agent_changes({agent_id: hit})
+    return jsonify(ok=ok, agent_id=agent_id, host_name=host, port=port, rtt_ms=rtt,
+                   probe_status=hit["probe_status"], error=err, message="连通性正常" if ok else "连通性失败 " + err)
 
 
 @bp.route("/api/ops-platform/agents/restart", methods=["POST"])
@@ -152,7 +149,11 @@ def ops_platform_agents_restart():
     if not agent_id:
         return jsonify({"ok": False, "error": "missing_agent_id"}), 400
 
-    detail = ops_helpers._build_agent_detail(project_id, agent_id)
+    env_key = ops_helpers._normalize_env_key(payload["env_key"])
+    record = ops_helpers._load_agent_registry_v2().get(agent_id)
+    if record and not owned_by(record, payload):
+        return _wrong_agent()
+    detail = ops_helpers._build_agent_detail(project_id, agent_id, env_key=env_key, include="core")
     if not detail:
         return jsonify({"ok": False, "error": "agent_not_found", "error_code": "OPS_AGENT_NOT_FOUND"}), 404
 
@@ -162,12 +163,16 @@ def ops_platform_agents_restart():
     if not dispatch_node_id:
         return jsonify({"ok": False, "error": "missing_dispatch_node_id", "error_code": "OPS_AGENT_DISPATCH_NODE_MISSING"}), 400
 
-    node = ops_helpers._resolve_ops_dispatch_node(project_id, dispatch_node_id)
+    node = ops_helpers._resolve_ops_dispatch_node(project_id, dispatch_node_id, env_key)
     if not node:
         return jsonify({"ok": False, "error": "dispatch_node_not_found", "error_code": "OPS_AGENT_DISPATCH_NODE_MISSING"}), 404
 
     primary_agent_id = str(agent.get("agent_id") or agent_id).strip()
+    if primary_agent_id != agent_id or node.get("id") != dispatch_node_id or not owned_by(node, payload):
+        return _wrong_agent()
     req = {
+        "project_id": project_id,
+        "env_key": env_key,
         "node_id": dispatch_node_id,
         "action_type": "restart",
         "target": primary_agent_id or dispatch_node_id,
@@ -179,6 +184,8 @@ def ops_platform_agents_restart():
         "agent_id": primary_agent_id,
         "payload": {
             "run_mode": "agent",
+            "project_id": project_id,
+            "env_key": env_key,
             "desired_role": "agent",
             "desired_agent_id": primary_agent_id,
             "desired_service_id": "",
@@ -221,7 +228,8 @@ def ops_platform_agents_probe_all():
         return jsonify({"ok": False, "error": "forbidden"}), 403
     payload = request.get_json(silent=True) or {}
     project_id = str(payload.get("project_id") or "").strip()
-    rows = ops_helpers._agents_v2_for_project(project_id)
+    rows = [row for row in ops_helpers._agents_v2_for_project(project_id, payload["env_key"])
+            if owned_by(row, payload)]
     probe_results = ops_helpers._probe_agents_batch(rows, timeout=2.0)
     reg = ops_helpers._load_agent_registry_v2()
     out: List[Dict[str, Any]] = []
@@ -237,6 +245,8 @@ def ops_platform_agents_probe_all():
         err = str(pr.get("error") or "")
         method = str(pr.get("probe_method") or "tcp")
         hit = reg.get(aid) if isinstance(reg.get(aid), dict) else None
+        if not owned_by(hit, payload):
+            return _wrong_agent()
         if hit:
             hit["probe_status"] = "PASS" if ok else "FAIL"
             hit["probe_at"] = str(pr.get("probe_at") or ops_helpers._now_iso())
@@ -262,7 +272,7 @@ def ops_platform_agents_probe_all():
             "message": msg,
             "probe_method": method,
         })
-    ops_helpers._save_agent_registry_v2(reg)
+    save_agent_changes({row["agent_id"]: reg[row["agent_id"]] for row in out})
     return jsonify({"ok": True, "project_id": project_id, "pass_count": pass_count, "fail_count": fail_count, "results": out})
 
 
@@ -275,7 +285,8 @@ def ops_platform_agents_probe_repair():
     payload = request.get_json(silent=True) or {}
     project_id = str(payload.get("project_id") or "").strip()
     default_host = str(payload.get("default_host") or "127.0.0.1").strip() or "127.0.0.1"
-    rows = ops_helpers._agents_v2_for_project(project_id)
+    rows = [row for row in ops_helpers._agents_v2_for_project(project_id, payload["env_key"])
+            if owned_by(row, payload)]
     reg = ops_helpers._load_agent_registry_v2()
     out: List[Dict[str, Any]] = []
     fixed = 0
@@ -284,7 +295,7 @@ def ops_platform_agents_probe_repair():
     for item in rows:
         aid = str(item.get("agent_id") or "")
         hit = reg.get(aid) if isinstance(reg.get(aid), dict) else None
-        if not hit:
+        if not owned_by(hit, payload):
             continue
         host = str(hit.get("host_name") or "").strip()
         if not host or host == "0.0.0.0":
@@ -301,14 +312,14 @@ def ops_platform_agents_probe_repair():
         msg = ""
         rtt_ms = 0.0
         if host and port > 0:
-            start = datetime.utcnow()
+            start = perf_counter()
             try:
                 with socket.create_connection((host, port), timeout=2.0):
                     ok = True
             except Exception as ex:
                 ok = False
                 msg = str(ex)
-            rtt_ms = max(0.0, (datetime.utcnow() - start).total_seconds() * 1000.0)
+            rtt_ms = (perf_counter() - start) * 1000
         else:
             msg = "缺少 host/port"
         hit["probe_status"] = "PASS" if ok else "FAIL"
@@ -328,7 +339,7 @@ def ops_platform_agents_probe_repair():
             "rtt_ms": round(rtt_ms, 1),
             "message": ("连通性正常" if ok else ("连通性失败: " + (msg or "unknown"))),
         })
-    ops_helpers._save_agent_registry_v2(reg)
+    save_agent_changes({row["agent_id"]: reg[row["agent_id"]] for row in out})
     return jsonify({"ok": True, "project_id": project_id, "fixed_count": fixed, "pass_count": pass_count, "fail_count": fail_count, "results": out})
 
 
@@ -352,8 +363,8 @@ def ops_platform_agents_cleanup_expired():
     ttl_sec = int(ttl_hours * 3600)
 
     reg = ops_helpers._load_agent_registry_v2()
-    now_ts = datetime.utcnow().timestamp()
-    deleted_agent_ids: List[str] = []
+    now_ts = datetime.now(timezone.utc).timestamp()
+    expired = {}
     kept = 0
 
     for agent_id, row in list(reg.items()):
@@ -362,59 +373,43 @@ def ops_platform_agents_cleanup_expired():
         aid = str(agent_id or "").strip()
         if not aid:
             continue
-        row_project = str(row.get("project_id") or "").strip()
-        if project_id and row_project and row_project != project_id:
-            kept += 1
+        if not owned_by(row, payload):
             continue
         last_seen_raw = str(row.get("last_seen") or "").strip()
-        if not last_seen_raw:
-            # 无心跳时间的老残留直接清理
-            reg.pop(aid, None)
-            deleted_agent_ids.append(aid)
-            continue
         try:
-            last_seen_ts = datetime.fromisoformat(last_seen_raw.replace("Z", "")).timestamp()
-        except Exception:
-            reg.pop(aid, None)
-            deleted_agent_ids.append(aid)
+            stamp = datetime.fromisoformat(last_seen_raw.replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            last_seen_ts = stamp.timestamp()
+        except (ValueError, OverflowError, OSError):
+            kept += 1
             continue
         age = max(0, int(now_ts - last_seen_ts))
         if age > ttl_sec:
-            reg.pop(aid, None)
-            deleted_agent_ids.append(aid)
+            expired[aid] = row
         else:
             kept += 1
 
+    deleted_agent_ids = delete_agent_snapshots(expired)
+    kept += len(expired) - len(deleted_agent_ids)
     bindings = ops_helpers._load_node_agent_bindings()
     service_bindings = ops_helpers._load_node_service_bindings()
     removed_bindings = 0
     removed_service_bindings = 0
     if deleted_agent_ids:
-        deleted_set = set(deleted_agent_ids)
-        for node_id, aid in list(bindings.items()):
-            if str(aid or "").strip() in deleted_set:
-                bindings.pop(node_id, None)
-                removed_bindings += 1
-        services = ops_helpers._services_for_project(project_id)
-        service_agent_map = {
-            str(s.get("service_id") or "").strip(): str(s.get("agent_id") or "").strip()
-            for s in services
-            if isinstance(s, dict) and str(s.get("service_id") or "").strip()
-        }
-        for node_id, sid in list(service_bindings.items()):
-            sid_text = str(sid or "").strip()
-            if not sid_text:
-                continue
-            if service_agent_map.get(sid_text, "") in deleted_set:
-                service_bindings.pop(node_id, None)
+        for key in binding_keys(bindings, set(deleted_agent_ids), payload):
+            bindings.pop(key)
+            removed_bindings += 1
+            if key in service_bindings:
+                service_bindings.pop(key)
                 removed_service_bindings += 1
-
-    ops_helpers._save_agent_registry_v2(reg)
-    ops_helpers._save_node_agent_bindings(bindings)
-    ops_helpers._save_node_service_bindings(service_bindings)
+        if removed_bindings:
+            ops_helpers._save_node_agent_bindings(bindings)
+        if removed_service_bindings:
+            ops_helpers._save_node_service_bindings(service_bindings)
     log_audit(
         "ops_platform_agents_cleanup_expired",
-        f"project={project_id or '-'}; ttl_hours={ttl_hours}; deleted={len(deleted_agent_ids)}; unbound={removed_bindings}; unbound_service={removed_service_bindings}",
+        f"project={project_id}; env={payload['env_key']}; ttl_hours={ttl_hours}; deleted={len(deleted_agent_ids)}; unbound={removed_bindings}; unbound_service={removed_service_bindings}",
     )
     return jsonify(
         {

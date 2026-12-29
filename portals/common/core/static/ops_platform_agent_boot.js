@@ -83,7 +83,7 @@
     }
     state.loading = true;
     try {
-      const response = await window.OpsApi.agentDetail(state.projectId, state.agentId, { include: include, live: live });
+      const response = await window.OpsApi.agentDetail(state.projectId, state.agentId, { env_key: state.envKey, include: include, live: live });
       if (response && (response.error_code === "OPS_AUTH_REQUIRED" || response.error === "auth_redirect")) {
         window.location.href = "/login";
         return;
@@ -136,7 +136,7 @@
     });
 
     document.getElementById("detailOpenControl").onclick = function () {
-      window.location.href = "/admin/projects/" + encodeURIComponent(state.projectId) + "/agents";
+      window.location.href = "/admin/projects/" + encodeURIComponent(state.projectId) + "/agents?env_key=" + encodeURIComponent(state.envKey);
     };
     document.getElementById("detailEditBtn").onclick = openAgentEdit;
     document.getElementById("detailRestartBtn").onclick = restartAgent;

@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="/static/ops_platform_agent_console.css?v=20261124-ui-fix">
-<div class="agent-screen agent-screen--detail agent-screen--embedded" data-project-id="{{ project_id }}" data-agent-id="{{ agent_id }}">
+<div class="agent-screen agent-screen--detail agent-screen--embedded" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-agent-id="{{ agent_id }}">
   <section class="agent-shell-main agent-shell-main--detail">
     <header class="agent-detail-topbar">
       <div class="agent-detail-topbar-fill"></div>
@@ -12,7 +12,7 @@
       </div>
     </header>
 
-    <main class="agent-detail-page" data-project-id="{{ project_id }}" data-agent-id="{{ agent_id }}">
+    <main class="agent-detail-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-agent-id="{{ agent_id }}">
       <div class="agent-detail-breadcrumb">
         <span>Agent 管理</span>
         <span>/</span>
@@ -85,12 +85,7 @@
             <label><span>Agent 端口</span><input id="detailEditPort" type="number" min="1" max="65535"></label>
             <label>
               <span>运行状态</span>
-              <select id="detailEditRunState">
-                <option value="">保持不变</option>
-                <option value="ONLINE">ONLINE</option>
-                <option value="DEGRADED">DEGRADED</option>
-                <option value="OFFLINE">OFFLINE</option>
-              </select>
+              <input id="detailEditRunState" readonly value="等待心跳" />
             </label>
             <label class="agent-form-grid-wide"><span>备注</span><textarea id="detailEditDesc" rows="3"></textarea></label>
           </div>
@@ -176,14 +171,14 @@
     </main>
   </section>
 </div>
-<script src="/static/ops_platform_api.js?v=20260609-unified-v1"></script>
+<script src="/static/ops_platform_api.js?v=20261229-scope-1"></script>
 <script src="/static/ops_platform_agent_charts.js?v=20261124-p402"></script>
 <script src="/static/ops_platform_agent_tables.js?v=20261124-p402"></script>
 <script src="/static/ops_platform_agent_status.js?v=20261124-p402"></script>
 <script src="/static/ops_platform_agent_metrics.js?v=20261124-p402"></script>
 <script src="/static/ops_platform_agent_services.js?v=20261124-p402"></script>
 <script src="/static/ops_platform_agent_panels.js?v=20261124-ui-fix"></script>
-<script src="/static/ops_platform_agent_logs.js?v=20261124-p402"></script>
-<script src="/static/ops_platform_agent_actions.js?v=20261124-p402"></script>
-<script src="/static/ops_platform_agent_boot.js?v=20261124-p402"></script>
-<script src="/static/ops_platform_agent_detail.js?v=20261124-p402"></script>
+<script src="/static/ops_platform_agent_logs.js?v=20261229-scope-1"></script>
+<script src="/static/ops_platform_agent_actions.js?v=20261229-scope-1"></script>
+<script src="/static/ops_platform_agent_boot.js?v=20261229-scope-1"></script>
+<script src="/static/ops_platform_agent_detail.js?v=20261229-scope-1"></script>

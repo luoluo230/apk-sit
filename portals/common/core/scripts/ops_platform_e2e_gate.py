@@ -73,6 +73,7 @@ def main() -> int:
             json={
                 "agent_id": "closure-gate-agent",
                 "display_name": "Closure Gate Agent",
+                "env_key": "development",
                 "project_id": project_id,
                 "create_if_missing": True,
             },

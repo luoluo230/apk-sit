@@ -29,7 +29,7 @@
     nodes.editHostIp.value = String(agent.host_ip || agent.host_name || "");
     nodes.editDisplayName.value = String(agent.display_name || agent.device_id || "");
     nodes.editPort.value = String(agent.remote_game_server_port || agent.port || "");
-    nodes.editRunState.value = "";
+    nodes.editRunState.value = String(agent.status || "等待心跳");
     nodes.editDesc.value = String(agent.desc || "");
   }
 
@@ -86,13 +86,13 @@
     const payload = {
       agent_id: String(nodes.editAgentId.value || "").trim(),
       project_id: state.projectId,
+      env_key: state.envKey,
       device_id: String(nodes.editDeviceId.value || "").trim(),
       host_name: String(nodes.editHostIp.value || "").trim(),
       host_ip: String(nodes.editHostIp.value || "").trim(),
       display_name: String(nodes.editDisplayName.value || "").trim(),
       port: Number(nodes.editPort.value || 0),
       remote_game_server_port: Number(nodes.editPort.value || 0),
-      run_state: String(nodes.editRunState.value || "").trim(),
       desc: String(nodes.editDesc.value || "").trim(),
     };
     const response = await window.OpsApi.upsertAgent(payload);
@@ -112,13 +112,14 @@
     }
     const response = await window.OpsApi.probeAgent({
       project_id: state.projectId,
+      env_key: state.envKey,
       agent_id: String(agent.agent_id || state.agentId),
       host_name: host,
       ip: host,
       port: port,
     });
     if (!ensureOk(response, "探测失败")) return;
-    flash("探测请求已提交", "success");
+    flash("连通性正常，耗时 " + response.rtt_ms + " ms", "success");
     await load();
   }
 
@@ -131,6 +132,7 @@
     openConfirm("重启 Agent", "确认仅重启当前 Agent 进程，并在远端拉起 Agent 控制台窗口吗？", async function () {
       const response = await window.OpsApi.restartAgent({
         project_id: state.projectId,
+        env_key: state.envKey,
         agent_id: agentId,
         launch_visible_console: true,
       });
@@ -147,6 +149,7 @@
     const remotePort = nodes.serviceAdvancedPortToggle.checked ? Number(nodes.serviceRemotePort.value || 0) : servicePort;
     const payload = {
       project_id: state.projectId,
+      env_key: state.envKey,
       agent_id: state.serviceFormAgentId || primaryMemberAgentId(),
       service_id: String(nodes.serviceId.value || "").trim(),
       display_name: String(nodes.serviceDisplayName.value || "").trim(),
@@ -183,6 +186,7 @@
     const serviceId = String(service.service_id || "");
     const response = await window.OpsApi.serviceAction({
       project_id: state.projectId,
+      env_key: state.envKey,
       service_id: serviceId,
       agent_id: String(service.agent_id || primaryMemberAgentId()),
       node_id: String(service.node_id || serviceId || ""),
@@ -298,6 +302,7 @@
         const service = services[index];
         const response = await window.OpsApi.postJSON("/api/ops-platform/services/delete", {
           project_id: state.projectId,
+          env_key: state.envKey,
           agent_id: String(service.agent_id || primaryMemberAgentId()),
           service_id: String(service.service_id || ""),
         });

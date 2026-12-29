@@ -131,6 +131,7 @@ def _service_dict_from_agent_member(item: Dict[str, Any]) -> Dict[str, Any]:
         "agent_id": CANONICAL_LOCAL_AGENT_ID,
         "device_id": CANONICAL_LOCAL_DEVICE_ID,
         "project_id": str(item.get("project_id") or ""),
+        "env_key": _normalize_env_key(item.get("env_key") or item.get("env")),
         "display_name": str(item.get("display_name") or sid),
         "service_type": str(item.get("role") or item.get("category") or ""),
         "service_port": int(item.get("port") or item.get("remote_game_server_port") or 0),
@@ -157,6 +158,11 @@ def _ensure_canonical_local_agent(
     now = _now_iso()
     hit = reg.get(CANONICAL_LOCAL_AGENT_ID) if isinstance(reg.get(CANONICAL_LOCAL_AGENT_ID), dict) else {}
     if not pid or hit.get("project_id") not in (None, "", pid):
+        return ""
+    environments = {_normalize_env_key(svc.get("env_key") or svc.get("env"))
+                    for svc in services if isinstance(svc, dict) and (svc.get("env_key") or svc.get("env"))}
+    env = next(iter(environments), _normalize_env_key(hit.get("env_key")))
+    if len(environments) > 1 or (hit and _normalize_env_key(hit.get("env_key") or hit.get("env")) != env):
         return ""
     merged_services: Dict[str, Dict[str, Any]] = {}
     for svc in services or []:
@@ -189,14 +195,15 @@ def _ensure_canonical_local_agent(
             "host_ip": host,
             "probe_host": host,
             "project_id": pid,
-            "status": str(hit.get("status") or "ONLINE"),
+            "env_key": env,
+            "status": str(hit.get("status") or "UNKNOWN"),
             "version": str(hit.get("version") or "canonical-local-v1"),
-            "last_seen": str(hit.get("last_seen") or now),
+            "last_seen": str(hit.get("last_seen") or ""),
             "display_name": "本地 GameServer Agent",
             "port": int(ops_port or 5504),
             "remote_game_server_port": int(ops_port or 5504),
             "desc": "单 Agent 管理本机全部拓扑服务节点",
-            "run_state": str(hit.get("run_state") or "RUNNING"),
+            "run_state": str(hit.get("run_state") or "UNKNOWN"),
             "probe_status": str(hit.get("probe_status") or ""),
             "probe_at": str(hit.get("probe_at") or ""),
             "probe_rtt_ms": float(hit.get("probe_rtt_ms") or 0.0),
@@ -216,7 +223,6 @@ def _ensure_canonical_local_agent(
     payload.pop("stale_reason", None)
     payload.pop("superseded_by", None)
     reg[CANONICAL_LOCAL_AGENT_ID] = payload
-    _append_realtime_agent_sample(reg[CANONICAL_LOCAL_AGENT_ID])
     _save_agent_registry_v2(reg)
     return CANONICAL_LOCAL_AGENT_ID
 
@@ -226,6 +232,8 @@ def _consolidate_runtime_agents_to_canonical(project_id: str) -> Dict[str, Any]:
     if not pid or not _project_uses_runtime_topology(pid):
         return {"ok": False, "skipped": True}
     reg = _load_agent_registry_v2()
+    canonical = reg.get(CANONICAL_LOCAL_AGENT_ID) or {}
+    env = _normalize_env_key(canonical.get("env_key") or canonical.get("env"))
     services_map: Dict[str, Dict[str, Any]] = {}
     host = "127.0.0.1"
     ops_port = 5504
@@ -233,7 +241,7 @@ def _consolidate_runtime_agents_to_canonical(project_id: str) -> Dict[str, Any]:
     for aid, item in reg.items():
         if not isinstance(item, dict) or item.get("stale"):
             continue
-        if str(item.get("project_id") or "") not in ("", pid):
+        if item.get("project_id") != pid or _normalize_env_key(item.get("env_key") or item.get("env")) != env:
             continue
         if aid == CANONICAL_LOCAL_AGENT_ID:
             for svc in item.get("services") if isinstance(item.get("services"), list) else []:
@@ -259,7 +267,7 @@ def _consolidate_runtime_agents_to_canonical(project_id: str) -> Dict[str, Any]:
     for aid, item in reg.items():
         if not isinstance(item, dict) or aid == CANONICAL_LOCAL_AGENT_ID:
             continue
-        if str(item.get("project_id") or "") not in ("", pid):
+        if item.get("project_id") != pid or _normalize_env_key(item.get("env_key") or item.get("env")) != env:
             continue
         nid = str(item.get("node_id") or "").strip()
         if nid and nid in services_map:
@@ -271,7 +279,7 @@ def _consolidate_runtime_agents_to_canonical(project_id: str) -> Dict[str, Any]:
     _save_agent_registry_v2(reg)
     return {"ok": True, "agent_id": CANONICAL_LOCAL_AGENT_ID, "services": len(services_map), "stale": stale_count}
 
-def _upsert_agents_from_topology(project_id: str, nodes: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _upsert_agents_from_topology(project_id: str, nodes: List[Dict[str, Any]], env_key: str = "") -> Dict[str, Any]:
     """拓扑保存后同步到 canonical local agent 的 services 列表。"""
     pid = str(project_id or "").strip()
     if not pid:
@@ -284,11 +292,14 @@ def _upsert_agents_from_topology(project_id: str, nodes: List[Dict[str, Any]]) -
         node_id = str(node.get("server_id") or node.get("id") or "").strip()
         if not node_id:
             continue
-        services.append(_service_dict_from_topology_node(pid, node, now))
+        service = _service_dict_from_topology_node(pid, node, now)
+        if env_key:
+            service["env_key"] = _normalize_env_key(env_key)
+        services.append(service)
     if _project_uses_runtime_topology(pid):
-        stat = _consolidate_runtime_agents_to_canonical(pid)
         if services and not _ensure_canonical_local_agent(pid, services):
             return {"updated": 0, "added": 0, "error": "local_agent_project_mismatch"}
+        stat = _consolidate_runtime_agents_to_canonical(pid)
         return {"updated": len(services), "added": 0, "active": len(services), "canonical": stat}
     reg = _load_agent_registry_v2()
     added = 0
@@ -315,6 +326,9 @@ def _upsert_agents_from_topology(project_id: str, nodes: List[Dict[str, Any]]) -
             }
         )
         if hit:
+            if (hit.get("project_id") != pid or _normalize_env_key(hit.get("env_key") or hit.get("env")) != payload["env_key"]
+                    or hit.get("registration_origin") != "topology.save"):
+                continue
             hit.update({k: v for k, v in payload.items() if k not in ("agent_id",)})
             hit.pop("stale", None)
             updated += 1

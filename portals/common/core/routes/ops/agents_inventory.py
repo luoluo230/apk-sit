@@ -159,7 +159,7 @@ def ops_platform_agents_list():
                 obj["effective_status"] = "OFFLINE"
             else:
                 obj["effective_status"] = base_status
-            obj["probe_status"] = str(obj.get("probe_status") or ("PASS" if base_status in ("ONLINE", "RUNNING", "READY") else "FAIL")).upper()
+            obj["probe_status"] = str(obj.get("probe_status") or "").upper()
             obj["probe_source"] = "registry-fallback"
         if status and str(obj.get("effective_status") or "").upper() != status:
             continue
@@ -228,7 +228,7 @@ def ops_platform_agents_devices():
         return jsonify({"ok": False, "error": "forbidden"}), 403
     ops_helpers._ensure_probe_bg_started()
     project_id = str(request.args.get("project_id") or "").strip()
-    rows = ops_helpers._agents_v2_for_project(project_id)
+    rows = ops_helpers._agents_v2_for_project(project_id, request.args.get("env_key", ""))
     rows = [r for r in rows if not r.get("stale")]
     # 走缓存
     with ops_helpers._probe_cache_lock:

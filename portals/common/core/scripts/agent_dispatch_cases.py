@@ -66,6 +66,11 @@ def check_dispatch(page, base):
             agent = agents[f"agent-qa-{n}"]
             assert agent["project_id"] == project and agent["env_key"] == env
             assert any(s["service_id"] == "same-service" for s in agent["services"])
+        for project, env in (("alpha", "testing"), ("beta", "testing"), ("alpha", "development")):
+            scoped = page.request.get(root + "agent/jobs", params=dict(project_id=project, env_key=env)).json()
+            assert any(j["job_id"] == job_id for j in scoped["jobs"]) == ((project, env) == ids[0])
+            assert {a["agent_id"] for a in scoped["agents"] if a["agent_id"].startswith("agent-qa-")} == {
+                f"agent-qa-{i}" for i, owner in enumerate(ids) if owner == (project, env)}
         second = dict(data, ticket_id="qa-node-only", payload={"desired_service_id": "same-service"})
         pending = page.evaluate("""async payload => await PortalUI.request('/api/ops-platform/actions/execute', {
             method: 'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)})""", second)

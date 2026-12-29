@@ -61,6 +61,7 @@ class TopologyRegistryTests(unittest.TestCase):
              patch.object(registry, "_load_agent_registry_v2", return_value=rows), \
              patch.object(registry, "_save_agent_registry_v2") as save:
             self.assertFalse(agents._ensure_canonical_local_agent("foreign", [svc]))
+            self.assertFalse(agents._ensure_canonical_local_agent("owner", [dict(svc, env_key="testing")]))
             registry._update_canonical_service_runtime("gateway", project_id="foreign", status="RUNNING")
             self.assertEqual(svc["status"], "STOPPED")
             save.assert_not_called()

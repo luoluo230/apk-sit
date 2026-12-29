@@ -244,7 +244,7 @@
 
   async function loadAgentRegistryAndQueue(){
     const status=String($('qStatus').value||'').trim();
-    const d=await OpsApi.agentJobs('',status,120);
+    const d=await OpsApi.agentJobs('',status,120,state.projectId,state.envKey);
     const jobs=Array.isArray(d.jobs)?d.jobs:[];
     const agents=(d.agents && typeof d.agents==='object')?d.agents:{};
     const regWrap=$('agentRegistryWrap');

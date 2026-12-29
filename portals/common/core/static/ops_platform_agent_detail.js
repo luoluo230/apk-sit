@@ -6,6 +6,7 @@
 
   const state = {
     projectId: String(root.dataset.projectId || ""),
+    envKey: String(root.dataset.envKey || "production"),
     agentId: String(root.dataset.agentId || ""),
     activeTab: urlParams.get("tab") || "overview",
     focusServiceKey: String(urlParams.get("node_id") || urlParams.get("service_id") || "").trim(),
@@ -318,7 +319,7 @@
     if (!extra || state.loadedSections.has(tab) || state.tabLoading) return;
     state.tabLoading = true;
     try {
-      const response = await window.OpsApi.agentDetail(state.projectId, state.agentId, { include: "core," + extra });
+      const response = await window.OpsApi.agentDetail(state.projectId, state.agentId, { env_key: state.envKey, include: "core," + extra });
       if (response && response.ok) {
         mergeDetailResponse(response, "core," + extra);
         state.loadedSections.add(tab);

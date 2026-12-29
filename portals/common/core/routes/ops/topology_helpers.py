@@ -26,12 +26,22 @@ def check_topology_access():
         "/api/ops-platform/topology", "/api/ops-platform/runtime/active", "/api/ops-platform/runtime/flow-control",
         "/api/ops-platform/agents", "/api/ops-platform/agents/stream", "/api/ops-platform/cluster/sync",
         "/api/ops-platform/node/add-from-preset",
+        "/api/ops-platform/agent/detail", "/api/ops-platform/agent/jobs", "/api/ops-platform/agent/audit",
+        "/api/ops-platform/agents/devices", "/api/ops-platform/agents/upsert", "/api/ops-platform/agents/probe",
+        "/api/ops-platform/agents/restart", "/api/ops-platform/agents/probe-all",
+        "/api/ops-platform/agents/probe-repair", "/api/ops-platform/agents/cleanup-expired",
+        "/api/ops-platform/services/upsert", "/api/ops-platform/services/delete",
+        "/api/ops-platform/services/action", "/api/ops-platform/services/logs",
         "/api/ops-platform/services", "/api/ops-platform/overview",
         "/api/ops-platform/flow-smoke", "/api/ops-platform/stress-test", "/api/ops-platform/actions/execute",
         "/api/ops-platform/actions/validate", "/api/ops-platform/actions/approval",
     }:
         data = request.args if request.method in ("GET", "HEAD") else request.get_json(silent=True)
         project_id = data.get("project_id") if isinstance(data, dict) else None
+        if request.method == "POST" and path.startswith(("/api/ops-platform/agents/", "/api/ops-platform/services/")):
+            env = data.get("env_key") if isinstance(data, dict) else None
+            if not all(isinstance(x, str) and x.strip() and x == x.strip() for x in (project_id, env)):
+                return jsonify(ok=False, error="scope_required", message="请选择项目和环境"), 400
     else:
         return
     if is_super_admin_or_admin():

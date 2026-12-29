@@ -86,6 +86,43 @@ def _save_agent_registry_v2(data: Dict[str, Any]) -> None:
     _save_json_config(OPS_AGENT_REGISTRY_V2_KEY, data if isinstance(data, dict) else {}, description="Ops Agent registry v2")
 
 
+def save_agent_changes(changes):
+    """Persist touched rows without rewriting other workers' heartbeats."""
+    if not changes:
+        return
+    if _use_sqlite():
+        _sqlite_save_agent_registry_v2(changes)
+    else:
+        current = _load_agent_registry_v2()
+        current.update(changes)
+        _save_agent_registry_v2(current)
+
+
+def delete_agent_snapshots(records):
+    """Delete only expired records that have not changed since the TTL check."""
+    removed = []
+    if not records:
+        return removed
+    if _use_sqlite():
+        from models.db import get_cursor
+
+        with get_cursor() as cur:
+            for aid, row in records.items():
+                cur.execute("DELETE FROM ops_agents WHERE agent_id=? AND project_id=? AND updated_at=?",
+                            (aid, row["project_id"], row["updated_at"]))
+                if cur.rowcount == 1:
+                    removed.append(aid)
+    else:
+        current = _load_agent_registry_v2()
+        for aid, row in records.items():
+            if current.get(aid) == row:
+                current.pop(aid)
+                removed.append(aid)
+        if removed:
+            _save_agent_registry_v2(current)
+    return removed
+
+
 # ── Node bindings ────────────────────────────────────────────────────
 
 def _load_node_agent_bindings() -> Dict[str, Any]:

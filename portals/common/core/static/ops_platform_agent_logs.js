@@ -93,7 +93,9 @@
     const useSessionFilter = !!(viewer.currentSession || viewer.hideLifecycle);
     const response = await window.OpsApi.serviceLogs({
       project_id: state.projectId,
+      env_key: state.envKey,
       service_id: viewer.serviceId,
+      agent_id: viewer.agentId,
       level: viewer.level,
       q: viewer.query,
       tail: incremental && !useSessionFilter ? 200 : 800,
@@ -146,6 +148,7 @@
     state.logViewer.mode = "logs";
     const toolbar = document.querySelector(".agent-log-toolbar");
     if (toolbar) toolbar.classList.remove("is-hidden");
+    state.logViewer.agentId = String(service.agent_id || state.agentId);
     state.logViewer.serviceId = String(service.service_id || "");
     state.logViewer.serviceName = String(service.display_name || service.service_id || "");
     state.logViewer.level = nodes.logLevel ? String(nodes.logLevel.value || "all") : "all";

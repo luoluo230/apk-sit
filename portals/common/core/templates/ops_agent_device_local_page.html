@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="/static/ops_platform.css?v=20260609-unified-v1">
-<section class="ops-page" data-project-id="{{ project_id }}" data-device-id="{{ device_id }}">
+<section class="ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-device-id="{{ device_id }}">
   <div class="top">
     <div>
       <div class="title title-row"><span class="ops-ico ico-title ico-agent">D</span>设备 Agent 组</div>
@@ -22,12 +22,13 @@
     <div class="bd"><div id="deviceAgentList"></div></div>
   </div>
 </section>
-<script src="/static/ops_platform_api.js?v=20260609-unified-v1"></script>
+<script src="/static/ops_platform_api.js?v=20261229-scope-1"></script>
 <script>
 (function(){
   const $ = (id)=>document.getElementById(id);
   const root = document.querySelector('.ops-page');
   const state = {
+    envKey: root.dataset.envKey || 'production',
     projectId: (root && root.dataset && root.dataset.projectId) || '',
     deviceId: (root && root.dataset && root.dataset.deviceId) || ''
   };
@@ -44,7 +45,7 @@
     const did = String(($('deviceIdInput') && $('deviceIdInput').value) || state.deviceId || '').trim();
     if(!did){ $('deviceAgentList').innerHTML = '<div class="card"><div class="d">请输入设备编号后刷新设备组。</div></div>'; return; }
     state.deviceId = did;
-    const res = await OpsApi.agentDevices(state.projectId);
+    const res = await OpsApi.agentDevices(state.projectId, state.envKey);
     if(!res.ok){ $('deviceAgentList').innerHTML = '<div class="card"><div class="d">加载失败：'+esc(res.message || res.error)+'</div></div>'; return; }
     const groups = Array.isArray(res.devices) ? res.devices : [];
     const group = groups.find(g => String(g.device_id||'') === did);
@@ -73,6 +74,7 @@
         const d = await OpsApi.upsertAgent({
           agent_id: aid,
           project_id: state.projectId,
+          env_key: state.envKey,
           device_id: state.deviceId,
           display_name: pick('display_name'),
           port: pick('port'),
