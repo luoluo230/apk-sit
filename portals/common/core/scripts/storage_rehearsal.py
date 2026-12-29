@@ -67,7 +67,7 @@ def cluster(root, binaries):
     run(ctl, "-D", data, "-l", root / "postgres.log", "-o", options, "-w", "start")
     try:
         env = dict(os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="p7", PGPASSWORD=password)
-        for name in ("source_db", "restored_db"):
+        for name in ("source_db", "restored_db", "legacy_rehearsal_db"):
             run(binaries / "createdb", name, env=env)
         yield f"postgresql://p7:{password}@127.0.0.1:{port}/", env
     finally:
@@ -123,7 +123,8 @@ def rehearse(root, binaries):
         if key.startswith("PG"):
             os.environ.pop(key)
     os.environ.update(DATABASE_URL="sqlite://", USE_SQLITE="true", P7_TEST_POSTGRES="0")
-    suite = [sys.executable, "-X", "utf8", "-m", "pytest", "tests/test_project_storage_contract.py", "-q"]
+    suite = [sys.executable, "-X", "utf8", "-m", "pytest", "tests/test_project_storage_contract.py",
+             "tests/test_schema_parity.py", "-q", "--tb=short"]
     run(*suite)
     source = prepare_sqlite(root)
     with cluster(root, binaries) as (prefix, env):
@@ -138,7 +139,9 @@ def rehearse(root, binaries):
         run(binaries / "pg_restore", "--exit-on-error", "-d", "restored_db", dump, env=env)
         check_postgres(prefix + "restored_db")
         pg_test = dict(env, DATABASE_URL=prefix + "restored_db", USE_SQLITE="false", P7_TEST_POSTGRES="1")
-        run(*suite, env=pg_test)
+        run(*(arg for arg in suite if arg != "tests/test_schema_parity.py"), env=pg_test)
+        run(*(arg for arg in suite if arg != "tests/test_project_storage_contract.py"),
+            env=dict(pg_test, P7_LEGACY_REHEARSAL="1", DATABASE_URL=prefix + "legacy_rehearsal_db"))
         run(sys.executable, "-X", "utf8", "scripts/portal_pg_workers.py", env=pg_test)
         from models import db_postgres
         db_postgres.reset_db_connection(close_all=True)

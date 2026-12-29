@@ -2,11 +2,22 @@
 
 
 def apply(conn, _migration_applied, _mark_migration):
+    _services(conn, _migration_applied, _mark_migration)
+    _gifts(conn, _migration_applied, _mark_migration)
+    _identity(conn, _migration_applied, _mark_migration)
+    _rooms(conn, _migration_applied, _mark_migration)
+    _arena(conn, _migration_applied, _mark_migration)
+
+
+def _services(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_services_v1"):
         from models.baas_migrations import BAAS_SERVICES_V1_SQL
 
         conn.executescript(BAAS_SERVICES_V1_SQL)
         _mark_migration(conn, "baas_services_v1")
+
+
+def _gifts(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_gm_v1"):
         conn.executescript(
             """
@@ -104,6 +115,9 @@ def apply(conn, _migration_applied, _mark_migration):
                 """
             )
         _mark_migration(conn, "baas_gift_redemptions_v3")
+
+
+def _identity(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_services_v2"):
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_services)").fetchall()}
         if "description" not in cols:
@@ -122,6 +136,9 @@ def apply(conn, _migration_applied, _mark_migration):
         conn.executescript(BAAS_PLAYER_IDENTITY_ALIASES_V1_SQL)
         backfill_guest_installation_aliases(conn)
         _mark_migration(conn, "baas_player_identity_aliases_v1")
+
+
+def _rooms(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_rooms_v1"):
         conn.executescript(
             """
@@ -147,6 +164,9 @@ def apply(conn, _migration_applied, _mark_migration):
             """
         )
         _mark_migration(conn, "baas_rooms_v1")
+
+
+def _arena(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_pve_arena_v1"):
         conn.executescript(
             """

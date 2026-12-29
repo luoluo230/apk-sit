@@ -2,6 +2,15 @@
 
 
 def apply(conn, _migration_applied, _mark_migration):
+    _afk(conn, _migration_applied, _mark_migration)
+    _phase_two(conn, _migration_applied, _mark_migration)
+    _growth(conn, _migration_applied, _mark_migration)
+    _realms(conn, _migration_applied, _mark_migration)
+    _operations(conn, _migration_applied, _mark_migration)
+    _leaderboard(conn, _migration_applied, _mark_migration)
+
+
+def _afk(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_afk_pack_v1"):
         conn.executescript(
             """
@@ -67,6 +76,9 @@ def apply(conn, _migration_applied, _mark_migration):
             """
         )
         _mark_migration(conn, "baas_afk_pack_v1")
+
+
+def _phase_two(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_phase2_v1"):
         conn.executescript(
             """
@@ -107,6 +119,9 @@ def apply(conn, _migration_applied, _mark_migration):
             """
         )
         _mark_migration(conn, "baas_phase2_v1")
+
+
+def _growth(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_afk_growth_v1"):
         hero_cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_player_heroes)").fetchall()}
         if hero_cols and "star" not in hero_cols:
@@ -150,17 +165,20 @@ def apply(conn, _migration_applied, _mark_migration):
         )
         _mark_migration(conn, "baas_afk_growth_v1")
     if not _migration_applied(conn, "baas_afk_relic_v1"):
-        from models.baas_migrations import BAAS_AFK_RELIC_V1_SQL
+        from models.baas_gameplay_schema import BAAS_AFK_RELIC_V1_SQL
 
         conn.executescript(BAAS_AFK_RELIC_V1_SQL)
         _mark_migration(conn, "baas_afk_relic_v1")
     if not _migration_applied(conn, "baas_dungeon_tier_v1"):
-        from models.baas_migrations import BAAS_DUNGEON_TIER_V1_SQL
+        from models.baas_gameplay_schema import BAAS_DUNGEON_TIER_V1_SQL
 
         conn.executescript(BAAS_DUNGEON_TIER_V1_SQL)
         _mark_migration(conn, "baas_dungeon_tier_v1")
+
+
+def _realms(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_realms_v1"):
-        from models.baas_migrations import BAAS_REALMS_V1_SQL
+        from models.baas_gameplay_schema import BAAS_REALMS_V1_SQL
 
         conn.executescript(BAAS_REALMS_V1_SQL)
         _mark_migration(conn, "baas_realms_v1")
@@ -175,7 +193,7 @@ def apply(conn, _migration_applied, _mark_migration):
                 conn.execute("ALTER TABLE baas_realms ADD COLUMN remark TEXT DEFAULT ''")
         _mark_migration(conn, "baas_realms_v2")
     if not _migration_applied(conn, "baas_realms_v3"):
-        from models.baas_migrations import BAAS_REALMS_V3_SQL
+        from models.baas_gameplay_schema import BAAS_REALMS_V3_SQL
 
         realm_cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_realms)").fetchall()}
         if realm_cols:
@@ -185,8 +203,11 @@ def apply(conn, _migration_applied, _mark_migration):
                 conn.execute("ALTER TABLE baas_realms ADD COLUMN max_online INTEGER DEFAULT 0")
         conn.executescript(BAAS_REALMS_V3_SQL)
         _mark_migration(conn, "baas_realms_v3")
+
+
+def _operations(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_ops_infra_v1"):
-        from models.baas_migrations import BAAS_OPS_INFRA_V1_SQL
+        from models.baas_gameplay_schema import BAAS_OPS_INFRA_V1_SQL
 
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_services)").fetchall()}
         if "ops_settings_json" not in cols:
@@ -194,18 +215,22 @@ def apply(conn, _migration_applied, _mark_migration):
         conn.executescript(BAAS_OPS_INFRA_V1_SQL)
         _mark_migration(conn, "baas_ops_infra_v1")
     if not _migration_applied(conn, "baas_telemetry_cockpit_v1"):
-        from models.baas_migrations import BAAS_TELEMETRY_COCKPIT_V1_SQL
+        from models.baas_gameplay_schema import BAAS_TELEMETRY_COCKPIT_V1_SQL
 
         tel_cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_telemetry_events)").fetchall()}
         if tel_cols and "source" not in tel_cols:
             conn.execute("ALTER TABLE baas_telemetry_events ADD COLUMN source TEXT DEFAULT 'client'")
         conn.executescript(BAAS_TELEMETRY_COCKPIT_V1_SQL)
         _mark_migration(conn, "baas_telemetry_cockpit_v1")
+
+
+def _leaderboard(conn, _migration_applied, _mark_migration):
     if not _migration_applied(conn, "baas_leaderboard_period_v1"):
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(baas_leaderboard_scores)").fetchall()}
         if cols and "period_key" not in cols:
-            conn.execute(
-                """
+            # Keep the copy and rename atomic even on adapters that commit each execute.
+            import sqlite3
+            script = """
                 CREATE TABLE baas_leaderboard_scores_v2 (
                     service_id TEXT NOT NULL,
                     board_id TEXT NOT NULL,
@@ -216,20 +241,22 @@ def apply(conn, _migration_applied, _mark_migration):
                     metric TEXT DEFAULT '',
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (service_id, board_id, period_key, player_id)
-                )
-                """
-            )
-            conn.execute(
-                """
+                );
                 INSERT INTO baas_leaderboard_scores_v2 (
                     service_id, board_id, period_key, player_id, display_name, score, metric, updated_at
                 )
                 SELECT service_id, board_id, '', player_id, display_name, score, '', updated_at
-                FROM baas_leaderboard_scores
-                """
-            )
-            conn.execute("DROP TABLE baas_leaderboard_scores")
-            conn.execute("ALTER TABLE baas_leaderboard_scores_v2 RENAME TO baas_leaderboard_scores")
+                FROM baas_leaderboard_scores;
+                DROP TABLE baas_leaderboard_scores;
+                ALTER TABLE baas_leaderboard_scores_v2 RENAME TO baas_leaderboard_scores;
+            """
+            if isinstance(conn, sqlite3.Connection):
+                script = "BEGIN IMMEDIATE;\n" + script + "\nCOMMIT;"
+            try:
+                conn.executescript(script)
+            except Exception:
+                conn.rollback()
+                raise
         elif cols and "metric" not in cols:
             conn.execute("ALTER TABLE baas_leaderboard_scores ADD COLUMN metric TEXT DEFAULT ''")
         _mark_migration(conn, "baas_leaderboard_period_v1")
