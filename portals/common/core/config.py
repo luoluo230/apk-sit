@@ -24,12 +24,7 @@ os.makedirs(CONFIG_DIR, exist_ok=True)
 
 def _load_settings():
     """从 config/settings.json 或 settings.example.json 加载配置，过滤 _ 开头的键。"""
-    if not os.path.isfile(SETTINGS_FILE) and os.path.isfile(SETTINGS_EXAMPLE):
-        try:
-            import shutil
-            shutil.copy(SETTINGS_EXAMPLE, SETTINGS_FILE)
-        except Exception:
-            pass
+    # Read the example in place. Importing config must not create a deployment file.
     out = {}
     for path in [SETTINGS_FILE, SETTINGS_EXAMPLE]:
         if os.path.isfile(path):

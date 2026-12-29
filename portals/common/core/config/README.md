@@ -13,6 +13,8 @@ All runtime config is centralized in:
 3. `config/settings.example.json`
 4. Built-in defaults in `config.py`
 
+Startup reads the example directly when the deployment file is absent. Create the deployment file explicitly when local overrides are needed.
+
 ## Key defaults
 
 - `apk.dir`: `data/apk`
