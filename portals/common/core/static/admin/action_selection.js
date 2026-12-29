@@ -8,21 +8,25 @@ window.actionSelection = function actionSelection(state, submit) {
   const target = () => state.targets.find(item => item.target_key === key.value);
   let pending = false;
 
-  function sync() {
-    const item = target();
-    const option = action.selectedOptions[0];
-    const high = option?.dataset.approval === "true";
-    const disabled = !writable || pending || !item || !action.value;
-    $("actTarget").value = item?.service_id || item?.node_id || "";
+  function syncButtons() {
+    const high = action.selectedOptions[0]?.dataset.approval === "true";
+    const disabled = !writable || pending || !target() || !action.value;
     $("btnValidate").disabled = $("btnExecute").disabled = disabled;
     $("btnCreateApproval").disabled = disabled || !high;
     $("btnExecute").classList.toggle("danger", high);
     $("btnCreateApproval").title = high ? "" : "该动作无需审批";
+  }
+
+  function sync() {
+    syncButtons();
+    const item = target();
+    const option = action.selectedOptions[0];
+    $("actTarget").value = item?.service_id || item?.node_id || "";
     risk.dataset.level = option?.dataset.risk || "";
     risk.textContent = ({high:"高风险，需填写变更单、审批人和原因，审批通过后执行。",
       medium:"中风险，执行前请核对目标和影响范围。", low:"低风险，执行前请核对目标。"
     })[risk.dataset.level] || "请选择动作";
-    if (high) $("actTicketForm").open = true;
+    if (option?.dataset.approval === "true") $("actTicketForm").open = true;
     hint.dataset.error = "false";
     hint.textContent = item && action.value
       ? [state.projectId, state.envKey, item.topology_id, item.node_id, item.agent_id].filter(Boolean).join(" · ")
@@ -30,7 +34,8 @@ window.actionSelection = function actionSelection(state, submit) {
   }
 
   function resetResult() {
-    $("execMeta").textContent = "请选择动作和目标，执行前请先预检查。";
+    $("execMeta").textContent = target() && action.value
+      ? "已选择动作和目标，执行前请先预检查。" : "请选择动作和目标，执行前请先预检查。";
     $("execMeta").dataset.tone = "";
     $("execSummary").replaceChildren();
     $("execRawWrap").hidden = true;
@@ -64,7 +69,7 @@ window.actionSelection = function actionSelection(state, submit) {
       || (selected?.target_type === "topology" && !tid);
     if (!ok) invalidate("获取动作或目标失败，请刷新页面重试");
     else if (stale) invalidate("链接已失效，请重新选择动作和目标");
-    else sync();
+    else { sync(); resetResult(); }
   }
 
   function changed() {
@@ -87,7 +92,7 @@ window.actionSelection = function actionSelection(state, submit) {
     const high = action.selectedOptions[0].dataset.approval === "true";
     const fields = [...$("opFields").querySelectorAll("input,select,textarea")];
     fields.forEach(field => { field.disabled = true; });
-    sync();
+    syncButtons();
     try {
       if (mode === "execute") {
         const answer = await PortalUI.confirmAction({
@@ -98,6 +103,7 @@ window.actionSelection = function actionSelection(state, submit) {
         });
         if (!answer) return;
       }
+      sync();
       resetResult();
       $("execMeta").textContent = "正在提交…";
       const result = await submit(mode);
@@ -114,7 +120,7 @@ window.actionSelection = function actionSelection(state, submit) {
     } finally {
       pending = false;
       fields.forEach(field => { field.disabled = false; });
-      if (target()) sync();
+      syncButtons();
     }
   }
 

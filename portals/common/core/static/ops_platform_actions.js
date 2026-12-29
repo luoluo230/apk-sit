@@ -127,14 +127,16 @@
       out.textContent=raw;
     }
     $("execRawWrap").hidden = false;
-    const status = d.degraded ? "降级执行" : d.ok ? "成功" : "失败";
+    const awaitingApproval = d.ok && mode === "validate" && d.require_approval && !d.approved;
+    const status = d.degraded ? "降级执行" : awaitingApproval ? "未获批准" : d.ok ? "成功" : "失败";
     const labels = {ticket_id:"变更单", reason:"原因", approver:"审批人", target:"目标"};
     const missing = (d.missing || []).map(field => labels[field] || field).join("、");
-    const detail = missing ? "请补充" + missing : d.message || d.error || "请查看原始响应";
+    const detail = d.error === "approval_required" ? "请先完成审批，再重新预检。"
+      : missing ? "请补充" + missing : d.message || d.error || "请查看原始响应";
     $("execMeta").textContent = [status, detail, d.trace_id, d.approval_id].filter(Boolean).join(" · ");
-    $("execMeta").dataset.tone = d.degraded ? "warn" : d.ok ? "ok" : "error";
-    if (d.require_approval) {
-      $("actRisk").textContent = d.approved ? "当前目标与变更单的审批已通过。" : "高风险，当前变更尚未通过审批。";
+    $("execMeta").dataset.tone = d.degraded || awaitingApproval ? "warn" : d.ok ? "ok" : "error";
+    if ((mode === "validate" && d.ok && d.require_approval) || d.error === "approval_required") {
+      $("actRisk").textContent = d.approved ? "高风险，本次预检时目标与变更单的审批已通过。" : "高风险，当前变更尚未通过审批。";
     }
     const sum=$('execSummary');
     if(sum){

@@ -58,6 +58,7 @@ def check_actions(page, base, out):
             page.click("#btnCreateApproval")
         assert approval.value.ok
         page.locator("#execMeta").get_by_text(approval.value.json()["approval_id"], exact=False).wait_for()
+        check_approval_feedback(page, base, api, approval.value.json()["approval_id"], headers, out)
         assert not any(call.endswith("/execute") for call in calls)
         print("Stale links, manual selection, reload, validate once, stale POST, cancel and approval PASS", flush=True)
         page.goto(link + "#queue")
@@ -132,3 +133,40 @@ def check_governance_display(page, base, scope, out):
     page.locator("#btnFreezeOn").wait_for()
     assert counts.all_text_contents()[1:] == ["50%", "50%", "3"]
     print("Governance missing result excluded, details, outage and recovery PASS", flush=True)
+
+
+def check_approval_feedback(page, base, api, aid, headers, out):
+    def inspect(approved, expected):
+        with page.expect_response(api + "actions/validate") as validation:
+            page.click("#btnValidate")
+        body = validation.value.json()
+        assert validation.value.ok and body["require_approval"] and body["approved"] is approved
+        page.locator("#execMeta").get_by_text("预检通过", exact=False).wait_for()
+        page.locator("#btnValidate:enabled").wait_for()
+        assert page.get_attribute("#execMeta", "data-tone") == ("ok" if approved else "warn")
+        assert ("未获批准" in page.inner_text("#execMeta")) == (not approved)
+        feedback = page.inner_text("#actRisk")
+        print("approval", approved, "risk", feedback, flush=True)
+        return expected in feedback
+
+    pending = inspect(False, "尚未通过审批")
+    result = page.request.post(base + "/admin/approval/" + aid + "/approve",
+                               headers=headers, data={"comment": "本机仅验证预检反馈，不执行停服"})
+    assert result.ok, result.status
+    approved = inspect(True, "审批已通过")
+    page.screenshot(path=out / "approved.png")
+    assert page.locator("#actRisk").evaluate("el=>getComputedStyle(el).color") == "rgb(183, 40, 55)"
+    page.click("#btnExecute")
+    page.get_by_role("button", name="取消", exact=True).click()
+    page.wait_for_selector("#btnValidate:enabled")
+    assert "审批已通过" in page.inner_text("#actRisk")
+    page.fill("#actTicket", "OTHER-CHANGE")
+    assert "审批已通过" not in page.inner_text("#actRisk")
+    assert page.locator("#execRawWrap").is_hidden()
+    changed = inspect(False, "尚未通过审批")
+    assert pending and approved and changed, (pending, approved, changed)
+    page.select_option("#actTargetKey", index=2)
+    assert "尚未通过审批" not in page.inner_text("#actRisk")
+    assert page.locator("#execRawWrap").is_hidden()
+    assert "已选择动作和目标" in page.inner_text("#execMeta")
+    print("Pending, approved, cancel, changed ticket, changed node and no execution PASS", flush=True)
