@@ -262,7 +262,12 @@ def main():
             browser = pw.chromium.launch(channel="chrome")
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(5000)
-            exercise(page, f"http://127.0.0.1:{server.server_port}", password, keys, out)
+            base = f"http://127.0.0.1:{server.server_port}"
+            if "--roles" in sys.argv:
+                from gm_role_cases import exercise_roles
+                exercise_roles(browser, base, password, keys, TARGET, OTHER, out)
+            else:
+                exercise(page, base, password, keys, out)
             browser.close()
         finally:
             server.shutdown()

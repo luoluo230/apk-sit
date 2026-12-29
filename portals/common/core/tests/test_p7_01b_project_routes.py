@@ -526,3 +526,30 @@ def test_batch_boundaries_and_persistence(login, monkeypatch):
     result = editor.post(target + "/cancel", json={}).json["data"]
     assert result["results"][0]["ok"] and result["status"] == "cancelled"
     assert editor.get(target + "/next-action").json["data"]["primary"]["disabled"]
+
+
+def test_gm_targeted_mail_wallet_and_audit_are_service_scoped(login):
+    from services.baas.auth_service import guest_login
+    from services.baas.gm_service import get_player_detail, list_gm_audit
+
+    client = login("editor")
+    base = "/api/projects/baas/baas/services/svc_dev/gm"
+    pid = guest_login("svc_dev", display_name="收件人")["player_id"]
+    foreign = guest_login("svc_prod", display_name="其他服务")["player_id"]
+    initial = get_player_detail("svc_dev", pid)
+    other = list_gm_audit("svc_prod")
+    wallet = dict(player_id=pid, reason="svc_prod", delta=7)
+    for override in ({"player_id": foreign}, {"reason": ""}, {"delta": False}, {"delta": 1.5}):
+        assert 400 <= client.post(base + "/wallet", json={**wallet, **override}).status_code < 500
+    for selected in ([], [pid, foreign], None, [" "]):
+        body = dict(title="定向", player_ids=selected)
+        assert 400 <= client.post(base + "/mail/broadcast", json=body).status_code < 500
+    assert client.post(base + "/mail/broadcast", json=dict(title="指定", player_id=pid)).status_code == 400
+    assert initial == get_player_detail("svc_dev", pid)
+    sent = client.post(base + "/mail/broadcast", json=dict(title="指定", player_ids=[pid, pid]))
+    assert sent.get_json()["data"]["sent_count"] == 1
+    balance = client.post(base + "/wallet", json=wallet).get_json()["data"]["balance"]
+    detail = client.get(base + "/players/" + pid).get_json()["data"]
+    assert detail["unread_mail_count"] == initial["unread_mail_count"] + 1
+    assert any(w["currency_id"] == "gold" and w["balance"] == balance for w in detail["wallets"])
+    assert list_gm_audit("svc_prod") == other

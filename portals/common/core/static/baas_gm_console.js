@@ -33,6 +33,23 @@
     return d.data;
   }
 
+  async function submitGm(button, path, options) {
+    if (!canEdit || button.disabled || button.dataset.busy) throw new Error("当前不可提交");
+    button.dataset.busy = "1";
+    if (button.dataset.jsonGuard) button.dataset.jsonLocked = "1";
+    button.disabled = true;
+    try {
+      return await api(path, options);
+    } finally {
+      delete button.dataset.busy;
+      button.disabled = false;
+      if (jsonField && button.dataset.jsonGuard) {
+        delete button.dataset.jsonLocked;
+        jsonField.refreshGuardedButtons(button);
+      }
+    }
+  }
+
   function sectionContainsPane(sec, paneId) {
     return (sec.groups || []).some(function (g) {
       return (g.items || []).some(function (item) { return item.id === paneId; });
@@ -144,7 +161,7 @@
       opsInfra.onPane(activePane).catch(report);
     }
     if (opsAnalytics) {
-      opsAnalytics.onPane(activePane).catch(function () {});
+      opsAnalytics.onPane(activePane).catch(report);
     }
     if (runtimePanel) {
       runtimePanel.onPane(activePane).catch(report);
@@ -189,8 +206,19 @@
     }
   }
 
+  let searchSequence = 0;
+  let detailSequence = 0;
+
   async function loadPlayers(q) {
-    var rows = await api("/players?q=" + encodeURIComponent(q || "") + "&limit=50");
+    const sequence = ++searchSequence;
+    detailSequence++;
+    document.getElementById("gmPlayerDetail").classList.add("is-hidden");
+    document.getElementById("gmPlayerList").textContent = "正在查询…";
+    const rows = await api("/players?q=" + encodeURIComponent(q || "") + "&limit=50").catch(error => {
+      if (sequence === searchSequence) document.getElementById("gmPlayerList").textContent = "查询失败，请重试";
+      throw error;
+    });
+    if (sequence !== searchSequence) return;
     var host = document.getElementById("gmPlayerList");
     if (!host) return;
     host.innerHTML = rows.length
@@ -209,23 +237,25 @@
           switchPane("mail");
           document.getElementById("gmMailPlayers").value = pid;
         } else {
-          showPlayer(pid);
+          showPlayer(pid).catch(e => toast(e.message, "error"));
         }
       };
     });
   }
 
   async function showPlayer(pid) {
+    const sequence = ++detailSequence;
+    document.getElementById("gmPlayerDetail").classList.add("is-hidden");
     var d = await api("/players/" + encodeURIComponent(pid));
+    if (sequence !== detailSequence) return;
     var box = document.getElementById("gmPlayerDetail");
     if (!box) return;
     box.classList.remove("is-hidden");
     var profile = d.profile || d.player || d || {};
-    var wallet = d.wallet || d.balances || profile.wallet || {};
-    var walletRows = Object.keys(wallet).map(function (k) {
-      return '<tr><td>' + esc(k) + "</td><td>" + esc(wallet[k]) + "</td></tr>";
-    }).join("");
-    var mailN = (d.unread_mail_count != null ? d.unread_mail_count : (d.mail && d.mail.unread)) || 0;
+    const walletRows = d.wallets.map(row =>
+      '<tr><td>' + esc(row.currency_id) + "</td><td>" + esc(row.balance) + "</td></tr>"
+    ).join("");
+    const mailN = d.unread_mail_count ?? "—";
     box.innerHTML =
       '<div class="baas-detail-grid">' +
       '<div class="baas-detail-block"><div class="lab">玩家</div><div class="val">' +
@@ -377,11 +407,15 @@
 
   function initJsonGuards() {
     if (!jsonField) return;
-    jsonField.bindScope(root);
+    // Binding a textarea immediately revalidates its submit button.
+    // Preserve access control before the first validation can enable it.
     root.querySelectorAll("[data-json-guard]").forEach(function (btn) {
-      if (btn.disabled) btn.dataset.jsonLocked = "1";
-      jsonField.guardSubmit(btn);
+      if (!canEdit || btn.disabled) {
+        btn.dataset.jsonLocked = "1";
+        btn.disabled = true;
+      }
     });
+    jsonField.bindScope(root);
   }
 
   function bindActions() {
@@ -438,7 +472,7 @@
     };
     if (!canEdit) return;
     document.getElementById("gmMailSendBtn").onclick = function () {
-      var pane = document.querySelector('[data-pane="mail"]');
+      var pane = document.querySelector('.baas-gm-pane[data-pane="mail"]');
       try {
         if (jsonField) jsonField.requireScope(pane);
       } catch (e) { toast(e.message, "error"); return; }
@@ -449,7 +483,8 @@
         : JSON.parse(document.getElementById("gmMailLinks").value.trim() || "null");
       if (links != null) body.body_links = links;
       if (raw) body.player_ids = raw.split(/[,，\s]+/).filter(Boolean);
-      api("/mail/broadcast", { method: "POST", body: JSON.stringify(body) }).then(function (d) {
+      if (!raw && !window.confirm("确认向当前服务的所有玩家发送邮件？")) return;
+      submitGm(this, "/mail/broadcast", { method: "POST", body: JSON.stringify(body) }).then(function (d) {
         toast("已发送 " + d.sent_count + " 封", "success");
       }).catch(function (e) { toast(e.message, "error"); });
     };
@@ -492,13 +527,13 @@
         .catch(function (e) { toast(e.message, "error"); });
     };
     document.getElementById("gmActSaveBtn").onclick = function () {
-      var pane = document.querySelector('[data-pane="activities"]');
+      var pane = document.querySelector('.baas-gm-pane[data-pane="activities"]');
       try {
         if (jsonField) jsonField.requireScope(pane);
       } catch (e) { toast(e.message, "error"); return; }
       var gates = jsonField.parse(document.getElementById("gmActGates"));
       var payload = jsonField.parse(document.getElementById("gmActPayload"));
-      api("/activities", {
+      submitGm(this, "/activities", {
         method: "POST",
         body: JSON.stringify({
           title: document.getElementById("gmActTitle").value.trim(),
@@ -509,11 +544,14 @@
           payload: payload,
           status: "published"
         })
-      }).then(function () { loadActivities(); loadDashboard(); toast("活动已发布", "success"); })
+      }).then(function () {
+        toast("活动已发布", "success");
+        Promise.all([loadActivities(), loadDashboard()]).catch(() => toast("活动已发布，列表刷新失败", "error"));
+      })
         .catch(function (e) { toast(e.message, "error"); });
     };
     document.getElementById("gmWalletBtn").onclick = function () {
-      api("/wallet", {
+      submitGm(this, "/wallet", {
         method: "POST",
         body: JSON.stringify({
           player_id: document.getElementById("gmWalletPlayer").value.trim(),

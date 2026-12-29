@@ -58,7 +58,7 @@ def _baas_console_js(template_name: str) -> str:
             + f'<script src="/static/baas_gm_runtime.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_afk_retention.js?v={BAAS_CONSOLE_ASSET_VER}"></script>'
             + f'<script src="/static/baas_gm_catalog.js?v={BAAS_CONSOLE_ASSET_VER}-catalog1"></script>'
-            + f'<script src="/static/baas_gm_console.js?v={BAAS_CONSOLE_ASSET_VER}-catalog1"></script>'
+            + f'<script src="/static/baas_gm_console.js?v={BAAS_CONSOLE_ASSET_VER}-roles2"></script>'
         )
     return (
         json_js

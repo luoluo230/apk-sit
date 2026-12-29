@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
-from repositories import baas_wallets as wallets_repo
+import re
+
 from typing import Any, Dict, List, Optional
 
 from models.db import get_cursor, init_db, log_audit_db
+from repositories import baas_wallets as wallets_repo
 from services.baas import announce_service, mail_service
 from services.baas import activity_service
 from services.baas.helpers import _json_dump, _json_load, _now_iso, new_id
@@ -66,11 +68,13 @@ def get_player_detail(service_id: str, player_id: str) -> Dict[str, Any]:
             raise ValueError("玩家不存在")
         wallets = wallets_repo.list_rows(cur, service_id, player_id)
         mail_count = cur.execute(
-            "SELECT COUNT(*) AS cnt FROM baas_mail_messages WHERE service_id=? AND player_id=?",
+            "SELECT COUNT(*) AS cnt, SUM(CASE WHEN status='unread' THEN 1 ELSE 0 END) AS unread "
+            "FROM baas_mail_messages WHERE service_id=? AND player_id=?",
             (service_id, player_id),
         ).fetchone()
     detail = _player_row(row)
     detail["wallets"] = [dict(w) for w in wallets]
+    detail["unread_mail_count"] = int(mail_count["unread"] or 0)
     detail["mail_count"] = int(mail_count["cnt"] or 0) if mail_count else 0
     return detail
 
@@ -79,36 +83,62 @@ def adjust_wallet(
     service_id: str,
     player_id: str,
     currency_id: str,
-    delta: int,
+    delta: int | str,
     *,
     actor: str = "",
     reason: str = "",
 ) -> Dict[str, Any]:
     cid = str(currency_id or "gold").strip()
-    change = int(delta)
+    player_id = player_id.strip()
+    if not cid or not player_id or not reason.strip():
+        raise ValueError("请填写玩家、货币和调整原因")
+    raw_delta = str(delta).strip()
+    if len(raw_delta) > 17 or not re.fullmatch(r"[+-]?[0-9]+", raw_delta):
+        raise ValueError("调整量必须为非零整数")
+    change = int(raw_delta)
+    if not 0 < abs(change) <= 9007199254740991:
+        raise ValueError("调整量必须为非零安全整数")
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
+        if not cur.execute("SELECT 1 FROM baas_players WHERE service_id=? AND player_id=?",
+                           (service_id, player_id)).fetchone():
+            raise ValueError("玩家不存在")
         balance = wallets_repo.adjust(cur, service_id, player_id, cid, change, now)
     log_audit_db("default", actor, "baas_gm_wallet", f"{service_id}/{player_id} {cid} {change:+d} {reason}", "")
     return {"currency_id": cid, "balance": balance, "delta": change}
 
 
 def broadcast_mail(service_id: str, payload: Dict[str, Any], *, actor: str = "") -> Dict[str, Any]:
-    player_ids = payload.get("player_ids")
-    if isinstance(player_ids, list) and player_ids:
-        targets = [str(p).strip() for p in player_ids if str(p).strip()]
-    else:
-        init_db()
-        with get_cursor() as cur:
-            rows = cur.execute(
-                "SELECT player_id FROM baas_players WHERE service_id=?",
-                (service_id,),
-            ).fetchall()
-        targets = [str(r["player_id"]) for r in rows]
+    if not isinstance(payload, dict):
+        raise ValueError("邮件格式有误")
+    title = str(payload.get("title") or payload.get("subject") or "").strip()
+    if not title and not str(payload.get("body") or "").strip():
+        raise ValueError("请填写邮件标题或正文")
+    if "player_id" in payload:
+        raise ValueError("请通过收件人列表指定玩家")
+    init_db()
+    with get_cursor() as cur:
+        if "player_ids" in payload:
+            selected = payload["player_ids"]
+            if not isinstance(selected, list) or not selected or not all(isinstance(p, str) and p.strip() for p in selected):
+                raise ValueError("请选择有效收件人")
+            targets = list(dict.fromkeys(p.strip() for p in selected))
+            for start in range(0, len(targets), 400):
+                batch = targets[start:start + 400]
+                placeholders = ",".join("?" for _ in batch)
+                rows = cur.execute(
+                    f"SELECT player_id FROM baas_players WHERE service_id=? AND player_id IN ({placeholders})",
+                    (service_id, *batch),
+                ).fetchall()
+                if len(rows) != len(batch):
+                    raise ValueError("收件人不存在，请重新选择")
+        else:
+            rows = cur.execute("SELECT player_id FROM baas_players WHERE service_id=?", (service_id,)).fetchall()
+            targets = [str(r["player_id"]) for r in rows]
     sent = []
     for pid in targets:
-        sent.append(mail_service.send_mail(service_id, {**payload, "player_id": pid}, actor=actor))
+        sent.append(mail_service.send_mail(service_id, {**payload, "title": title, "player_id": pid}, actor=actor))
     log_audit_db("default", actor, "baas_gm_mail_broadcast", f"{service_id} count={len(sent)}", "")
     return {"sent_count": len(sent), "mails": sent[:20]}
 
@@ -413,6 +443,8 @@ def list_announcements(service_id: str) -> List[Dict[str, Any]]:
 
 
 def save_activity(service_id: str, payload: Dict[str, Any], *, actor: str = "") -> Dict[str, Any]:
+    if not isinstance(payload, dict) or not str(payload.get("title") or "").strip():
+        raise ValueError("请填写活动标题")
     row = activity_service.save_activity(service_id, payload, actor=actor)
     log_audit_db("default", actor, "baas_gm_activity", f"{service_id}/{row.get('activity_id')}", "")
     return row
@@ -430,11 +462,11 @@ def list_gm_audit(service_id: str, *, limit: int = 80) -> List[Dict[str, Any]]:
             """
             SELECT timestamp, user, action, details, ip
             FROM audit_log
-            WHERE action LIKE 'baas_gm%%' AND (details LIKE ? OR details LIKE ?)
+            WHERE substr(action,1,8)='baas_gm_' AND substr(details,1,?) IN (?,?)
             ORDER BY timestamp DESC
             LIMIT ?
             """,
-            (f"{prefix}%", f"%{service_id}%", max(1, min(int(limit or 80), 200))),
+            (len(prefix), prefix, service_id + " ", max(1, min(int(limit or 80), 200))),
         ).fetchall()
     return [dict(r) for r in rows]
 

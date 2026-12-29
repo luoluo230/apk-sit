@@ -70,11 +70,13 @@ def register_baas_gm_routes(bp) -> None:
     def baas_gm_wallet(project_id: str, service_id: str):
         body = request.get_json(silent=True) or {}
         try:
+            if not isinstance(body, dict) or not isinstance(body.get("reason"), str):
+                raise ValueError("请填写调整原因")
             data = adjust_wallet(
                 service_id,
                 str(body.get("player_id") or ""),
                 str(body.get("currency_id") or "gold"),
-                int(body.get("delta") or 0),
+                body.get("delta"),
                 actor=_actor(),
                 reason=str(body.get("reason") or ""),
             )
