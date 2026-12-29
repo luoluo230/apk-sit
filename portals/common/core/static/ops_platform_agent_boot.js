@@ -9,6 +9,8 @@
     var nodes = ctx.nodes;
     var root = ctx.root;
     var flash = ctx.flash;
+    var renderStatusRefresh = ctx.renderStatusRefresh;
+    var fillEdit = ctx.fillEdit;
     var ensureOk = ctx.ensureOk;
     var switchTab = ctx.switchTab;
     var renderAll = function () { return ctx.renderAll.apply(null, arguments); };
@@ -34,7 +36,31 @@
     var applyServiceFocusSelection = function () { return ctx.applyServiceFocusSelection(); };
     var ensureTabData = function () { return ctx.ensureTabData.apply(null, arguments); };
 
+  function applyPermissions(actions) {
+    const access = actions || {};
+    const rules = [
+      ["#detailEditBtn,#detailSaveEdit,#serviceSaveEdit,[data-service-toolbar],[data-service-select]", access.can_edit],
+      ["#detailRestartBtn", access.can_restart_agent],
+      ["#detailMoreProbe,#detailProbeBtn", access.can_probe],
+      ['[data-service-action]:not([data-service-action="logs"])', access.can_edit],
+    ];
+    rules.forEach(function ([selector, allowed]) {
+      root.querySelectorAll(selector).forEach(function (node) {
+        if (!allowed) {
+          if (!node.disabled) node.dataset.accessLock = "1";
+          node.disabled = true;
+          node.title = "当前项目无操作权限或详情不可用";
+        } else if (node.dataset.accessLock) {
+          delete node.dataset.accessLock;
+          node.disabled = false;
+          node.removeAttribute("title");
+        }
+      });
+    });
+  }
+
   function bindDynamic() {
+    applyPermissions(state.detail && state.detail.actions);
     document.querySelectorAll("[data-jump-tab]").forEach(function (node) {
       node.onclick = function () {
         switchTab(String(node.getAttribute("data-jump-tab") || "overview"));
@@ -78,18 +104,24 @@
     const partial = !!(options && options.partial);
     const include = String((options && options.include) || (silent ? "core" : "all"));
     const live = !!(options && options.live);
-    if (state.loading && silent) {
+    if (state.suspended || (state.loading && silent)) {
       return;
     }
+    if (state.detailRead) state.detailRead.abort();
+    const read = new AbortController();
+    state.detailRead = read;
     state.loading = true;
     try {
-      const response = await window.OpsApi.agentDetail(state.projectId, state.agentId, { env_key: state.envKey, include: include, live: live });
+      const response = await window.OpsApi.agentDetail(state.projectId, state.agentId, { env_key: state.envKey, include: include, live: live, signal: read.signal });
+      if (read.signal.aborted) return;
       if (response && (response.error_code === "OPS_AUTH_REQUIRED" || response.error === "auth_redirect")) {
         window.location.href = "/login";
         return;
       }
       if (!response || !response.ok) {
-        if (!silent) {
+        if (state.detail) state.detail.actions = {};
+        applyPermissions(null);
+        if (!silent || [403, 404].includes(response && response._http_status)) {
           ensureOk(response, "加载 Agent 详情失败");
           nodes.loading.classList.add("is-hidden");
         }
@@ -108,7 +140,10 @@
         fillEdit();
       }
     } finally {
-      state.loading = false;
+      if (state.detailRead === read) {
+        state.detailRead = null;
+        state.loading = false;
+      }
     }
   }
 
@@ -129,6 +164,7 @@
   }
 
   function bindStatic() {
+    applyPermissions(null);
     nodes.tabs.forEach(function (node) {
       node.onclick = function () {
         switchTab(String(node.dataset.tab || "overview"));
@@ -199,10 +235,9 @@
       };
     }
     if (nodes.logSearch) {
-      let searchTimer = null;
       nodes.logSearch.oninput = function () {
-        window.clearTimeout(searchTimer);
-        searchTimer = window.setTimeout(function () {
+        window.clearTimeout(state.logViewer.searchTimer);
+        state.logViewer.searchTimer = window.setTimeout(function () {
           state.logViewer.query = String(nodes.logSearch.value || "").trim();
           state.logViewer.sinceOffset = 0;
           fetchServiceLogs(false);

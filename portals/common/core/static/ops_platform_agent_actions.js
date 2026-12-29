@@ -228,7 +228,6 @@
     }
     if (action === "logs") {
       await openLiveLogModal(service);
-      flash("已打开实时日志", "success");
       return;
     }
     if (action === "status") {

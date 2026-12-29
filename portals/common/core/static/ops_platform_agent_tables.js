@@ -6,6 +6,7 @@
 
   function create(ctx) {
     var esc = ctx.esc;
+    var serviceRows = ctx.serviceRows;
     var getDetail = ctx.getDetail || function () { return {}; };
     var formatDate = ctx.formatDate;
     var renderStatusPill = ctx.renderStatusPill;

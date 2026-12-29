@@ -128,7 +128,7 @@
     }
   }
 
-  api.getJSON = async (url) => requestJSON(url);
+  api.getJSON = async (url, options) => requestJSON(url, options);
   api.postJSON = async (url, body) => requestJSON(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})});
 
   api.mapError = (payload) => normalizeError(payload || {}, Number((payload||{})._http_status)||0);
@@ -236,7 +236,7 @@
     if (p.since_offset != null) q.push('since_offset=' + encodeURIComponent(p.since_offset));
     if (p.current_session != null) q.push('current_session=' + encodeURIComponent(p.current_session));
     if (p.hide_lifecycle != null) q.push('hide_lifecycle=' + encodeURIComponent(p.hide_lifecycle));
-    return api.getJSON('/api/ops-platform/services/logs' + (q.length ? ('?' + q.join('&')) : ''));
+    return api.getJSON('/api/ops-platform/services/logs' + (q.length ? ('?' + q.join('&')) : ''), {signal: p.signal});
   };
   api.autoBindAgents = (payload) => api.postJSON('/api/ops-platform/topology/auto-bind-agents', payload || {});
   api.agentJobs = (nodeId, status, limit, projectId, envKey) => {
@@ -256,7 +256,7 @@
     if (opts.env_key) q.push('env_key=' + encodeURIComponent(opts.env_key));
     if (opts.include) q.push('include=' + encodeURIComponent(String(opts.include)));
     if (opts.live) q.push('live=1');
-    return api.getJSON('/api/ops-platform/agent/detail' + (q.length ? ('?' + q.join('&')) : ''));
+    return api.getJSON('/api/ops-platform/agent/detail' + (q.length ? ('?' + q.join('&')) : ''), {signal: opts.signal});
   };
   api.agentAudit = (projectId, agentId, limit) => {
     const q = [];

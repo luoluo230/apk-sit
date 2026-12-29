@@ -46,6 +46,20 @@ def check_agent_scope(admin, tabs, base, out):
                 assert "scope-1" not in res.text() and "scope-2" not in res.text(), path
                 if path == "agent/jobs":
                     assert [j["job_id"] for j in res.json()["jobs"] if j["job_id"].startswith("scope-job")] == ["scope-job-0"]
+        if name == "reader":
+            with tab.expect_response(lambda r: "/agent/detail?" in r.url) as detail:
+                tab.goto(base + "/admin/projects/canvasqa/agent-detail?agent_id=scope-0&env_key=development",
+                         wait_until="domcontentloaded", timeout=20000)
+            permissions = detail.value.json()["actions"]
+            assert permissions and not any(permissions.values()), permissions
+            tab.locator("#detailMetaLine").get_by_text("开发环境", exact=False).wait_for()
+            tab.click('[data-tab="services"]')
+            assert tab.locator("#detailEditBtn").is_disabled() and tab.locator("#detailRestartBtn").is_disabled()
+            edit = tab.locator('#tab-services [data-service-action="edit"]').first
+            assert edit.is_disabled() and edit.evaluate("el => getComputedStyle(el).cursor") == "not-allowed"
+            assert tab.locator("#detailEditBtn").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(238, 242, 247)"
+            assert tab.locator('#tab-services [data-service-action="logs"]').first.is_enabled()
+            tab.screenshot(path=out / "agent-reader.png")
         if name != "editor":
             for path in ("agents/upsert", "agents/probe", "agents/restart", "agents/probe-all", "agents/probe-repair",
                          "agents/cleanup-expired", "services/upsert", "services/delete", "services/action"):
@@ -76,9 +90,18 @@ def check_agent_scope(admin, tabs, base, out):
             for path in ("agents/probe-all", "agents/probe-repair"):
                 rows = post(tab, path, scope)["results"]
                 assert [row["agent_id"] for row in rows if row["agent_id"].startswith("scope-")] == ["scope-0"]
+            errors = []
+            tab.on("console", lambda msg: errors.append(msg.text)
+                   if msg.type == "error" and "[agent-detail]" in msg.text else None)
+            tab.on("pageerror", lambda exc: errors.append(exc.stack))
             with tab.expect_response(lambda r: "/agent/detail?" in r.url) as result:
                 tab.goto(base + "/admin/projects/canvasqa/agent-detail?agent_id=scope-0&env_key=development", wait_until="domcontentloaded", timeout=20000)
             assert "env_key=development" in result.value.url and result.value.ok
+            from agent_lifecycle_cases import check_lifecycle
+            assert result.value.json()["actions"]["can_edit"]
+            assert "same-service" in [s["service_id"] for s in result.value.json()["services"]]
+            check_lifecycle(tab, out)
+            assert not errors, errors
             assert post(tab, "services/delete", data)["removed_binding_nodes"] == ["default-qa::same-node"]
             post(tab, "services/upsert", data)
             _save_scope_service_binding("default-qa", "same-node", "same-service")

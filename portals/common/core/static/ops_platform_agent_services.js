@@ -69,8 +69,8 @@
       const focused = serviceMatchesFocus(service);
       const selected = getSelectedServiceIds().has(serviceId);
       const metrics = service.metrics && typeof service.metrics === "object" ? service.metrics : {};
-      const cpu = Number(metrics.cpu_percent);
-      const memMb = Number(metrics.service_memory_mb);
+      const cpu = metrics.cpu_percent == null || metrics.cpu_percent === '' ? NaN : Number(metrics.cpu_percent);
+      const memMb = metrics.service_memory_mb == null || metrics.service_memory_mb === '' ? NaN : Number(metrics.service_memory_mb);
       return "" +
         '<tr class="' + (focused ? "is-topology-focus" : "") + '" data-service-id="' + esc(serviceId) + '">' +
           '<td><input type="checkbox" data-service-select="' + esc(serviceId) + '"' + (selected ? " checked" : "") + "></td>" +

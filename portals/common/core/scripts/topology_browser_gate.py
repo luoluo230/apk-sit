@@ -27,11 +27,9 @@ def login(page, base, password, username="林遥"):
         page.locator('[name="password"]').press("Enter")
 
 
-def check_links(page, base, out):
+def seed_scopes():
     from repositories.admin.projects_repo import upsert_project
-    from server_frameworks.topology_plane import open_topology, close_topology
-    from services.ops.storage import _load_agent_jobs
-    from models.db import get_audit_log_from_db
+    from server_frameworks.topology_plane import open_topology
 
     for pid in (PROJECT, "anotherqa"):
         upsert_project(pid, dict(name=pid, game_id=pid, server_mode="topology", created_by="林遥",
@@ -45,6 +43,15 @@ def check_links(page, base, out):
     for tid in ("default-qa", "old-qa"):
         diagram = registry._core_minimal_topology_content(PROJECT, ENV)
         registry._save_topology_scoped(PROJECT, ENV, tid, diagram)
+    return registry
+
+
+def check_links(page, base, out):
+    from server_frameworks.topology_plane import close_topology
+    from services.ops.storage import _load_agent_jobs
+    from models.db import get_audit_log_from_db
+
+    registry = seed_scopes()
     api = base + API
     canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?env_key={ENV}"
     old_url = canvas + "&topology_id=old-qa"
@@ -399,7 +406,7 @@ def check_sample(page, base, out):
         registry._save_scope_agent_binding("default-qa", nid, "")
 
 
-def check_access(browser, base, password):
+def check_access(browser, base, password, *, canvas_ui=True):
     from repositories.admin.users_repo import upsert_user
     canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?env_key={ENV}&topology_id=default-qa"
     scope = {**SCOPE, "topology_id": "default-qa"}
@@ -412,7 +419,7 @@ def check_access(browser, base, password):
         login(tab, base, password, name)
         read = tab.request.get(base + API + "topology", params=scope)
         assert read.status == (403 if name == "outside" else 200), (name, read.status)
-        if name != "outside":
+        if name != "outside" and canvas_ui:
             tab.goto(canvas, wait_until="domcontentloaded", timeout=20000)
             tab.locator("[data-graph-node]").first.wait_for()
             assert tab.locator("#toolSave").is_disabled()
@@ -445,6 +452,12 @@ def main(out):
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(6500)
             login(page, base, password)
+            if "--agent" in sys.argv:
+                from agent_scope_cases import check_agent_scope
+                seed_scopes()
+                check_agent_scope(page, check_access(browser, base, password, canvas_ui=False), base, out)
+                browser.close()
+                return
             check_links(page, base, out)
             tabs = check_access(browser, base, password)
             from ops_governance_cases import check_governance

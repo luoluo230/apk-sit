@@ -1874,3 +1874,30 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+.agent-screen--detail button[data-access-lock]:disabled {
+  cursor: not-allowed;
+  color: #526481;
+  background: #eef2f7;
+  border-color: #dce4f0;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.agent-screen--detail .agent-table-shell {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.agent-screen--detail .agent-table th,
+.agent-screen--detail .agent-state-pill {
+  white-space: nowrap;
+}
+
+.agent-screen--detail .agent-log-stats.is-error {
+  color: #c9323f;
+}
+
+.agent-screen--detail .agent-log-lines:empty {
+  display: none;
+}

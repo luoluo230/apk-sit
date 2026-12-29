@@ -5,6 +5,7 @@ from __future__ import annotations
 from routes.ops.common import *  # noqa: F403
 from flask import jsonify, redirect, render_template_string, request, session
 
+from data.projects import can_edit_project
 from models.data import log_audit
 from services.authz import admin_required, is_super_admin_or_admin
 from services.ops.agent_scope import job_in_scope
@@ -59,7 +60,10 @@ def ops_platform_agent_detail():
                                              env_key=request.args.get("env_key", ""))
     if not detail:
         return jsonify({"ok": False, "error": "agent_not_found"}), 404
-    return jsonify({"ok": True, **detail})
+    can_execute = bool(project_id and request.args.get("env_key") and ops_helpers._allow_ops_execute()
+                       and (is_super_admin_or_admin() or can_edit_project(project_id, session["user"])))
+    actions = {name: bool(enabled and can_execute) for name, enabled in detail.get("actions", {}).items()}
+    return jsonify({**detail, "ok": True, "actions": actions})
 
 
 

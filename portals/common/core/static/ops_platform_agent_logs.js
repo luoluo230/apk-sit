@@ -13,6 +13,8 @@
     var serviceRows = ctx.serviceRows;
 
   function openLogModal(title, subtitle, payload) {
+    stopLogPolling();
+    state.logViewer.mode = "payload";
     nodes.logTitle.textContent = title;
     nodes.logSub.textContent = subtitle;
     if (nodes.logLines) nodes.logLines.classList.add("is-hidden");
@@ -81,6 +83,10 @@
   }
 
   function stopLogPolling() {
+    const viewer = state.logViewer;
+    window.clearTimeout(viewer.searchTimer);
+    if (viewer.read) viewer.read.abort();
+    viewer.read = null;
     if (state.logViewer.timer) {
       window.clearInterval(state.logViewer.timer);
       state.logViewer.timer = null;
@@ -89,9 +95,15 @@
 
   async function fetchServiceLogs(incremental) {
     const viewer = state.logViewer;
-    if (!viewer.serviceId) return;
+    if (state.suspended || viewer.mode !== "logs" || !viewer.serviceId ||
+        nodes.logModal.classList.contains("is-hidden")) return;
+    if (viewer.read && incremental) return;
+    if (viewer.read) viewer.read.abort();
+    const read = new AbortController();
+    viewer.read = read;
     const useSessionFilter = !!(viewer.currentSession || viewer.hideLifecycle);
     const response = await window.OpsApi.serviceLogs({
+      signal: read.signal,
       project_id: state.projectId,
       env_key: state.envKey,
       service_id: viewer.serviceId,
@@ -103,11 +115,19 @@
       current_session: viewer.currentSession ? "1" : "0",
       hide_lifecycle: viewer.hideLifecycle ? "1" : "0",
     });
+    if (read.signal.aborted || viewer.read !== read) return;
+    viewer.read = null;
     if (!response || !response.ok) {
+      if (response && [401, 403, 404].includes(response._http_status)) stopLogPolling();
+      nodes.logStats.classList.add("is-error");
+      nodes.logLines.textContent = "";
+      viewer.sinceOffset = 0;
       if (nodes.logStats) nodes.logStats.textContent = (response && response.message) || "日志读取失败";
       return;
     }
-    if (incremental && viewer.sinceOffset > 0) {
+    nodes.logStats.classList.remove("is-error");
+    if (!viewer.timer && viewer.autoRefresh) startLogPolling();
+    if (incremental && !useSessionFilter && viewer.sinceOffset > 0) {
       const existing = Array.from(nodes.logLines.querySelectorAll(".agent-log-line")).length;
       if (Number(response.total || 0) === 0 && existing > 0) {
         viewer.sinceOffset = Number(response.next_offset || viewer.sinceOffset);
@@ -120,8 +140,8 @@
   }
 
   function startLogPolling() {
-    stopLogPolling();
-    if (!state.logViewer.autoRefresh) return;
+    if (state.suspended || !state.logViewer.autoRefresh || state.logViewer.timer ||
+        state.logViewer.mode !== "logs" || nodes.logModal.classList.contains("is-hidden")) return;
     state.logViewer.timer = window.setInterval(function () {
       fetchServiceLogs(true).catch(function (error) {
         console.error("[agent-detail] log poll failed", error);
@@ -145,6 +165,10 @@
   }
 
   async function openLiveLogModal(service) {
+    stopLogPolling();
+    nodes.logLines.textContent = "";
+    nodes.logStats.classList.remove("is-error");
+    nodes.logStats.textContent = "准备加载日志...";
     state.logViewer.mode = "logs";
     const toolbar = document.querySelector(".agent-log-toolbar");
     if (toolbar) toolbar.classList.remove("is-hidden");
@@ -174,11 +198,11 @@
     if (nodes.logLines) nodes.logLines.classList.remove("is-hidden");
     nodes.logModal.classList.remove("is-hidden");
     await fetchServiceLogs(false);
-    startLogPolling();
   }
 
   function openStatusModal(service, response) {
     stopLogPolling();
+    nodes.logStats.classList.remove("is-error");
     state.logViewer.mode = "status";
     const toolbar = document.querySelector(".agent-log-toolbar");
     if (toolbar) toolbar.classList.add("is-hidden");

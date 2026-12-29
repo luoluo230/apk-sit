@@ -14,9 +14,9 @@
       : (detail.agent && detail.agent.metrics) || {};
     const overview = detail.overview || {};
     const useLiveMetrics = !!(detail.agent && detail.agent.metrics_live);
-    const direct = useLiveMetrics ? Number(control[key]) : NaN;
+    const direct = useLiveMetrics && control[key] != null && control[key] !== '' ? Number(control[key]) : NaN;
     if (Number.isFinite(direct)) return Math.max(0, Math.round(direct));
-    const fallback = useLiveMetrics ? Number(overview[key]) : NaN;
+    const fallback = useLiveMetrics && overview[key] != null && overview[key] !== '' ? Number(overview[key]) : NaN;
     if (Number.isFinite(fallback)) return Math.max(0, Math.round(fallback));
     return null;
   }
@@ -48,7 +48,7 @@
       totalServices: Number(services.total || 0),
       currentAlerts: Number(overview.current_alerts || 0),
       resolvedAlerts: Number(overview.resolved_alerts || 0),
-      gateway: String(node.name || node.id || "Gateway-01"),
+      gateway: String(node.name || node.id || "--"),
       ip: String(agent.host_ip || agent.host_name || "--"),
       port: String(agent.remote_game_server_port || agent.port || "--"),
     };

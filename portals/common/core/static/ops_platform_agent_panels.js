@@ -5,6 +5,7 @@
   "use strict";
 
   function create(ctx) {
+    var state = ctx.state;
     var esc = ctx.esc;
     var formatDate = ctx.formatDate;
     var relativeTime = ctx.relativeTime;
@@ -15,11 +16,16 @@
     var agentStatus = ctx.agentStatus;
     var serviceConsole = ctx.serviceConsole;
     var tableMarkup = ctx.tableMarkup;
+    var traceRows = ctx.traceRows;
     var jobsRows = ctx.jobsRows;
     var eventRows = ctx.eventRows;
     var auditRows = ctx.auditRows;
     var configList = ctx.configList;
     var getDetail = ctx.getDetail || function () { return {}; };
+
+  function percentage(value) {
+    return value === "--" ? "--" : esc(value) + "%";
+  }
 
   function overviewMarkup() {
     const summary = summaryNumbers();
@@ -34,9 +40,9 @@
         '<article class="agent-detail-summary-card">' +
           '<div class="agent-detail-summary-title">系统资源</div>' +
           '<div class="agent-detail-resource-grid">' +
-            "<div><span>CPU</span><strong>" + esc(summary.cpuPercent) + "%</strong></div>" +
-            "<div><span>内存</span><strong>" + esc(summary.memPercent) + "%</strong></div>" +
-            "<div><span>磁盘</span><strong>" + esc(summary.diskPercent) + "%</strong></div>" +
+            "<div><span>CPU</span><strong>" + percentage(summary.cpuPercent) + "</strong></div>" +
+            "<div><span>内存</span><strong>" + percentage(summary.memPercent) + "</strong></div>" +
+            "<div><span>磁盘</span><strong>" + percentage(summary.diskPercent) + "</strong></div>" +
           "</div>" +
         "</article>" +
         '<article class="agent-detail-summary-card">' +

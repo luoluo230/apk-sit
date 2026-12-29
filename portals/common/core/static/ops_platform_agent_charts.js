@@ -36,7 +36,7 @@
       }
       function build(key) {
         var series = livePoints.filter(function (point) {
-          return Number.isFinite(Number(point[key]));
+          return point[key] != null && point[key] !== '' && Number.isFinite(Number(point[key]));
         });
         if (series.length < 2) {
           return { values: [], labels: ["--", "--", "--"], live: false };

@@ -6,7 +6,7 @@
 
   const state = {
     projectId: String(root.dataset.projectId || ""),
-    envKey: String(root.dataset.envKey || "production"),
+    envKey: String(root.dataset.envKey || urlParams.get("env_key") || ""),
     agentId: String(root.dataset.agentId || ""),
     activeTab: urlParams.get("tab") || "overview",
     focusServiceKey: String(urlParams.get("node_id") || urlParams.get("service_id") || "").trim(),
@@ -199,6 +199,7 @@
 
   var agentTables = window.OpsPlatformAgentTables
     ? window.OpsPlatformAgentTables.create({
+        serviceRows: serviceRows,
         esc: esc,
         getDetail: function () { return state.detail; },
         formatDate: formatDate,
@@ -213,6 +214,7 @@
 
   var agentPanels = window.OpsPlatformAgentPanels
     ? window.OpsPlatformAgentPanels.create({
+        state: state,
         esc: esc,
         formatDate: formatDate,
         relativeTime: relativeTime,
@@ -223,6 +225,7 @@
         agentStatus: agentStatus,
         serviceConsole: function (title) { return serviceConsole(title); },
         tableMarkup: function (h, r, m) { return tableMarkup(h, r, m); },
+        traceRows: traceRows,
         jobsRows: function () { return jobsRows(); },
         eventRows: function () { return eventRows(); },
         auditRows: function () { return auditRows(); },
@@ -245,13 +248,15 @@
     const agent = detail.agent || {};
     const status = agentStatus();
     const statusView = statusMeta(status, "agent", agent);
+    const env = String(agent.env_key || state.envKey);
+    const label = { development: "开发环境", testing: "测试环境", staging: "预发布环境", production: "生产环境" }[env];
     nodes.name.textContent = agent.device_id || agent.display_name || agent.agent_id || state.agentId;
     nodes.status.className = "agent-state-pill " + pillClass(statusView.tone);
     nodes.status.textContent = statusView.text;
     nodes.meta.textContent = [
       "ID: " + String(agent.agent_id || state.agentId || "-"),
       "分组: " + String(agent.region || "-"),
-      "环境: " + String(agent.env || "生产环境"),
+      "环境: " + (label || env || "未指定"),
       "版本: " + String(agent.version || "-"),
       "最近心跳: " + relativeTime(agent.last_seen),
       "安装时间: " + formatDate(agent.created_at || agent.updated_at || agent.last_seen),
@@ -408,6 +413,8 @@
 
   var agentBoot = window.OpsPlatformAgentBoot
     ? window.OpsPlatformAgentBoot.create({
+        renderStatusRefresh: renderStatusRefresh,
+        fillEdit: fillEdit,
         state: state,
         nodes: nodes,
         root: root,
@@ -446,11 +453,23 @@
 
   bindStatic();
   startRealtimePolling();
-  window.addEventListener("beforeunload", function () {
+  window.addEventListener("pagehide", function () {
+    state.suspended = true;
+    if (state.detailRead) state.detailRead.abort();
     stopLogPolling();
     if (state.refreshTimer) {
       window.clearInterval(state.refreshTimer);
       state.refreshTimer = null;
+    }
+  });
+  window.addEventListener("pageshow", function (event) {
+    if (!event.persisted || !state.suspended) return;
+    state.suspended = false;
+    startRealtimePolling();
+    load({ include: "all", live: true });
+    if (state.logViewer.mode === "logs" && !nodes.logModal.classList.contains("is-hidden")) {
+      state.logViewer.query = nodes.logSearch.value.trim();
+      fetchServiceLogs(false);
     }
   });
   load({ include: "all", live: true }).catch(function (error) {
