@@ -1,0 +1,144 @@
+"""Run in a clean process for each portal. All service IDs belong to a temporary database."""
+import hashlib
+import logging
+import os
+import secrets
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+from werkzeug.serving import make_server
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TARGET = "cloudcape-prod-01"
+OTHER = "cloudcape-dev-01"
+
+
+def site(root, password, standalone):
+    os.environ.update(
+        DATABASE_URL="sqlite://", USE_SQLITE="true", APP_PORTAL_MODE="admin", APK_DEBUG="false",
+        BAAS_STANDALONE="1" if standalone else "0", BAAS_ACCESS_LOG="0",
+        PORTAL_SERVER_FRAMEWORKS="baas" if standalone else "all",
+        ENABLE_DOWNLOAD_FILE_SERVICE="false", ENABLE_BACKGROUND_SCHEDULER="false",
+    )
+    import config
+
+    config.DATA_DIR = str(root)
+    config.Config.LOG_DIR = str(root / "logs")
+    config.load_dotenv = lambda *a, **kw: None
+    from models import db
+    from repositories.registry import _db
+
+    assert db.__name__ == "models.db_sqlite"
+    db.DB_PATH = str(root / "gm.db")
+    db.DATA_DIR = str(root)
+    _db._db_mod = db
+    db.init_db()
+    if standalone:
+        from server_frameworks.casual_baas.standalone_app import create_baas_app
+        app = create_baas_app()
+    else:
+        from app_new import app
+    from repositories.admin.users_repo import upsert_user
+    from repositories.admin.projects_repo import upsert_project
+    from services.baas.service_crud import create_service
+
+    upsert_user("林遥", {"role": "admin", "password": hashlib.sha256(password.encode()).hexdigest()})
+    upsert_project("cloudcape", {"name": "云岬来信", "server_mode": "casual_baas", "created_by": "林遥",
+                                 "baas_service_id": OTHER, "status": "active"})
+    keys = {}
+    for sid, env in [(TARGET, "production"), (OTHER, "development")]:
+        _, keys[sid] = create_service({"service_id": sid, "project_id": "cloudcape", "name": sid, "env_key": env})
+    return app, db, keys
+
+
+def exercise(page, base, password, keys, out):
+    from services.baas.maintenance_service import maintenance_history
+
+    def guest(sid):
+        return page.request.post(base + "/api/baas/v1/" + sid + "/auth/guest",
+                                 headers={"X-Baas-Api-Key": keys[sid]}, data={"display_name": "test"})
+
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("response", lambda response: errors.append((response.url, response.status)) if response.status >= 400 else None)
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+    page.goto(base + "/login")
+    page.locator('[name="username"]').fill("林遥")
+    page.locator('[name="password"]').fill(password)
+    with page.expect_response(lambda r: r.request.method == "POST" and "/login" in r.url):
+        page.locator('[name="password"]').press("Enter")
+    page.wait_for_load_state("load")
+    url = base + "/admin/projects/cloudcape/baas-gm/" + TARGET + "?env_key=production"
+    assert page.goto(url).ok, errors
+    page.wait_for_selector("#gmMaintSaveBtn:enabled, #gmMaintError:not([hidden])")
+    assert page.locator("#gmStatus").inner_text() == "写入正常", (errors, page.locator("#gmMaintError").inner_text())
+    for width in (1920, 1280, 768, 390, 375, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.screenshot(path=out / f"gm-{width}.png")
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+    toggle = page.locator("#gmMaintSaveBtn")
+    toggle.click()
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.activeElement.id") == "gmMaintSaveBtn"
+    for paused in (True, False):
+        assert toggle.evaluate("b => getComputedStyle(b).color") == "rgb(255, 255, 255)"
+        toggle.click()
+        assert page.locator("#gmSubmit").is_disabled()
+        reason = "存档服务升级，维护工单 GM-2846" if paused else "升级核验结束"
+        page.locator("#gmReason").fill(reason)
+        assert page.locator("#gmSubmit").is_disabled()
+        page.locator("#gmAck").check()
+        assert page.locator("#gmSubmit").evaluate("b => getComputedStyle(b).color") == "rgb(255, 255, 255)"
+        if paused:
+            page.screenshot(path=out / "03-gm-confirm.png")
+        page.locator("#gmSubmit").click()
+        page.locator("#gmConfirm").wait_for(state="hidden")
+        page.locator("#gmSuccess").wait_for()
+        if paused:
+            page.screenshot(path=out / "03-gm-paused.png")
+        assert page.locator("#gmMaintMessage").evaluate("e => e.readOnly") == paused
+        audit = maintenance_history("cloudcape", TARGET, "production")
+        assert audit[0]["reason"] == reason and audit[0]["enabled"] == paused
+        result = guest(TARGET)
+        if paused:
+            assert result.json()["error_code"] == "BAAS_MAINTENANCE"
+        else:
+            assert result.ok, result.status
+        assert guest(OTHER).ok
+    assert len(maintenance_history("cloudcape", TARGET, "production")) == 2
+    assert not maintenance_history("cloudcape", OTHER, "development")
+    page.locator("#gmSuccess [data-gm-view=history]").click()
+    page.locator("#gmAuditList").get_by_text("维护工单 GM-2846", exact=False).wait_for()
+    assert "升级核验结束" in page.locator("#gmAuditList").inner_text()
+    assert not errors, errors
+    print("GM pause, resume, confirmation, audit and service isolation PASS")
+
+
+def main():
+    out = Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    password = secrets.token_urlsafe()
+    with TemporaryDirectory(ignore_cleanup_errors=True) as root, sync_playwright() as pw:
+        app, db, keys = site(Path(root), password, "--standalone" in sys.argv)
+        server = make_server("127.0.0.1", 0, app)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            browser = pw.chromium.launch(channel="chrome")
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.set_default_timeout(5000)
+            exercise(page, f"http://127.0.0.1:{server.server_port}", password, keys, out)
+            browser.close()
+        finally:
+            server.shutdown()
+            thread.join()
+            server.server_close()
+            db.reset_db_connection(close_all=True)
+
+
+if __name__ == "__main__":
+    main()
