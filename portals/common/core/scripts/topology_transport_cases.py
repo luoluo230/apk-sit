@@ -27,6 +27,10 @@ def check_transport(page, base, out):
     page.locator("#insNodeEndpointsBasic").wait_for()
     assert page.input_value("#insNodeEndpointsBasic") == endpoint, page.input_value("#insNodeEndpointsBasic")
     assert page.locator("#edgeSvg path.edge").count() == page.locator("[data-graph-node]").count() == 5
+    page.locator('[data-graph-node="game-01"] .node-add-btn').evaluate("btn => btn.scrollIntoView({block:'start',inline:'start'})")
+    offset = page.locator("#canvasShell").evaluate("el => [el.scrollLeft, el.scrollTop]")
+    assert offset == [0, 0], offset
+    print("Native focus scroll leaves canvas origin stable", offset, flush=True)
     check_edits(page, base + API, scope, out)
     check_incoming_paths(page)
     check_minimap(page)
@@ -77,14 +81,21 @@ def check_edits(page, api, scope, out):
 
     def select(name):
         path = page.locator("#edge-path-edge-" + name)
-        point = path.evaluate("""el => {
+        probe = path.evaluate("""el => {
+          const shell = document.getElementById("canvasShell");
+          const misses = [];
           for (const ratio of [.8, .75, .6, .3, .15, .9, .4]) {
             const p = el.getPointAtLength(el.getTotalLength() * ratio).matrixTransform(el.getScreenCTM());
-            if (document.elementFromPoint(p.x, p.y)?.matches('.edge,.edge-hit')) return [p.x, p.y];
+            const x = Math.round(p.x), y = Math.round(p.y);
+            const target = document.elementFromPoint(x,y);
+            if (target === el || target === el.previousElementSibling) return {point:[x,y]};
+            misses.push([x,y,target?.tagName,target?.id,target?.getAttribute('class')]);
           }
+          return {misses,scroll:[shell.scrollLeft,shell.scrollTop],shell:shell.getBoundingClientRect().toJSON(),
+                  view:document.getElementById("scene").style.transform,d:el.getAttribute('d')};
         }""")
-        assert point, name
-        page.mouse.click(*point)
+        assert probe.get("point"), (name, probe)
+        page.mouse.click(*probe["point"])
         expect(page.locator("#edgeSvg path.edge.sel")).to_have_id("edge-path-edge-" + name)
         button = page.locator("#edgeLabelSvg .edge-remove")
         expect(button).to_be_visible()

@@ -106,27 +106,11 @@
     const key = resolveIconRole(role);
     const tile = opts == null || opts.tile !== false;
     const icons = {
-      gateway: tile
-        ? '<rect x="4" y="4" width="16" height="16" rx="8" fill="currentColor" opacity=".14"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 4.5c2.8 2.4 4.5 5.6 4.5 7.5S14.8 17.1 12 19.5 7.5 14.1 7.5 12 9.2 6.9 12 4.5z" fill="none" stroke="currentColor" stroke-width="1.8"/>'
-        : '<circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>',
-      auth: tile
-        ? '<path d="M12 2.8l7.5 4.2v5.8c0 4.1-2.6 7.6-6.1 8.9a1.6 1.6 0 01-1.3 0C8.6 20.4 6 16.9 6 12.8V7l6-4.2z" fill="currentColor" opacity=".16"/><path d="M12 3l8 4v6c0 4.6-2.8 8.4-6.5 9.9a2 2 0 01-1 0C7.8 21.4 5 17.6 5 13V7l7-4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 12.2l2 2 3.8-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
-        : '<path d="M12 3l8 4v6c0 4.6-2.8 8.4-6.5 9.9a2 2 0 01-1 0C7.8 21.4 5 17.6 5 13V7l7-4z"/><path d="M9 12l2 2 4-4"/>',
-      business: tile
-        ? '<rect x="5" y="8" width="14" height="9" rx="4" fill="currentColor" opacity=".16"/><path d="M8 12h3M10.5 10.5v3M15.5 12.5h.01M17.5 11h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9 8.5V7a3 3 0 016 0v1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="5" y="8" width="14" height="9" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/>'
-        : '<line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><path d="M17.32 5H6.68a4 4 0 00-3.978 3.59A4.984 4.984 0 006 9v.01A7 7 0 106 9.29"/>',
-      game: tile
-        ? '<rect x="5" y="8" width="14" height="9" rx="4" fill="currentColor" opacity=".16"/><path d="M8 12h3M10.5 10.5v3M15.5 12.5h.01M17.5 11h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9 8.5V7a3 3 0 016 0v1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="5" y="8" width="14" height="9" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/>'
-        : '<line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><path d="M17.32 5H6.68a4 4 0 00-3.978 3.59A4.984 4.984 0 006 9v.01A7 7 0 106 9.29"/>',
-      admin: tile
-        ? '<circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 1.8v2.4M12 19.8v2.4M4.2 4.2l1.7 1.7M18.1 18.1l1.7 1.7M1.8 12h2.4M19.8 12h2.4M4.2 19.8l1.7-1.7M18.1 5.9l1.7-1.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
-        : '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>',
-      ops: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>',
-      transport: tile
-        ? '<rect x="3" y="5" width="18" height="5.5" rx="1.5" fill="currentColor" opacity=".16"/><rect x="3" y="13" width="18" height="5.5" rx="1.5" fill="currentColor" opacity=".16"/><rect x="3" y="5" width="18" height="5.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="13" width="18" height="5.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="7.8" r=".9" fill="currentColor"/><circle cx="7" cy="15.8" r=".9" fill="currentColor"/>'
-        : '<rect x="2" y="3" width="20" height="7" rx="1.5"/><rect x="2" y="14" width="20" height="7" rx="1.5"/><path d="M6 6h.01M6 17h.01"/>',
-      edge: '<rect x="2" y="3" width="20" height="7" rx="1.5"/><rect x="2" y="14" width="20" height="7" rx="1.5"/><path d="M6 6h.01M6 17h.01"/>',
-      tcp: '<rect x="2" y="3" width="20" height="7" rx="1.5"/><rect x="2" y="14" width="20" height="7" rx="1.5"/><path d="M6 6h.01M6 17h.01"/>',
+      gateway: '<circle cx="12" cy="12" r="9.7"/><ellipse cx="12" cy="12" rx="4.4" ry="9.7"/><path d="M3 9h18M3 15h18"/>',
+      auth: '<path d="M12 2 20 5v6c0 5-3.4 8.8-8 11-4.6-2.2-8-6-8-11V5Z"/><path d="m8.5 11.5 2.4 2.4 4.8-5"/>',
+      business: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M6 5Q12 3 18 5C21 6 21.8 11 22.7 17Q23 23 18 19L15 16H9L6 19Q1 23 1.3 17C2.2 11 3 6 6 5ZM6 8v2H4v2h2v2h2v-2h2v-2H8V8ZM17 8a1.25 1.25 0 1 0 .01 0M14 11a1.25 1.25 0 1 0 .01 0"/>',
+      admin: '<path d="m10 2-.6 2.4-2 .9L5 4.6 2.8 8l1.8 1.8v4.4L2.8 16 5 19.4l2.4-.7 2 .9L10 22h4l.6-2.4 2-.9 2.4.7 2.2-3.4-1.8-1.8V9.8L21.2 8 19 4.6l-2.4.7-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/>',
+      transport: '<path d="M10.4 8.2 6.6 14.7M13.6 8.2l3.8 6.5M8 18h8"/><circle cx="12" cy="5.5" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/>',
       database: tile
         ? '<ellipse cx="12" cy="7" rx="7" ry="2.8" fill="currentColor" opacity=".18"/><path d="M5 7v10c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7V7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 12c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7" fill="none" stroke="currentColor" stroke-width="1.8"/>'
         : '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
@@ -143,7 +127,8 @@
       pressure: '<path d="M4 19h16"/><path d="M7 15l3-4 3 3 4-6 3 4"/>',
       analytics: '<path d="M4 19h16"/><path d="M7 15V9M12 15V7M17 15v-5"/>',
     };
-    const body = icons[key] || icons.business;
+    const family = {game:"business", ops:"admin", edge:"transport", tcp:"transport"}[key] || key;
+    const body = icons[family] || icons.business;
     if (tile) {
       return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">' + body + "</svg>";
     }

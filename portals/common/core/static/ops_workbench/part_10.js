@@ -94,10 +94,11 @@
       const hasIn = (state.topology.edges || []).some((e) => String(e.to) === String(n.id));
       const agentHref = agentServerHref(ag, aid, n.id);
       const agentText = "Agent: " + (aid || (ag && ag.agent_id) || "");
+      const agentIcon = '<svg class="node-agent-symbol" aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="6" width="14" height="10" rx="3"/><path d="M10 3v3M7 10v2m6-2v2M1 10v2m18-2v2"/></svg>';
       const agentLine = !ag && !aid ? "" : agentHref
         ? '<button class="node-agent-open-btn" type="button" data-agent-href="' + esc(agentHref)
-          + '" title="打开服务器 · ' + esc(agentText) + '">' + esc(agentText) + '</button>'
-        : '<div class="node-agent-line" title="' + esc(agentText) + '">' + esc(agentText) + '</div>';
+          + '" title="打开服务器 · ' + esc(agentText) + '">' + agentIcon + esc(agentText) + '</button>'
+        : '<div class="node-agent-line" title="' + esc(agentText) + '">' + agentIcon + esc(agentText) + '</div>';
       const segmentHl = isTestSegmentScope() && state.highlight.nodes.size > 0;
       const liveRunning = nodeIsLiveRunning(n, ag, aid, runtimeStatus);
 

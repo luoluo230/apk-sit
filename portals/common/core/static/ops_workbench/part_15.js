@@ -149,7 +149,6 @@
       layoutStructuredGraph();
     }
     renderScene();
-    scheduleFitGraphToViewport();
     state.history.past = [snapshotTopology()];
     state.history.future = [];
     updateHistoryButtons();
@@ -165,6 +164,7 @@
     const initialNodeId = preferredNodeId();
     if (initialNodeId) openNodeEditor(initialNodeId);
     else closeNodeEditor();
+    fitGraphToViewport();
     setTopologyHint("拓扑已可操作，正在后台同步 Agent、绑定与总览数据...", "loading");
 
     await loadAuxiliaryData();
