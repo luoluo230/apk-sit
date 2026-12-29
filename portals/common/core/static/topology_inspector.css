@@ -26,7 +26,9 @@
 .ops-topology-app .topology-basic-grid .topology-field > span:first-child { line-height: 18px; }
 .ops-topology-app .topology-basic-grid .topology-field { justify-content: flex-start; }
 .ops-topology-app .topology-basic-grid .topology-field :is(.inp,.sel) { height: 34px; }
-.ops-topology-app .topology-basic-grid .topology-color-picker-input { height: 34px; }
+.ops-topology-app .topology-basic-grid .topology-color-picker-input {
+  width: 22px; height: 22px; padding: 0; flex: none; border: none;
+}
 .ops-topology-app .topology-header-controls .topology-header-sel {
   min-width: 120px;
   max-width: min(180px, 46vw);
@@ -48,13 +50,26 @@
 .ops-topology-app [data-inspector-layout="tools"] .topology-basic-grid [data-field="color"] {
   grid-column: 2;
 }
-.ops-topology-app .topology-basic-grid .topology-color-presets { gap: 3px; }
-.ops-topology-app .topology-basic-grid .topology-color-preset {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
+.ops-topology-app .topology-color-field {
+  flex-wrap: nowrap; gap: 6px; padding: 5px 8px; height: 34px; box-sizing: border-box;
+  border: 1px solid var(--tw-border); border-radius: var(--tw-radius-sm);
 }
-.ops-topology-app .topology-color-field { gap: 4px; }
+.ops-topology-app .topology-color-field:focus-within { border-color: var(--tw-primary); }
+.ops-topology-app #insNodePresetToggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 3px;
+  flex: 1; padding: 0; background: none; border: none; cursor: pointer; height: 100%;
+  font-family: inherit; color: var(--tw-text); font-size: 12px;
+}
+.ops-topology-app #insNodePresetToggle:disabled { cursor: not-allowed; opacity: .55; }
+.ops-topology-app #insNodePresetToggle:hover:not(:disabled) { color: var(--tw-primary); }
+.ops-topology-app #insNodeColorPresets:not(:popover-open) { display: none; }
+.ops-topology-app #insNodeColorPresets:popover-open {
+  position: fixed; inset: auto; margin: 0; width: 150px; padding: 12px;
+  box-sizing: border-box; gap: 9px; background: #fff; border: 1px solid var(--tw-border);
+  border-radius: 8px; box-shadow: 0 6px 18px rgb(15 23 42 / 14%);
+}
+.ops-topology-app #insNodeColorPresets button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+.ops-topology-app .topology-tag-chip .topology-tag-remove { color: inherit; }
 .ops-topology-app .topology-tools-agent-inline .topology-field {
   display: grid;
   grid-template-columns: 84px minmax(0,1fr);

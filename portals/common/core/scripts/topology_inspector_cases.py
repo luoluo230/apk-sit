@@ -30,6 +30,13 @@ def check_inspector(page, base, out):
     capture_workspace(page, out, "tools")
     check_network_fields(page, base, scope, update, read, save, select)
     initial = read()["desc"]
+    card = page.locator('[data-graph-node="game-01"]')
+    def accent():
+        return card.evaluate("el => el.style.getPropertyValue('--node-accent').trim().toLowerCase()")
+    previous = accent()
+    alternative = "#167f8a" if previous != "#167f8a" else "#765493"
+    page.locator("#insNodeColorPicker").fill(alternative)
+    assert accent() == alternative, accent()
     page.fill("#insNodeDesc", "未写入的描述")
     page.route(update, lambda route: route.fulfill(status=503, json={"ok": False, "message": "写入中断"}))
     page.click("#btnSaveNodeTools")
@@ -39,7 +46,41 @@ def check_inspector(page, base, out):
     page.locator('[data-graph-node="auth-01"]').click()
     node.click()
     assert page.input_value("#insNodeDesc") == initial, page.input_value("#insNodeDesc")
+    assert previous == accent(), (previous, accent())
+    with page.expect_response(base + API + "topology/save") as whole:
+        page.click("#toolSave")
+    assert whole.value.ok and read()["ui"].get("color") != alternative
     print("Failed update did not mutate graph or server", flush=True)
+    toggle = page.locator("#insNodePresetToggle")
+    picker = page.locator("#insNodeColorPresets")
+    for width in (1440, 390):
+        page.set_viewport_size(dict(width=width, height=900))
+        node.click()
+        toggle.click()
+        expect(picker).to_be_visible()
+        assert picker.evaluate("el => el.getBoundingClientRect().right < innerWidth && el.scrollWidth <= el.clientWidth")
+        page.screenshot(path=out / f"colors-{width}.png")
+        page.keyboard.press("Escape")
+        expect(picker).to_be_hidden()
+        expect(toggle).to_be_focused()
+        assert accent() == previous
+    page.set_viewport_size(dict(width=1440, height=900))
+    toggle.click()
+    preset = picker.locator("button:not(.is-active)").first
+    color = preset.get_attribute("data-color").lower()
+    preset.click()
+    expect(picker).to_be_hidden()
+    assert accent() == color and read()["ui"].get("color") != color
+    save("#btnSaveNodeTools")
+    assert read()["ui"]["color"] == color
+    page.reload()
+    select("tools")
+    expect(page.locator("#insNodeColorHex")).to_have_text(color)
+    assert accent() == color and page.input_value("#insNodeColorPicker") == color
+    page.locator("#insNodeColorPicker").fill(previous)
+    save("#btnSaveNodeTools")
+    assert read()["ui"]["color"] == previous
+    print("Color cancel, preview, two widths, preset and custom persistence PASS", flush=True)
     for desc, group, notes in [("隔离描述", "灰度组", "待核对"), ("", "", "")]:
         select("tools")
         page.fill("#insNodeDesc", desc)

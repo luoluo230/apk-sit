@@ -82,7 +82,7 @@
         if (el) { el.disabled = true; el.title = "当前项目只读"; }
       });
     }
-    ["insNodeName", "insNodeRole", "insNodeBizStatus", "insNodeKind", "insNodeColorPicker", "insNodeOwner", "insNodePrimaryAgent", "insNodePrimaryAgentBasic", "insNodeDesc", "insNodeTags", "insNodeRemotePort", "insNodeRemotePortBasic", "insNodeDaemonPort", "insNodeDaemonStart", "insNodeDaemonStop", "insNodeEndpoints", "insNodeEndpointsBasic", "insNodeNotes"]
+    ["insNodeName", "insNodeRole", "insNodeBizStatus", "insNodeKind", "insNodeColorPicker", "insNodePresetToggle", "insNodeOwner", "insNodePrimaryAgent", "insNodePrimaryAgentBasic", "insNodeDesc", "insNodeTags", "insNodeRemotePort", "insNodeRemotePortBasic", "insNodeDaemonPort", "insNodeDaemonStart", "insNodeDaemonStop", "insNodeEndpoints", "insNodeEndpointsBasic", "insNodeNotes"]
       .forEach((id) => { const el = $(id); if (el) el.disabled = lock; });
     document.querySelectorAll(".topology-color-preset").forEach((btn) => { btn.disabled = lock; });
     ["btnDeleteNode", "btnSaveNode", "btnSaveNodeTools"]

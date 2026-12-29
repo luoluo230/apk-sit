@@ -292,11 +292,11 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-inspector-v24")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-inspector-v25")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-inspector-v24'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-inspector-v25'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeLabelSvg .edge-remove").count() == 0
@@ -623,6 +623,8 @@ def check_access(browser, base, password, *, canvas_ui=True):
             tab.locator('[data-topology-left-tab="tools"]').click()
             tab.locator('[data-graph-node="game-01"]').click()
             assert tab.locator("#btnSaveNodeTools").is_enabled() == (name == "editor")
+            assert tab.locator("#insNodePresetToggle").is_enabled() == (name == "editor")
+            assert tab.locator("#insNodeColorPicker").is_enabled() == (name == "editor")
         write = tab.request.post(base + API + "topology/workbench-mode",
                                  data={**scope, "workbench_mode": "edit"})
         print(name, "read", read.status, "write", write.status, flush=True)

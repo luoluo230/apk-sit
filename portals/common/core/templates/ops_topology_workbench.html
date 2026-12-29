@@ -262,7 +262,18 @@
                   <label class="topology-field" data-field="status"><span>业务状态</span><select id="insNodeBizStatus" class="sel"></select></label>
                   <label class="topology-field" data-layout="nodes"><span>所属分组</span><input id="insNodeOwner" class="inp" placeholder="游戏服务"></label>
                 <label class="topology-field" data-layout="tools"><span>语义类型</span><input id="insNodeKindDisplay" class="inp" readonly placeholder="game"></label>
-                  <label class="topology-field" data-field="color"><span>颜色</span><div class="topology-color-field"><label class="topology-color-picker-wrap" title="打开调色板"><input id="insNodeColorPicker" class="topology-color-picker-input" type="color" value="#722ed1"></label><div id="insNodeColorPresets" class="topology-color-presets" role="listbox" aria-label="节点颜色预设"></div><input id="insNodeColor" type="hidden" value="#722ed1"></div></label>
+                  <div class="topology-field" data-field="color">
+                    <span>颜色</span>
+                    <div class="topology-color-field">
+                      <input id="insNodeColorPicker" aria-label="自定义节点颜色" title="自定义颜色" class="topology-color-picker-input" type="color" value="#722ed1">
+                      <button id="insNodePresetToggle" type="button" popovertarget="insNodeColorPresets" aria-label="选择节点颜色预设">
+                        <span id="insNodeColorHex"></span>
+                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                      </button>
+                      <div id="insNodeColorPresets" popover="auto" role="group" aria-label="节点颜色预设" class="topology-color-presets"></div>
+                      <input id="insNodeColor" type="hidden" value="#722ed1">
+                    </div>
+                  </div>
                 </div>
                 <select id="insNodeKind" class="sel is-hidden" aria-hidden="true"><option value="standard">standard</option><option value="entry">entry</option><option value="terminal">terminal</option><option value="game">game</option></select>
                 <label class="topology-field"><span>描述</span><textarea id="insNodeDesc" class="txt" rows="3" placeholder="请输入节点说明"></textarea></label>

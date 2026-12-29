@@ -25,8 +25,14 @@
     monitorExpiry = setTimeout(() => renderMonitorPanel(nodeId), remaining);
   }
 
-  function syncColorSwatch(value) {
-    setInspectorNodeColor(value, { preview: false });
+  let colorPreview = null;
+
+  function discardColorPreview() {
+    const box = $("insNodeColorPresets");
+    if (box?.matches(":popover-open")) box.hidePopover();
+    if (!colorPreview) return;
+    colorPreview = null;
+    redrawGraph();
   }
 
   function colorPresetOptions() {
@@ -48,10 +54,11 @@
     const picker = $("insNodeColorPicker");
     if (hidden) hidden.value = c;
     if (picker) picker.value = c;
+    $("insNodeColorHex").textContent = c;
     document.querySelectorAll(".topology-color-preset").forEach((btn) => {
       const btnColor = normalizeHexColor(btn.getAttribute("data-color") || "", "");
       btn.classList.toggle("is-active", btnColor === c);
-      btn.setAttribute("aria-selected", btnColor === c ? "true" : "false");
+      btn.setAttribute("aria-pressed", btnColor === c ? "true" : "false");
     });
     if (opts.preview !== false) previewSelectedNodeColor(c);
   }
@@ -61,9 +68,9 @@
     if (!id || !isEditMode()) return;
     const n = getNode(id);
     if (!n) return;
-    n.ui = n.ui || {};
-    n.ui.color = hex;
+    colorPreview = {node:n, hex};
     redrawGraph();
+    updateInspectorHeader(n);
   }
 
   function renderColorPresets() {
@@ -73,7 +80,26 @@
       '<button type="button" class="topology-color-preset" data-color="' + esc(item.color) + '" title="' + esc(item.label) + '" aria-label="' + esc(item.label) + '" style="background:' + esc(item.color) + ';"></button>'
     )).join("");
     box.querySelectorAll(".topology-color-preset").forEach((btn) => {
-      btn.onclick = () => setInspectorNodeColor(btn.getAttribute("data-color") || "");
+      btn.onclick = () => {
+        setInspectorNodeColor(btn.dataset.color);
+        box.hidePopover();
+        $("insNodePresetToggle").focus({preventScroll:true});
+      };
+    });
+    box.onbeforetoggle = event => {
+      if (event.newState !== "open") return;
+      const rect = $("insNodePresetToggle").getBoundingClientRect();
+      box.style.right = Math.max(8, Math.min(innerWidth - 160, innerWidth - rect.right)) + "px";
+      box.style.top = (rect.bottom + 96 < innerHeight ? rect.bottom + 5 : Math.max(8, rect.top - 92)) + "px";
+    };
+    box.onkeydown = event => event.stopPropagation();
+    box.ontoggle = () => {
+      if (box.matches(":popover-open")) {
+        (box.querySelector(".is-active") || box.querySelector("button"))?.focus({preventScroll:true});
+      }
+    };
+    $("inspectorBody").addEventListener("scroll", () => {
+      if (box.matches(":popover-open")) box.hidePopover();
     });
   }
 
@@ -237,6 +263,7 @@
   function openNodeEditor(nodeId) {
     const n = getNode(nodeId);
     if (!n) return;
+    discardColorPreview();
     pendingBindingNode = "";
     const hadEdge = !!state.selection.edgeId;
     state.selection.nodes = new Set([nodeId]);
@@ -340,6 +367,7 @@
   }
 
   function closeNodeEditor() {
+    discardColorPreview();
     pendingBindingNode = "";
     state.selection.nodes.clear();
     const card = $("nodeInspectorCard");

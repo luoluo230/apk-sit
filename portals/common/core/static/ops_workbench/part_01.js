@@ -295,7 +295,7 @@
   function nodePalette(node) {
     const roleKey = String((node && node.role) || "").toLowerCase();
     const fallback = ROLE_COLOR[roleKey] || ROLE_COLOR.business || { border: "#9ab6e5", bg1: "#ffffff", bg2: "#ffffff", glow: "rgba(37,99,235,.18)" };
-    const custom = nodeCustomColor(node);
+    const custom = colorPreview?.node === node ? colorPreview.hex : nodeCustomColor(node);
     if (!custom) return fallback;
     const { r, g, b } = hexRgb(custom);
     return {
