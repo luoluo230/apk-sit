@@ -137,8 +137,8 @@ def ops_platform_topology_canvas_page(project_id: str = ""):
         project_id=project_id,
         env_key=env_key,
         topology_id=topology_id,
-        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20260612-project-canvas-v1">',
-        extra_js='<script src="/static/ops_platform_api.js?v=20260609-unified-v1"></script>\n<script src="/ops-assets/workbench.js?v=20261028-split-v1"></script>',
+        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20261229-scope-v2">',
+        extra_js='<script src="/static/ops_platform_api.js?v=20261229-scope-v2"></script>\n<script src="/ops-assets/workbench.js?v=20261229-scope-v2"></script>',
     )
 
 

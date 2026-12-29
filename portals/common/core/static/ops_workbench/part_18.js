@@ -30,7 +30,7 @@
     const act = await OpsApi.runtimeFlowActive(currentScope());
     if (state.runtimeStopping || state.runtimeStarting) await refreshAgentsIfNeeded(true);
     if (act && act.ok !== false && act.active && act.run_id && String(act.reason || "") === "start_alive") {
-      if (act.live_verified || clusterServicesRunning()) {
+      if (act.live_verified) {
         state.mode = "run";
         if (!state.lockedMode) state.lockedMode = "run";
         state.runtimeRunId = String(act.run_id || "");

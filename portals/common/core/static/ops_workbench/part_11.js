@@ -340,8 +340,7 @@
 
   function updateInspectorDeployFields(nodeId) {
     const nid = String(nodeId || "");
-    let aid = String((state.nodeBindings || {})[nid] || "");
-    if (!aid && nid === "game-01" && isDesignReferenceTopology()) aid = "agent-01";
+    const aid = String((state.nodeBindings || {})[nid] || "");
     const sid = String((state.serviceBindings || {})[nid] || "");
     const bindLabel = sid || aid ? "已绑定" : "未绑定";
     if ($("insNodeBindStatus")) $("insNodeBindStatus").value = sid ? "已绑定服务实例" : (aid ? "已绑定 Agent" : "未绑定");
@@ -355,19 +354,14 @@
     if ($("insNodeOwnerDisplay") && node) $("insNodeOwnerDisplay").value = String(node.owner || "运维团队");
     const svc = (state.services || []).find((s) => String(s.service_id || "") === sid);
     const services = (state.services || []).filter((s) => !aid || String(s.agent_id || "") === aid);
-    const isGameDemo = nid === "game-01";
-    let deployVer = svc ? String(svc.version || svc.deploy_version || "-") : "-";
-    let serviceSummary = aid ? (String(services.length) + " 个实例") : "0 个实例";
-    if (isGameDemo) {
-      if (!deployVer || deployVer === "-") deployVer = "v2.3.1";
-      if (aid) serviceSummary = "3 个实例";
-    }
+    const deployVer = svc ? String(svc.version || svc.deploy_version || "-") : "-";
+    const serviceSummary = aid ? (String(services.length) + " 个实例") : "0 个实例";
     if ($("insNodeDeployVersion")) $("insNodeDeployVersion").value = deployVer;
     if ($("insNodeDeployVersionBasic")) $("insNodeDeployVersionBasic").value = deployVer;
     if ($("insNodeServiceCount")) $("insNodeServiceCount").value = svc ? "1" : (aid ? String(services.length) : "0");
     if ($("insNodeServiceSummary")) $("insNodeServiceSummary").value = serviceSummary;
-    const online = !!(ag && String(ag.probe_status || ag.status || "").toUpperCase() === "PASS");
-    const showOnline = !!(aid && (online || isGameDemo));
+    const online = !!(ag && String(ag.probe_status || "").toUpperCase() === "PASS");
+    const showOnline = !!(aid && online);
     ["insNodeAgentOnlinePill", "insNodeAgentOnlinePillNodes"].forEach((id) => {
       const pill = $(id);
       if (!pill) return;

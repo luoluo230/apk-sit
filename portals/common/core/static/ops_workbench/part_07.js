@@ -26,21 +26,8 @@
     return (state.topology.nodes || []).some((n) => String((n && n.id) || "").endsWith("-cn-1"));
   }
 
-  function designDemoAgents() {
-    return [{
-      agent_id: "agent-01",
-      display_name: "agent-01",
-      probe_status: "PASS",
-      status: "ONLINE",
-      host_name: "10.0.1.15",
-      port: 9501,
-    }];
-  }
-
   function effectiveAgents() {
-    const rows = Array.isArray(state.agents) ? state.agents : [];
-    if (rows.length) return rows;
-    return isDesignReferenceTopology() ? designDemoAgents() : rows;
+    return Array.isArray(state.agents) ? state.agents : [];
   }
 
   function applyDesignStructuredLayout() {
@@ -88,26 +75,23 @@
     if (state.topology.meta.layout_locked && !(options && options.force)) return;
     state.topology.meta.layout_mode = "structured";
     const spacing = layoutSpacing();
-    const rankGap = spacing.rank_gap;
-    const rowGap = spacing.row_gap;
     const nodes = state.topology.nodes || [];
-    const byId = {};
-    nodes.forEach((n) => { if (n && n.id) byId[n.id] = n; });
+    const rankGap = nodes.reduce((gap, n) => Math.max(gap, Number(n.ui?.w || 240) + 48), spacing.rank_gap);
+    const rowGap = nodes.reduce((gap, n) => Math.max(gap, nodeRenderHeight(n) + 24), spacing.row_gap);
     const out = graphOut();
     const entryId = firstEntryNodeId();
-    const rank = {};
+    const rank = Object.create(null);
+    // 一次发现一个层级。回边和自环不能反复提升已经排好的节点。
     if (entryId) {
       rank[entryId] = 0;
       const queue = [entryId];
-      while (queue.length) {
-        const cur = queue.shift();
-        (out[cur] || []).forEach((next) => {
-          const nextRank = (rank[cur] || 0) + 1;
-          if (rank[next] == null || nextRank > rank[next]) {
-            rank[next] = nextRank;
-            queue.push(next);
-          }
-        });
+      for (let i = 0; i < queue.length; i++) {
+        const cur = queue[i];
+        for (const next of out[cur] || []) {
+          if (rank[next] != null) continue;
+          rank[next] = rank[cur] + 1;
+          queue.push(next);
+        }
       }
     }
     let maxRank = Object.keys(rank).reduce((m, k) => Math.max(m, rank[k] || 0), 0);

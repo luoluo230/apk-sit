@@ -72,7 +72,6 @@
         panel.classList.toggle("is-hidden", panel.getAttribute("data-left-panel") !== name);
       });
       refreshLeftPanelChrome(name);
-      refreshLogDemoForChrome();
     };
     tabs.forEach((tab) => {
       tab.onclick = () => activate(tab.getAttribute("data-topology-left-tab") || "tools");
@@ -147,7 +146,7 @@
     tabs.forEach((tab) => {
       tab.onclick = () => {
         const id = tab.getAttribute("data-log-tab");
-        tabs.forEach((it) => it.classList.toggle("active", it === tab));
+        tabs.forEach((it) => it.classList.toggle("active", it.getAttribute("data-log-tab") === id));
         panes.forEach((pane) => pane.classList.toggle("active", pane.id === id));
       };
     });

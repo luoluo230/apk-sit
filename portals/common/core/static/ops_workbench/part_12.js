@@ -130,8 +130,7 @@
     };
     fillOptions(sel);
     fillOptions(basicSel);
-    let current = String((state.nodeBindings || {})[nodeId] || "");
-    if (!current && nodeId === "game-01" && isDesignReferenceTopology()) current = "agent-01";
+    const current = String((state.nodeBindings || {})[nodeId] || "");
     if (sel) sel.value = current;
     if (basicSel) basicSel.value = current;
     const hit = agents.find((a) => String(a.agent_id || "") === current);
@@ -243,13 +242,13 @@
     if ($("insNodeBizStatus")) $("insNodeBizStatus").value = n.bizStatus;
     if ($("insNodeKind")) $("insNodeKind").value = n.kind || inferKind(n.role, n.kind);
     if ($("insNodeKindDisplay")) $("insNodeKindDisplay").value = semanticTypeLabel(n);
-    if ($("insNodeOwner")) $("insNodeOwner").value = n.group || (n.id === "game-01" ? "游戏服务" : roleLabel(n.role));
+    if ($("insNodeOwner")) $("insNodeOwner").value = n.group || roleLabel(n.role);
     if ($("insNodeDesc")) $("insNodeDesc").value = String(n.desc || "");
     if ($("insNodeNotes")) $("insNodeNotes").value = String(n.notes || n.ui?.notes || "");
     if ($("insNodeColor")) setInspectorNodeColor(nodeCustomColor(n) || roleColor(n.role) || "#722ed1", { preview: false });
     $("insNodeTags").value = (n.tags || []).join(",");
     renderTagChips(n.tags || []);
-    const remotePort = String(n.daemon_port || (((n.ui || {}).remote || {}).port || "") || (n.id === "game-01" ? "9501" : ""));
+    const remotePort = String(n.daemon_port || (((n.ui || {}).remote || {}).port || "") || "");
     $("insNodeRemotePort").value = remotePort;
     if ($("insNodeRemotePortBasic")) $("insNodeRemotePortBasic").value = remotePort;
     if ($("insNodeDaemonPort")) $("insNodeDaemonPort").value = String(n.daemon_port || remotePort || "");
@@ -257,7 +256,7 @@
     if ($("insNodeDaemonStop")) $("insNodeDaemonStop").value = String(n.daemon_stop_cmd || "");
     toggleDaemonInspector(n);
     const eps = (((n.ui || {}).network || {}).endpoints || []);
-    const epText = Array.isArray(eps) && eps.length ? eps.join(",") : (n.id === "game-01" ? "10.0.1.15:9501" : "");
+    const epText = Array.isArray(eps) && eps.length ? eps.join(",") : "";
     $("insNodeEndpoints").value = epText;
     syncInspectorPortFieldsFromMain();
     state.selectedPort = null;

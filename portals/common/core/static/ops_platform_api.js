@@ -132,7 +132,6 @@
 
   api.logClientEvent = (eventName, payload) => api.postJSON('/api/ops-platform/client-log', {event:eventName, payload:payload||{}});
 
-  api.loadNodes = () => api.getJSON('/api/gm-legacy/nodes');
   function withScope(base, scope){
     const q = [];
     const s = scope || {};
@@ -217,7 +216,7 @@
   api.loadNodeBindings = (scope) => api.getJSON(withScope('/api/ops-platform/topology/node/bindings', scope));
   api.bindNodeAgent = (payload) => api.postJSON('/api/ops-platform/topology/node/bind-agent', payload);
   api.bindNodeService = (payload) => api.postJSON('/api/ops-platform/topology/node/bind-service', payload);
-  api.listServices = (projectId) => api.getJSON('/api/ops-platform/services' + (projectId ? ('?project_id=' + encodeURIComponent(projectId)) : ''));
+  api.listServices = (projectId, envKey) => api.getJSON(withScope('/api/ops-platform/services', {projectId, envKey}));
   api.upsertService = (payload) => api.postJSON('/api/ops-platform/services/upsert', payload || {});
   api.serviceAction = (payload) => api.postJSON('/api/ops-platform/services/action', payload || {});
   api.serviceLogs = (params) => {

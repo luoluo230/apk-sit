@@ -2902,18 +2902,21 @@
   font-weight: 600;
 }
 
-/* inspector footers: 5 tools / 4 nodes */
+.ops-topology-app .topology-log-pane > :empty::before {
+  content: "暂无日志";
+  color: var(--tw-muted, #64748b);
+  display: block;
+  padding: 12px;
+}
+
 .ops-topology-app .topology-inspector-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   gap: 6px;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--tw-border);
   flex-shrink: 0;
-}
-
-.ops-topology-app .topology-inspector-actions-tools {
-  flex-wrap: nowrap;
 }
 
 .ops-topology-app .topology-inspector-actions-tools .btn {

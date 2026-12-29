@@ -15,7 +15,8 @@ def ops_platform_services_list():
     if not ops_helpers._allow_ops_view():
         return jsonify({"ok": False, "error": "forbidden"}), 403
     project_id = str(request.args.get("project_id") or "").strip()
-    rows = ops_helpers._services_for_project(project_id)
+    env_key = str(request.args.get("env_key") or "").strip()
+    rows = ops_helpers._services_for_project(project_id, env_key)
     return jsonify({"ok": True, "count": len(rows), "services": rows})
 
 

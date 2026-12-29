@@ -50,11 +50,9 @@
       shell.classList.add("canvas-mode-" + effectiveMode);
     }
     refreshRightPanelMode();
-    refreshLogDemoForChrome();
     syncLayoutSpacingControls();
     syncToolButtonsForMode();
     if (effectiveMode === "test") {
-      seedTestModeRuntimeDemo();
       syncTestScopeUI();
     } else {
       setTestPathHint("");
@@ -88,12 +86,15 @@
     return false;
   }
 
+  let loadGeneration = 0;
   async function loadAll() {
+    const generation = ++loadGeneration;
     setTopologyHint("正在加载拓扑核心数据...", "");
     const [topo, presets] = await Promise.all([
       OpsApi.loadTopology(currentScope()),
       OpsApi.loadPresets(),
     ]);
+    if (generation !== loadGeneration) return;
     if (checkAuthExpired(topo) || checkAuthExpired(presets)) return;
     if (!topo || topo.ok === false) {
       setTopologyHint((topo && (topo.message || topo.error)) || "拓扑核心数据加载失败", "error");
@@ -112,6 +113,8 @@
       name: n.name,
       role: n.role,
       kind: n.kind,
+      description: n.desc,
+      biz_status: n.bizStatus,
       desc: n.desc,
       bizStatus: n.bizStatus,
       owner: n.owner,
@@ -143,7 +146,7 @@
     renderTopologyManagerList();
     syncLayoutSpacingControls();
     syncQueryString();
-    seedDesignDemoLogs();
+    logMode("已加载拓扑 " + state.topologyId + "，节点 " + state.nodesRaw.length + "，连线 " + (state.topology.edges || []).length);
     const initialNodeId = preferredNodeId();
     if (initialNodeId) openNodeEditor(initialNodeId);
     else closeNodeEditor();
@@ -179,29 +182,8 @@
   async function loadAuxiliaryData() {
     const warns = [];
     const scope = currentScope();
-
-    const applyNodes = (nodes) => {
-      if (checkAuthExpired(nodes)) return;
-      if (nodes && nodes.ok !== false && Array.isArray(nodes.nodes)) {
-        state.nodesRaw = (state.topology.nodes || []).length
-          ? (state.topology.nodes || []).map((n) => ({
-            id: n.id,
-            name: n.name || n.id,
-            role: n.role,
-            kind: n.kind,
-            description: n.desc,
-            desc: n.desc,
-            biz_status: n.bizStatus,
-            owner: n.owner,
-            tags: n.tags,
-          })).concat((nodes.nodes || []).filter((raw) => !(state.topology.nodes || []).some((n) => String(n.id) === String(raw.id))))
-          : nodes.nodes;
-        normalizeTopology();
-        if (!shouldPreserveTopologyLayoutOnLoad()) layoutStructuredGraph();
-      } else {
-        warns.push("节点清单");
-      }
-    };
+    const topology = state.topology;
+    const isCurrent = () => topology === state.topology && queryStringForScope(scope) === queryStringForScope();
 
     const applyOverview = (overview) => {
       if (checkAuthExpired(overview)) return;
@@ -244,6 +226,7 @@
       OpsApi.loadNodeBindings(scope),
       OpsApi.agents(state.projectId, agentsRequestOptions(true)),
     ]);
+    if (!isCurrent()) return;
     const [bindingsRes, agentsRes] = critical.map((r) => r.status === "fulfilled" ? r.value : { ok: false, error: String(r.reason || "request_failed") });
     if (!applyBindingsPayload(bindingsRes)) warns.push("绑定");
     else touchRuntimeStatusUi();
@@ -256,13 +239,12 @@
     setTopologyHint(warns.length ? ("部分状态数据加载失败: " + warns.join("、") + "，画布仍可操作") : "", warns.length ? "warn" : "");
 
     Promise.allSettled([
-      OpsApi.loadNodes(),
-      OpsApi.loadOverview(state.projectId),
+      OpsApi.loadOverview(scope.project_id, scope.env_key),
       OpsApi.loadTopologyBlueprints(),
-      OpsApi.listServices(state.projectId),
+      OpsApi.listServices(scope.project_id, scope.env_key),
     ]).then((settled) => {
-      const [nodes, overview, blueprints, servicesResp] = settled.map((r) => r.status === "fulfilled" ? r.value : { ok: false, error: String(r.reason || "request_failed") });
-      applyNodes(nodes);
+      if (!isCurrent()) return;
+      const [overview, blueprints, servicesResp] = settled.map((r) => r.status === "fulfilled" ? r.value : { ok: false, error: String(r.reason || "request_failed") });
       applyOverview(overview);
       applyBlueprints(blueprints);
       applyServices(servicesResp);

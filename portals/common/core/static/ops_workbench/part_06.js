@@ -36,130 +36,6 @@
     });
   }
 
-  function clearDesignDemoLogs(box) {
-    if (!box) return;
-    box.querySelectorAll("[data-design-demo], [data-test-design-demo], [data-nodes-design-demo]").forEach((el) => el.remove());
-  }
-
-  function clearAllDesignDemoLogs() {
-    clearDesignDemoLogs($("modeLog"));
-    clearDesignDemoLogs($("modeLogDetails"));
-  }
-
-  function appendDemoLogLines(box, rows, attr, levelLabel) {
-    if (!box) return;
-    const tag = levelLabel || "【信息】";
-    rows.forEach((row) => {
-      const line = document.createElement("div");
-      line.className = "mode-log-line info";
-      line.setAttribute(attr, "1");
-      line.innerHTML = '<span class="mode-log-icon" aria-hidden="true"></span>'
-        + '<span class="mode-log-time">' + esc(row.t) + '</span>'
-        + ' <span class="mode-log-level">' + esc(tag) + '</span>'
-        + esc(row.msg);
-      box.prepend(line);
-    });
-  }
-
-  function activateDesignLogTab(paneId) {
-    const visibleSet = document.querySelector(".topology-log-tabs:not(.is-hidden)");
-    if (!visibleSet) return;
-    visibleSet.querySelectorAll("[data-log-tab]").forEach((tab) => {
-      const on = tab.getAttribute("data-log-tab") === paneId;
-      tab.classList.toggle("active", on);
-    });
-    document.querySelectorAll(".topology-log-pane").forEach((pane) => {
-      pane.classList.toggle("active", pane.id === paneId);
-    });
-  }
-
-  function seedDesignDemoLogs() {
-    const box = $("modeLog");
-    if (!box || box.querySelector("[data-design-demo]")) return;
-    appendDemoLogLines(box, [
-      { t: "11:14:12", msg: "拓扑“生产环境”已加载完成，版本：v2.3.1" },
-      { t: "11:13:58", msg: "节点 Game(game-01) 与 Ops(ops-01) 连接已更新 (tcp:5512)" },
-      { t: "11:13:46", msg: "节点 Auth(auth-01) 与 Game(game-01) 连接已建立 (tcp:5501)" },
-      { t: "11:13:35", msg: "自动布局完成，共 5 个节点，6 条连线" },
-      { t: "11:13:20", msg: "拓扑“生产环境”保存成功" },
-      { t: "11:13:05", msg: "拓扑“生产环境”已打开" },
-    ], "data-design-demo", "【信息】");
-  }
-
-  function seedNodesDesignLogs() {
-    const box = $("modeLogDetails");
-    if (!box) return;
-    clearAllDesignDemoLogs();
-    appendDemoLogLines(box, [
-      { t: "11:14:12", msg: "拓扑“生产环境主拓扑”已加载完成，版本：v2.3.1" },
-      { t: "11:13:58", msg: "节点 Game(game-01) 与 Ops(ops-01) 连接已建立 (tcp:5512)" },
-      { t: "11:13:46", msg: "节点 Auth(auth-01) 与 Game(game-01) 连接已建立 (tcp:5501)" },
-      { t: "11:13:35", msg: "拓扑启动成功，共 6 个节点，6 条连线" },
-      { t: "11:13:20", msg: "拓扑“生产环境主拓扑”保存成功" },
-      { t: "11:13:05", msg: "拓扑“生产环境主拓扑”已打开" },
-    ], "data-nodes-design-demo", "[信息]");
-  }
-
-  function seedTestModeDesignLogs() {
-    const box = $("modeLog");
-    if (!box) return;
-    clearAllDesignDemoLogs();
-    appendDemoLogLines(box, [
-      { t: "15:30:15", msg: "开始测试：范围 完整架构，起点 Gateway，终点 TCP Transport" },
-      { t: "15:30:16", msg: "节点 Auth(auth-01) 连接已建立 (tcp:5501)" },
-      { t: "15:30:18", msg: "节点 Game(game-01) 连接已建立 (tcp:5512)" },
-      { t: "15:30:21", msg: "开始执行单元测试：Gateway -> Auth -> Game -> TCP Transport" },
-      { t: "15:30:28", msg: "单元测试通过，耗时 7.32 秒" },
-      { t: "15:30:35", msg: "开始压力测试：并发 100，持续 60 秒" },
-      { t: "15:31:05", msg: "压力测试完成，成功率 100%，平均响应 38ms，P95 82ms" },
-    ], "data-test-design-demo", "[信息]");
-  }
-
-  function refreshLogDemoForChrome() {
-    const leftTab = state.activeLeftTab || "tools";
-    if (leftTab === "nodes") {
-      activateDesignLogTab("modeLogDetailsPane");
-      seedNodesDesignLogs();
-      return;
-    }
-    if (leftTab === "mode" && state.mode === "test") {
-      activateDesignLogTab("modeLogPane");
-      seedTestModeDesignLogs();
-      return;
-    }
-    activateDesignLogTab("modeLogPane");
-    clearAllDesignDemoLogs();
-    seedDesignDemoLogs();
-  }
-
-  function nodeDesignDesc(node, layout) {
-    if (!node) return "";
-    if (layout === "nodes" && String(node.id) === "game-01") {
-      return "提供核心游戏逻辑服务，处理玩家会话与游戏逻辑。";
-    }
-    return node.desc || "";
-  }
-
-  function seedTestModeRuntimeDemo() {
-    if (state.mode !== "test" || state.runtimePollTimer) return;
-    updateRuntimeSummary({
-      run_id: "run_20250608_153015",
-      started_at: "2025-06-08T15:30:15",
-      duration_human: "00:12:48",
-      total: 19,
-      done: 12,
-      running: 5,
-      success: 12,
-      warn: 0,
-      failed: 0,
-      progress_pct: 63,
-    });
-    if ($("runtimeStatusPill")) {
-      $("runtimeStatusPill").textContent = "运行中";
-      $("runtimeStatusPill").className = "state-pill state-ok";
-    }
-  }
-
   function updateRuntimeSummary(snapshot) {
     const data = snapshot || {};
     const total = Number(data.total || 0);
@@ -362,7 +238,7 @@
   }
 
   function graphOut() {
-    const out = {};
+    const out = Object.create(null);
     (state.topology.nodes || []).forEach((n) => {
       if (n && n.id) out[n.id] = out[n.id] || [];
     });
