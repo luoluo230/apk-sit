@@ -63,6 +63,9 @@ def check_manager(page, base, out):
     assert detail(copy, 6, 6) == original
     open_list()
     page.screenshot(path=out / "manager-four.png")
+    page.set_viewport_size({"width": 1600, "height": 900})
+    assert page.locator("#topologyRegistryRows tr").count() == 4
+    page.screenshot(path=out / "manager-four-wide.png")
     for width in (375, 390, 768, 1024, 1280, 1440, 1920):
         page.set_viewport_size({"width": width, "height": 900})
         card = page.locator("#topologyManagerModal .topology-modal-card")

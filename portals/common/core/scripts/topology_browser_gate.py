@@ -144,6 +144,38 @@ def check_links(page, base, out):
     assert not errors, errors
 
 
+def capture_workspace(page, out, state):
+    assert page.locator(".ops-shell-nav-tree [aria-current=page]").inner_text() == "拓扑管理"
+    for width in (1440, 1600):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.wait_for_timeout(350)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, state)
+        name = state if width == 1440 else f"{state}-wide"
+        page.screenshot(path=out / (name + ".png"))
+        if state == "manager":
+            card = page.locator("#topologyManagerModal .topology-modal-card").bounding_box()
+            print("manager", width, card, flush=True)
+            assert abs(card["width"] - width * .63) <= 1 and abs(card["height"] - 810) <= 1
+            assert abs(card["y"] - .073 * 900) <= 1
+            assert abs(width - card["x"] - card["width"] - .012 * width) <= 1
+            continue
+        left, canvas, right, log = page.evaluate("""() => [
+          '.topology-left-panel','#canvasShell','.topology-right-panel','.topology-log-card'
+        ].map(sel => {
+          const {left,top,right,bottom} = document.querySelector(sel).getBoundingClientRect();
+          return [left,top,right,bottom].map(Math.round);
+        })""")
+        print(state, width, left, canvas, right, log, flush=True)
+        assert left[2] < canvas[0] < canvas[2] < right[0]
+        assert left[1] == canvas[1] == right[1] and canvas[3] < log[1] < log[3] <= 900
+        assert log[0] == (left[0] if state == "tools" else canvas[0])
+        assert log[2] == (right[2] if state == "test" else canvas[2])
+        assert left[3] == (canvas[3] if state == "tools" else log[3])
+        assert right[3] == (canvas[3] if state == "test" else log[3])
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(350)
+
+
 def check_canvas(page, out):
     page.locator("#nodeLayer > *").first.wait_for()
     selector = page.locator("#topologySelector")
@@ -153,11 +185,11 @@ def check_canvas(page, out):
     print("nodes", page.locator("#nodeLayer > *").count(), "edges", page.locator("#edgeSvg path").count())
     for asset in ("workbench.js", "ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-diagram-v13'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-diagram-v15'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeSvg .edge-remove").count() == 0
-    page.screenshot(path=out / "tools.png")
+    capture_workspace(page, out, "tools")
     page.click("#spacingToggle")
     assert page.is_visible("#spacingPanel")
     page.keyboard.press("Escape")
@@ -263,7 +295,7 @@ def check_canvas(page, out):
     page.wait_for_timeout(250)
     names = page.locator("#presetQuickBar .quick-name")
     assert names.count() and names.evaluate_all("items => items.every(el => el.scrollWidth <= el.clientWidth)")
-    page.screenshot(path=out / "nodes.png")
+    capture_workspace(page, out, "nodes")
     assert page.locator("#runtimeNodeCount").inner_text() == "（6）"
     assert page.locator(".preset-group-grid").count() == 4
     for width in (1440, 1280, 1024, 768, 390, 375):
@@ -313,7 +345,7 @@ def check_canvas(page, out):
         page.locator(".mode-lock-switch").click()
     assert mode.value.ok
     page.wait_for_timeout(250)
-    page.screenshot(path=out / "test.png")
+    capture_workspace(page, out, "test")
     assert page.locator("#modeHint").is_visible()
     assert page.locator("#testStartNode").is_visible() and page.is_disabled("#testStartNode")
     page.locator('[name="testScope"][value="segment"]').check()
@@ -331,7 +363,7 @@ def check_canvas(page, out):
     page.locator('#topologyRegistryRows [data-topology-open]').first.wait_for()
     assert "测试环境拓扑" not in page.locator("#topologyRegistryRows").inner_text()
     assert page.is_disabled("#topologyManagerPrev") and page.is_disabled("#topologyManagerNext")
-    page.screenshot(path=out / "manager.png")
+    capture_workspace(page, out, "manager")
     page.locator("#btnCreateTopologyFromModal").click()
     page.locator("#topologyCreateName").fill("新建隔离拓扑")
     with page.expect_response(lambda r: r.url.endswith("/topologies/create")) as created:

@@ -7,7 +7,7 @@ GLOBAL_PAGES = {
     "message-center", "users", "approval-center", "audit-log", "system-settings",
     "my-tasks", "docs", "dashboard", "reports",
 }
-PROJECT_PAGES = {"project-settings", "project-tasks", "overview", "actions", "diagnostics", "change-governance"}
+PROJECT_PAGES = {"project-settings", "project-tasks", "topology", "overview", "actions", "diagnostics", "change-governance"}
 STUDIO_ROUTES = {
     "/admin/approval": "approval-center", "/admin/audit-log": "audit-log",
     "/admin/settings": "system-settings", "/admin/reports": "reports", "/admin/my-tasks": "my-tasks",
