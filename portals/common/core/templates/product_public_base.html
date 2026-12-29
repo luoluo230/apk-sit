@@ -1,5 +1,5 @@
 {% macro icon(kind, size=18) -%}
-<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
   {% if kind == 'back' %}<path d="m15 5-7 7 7 7"/>
   {% elif kind == 'more' %}<g fill="currentColor" stroke="none"><circle cx="4.8" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19.2" cy="12" r="1.8"/></g>
   {% elif kind == 'next' %}<path d="m9 5 7 7-7 7"/>
@@ -25,9 +25,9 @@
   <title>{{ page_title }}</title>
   <link rel="stylesheet" href="/static/project_ui/design-tokens.css?v=20261228-p7.1">
   <link rel="stylesheet" href="/static/project_ui/platform.css?v=20261228-p7.1">
-  <link rel="stylesheet" href="/static/product_public/product.css?v=20261228-m1">
+  <link rel="stylesheet" href="/static/product_public/product.css?v=20261229-m2">
   <script defer src="/static/project_ui/feedback.js?v=20261228-p7.1"></script>
-  <script defer src="/static/product_public/product.js?v=20261228-m1"></script>
+  <script defer src="/static/product_public/product.js?v=20261229-m2"></script>
 </head>
 <body class="p7-shell game-page">
   <main class="game-{{ 'download' if download_page else 'detail' }}">

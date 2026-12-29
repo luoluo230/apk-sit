@@ -33,6 +33,11 @@
   }
 
   async function checkDownload() {
+    if (!navigator.onLine) {
+      renderError("网络连接中断，安装包未下载完整。", "请检查网络连接后重试。");
+      return;
+    }
+    if (!local) return handOff();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
@@ -62,7 +67,7 @@
   start.addEventListener("click", event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     // Do not probe stores, signed URLs or other origins. CORS failures aren't download failures.
-    if (!local) {
+    if (!local && navigator.onLine) {
       ui.notify("正在打开下载地址，请在浏览器或应用商店查看。", "info");
       return;
     }

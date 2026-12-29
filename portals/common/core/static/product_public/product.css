@@ -74,6 +74,7 @@
 .game-page .game-notes { margin-top: 9px; white-space: pre-line; font: 15px/24px var(--font-family); }
 .game-page .game-links { margin-top: 20px; }
 .game-page .game-download { padding-inline: var(--inset); }
+.game-page .game-download nav h1 { margin-left:4px }
 .game-page .game-download nav { margin-inline: calc(-1 * var(--inset)); }
 .game-page .game-download .game-cover { margin-top: 8px; aspect-ratio: 350/144; border-radius: var(--radius-lg); }
 .game-page .game-download .game-identity { position: relative; margin: -36px 16px 0; }
@@ -110,7 +111,7 @@
 }
 .game-page #game-failure { margin-top: 24px; font: 15px/24px var(--font-family); color: var(--ink); }
 .game-page #game-failure [role="alert"] {
-  background: var(--color-danger-weak); padding: 20px 20px 22px; border-radius: var(--radius-md);
+  background: var(--color-danger-weak); padding: 20px 20px 19px; border-radius: var(--radius-md);
 }
 .game-page #game-failure h2 {
   display: flex; align-items: center; gap: 12px; margin: 0 0 13px -2px;
