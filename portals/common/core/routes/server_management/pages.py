@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from flask import abort, request, session
 
-from models.data import can_view_project, projects_db
+from models.data import can_edit_project, can_view_project, projects_db
 from routes.project_scope import page_environment
 from services.authz import admin_required
 from services.ops.helpers import _render_local_template, _render_ops_page
@@ -25,6 +25,7 @@ def _hub_page_context(locked_project_id: str = ""):
         tab = "topology" if show_topology else "baas"
     return {
         "locked_project_id": locked,
+        "can_edit_realms": bool(locked and can_edit_project(locked, session["user"])),
         "default_tab": tab,
         "show_topology_tab": show_topology,
         "show_baas_tab": show_baas,
@@ -49,10 +50,10 @@ def register_server_management_page_routes(bp) -> None:
         ctx = _hub_page_context("")
         content = _render_local_template("server_management_hub.html", **ctx)
         css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261124-sm-cap">'
+        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms1">'
         js = (
-            '<script src="/static/server_management_qualify.js?v=20261124-sm-cap"></script>'
-            '<script src="/static/server_management_hub.js?v=20261124-sm-cap"></script>'
+            '<script src="/static/server_management_qualify.js?v=20261229-realms1"></script>'
+            '<script src="/static/server_management_hub.js?v=20261229-realms1"></script>'
         )
         return _render_ops_page(
             content,
@@ -74,10 +75,10 @@ def register_server_management_page_routes(bp) -> None:
         ctx = _hub_page_context(pid)
         content = _render_local_template("server_management_hub.html", **ctx)
         css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261124-sm-cap">'
+        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms1">'
         js = (
-            '<script src="/static/server_management_qualify.js?v=20261124-sm-cap"></script>'
-            '<script src="/static/server_management_hub.js?v=20261124-sm-cap"></script>'
+            '<script src="/static/server_management_qualify.js?v=20261229-realms1"></script>'
+            '<script src="/static/server_management_hub.js?v=20261229-realms1"></script>'
         )
         return _render_ops_page(
             content,

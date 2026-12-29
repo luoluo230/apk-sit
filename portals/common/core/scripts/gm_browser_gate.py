@@ -55,7 +55,8 @@ def site(root, password, standalone):
     for n in range(3):
         add_notification("林遥", "project", f"服务更新 {n + 1}")
     for name in ("editor", "reader", "outside"):
-        upsert_user(name, {"role": "user", "allowed_modules": ["projects"],
+        modules = ["projects", "gm_ops"] if "--realms" in sys.argv else ["projects"]
+        upsert_user(name, {"role": "user", "allowed_modules": modules,
                            "password": hashlib.sha256(password.encode()).hexdigest()})
     upsert_project("cloudcape", {"editors": ["editor"], "viewers": ["reader"], "name": "云岬来信", "server_mode": "casual_baas", "created_by": "林遥",
                                  "baas_service_id": OTHER, "status": "active", "icon": "/static/project_list_0.webp"})
@@ -263,7 +264,10 @@ def main():
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(5000)
             base = f"http://127.0.0.1:{server.server_port}"
-            if "--roles" in sys.argv:
+            if "--realms" in sys.argv:
+                from realm_browser_cases import check_realms
+                check_realms(browser, base, password, TARGET, OTHER, out)
+            elif "--roles" in sys.argv:
                 from gm_role_cases import exercise_roles
                 exercise_roles(browser, base, password, keys, TARGET, OTHER, out)
             else:

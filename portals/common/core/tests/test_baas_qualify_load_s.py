@@ -82,6 +82,15 @@ class QualifyLoadTests(unittest.TestCase):
         summary = build_summary(project_id=_TEST_PROJECT, service_id=self.service_id)
         self.assertTrue(summary.get("deployment_qualified"))
         self.assertEqual(summary.get("badge_zh"), "合格")
+        from services.baas.qualify.summary_service import runtime_summary
+
+        for health, ready in ((True, False), (False, True), (False, False)):
+            live = runtime_summary(_TEST_PROJECT, self.service_id, {
+                "health": {"ok": health}, "ready": {"ok": ready},
+            })
+            self.assertFalse(live["deployment_qualified"])
+            self.assertFalse(live["infra"]["ok"])
+            self.assertEqual(live["badge_zh"], "不合格")
 
 
 if __name__ == "__main__":

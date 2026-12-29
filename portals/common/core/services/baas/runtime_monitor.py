@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 from datetime import datetime, timezone
@@ -21,7 +22,10 @@ def _now() -> str:
 def _probe(url: str, timeout: float = 2.0) -> Dict[str, Any]:
     try:
         with urlopen(url, timeout=timeout) as resp:
-            return {"ok": int(resp.status) == 200, "status": int(resp.status)}
+            body = json.loads(resp.read(16384))
+            ok = (resp.status == 200 and isinstance(body, dict) and body.get("ok") is True
+                  and (not url.endswith("/ready") or body.get("ready") is True))
+            return {"ok": ok, "status": int(resp.status)}
     except Exception as exc:
         return {"ok": False, "error": str(exc)[:200]}
 

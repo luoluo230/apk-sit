@@ -1,4 +1,5 @@
 <section class="ops-workspace-app sm-hub-page"
+  data-can-edit-realms="{{ 'true' if can_edit_realms else 'false' }}"
   data-locked-project="{{ locked_project_id }}"
   data-default-tab="{{ default_tab }}"
   data-show-topology="{{ 'true' if show_topology_tab else 'false' }}"
@@ -75,8 +76,8 @@
             <p class="sm-mon-sub ui-explain">监听健康探针与入口；安装扩容请用 Deploy-BaasOneClick。</p>
           </div>
           <div class="sm-mon-actions">
-            <a class="pm-btn pm-btn--primary pm-btn--compact" id="smOpenGm" href="#">打开 GM</a>
-            <a class="pm-btn pm-btn--compact" id="smOpenCasual" href="#">功能配置</a>
+            <a class="pm-btn pm-btn--primary pm-btn--compact" id="smOpenGm" aria-disabled="true">打开 GM</a>
+            <a class="pm-btn pm-btn--compact" id="smOpenCasual" aria-disabled="true">功能配置</a>
             <button class="pm-btn pm-btn--compact" type="button" id="smMonitorRefresh">刷新状态</button>
           </div>
         </div>
@@ -101,6 +102,7 @@
           <p class="sm-mon-sub ui-explain" id="smQualifyTierHint">规模档与推荐配置加载中…</p>
         </div>
         <div class="sm-qualify-toolbar">
+          {% if can_edit_realms %}
           <div class="sm-qualify-key-wrap">
             <label class="sm-qualify-key" for="smQualifyApiKey"><span>服务密钥</span></label>
             <div class="sm-secret-row">
@@ -112,9 +114,12 @@
             <p class="sm-secret-hint" id="smSecretHint">密钥仅创建/轮换时明文可见；库中只存哈希，无法回显历史明文。联调需填入密钥。</p>
             <div class="sm-secret-once" id="smSecretOnce" hidden></div>
           </div>
+          {% endif %}
           <div class="sm-mon-actions">
+            {% if can_edit_realms %}
             <button type="button" class="pm-btn pm-btn--compact" id="smQualifyContractBtn">一键联调</button>
             <button type="button" class="pm-btn pm-btn--compact" id="smQualifyLoadBtn">一键压测(smoke)</button>
+            {% endif %}
             <button type="button" class="pm-btn pm-btn--compact" id="smQualifyStatusBtn">刷新合格状态</button>
           </div>
         </div>

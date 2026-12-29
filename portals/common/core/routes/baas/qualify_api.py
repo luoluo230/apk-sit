@@ -125,7 +125,7 @@ def register_baas_qualify_routes(bp) -> None:
     @bp.route(f"{prefix}/status", methods=["GET"])
     @baas_service_required
     def baas_qualify_status(project_id: str, service_id: str):
-        from services.baas.qualify.summary_service import build_summary
+        from services.baas.qualify.summary_service import runtime_summary
         from services.baas.runtime_monitor import project_runtime_status
 
         runtime = {}
@@ -133,13 +133,7 @@ def register_baas_qualify_routes(bp) -> None:
             runtime = project_runtime_status(project_id, service=g.baas_service) or {}
         except Exception:
             runtime = {}
-        infra_extra = {
-            "health_ok": bool((runtime.get("health") or {}).get("ok")),
-            "ready_ok": bool((runtime.get("ready") or {}).get("ok")),
-        }
-        if infra_extra["health_ok"] is False and runtime:
-            infra_extra["ok"] = False
-        data = build_summary(project_id=project_id, service_id=service_id, infra_extra=infra_extra)
+        data = runtime_summary(project_id, service_id, runtime)
         data["runtime"] = {
             "service_id": runtime.get("service_id"),
             "listen": runtime.get("listen"),

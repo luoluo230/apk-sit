@@ -72,7 +72,7 @@ def exercise_roles(browser, base, password, keys, target, other, out):
             page.close()
             continue
         assert page.goto(url).ok
-        assert "-roles2" in page.locator('script[src*="baas_gm_console.js"]').get_attribute("src")
+        assert "-roles3" in page.locator('script[src*="baas_gm_console.js"]').get_attribute("src")
         page.locator('.gm-tabs [data-gm-view="audit"]').click()
         for button in ("#gmWalletBtn", "#gmActSaveBtn", "#gmMailSendBtn"):
             assert page.is_enabled(button) == can_edit, (user, button)
@@ -102,8 +102,13 @@ def exercise_roles(browser, base, password, keys, target, other, out):
             page.fill("#gmMailTitle", "隔离补偿")
             page.fill("#gmMailBody", "收件人验证")
             page.fill("#gmMailPlayers", "")
-            page.once("dialog", lambda dialog: dialog.dismiss())
-            page.click("#gmMailSendBtn")
+            page.locator("#gmMailSendBtn").evaluate("el => {el.focus();el.click();el.click()}")
+            confirm = page.locator("dialog.p7-confirm")
+            confirm.wait_for()
+            assert confirm.count() == 1 and target in confirm.inner_text()
+            assert confirm.locator("[data-tone=danger]").is_disabled()
+            page.keyboard.press("Escape")
+            page.wait_for_function("document.activeElement.id === 'gmMailSendBtn'")
             assert not writes
             page.fill("#gmMailPlayers", pid + "，" + pid)
             twice("#gmMailSendBtn", "mail/broadcast")

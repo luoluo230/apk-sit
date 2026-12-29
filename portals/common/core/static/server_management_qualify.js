@@ -32,7 +32,7 @@
   function checkCard(title, block, extrasHtml) {
     block = block || {};
     var tested = !!(block.saved_at || block.status || block.ok === true || block.ok === false || (block.failed_steps && block.failed_steps.length));
-    if (block.ok === undefined && !block.saved_at && !block.status) tested = false;
+    if (typeof block.tested === "boolean") tested = block.tested;
     var ok = !!block.ok;
     var meta = [];
     if (block.saved_at) meta.push("更新 " + block.saved_at);
@@ -85,11 +85,12 @@
       var infra = q.infra || {};
       var infraBlock = {
         ok: infra.ok,
+        tested: typeof infra.ok === "boolean",
         saved_at: "",
         hint_zh: infra.hint_zh ||
-          (infra.redis && infra.redis.ok === false ? "Redis 不可用" : "") ||
+          (infra.redis_required && infra.redis && infra.redis.ok === false ? "Redis 不可用" : "") ||
           (infra.database_url_set === false ? "未配置 DATABASE_URL" : ""),
-        status: infra.database_url_set === false ? "DB 未配置" : (infra.ok ? "基建 OK" : "基建异常")
+        status: infra.ok == null ? "暂无探测结果" : (infra.ok ? "基建正常" : "基建异常")
       };
       if (infra.ok !== undefined) infraBlock.ok = !!infra.ok;
 
@@ -144,6 +145,7 @@
             "/api/projects/" + encodeURIComponent(projectId) +
             "/baas/services/" + encodeURIComponent(sid) + "/qualify/status"
           ).then(function (status) {
+            if (runtime !== getRuntime()) return;
             renderQualify({
               capacity_tier: runtime.capacity_tier,
               capacity_profile: runtime.capacity_profile,
@@ -165,6 +167,7 @@
         "/baas/services/" + encodeURIComponent(runtime.service_id) + "/qualify/status"
       )
         .then(function (status) {
+          if (runtime !== getRuntime()) return;
           renderQualify({
             capacity_tier: runtime.capacity_tier,
             capacity_profile: runtime.capacity_profile,

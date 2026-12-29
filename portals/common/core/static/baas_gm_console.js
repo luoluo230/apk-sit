@@ -471,7 +471,7 @@
       }).catch(function (e) { toast(e.message, "error"); });
     };
     if (!canEdit) return;
-    document.getElementById("gmMailSendBtn").onclick = function () {
+    document.getElementById("gmMailSendBtn").onclick = async function () {
       var pane = document.querySelector('.baas-gm-pane[data-pane="mail"]');
       try {
         if (jsonField) jsonField.requireScope(pane);
@@ -483,7 +483,20 @@
         : JSON.parse(document.getElementById("gmMailLinks").value.trim() || "null");
       if (links != null) body.body_links = links;
       if (raw) body.player_ids = raw.split(/[,，\s]+/).filter(Boolean);
-      if (!raw && !window.confirm("确认向当前服务的所有玩家发送邮件？")) return;
+      if (!raw) {
+        if (this.dataset.confirming) return;
+        this.dataset.confirming = "1";
+        try {
+          const answer = await window.PortalUI.confirmAction({
+            title: "确认全服发送", message: "当前服务的所有玩家都会收到这封邮件。",
+            details: {"服务 ID": serviceId, "环境": envKey, "标题": body.title || "系统邮件"},
+            action: "发送邮件", acknowledgement: "我已核对服务、环境和收件范围"
+          });
+          if (!answer) return;
+        } finally {
+          delete this.dataset.confirming;
+        }
+      }
       submitGm(this, "/mail/broadcast", { method: "POST", body: JSON.stringify(body) }).then(function (d) {
         toast("已发送 " + d.sent_count + " 封", "success");
       }).catch(function (e) { toast(e.message, "error"); });

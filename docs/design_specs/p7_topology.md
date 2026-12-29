@@ -138,3 +138,9 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 沿用上述十一维清单和 topology-workbench-manager-modal-reference.png。P7 外壳保留。双栏表单三行，负责人在列表展示登录账号。分页高亮，运行、过渡、失败、草稿分别用绿、黄、红、灰。窄屏可滚动。管理蓝图可查看模板构成并选择。蓝图与同环境复制互斥，提交中禁用。失效来源保留输入，提示重选。通过 create、copy、apply-blueprint、detail 和页面重载比对节点、连线、归属、绑定以及替换后旧节点是否清除。
 
 基线 2c3579a。以临时项目和真实登录会话运行 scripts/topology_browser_gate.py，常规入口及 --manager 均通过。证据位于 04C/canvas44.log、review44/comparison.png、manager3.log、manager3/manager-four.png、suite61.log。首轮 canvas43 读取已跳转的 POST 响应体失败，改用成功状态、目标 URL 和详情读回验证。七档无弹层横向溢出。列表使用当前环境，分页 10+2 和 20 条切换通过。四种框架节点/连线分别为 6/6、9/15、12/26、3/2。替换清除旧图，追加保留新图，副本不影响原图。错误环境、失效源、无效蓝图与同时指定来源均无新增登记。双击只创建一次，负责人来自会话。功能及两栏三行结构通过，标题字形、行距、按钮与全图仍有可见差异，严格视觉 PARTIAL。
+
+### 04C.3 服务器管理与区服 · fdde332
+
+复用现有项目壳、十一维清单与服务器管理卡片。服务模式决定拓扑或 BaaS 区服入口，读取、编辑、刷新和 GM 跳转均锁定当前项目及环境。只读账号不得编辑、轮换密钥或执行压测。保留状态语义色，表格在窄屏内独立滚动。加载及失败移除旧数据和链接。核对新开、修改容量、改名、取消、删除与真实读取结果，双标签跨环境隔离。无独立区服像素稿，功能结果与正式视觉分开记录。
+
+本机 Chrome 使用 scripts/gm_browser_gate.py --realms 在隔离进程中启动集成站点和独立 BaaS 监听端口，证据 04C/realm5.log、realm5/hub-reader.png、realm5/offline.png、suite64.log。/admin/projects/cloudcape/server-management 调用 /api/projects/cloudcape/baas/runtime-status、services/{id}/realms 和 qualify/status，均显式指定环境。双标签页、六档、四角色、增改删、取消、重复提交、失败刷新与真实回读通过。服务关闭后 health、ready、基础设施均失败，合格为 false。无报告显示未测。压测套件的本地 S 档合格样例另验任一探针失败时撤回合格。272 项回归及 5 个子测试通过。本项不代表生产承载能力。

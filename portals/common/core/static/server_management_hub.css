@@ -96,3 +96,10 @@
 .sm-icon-field .p01-icon-upload__body{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .sm-icon-field .p01-icon-upload__pick{margin:0;cursor:pointer}
 .sm-icon-field .p01-icon-upload__hint{font-size:11px;color:#98a2b3;line-height:16px}
+
+.sm-hub-page .sm-baas-monitor,
+.sm-hub-page .sm-mon-card { min-width: 0; overflow-wrap: anywhere; }
+.sm-hub-page #smRealmPanel { overflow-x: auto; }
+.sm-hub-page .sm-realm-table { min-width: 760px; }
+.sm-hub-page .sm-baas-monitor :is([aria-disabled="true"],button:disabled) { opacity: .52; cursor: not-allowed; }
+.sm-hub-page .sm-baas-monitor [hidden] { display: none; }

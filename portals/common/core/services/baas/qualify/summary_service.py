@@ -11,6 +11,14 @@ from services.baas.qualify import report_store
 from services.baas.scale_profiles import get_profile
 
 
+def runtime_summary(project_id: str, service_id: str, runtime: Dict[str, Any]) -> Dict[str, Any]:
+    """Use the same two live probes for monitor cards and qualification refresh."""
+    return build_summary(project_id=project_id, service_id=service_id, infra_extra={
+        "health_ok": (runtime.get("health") or {}).get("ok") is True,
+        "ready_ok": (runtime.get("ready") or {}).get("ok") is True,
+    })
+
+
 def build_summary(
     *,
     project_id: str,
@@ -38,9 +46,11 @@ def build_summary(
         infra["hint_zh"] = "当前档要求 Redis，但 REDIS_URL 不可用"
     if infra_extra:
         infra.update(infra_extra)
-
-    contract_ok = bool(contract.get("ok"))
-    load_ok = bool(load.get("ok"))
+        if not infra.get("health_ok", True) or not infra.get("ready_ok", True):
+            infra["ok"] = False
+            infra["hint_zh"] = "健康或就绪探测未通过"
+    contract_ok = contract.get("ok") is True
+    load_ok = load.get("ok") is True
     infra_ok = bool(infra.get("ok"))
     tested = bool(contract) and bool(load)
     qualified = tested and contract_ok and load_ok and infra_ok
@@ -60,12 +70,14 @@ def build_summary(
         "profile": tier_row.get("profile"),
         "infra": infra,
         "contract": {
+            "tested": bool(contract),
             "ok": contract_ok,
             "saved_at": contract.get("saved_at") or "",
             "failed_steps": contract.get("failed_steps") or [],
             "hint_zh": contract.get("hint_zh") or "",
         },
         "load": {
+            "tested": bool(load),
             "ok": load_ok,
             "saved_at": load.get("saved_at") or "",
             "status": load.get("status") or "",
