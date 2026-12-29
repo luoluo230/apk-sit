@@ -44,6 +44,13 @@ def check_diagnostics(page, base, out):
     assert records[0]["severity"] == "critical" and records[0]["sampled_at"] != "—"
     assert records[0]["topology_id"] == "default-qa"
     assert page.input_value("#fRole") == "gateway" and page.input_value("#fStatus") == "OFFLINE"
+    node_button = rows.first.get_by_role("button", name="qa-loopback", exact=True)
+    node_button.press("Enter")
+    page.locator("#diagDetail").wait_for()
+    assert "qa-loopback" in page.inner_text("#diagDetail")
+    page.keyboard.press("Escape")
+    page.locator("#diagDetail").wait_for(state="hidden")
+    assert node_button.evaluate("el => el === document.activeElement")
     rows.first.get_by_text("查看详情").click()
     assert "离线" in page.inner_text("#diagDetail")
     assert "target_key=node%3Aqa-loopback" in page.locator(".op-repairs a").first.get_attribute("href")
@@ -60,7 +67,25 @@ def check_diagnostics(page, base, out):
     page.click("#btnRefreshDiag")
     rows.nth(1).wait_for()
     page.set_viewport_size(dict(width=1440,height=900))
-    page.screenshot(path=out / "diagnostics.png")
+    page.mouse.move(1, 1)
+    assert rows.count() == 7
+    assert page.evaluate("""() => {
+      const table = document.querySelector('#diagTableWrap table');
+      const header = getComputedStyle(table.querySelector("th"));
+      return header.backgroundColor === "rgb(245, 247, 251)" && header.fontSize === "14px" &&
+        getComputedStyle(table.querySelector("td:last-child")).textAlign === "right" &&
+        table.getBoundingClientRect().height === 466;
+    }""")
+    assert page.evaluate("""() => {
+      const loaded = performance.getEntriesByType("resource");
+      return ["operations.css", "ops_platform_diagnostics.js"].every(name =>
+        loaded.some(r=>r.name.includes(name+"?v=20261230-8")));
+    }""")
+    print("Diagnosis geometry", page.evaluate("""() => Array.from(document.querySelectorAll(
+        '.diag-page .record-heading, #diagMetrics, #diagFilter, #diagTableWrap th, #diagTableWrap tbody tr:first-child'
+    )).map(e=>{const r=e.getBoundingClientRect();return [e.tagName,r.x,r.y,r.width,r.height]})"""), flush=True)
+    capture = page.screenshot(path=out / "diagnostics.png", timeout=15000)
+    (out / "surface-27-1440.png").write_bytes(capture)
     print("role, status, id, detail, filtered CSV, reset, failure and reload PASS", flush=True)
 
     from services.ops.storage import _now_iso, _save_agent_jobs

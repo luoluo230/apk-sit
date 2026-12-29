@@ -65,7 +65,11 @@
     body.replaceChildren();
     for (const row of state.filtered) {
       const tr = body.insertRow();
-      tr.insertCell().textContent = row.id;
+      const open = () => showDetails(row);
+      const node = element("button", row.id, "detail-link");
+      node.type = "button";
+      node.onclick = open;
+      tr.insertCell().append(node);
       tr.insertCell().textContent = row.topology;
       tr.insertCell().textContent = row.role || "—";
       const [label, tone] = levels[row.severity] || ["未知", "muted"];
@@ -76,7 +80,8 @@
       time.textContent = row.sampledAt.split(" ").at(-1);
       time.title = row.sampledAt;
       const button = element("button", "查看详情", "detail-link");
-      button.onclick = () => showDetails(row);
+      button.type = "button";
+      button.onclick = open;
       tr.insertCell().append(button);
     }
     $("btnExportDiag").disabled = !state.filtered.length;

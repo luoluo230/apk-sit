@@ -238,3 +238,10 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 
 - 04C/review58/wide.png 与四张设计图左右对照。Chrome 正式路由读取 diagram-v18，Auth、Ops 汇入 Game 的实际 SVG 端点在上下边缘，可见路径与命中区一致，说明色和网格已调整。受真实架构与缩放影响，节点字号、侧栏密度、管理弹层列表留白仍有差异，严格对图 PARTIAL。
 - canvas58 的只读按钮背景色即时断言失败。保留禁用、鼠标样式和精确颜色，等待 CSS 渐变，canvas59 整套通过。覆盖 1440 和 1600 两档外框、七档无横向溢出和节点遮挡，点击选边、拖动撤销重做、保存重载、断流恢复、四角色及真实心跳 22.367、19.42 ms。suite94 通过 296 项、5 个子用例，20 条弃用警告。
+
+## 04C.3 节点诊断对照
+
+已推送基线 6db6895。增量沿用 p7-platform-diagnostics-reference.png 与 P7 十一维清单，1440×900 四项指标 y160、筛选 y286、表格 y386。表头46、行高60、首末列距边24。状态使用绿、黄、红，严重指标保持红色以便与总量区分。节点编号和详情都打开当前行弹层，键盘关闭回到发起控件，继续保留精确跳转、筛选、CSV、断网恢复、六档及无真实采样时的空值。项目头、时间、实际健康状态均不填示例。
+
+- Chrome /admin/projects/canvasqa/diagnostics?env_key=development 实际读取 /api/ops-platform/diagnostics/summary，operations.css、ops_platform_diagnostics.js 为 20261230-8。移除 product_polish.css 的旧诊断表格覆盖，保留其他页面样式，公共资源改为 pp8。04C/diagnostics6 与 diagnostics8 同一批七个隔离节点，整图不同像素 127,908→49,466，正文 99,880→21,438。表头区域和六列定位通过，严重指标红色、实际告警、节点、时间、顶栏及导航有差异，严格视觉 PARTIAL。
+- diagnostics8 的键盘 Enter 打开节点、Esc 关闭并恢复焦点、详情按钮、真实修复链接、筛选刷新、CSV、无结果、断网恢复和六档均通过。隔离断连节点和未采样节点按实显示。suite95 的 296 项、5 个子用例通过，20 条弃用警告。

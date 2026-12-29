@@ -133,7 +133,7 @@ PM_UI_CSS = (
     '<link rel="stylesheet" href="/static/project_ui/pm-filter-bar.css?v=20260625-pm9">'
     '<link rel="stylesheet" href="/static/project_ui/pm-stepper.css?v=20260625-pm9">'
     '<link rel="stylesheet" href="/static/project_ui/pm-modal.css?v=20261029-pm11">'
-    '<link rel="stylesheet" href="/static/project_ui/product_polish.css?v=20261029-pp7">'
+    '<link rel="stylesheet" href="/static/project_ui/product_polish.css?v=20261230-pp8">'
 )
 
 from services.ui_assets import PLATFORM_ASSET_VERSION as OPS_SHELL_ASSET_VER

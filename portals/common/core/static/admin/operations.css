@@ -8,8 +8,19 @@
 .op-view .insight-metrics>:nth-child(3) {--symbol:url(../project_ui/svg/status_warning.svg)}
 .diag-page .insight-metrics>:nth-child(4) {--symbol:url(../project_ui/svg/status_error.svg)}
 .diag-page .insight-metrics>:nth-child(4) i {background:#fff0f0;color:#b72837}
-.diag-page td:nth-child(-n+3) {max-width:240px;white-space:normal;overflow-wrap:anywhere;padding-block:10px}
-.diag-page td:first-child,.op-view .detail-link {color:#2059d3;font-weight:bold}
+#diagTableWrap table {table-layout:fixed}
+#diagTableWrap :is(th,td):first-child {width:20.496%}
+#diagTableWrap th:nth-child(2) {width:19.377%}
+#diagTableWrap th:nth-child(3) {width:14.691%}
+#diagTableWrap :is(th,td):last-child {width:16.04%}
+#diagTableWrap td:nth-child(-n+3) {white-space:normal;overflow-wrap:anywhere;padding-block:8px}
+#diagTableWrap .detail-link {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:inherit}
+#diagFilter input[type=search] {padding:0 14px 2px 39px;border-color:#ccd8ea}
+#diagFilter select {width:119px}
+@media (forced-colors:none) {
+  #diagFilter select {appearance:none;padding-right:35px;background:#fff url(../project_ui/svg/global_chevron_down.svg) right 14px center/17px no-repeat}
+}
+.op-view .detail-link {color:#2059d3;font-weight:bold}
 .op-view .detail-link {border:none;background:transparent;padding:6px 0;cursor:pointer;font:inherit;font-weight:bold}
 .op-view .detail-link:hover {text-decoration:underline}
 #diagResult:not(:empty) {padding:24px;color:#526481;text-align:center}

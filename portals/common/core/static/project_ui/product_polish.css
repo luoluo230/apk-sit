@@ -139,39 +139,7 @@
   background: #f5f8ff;
 }
 
-/* —— 游戏服：诊断 KPI / 状态徽标 / 修复入口 —— */
-.diag-page .metric {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 10px;
-  margin: 0;
-}
-.diag-page .metric > .m {
-  min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid #e5eaf3;
-  border-radius: 10px;
-  background: #fff;
-  border-left: 3px solid #1677ff;
-}
-.diag-page .metric > .m.is-ok { border-left-color: #52c41a; }
-.diag-page .metric > .m.is-warn { border-left-color: #faad14; background: linear-gradient(180deg, #fffbe6 0%, #fff 70%); }
-.diag-page .metric > .m.is-err { border-left-color: #ff4d4f; background: linear-gradient(180deg, #fff2f0 0%, #fff 70%); }
-.diag-page .metric .n {
-  font-size: 12px;
-  line-height: 18px;
-  color: #667085;
-}
-.diag-page .metric .v {
-  margin-top: 4px;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 28px;
-  letter-spacing: -0.02em;
-  color: #1d2939;
-}
 .ops-shell-content .badge,
-.diag-page .badge,
 .ops-actions-app .badge {
   display: inline-flex;
   align-items: center;
@@ -185,67 +153,23 @@
   color: #475467;
 }
 .ops-shell-content .badge.ok,
-.diag-page .badge.ok,
 .ops-actions-app .badge.ok {
   background: #f6ffed;
   border-color: #b7eb8f;
   color: #389e0d;
 }
 .ops-shell-content .badge.warn,
-.diag-page .badge.warn,
 .ops-actions-app .badge.warn {
   background: #fffbe6;
   border-color: #ffe58f;
   color: #ad6800;
 }
 .ops-shell-content .badge.err,
-.diag-page .badge.err,
 .ops-actions-app .badge.err {
   background: #fff2f0;
   border-color: #ffccc7;
   color: #cf1322;
 }
-.diag-page #diagTableWrap table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.diag-page #diagTableWrap th,
-.diag-page #diagTableWrap td {
-  padding: 10px 12px;
-  border-bottom: 1px solid #eef1f6;
-  text-align: left;
-  vertical-align: middle;
-}
-.diag-page #diagTableWrap th {
-  background: #fafcff;
-  color: #475467;
-  font-weight: 600;
-  font-size: 12px;
-}
-.diag-page .diag-fix-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.diag-page .diag-fix-actions .btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid #91caff;
-  border-radius: 6px;
-  background: #f0f5ff;
-  color: #0958d9;
-  font-size: 12px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.diag-page .diag-fix-actions .btn:hover {
-  background: #e6f4ff;
-  border-color: #69b1ff;
-}
-
 /* —— 动作执行：事件卡 —— */
 .ops-actions-app .ops-exec-event {
   border: 1px solid #e5eaf3;
