@@ -95,8 +95,8 @@
 
 ### W1-1 CI / Postgres compose
 
-- [x] `GAP-P0-02-S6-01`：跑 `py -3 portals/common/core/scripts/postgres_compose_pytest_gate.py`（有 Docker）或记录 CI job 绿 — **PARTIAL**（本机无 Docker；见 `GAP-P0-02-S6-01.json`）
-- [x] `OPEN-2026-11-10-04`：同上证据交叉引用 — **PARTIAL**
+- [x] `GAP-P0-02-S6-01`　**DONE** [2026-12-29 Ubuntu Docker PostgreSQL 及双进程验证](https://github.com/luoluo230/apk-sit/actions/runs/52472499355/job/162327287267)
+- [x] `OPEN-2026-11-10-04`　**DONE** [2026-12-29 Ubuntu Docker PostgreSQL 及双进程验证](https://github.com/luoluo230/apk-sit/actions/runs/52472499355/job/162327287267)
 - [x] `OPEN-2026-11-10-08`：检查 `.github/workflows/*` 是否注入 `RELEASE_GATE_BASE_URL`；缺则补；本地 `bootstrap_gate` 可跑则写证据 — **DONE**
 
 **命令**

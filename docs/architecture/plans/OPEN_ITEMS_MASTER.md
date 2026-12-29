@@ -66,11 +66,11 @@
 | W-P0-4 | 多 worker 一致性 | DONE | — | `docs/evidence/2026-11-10/W-P0-4.json`（本地 PG 双进程 release_order） |
 | W-P0-5 | cluster relay 开发 token | BLOCKED | — | 等待生产运维签字：`OPS_SIGN_OFF_QUEUE.md` |
 | GAP-P0-02-PRE-01 | 迁移前 DB/JSON 备份签字 | DONE | — | `docs/evidence/2026-11-10/GAP-P0-02-PRE-01.json` |
-| GAP-P0-02-S6-01 | CI PostgreSQL compose pytest | BLOCKED | 本机无 Docker | Docker 不可用；CI/装 Docker 后重跑 compose gate |
+| GAP-P0-02-S6-01 | CI PostgreSQL compose pytest | DONE | [372e2256 Docker PG 16](https://github.com/luoluo230/apk-sit/actions/runs/52472499355/job/162327287267) 12 项通过 | ubuntu-latest，Compose 清理成功 |
 | OPEN-2026-11-10-01 | 生产 PG 迁移签字 | BLOCKED | — | 等待生产运维签字：`OPS_SIGN_OFF_QUEUE.md` |
 | OPEN-2026-11-10-02 | 双/三存储（SQLite+JSON+Ops） | BLOCKED | — | 等待生产运维签字：`OPS_SIGN_OFF_QUEUE.md` |
 | OPEN-2026-11-10-03 | closure gate 无 `--allow-blocked` | DONE | — | `docs/architecture/plans/CLOSURE_GATE_BLOCKED_WAIVER.md`；`docs/evidence/2026-11-10/OPEN-2026-11-10-03.json` |
-| OPEN-2026-11-10-04 | CI 未证 live PG/多 worker Portal | BLOCKED | 同 S6-01 | 同 S6-01 |
+| OPEN-2026-11-10-04 | CI live PG/多 worker Portal | DONE | [372e2256 双进程](https://github.com/luoluo230/apk-sit/actions/runs/52472499355/job/162327287267) | 两个 HTTP 进程登录、跨进程取消回读、单条审计及拒绝重复取消。备份恢复后复测通过 |
 | OPEN-2026-11-10-05 | 生产 fail-fast 运维签字 | BLOCKED | — | 等待生产运维签字：`OPS_SIGN_OFF_QUEUE.md` |
 | GAP-P4-01-PROD-SCALE | P4「10万日活」仅本机 smoke | DONE | 生产容量签字 OUT | `P4-01` 产品容量声明 §；`docs/evidence/2026-11-10/GAP-P4-01-PROD-SCALE.json` |
 
@@ -302,16 +302,16 @@
 
 ---
 
-## 计数（2026-11-24 成熟度提升后 — 禁止假绿）
+## 计数（2026-12-29 按表行复核）
 
-> 以各 Wave 表行去重统计为准。平台真发改为 PARTIAL（等打包机）；Wave A 运维仍 BLOCKED。
+> 下表只统计旧计划行。P7 的 15 个阶段单独统计，06B 汇总旧计划的生产验收，避免重复相加。
 
 | 状态 | 项数 | 含义 |
 |------|------|------|
-| DONE | **100** | 证据门禁已过（含 P4-02…P4-06 Wave K） |
+| DONE | **110** | 证据门禁已过（含 P4-02…P4-06 Wave K） |
 | PARTIAL | **5** | iOS/微信 + **P4-02 C 压测 full/scale** |
 | NOT_DONE | **0** | — |
-| BLOCKED | **~14** | 运维签字 / Docker / 跨仓 / **L 档 CCU 实测** 等 |
+| BLOCKED | **11** | 生产运维 9 行、跨仓客户端 1 行、L 档并发实测 1 行 |
 | DEFERRED | **0** | 书面延期 |
 
 
