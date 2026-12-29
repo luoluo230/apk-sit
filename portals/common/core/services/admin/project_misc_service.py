@@ -40,15 +40,23 @@ def upload_project_icon(file_storage: Any) -> Tuple[Dict[str, Any], int]:
     ext = os.path.splitext(file_storage.filename)[1].lower()
     if ext not in IMAGE_EXTS:
         return {"error": "仅支持图片格式：png, jpg, gif, webp"}, 400
-    safe_name = re.sub(r"[^\w\-.]", "", file_storage.filename)
-    safe_name = safe_name[:50] or "img"
-    name = f"{secrets.token_hex(4)}_{safe_name}{ext}"
-    os.makedirs(PROJECT_ICONS_DIR, exist_ok=True)
+    from PIL import Image
+
+    try:
+        with Image.open(file_storage.stream) as image:
+            if image.format != Image.registered_extensions().get(ext):
+                return {"error": "图片内容与扩展名不匹配，请重新选择"}, 400
+            image.verify()
+        file_storage.stream.seek(0)
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        return {"error": "无法读取图片，请选择完整的图片文件"}, 400
+    name = f"{secrets.token_hex(16)}{ext}"
     path = os.path.join(PROJECT_ICONS_DIR, name)
     try:
+        os.makedirs(PROJECT_ICONS_DIR, exist_ok=True)
         file_storage.save(path)
-    except Exception as exc:
-        return {"error": f"保存失败: {str(exc)}"}, 500
+    except OSError:
+        return {"error": "图标保存失败，请稍后重试"}, 500
     return {"url": f"/admin/projects/icon/{name}"}, 200
 
 

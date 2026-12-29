@@ -155,8 +155,48 @@ def exercise(page, base, password):
     check_components(page)
     check_projects(page, base, ids)
     check_pipeline(page, base)
+    check_split_assets(page, base)
     assert not failures, failures
     return results
+
+
+def check_split_assets(page, base):
+    from html.parser import HTMLParser
+    from urllib.parse import urlsplit
+
+    class Assets(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.paths = set()
+
+        def handle_starttag(self, tag, attrs):
+            if tag not in {"link", "script"}:
+                return
+            values = dict(attrs)
+            url = values.get("src" if tag == "script" else "href") or ""
+            if url.startswith("/static/") and urlsplit(url).path.endswith((".js", ".css")):
+                self.paths.add(url)
+
+    report = {}
+    for path, required in (
+        ("/admin/projects", "project_list.js"),
+        ("/admin/projects/nightbay/versions?env_key=development", "project_versions_workspace.js"),
+        ("/admin/projects/nightbay/agent-detail?env_key=development&agent_id=isolated", "ops_platform_agent_detail.js"),
+    ):
+        response = page.request.get(base + path, max_redirects=0)
+        assert response.status == 200, (path, response.status)
+        parser = Assets()
+        parser.feed(response.text())
+        assert required in {Path(urlsplit(src).path).name for src in parser.paths}, (path, parser.paths)
+        report[path] = {}
+        for src in sorted(parser.paths):
+            asset = page.request.get(base + src, max_redirects=0)
+            kind = "javascript" if urlsplit(src).path.endswith(".js") else "css"
+            assert asset.status == 200 and kind in asset.headers["content-type"], (src, asset.status)
+            assert asset.body().strip(), src
+            report[path][src] = asset.status
+    if OUT:
+        (OUT / "split-assets.json").write_text(json.dumps(report, indent=2), encoding="utf8")
 
 
 def check_projects(page, base, ids):
@@ -211,6 +251,7 @@ def check_projects(page, base, ids):
         if index == 1:
             page.locator('[name=mode][value=casual_baas]').check()
             page.locator('[name=tier][value=S]').check()
+            page.locator('[name=env]').select_option("testing")
             page.locator('[name=channel]').select_option("1001")
             page.locator('[name=platform]').select_option("android")
         if index == 2:
@@ -228,11 +269,26 @@ def check_projects(page, base, ids):
     assert page.locator("[name=tier]:checked").input_value() == "S"
     page.locator("#obNext").click()
     page.locator("#obNext").click()
+    page.locator("[data-edit='0']").click()
+    with page.expect_response("**/admin/projects/upload-icon") as invalid:
+        page.locator("#obFile").set_input_files({"name":"bad.png", "mimeType":"image/png", "buffer":b"bad"})
+    assert invalid.value.status == 400
+    page.get_by_text("无法读取图片", exact=False).wait_for()
+    icon = CORE / "tests/fixtures/mobile/icon.png"
+    with page.expect_response("**/admin/projects/upload-icon") as upload:
+        page.locator("#obFile").set_input_files(icon)
+    assert upload.value.ok
+    uploaded = upload.value.json()["url"]
+    assert page.request.get(base + uploaded).body() == icon.read_bytes()
+    for _ in range(3):
+        page.locator("#obNext").click()
     with page.expect_response("**/api/admin/projects/onboard") as request:
         page.locator("#obCreate").click()
     assert request.value.ok, request.value.json().get("error")
     from repositories.admin import versions_repo
-    assert versions_repo.list_versions('duskbay')
+    from repositories.admin.projects_repo import get_project
+    assert get_project("duskbay")["icon"] == uploaded
+    assert versions_repo.list_versions("duskbay")[0]["env_key"] == "testing"
     page.wait_for_url(base + "/admin/projects")
     page.locator('[data-project-id="duskbay"]').wait_for()
     assert page.goto(base + "/admin/projects/new/wizard").ok

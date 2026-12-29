@@ -45,7 +45,7 @@
 | P7-03 | 组件与反馈 | PARTIAL | [项目](../../design_specs/p7_projects.md)、[发布](../../design_specs/p7_pipeline.md)、[GM](../../design_specs/p7_gm.md)、[下载](../../design_specs/p7_mobile.md) 有浏览器记录。待逐屏消除字形、图标、业务主态差异并覆盖异常矩阵，暂不批量迁移 |
 | P7-04A | 工作台和首包 | PARTIAL | 隔离 SQLite 实建及重复 ID 恢复已验证。工作台迁移及在线首包仍需 03 验收、授权测试工程和节点 |
 | P7-04B | 发版主轨 | PARTIAL | `36401bf8` 验证版本组、版本、计划、验收写回。P6-01-W2/W3、全深链、真实审批、灰度、验证与回退待验 |
-| P7-04C | 运营与运维 | PARTIAL | `c49281d` 集成与独立 GM 暂停、恢复、审计及跨服务隔离。待补拓扑、Agent、角色及 OPEN-2026-11-24-01 |
+| P7-04C | 运营与运维 | PARTIAL | `c49281d` 集成与独立 GM 暂停、恢复、审计及跨服务隔离。待补拓扑、在线 Agent 与角色矩阵 |
 | P7-04D | 管理与编辑器 | PARTIAL | 非菜单页、弹层、权限、保存回显 |
 | P7-04E | 玩家门户与公共页 | PARTIAL | `e24f638b` 合站及分站下载、失败恢复与计数。仍需论坛、跨门户、双布局、错误页及真机安装 |
 | P7-05A | 应用与数据边界 | PARTIAL | `tests/test_p7_app_factory.py` 验证三入口、独立 BaaS、并发跳转、会话及同进程任务防重。`scripts/storage_rehearsal.py` 隔离 SQLite / PostgreSQL 17 六表迁移、追加事件、钱包回滚和恢复通过。四业务仓储边界与生产备份恢复签字仍缺 |
@@ -145,7 +145,7 @@
 | OPEN-2026-11-10-27 | BaaS/拓扑部署 runbook 未勾 | DONE | — | BaaS :5004 health + topology 本机项；生产 compose BLOCKED |
 | OPEN-2026-11-10-29 | `product_ui_scorecard.md` 不存在 | DONE | — | `docs/design_specs/product_ui_scorecard.md` |
 | OPEN-2026-11-10-30 | workstation_ui F0/W2 FAIL 未清 | DONE | — | F0/W2 随 P3-02 scorecard；证据 OPEN-30.json |
-| OPEN-2026-11-24-01 | P4 审计巨石残留：versions / project_list / agent_detail / listing 软上限 | PARTIAL | 软上限 PASS：versions≈480、project_list≈400、agent_detail≈460、listing≈400；`node --check`/`py_compile`/helpers import PASS；证据 `docs/evidence/OPEN-2026-11-24-01-monolith-split.json`；HTTP 页 smoke BLOCKED（本机 :5000 无进程） | 相关页 HTTP smoke（versions / project_list / agent detail 静态+页面 200） |
+| OPEN-2026-11-24-01 | P4 拆分与 HTTP 复验 | DONE | 2026-12-29 `scripts/workstation_browser_gate.py` 的 check_split_assets 用登录会话验证项目、版本、Agent 详情页均直接 200，33/34/34 个样式及脚本均为 200、类型正确且非空。拆分行数与语法见 `docs/evidence/OPEN-2026-11-24-01-monolith-split.json` | 不含在线 Agent 操作，归 P7-04C |
 
 ---
 

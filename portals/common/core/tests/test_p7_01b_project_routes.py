@@ -257,3 +257,29 @@ def test_version_deep_link_keeps_target_when_environment_is_missing(login):
     assert parse_qs(urlsplit(response.location).query) == {
         "env_key": ["development"], "version_id": ["vc1"], "channel_id": ["wechat"], "platform": ["android"]
     }
+
+
+def test_project_icon_upload_roundtrip(login, tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    from services.admin import project_misc_service
+
+    monkeypatch.setattr(project_misc_service, "PROJECT_ICONS_DIR", str(tmp_path))
+    raw = BytesIO()
+    Image.new("RGB", (12, 12), "blue").save(raw, "PNG")
+    content = raw.getvalue()
+
+    def upload(role, name, data):
+        return login(role).post("/admin/projects/upload-icon", data={"icon": (BytesIO(data), name)})
+
+    assert upload("ops", "a.png", content).status_code == 403
+    assert upload("manager", "a.png", b"broken").status_code == 400
+    assert upload("manager", "a.jpg", content).status_code == 400
+    assert not list(tmp_path.iterdir())
+    response = upload("manager", "a.png", content)
+    assert response.status_code == 200
+    url = response.get_json()["url"]
+    assert url.endswith(".png") and url.count(".png") == 1
+    with login("manager").get(url) as saved:
+        assert saved.status_code == 200
+        assert saved.data == content
