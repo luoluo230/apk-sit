@@ -6,7 +6,7 @@ from __future__ import annotations
 from flask import jsonify, request
 
 from models.data import projects_db
-from services.authz import admin_required
+from routes.delivery.project_access import delivery_access
 from services.release.release_order_service import (
     approve_release_order,
     cancel_release_order,
@@ -30,7 +30,7 @@ from routes.delivery.helpers import actor as _actor, filters as _filters
 
 def register_release_order_routes(bp) -> None:
     @bp.route("/api/projects/<project_id>/ship-choices")
-    @admin_required("projects")
+    @delivery_access
     def ship_choices_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -46,7 +46,7 @@ def register_release_order_routes(bp) -> None:
         return jsonify({"ok": True, "data": data})
 
     @bp.route("/api/projects/<project_id>/download-catalog")
-    @admin_required("projects")
+    @delivery_access
     def download_catalog_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -55,7 +55,7 @@ def register_release_order_routes(bp) -> None:
         return jsonify({"ok": True, "data": list_download_entries(project_id)})
 
     @bp.route("/api/projects/<project_id>/release-orders", methods=["GET", "POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_orders_api(project_id: str):
         try:
             if request.method == "GET":
@@ -66,7 +66,7 @@ def register_release_order_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-orders/<order_id>/next-action")
-    @admin_required("projects")
+    @delivery_access
     def release_order_next_action_api(project_id: str, order_id: str):
         try:
             if project_id not in projects_db:
@@ -76,7 +76,7 @@ def register_release_order_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-orders/<order_id>", methods=["GET", "PATCH"])
-    @admin_required("projects")
+    @delivery_access
     def release_order_api(project_id: str, order_id: str):
         try:
             if request.method == "PATCH":
@@ -137,7 +137,7 @@ def register_release_order_routes(bp) -> None:
         bp.add_url_rule(
             f"/api/projects/<project_id>/release-orders/<order_id>/{_action}",
             endpoint=f"release_order_{_action}",
-            view_func=admin_required("projects")(
+            view_func=delivery_access(
                 lambda project_id, order_id, action=_action: _order_action(project_id, order_id, action)
             ),
             methods=["POST"],

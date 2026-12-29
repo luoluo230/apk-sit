@@ -6,7 +6,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, Tuple
 
-from models.data import project_versions_db, save_project_versions
+from repositories.admin import versions_repo
+from repositories.registry.version_row_repo import get_version_row_repository
 
 ALLOWED = {"pending", "passed", "failed"}
 
@@ -40,29 +41,21 @@ def set_client_acceptance(
         return {"ok": False, "error": "验收状态无效，仅支持 pending / passed / failed"}, 400
     from services.release.version_id_utils import resolve_version_row
 
-    versions = project_versions_db.get(project_id)
-    if not isinstance(versions, list):
-        return {"ok": False, "error": "项目版本不存在"}, 404
-    target = resolve_version_row(project_id, version_id=vid, rows=versions)
-    if not isinstance(target, dict) or not target:
+    if "::" in vid and not vid.startswith(project_id + "::"):
+        return {"ok": False, "error": "项目与版本不匹配"}, 400
+    target = resolve_version_row(project_id, version_id=vid, rows=versions_repo.list_versions(project_id))
+    if not target:
         return {"ok": False, "error": "VersionCode 不存在"}, 404
-    # Mutate the live list row (resolve returns a copy).
-    for row in versions:
-        from services.release.version_id_utils import version_id_matches
-
-        if isinstance(row, dict) and version_id_matches(str(row.get("id") or ""), vid, project_id):
-            target = row
-            break
-    if st in {"passed", "failed"} and str(target.get("apk_status") or "") != "found":
-        # 允许已发布记录补标；无产物时拒绝通过
-        if st == "passed" and not target.get("active_bundle_id"):
-            return {"ok": False, "error": "尚无打包产物，不能标记验收通过"}, 400
+    if target.get("version_status") in {"archived", "disabled"}:
+        return {"ok": False, "error": "归档或失效版本不可验收"}, 409
+    if st == "passed" and not target.get("active_bundle_id") and not versions_repo.has_apk(project_id, target):
+        return {"ok": False, "error": "尚无打包产物，不能标记验收通过"}, 400
     payload = {
         "status": st,
         "updated_at": datetime.now().isoformat(timespec="seconds"),
         "updated_by": str(username or "admin"),
         "note": str(note or "").strip()[:500],
     }
-    target["client_acceptance"] = payload
-    save_project_versions()
+    if not get_version_row_repository().update_if_unchanged(project_id, target, {"client_acceptance": payload}):
+        return {"ok": False, "error": "版本已变化，请刷新后重新验收"}, 409
     return {"ok": True, "data": {"version_id": vid, "client_acceptance": payload}}, 200

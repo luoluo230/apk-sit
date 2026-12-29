@@ -6,7 +6,7 @@ from __future__ import annotations
 from flask import jsonify, request
 
 from models.data import projects_db
-from services.authz import admin_required
+from routes.delivery.project_access import delivery_access
 from services.release.release_order_service import (
     ensure_draft_release_order,
     quick_build_version,
@@ -22,7 +22,7 @@ from routes.delivery.helpers import actor as _actor, normalize_channel_route_id 
 
 def register_journey_routes(bp) -> None:
     @bp.route("/api/projects/<project_id>/environments/<env_key>/channels/<channel_id>/build-journey")
-    @admin_required("projects")
+    @delivery_access
     def channel_build_journey_api(project_id: str, env_key: str, channel_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -39,7 +39,7 @@ def register_journey_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/environments/<env_key>/channels/<channel_id>/release-journey")
-    @admin_required("projects")
+    @delivery_access
     def channel_release_journey_api(project_id: str, env_key: str, channel_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -57,7 +57,7 @@ def register_journey_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/versions/<version_id>/delivery-actions", methods=["GET"])
-    @admin_required("projects")
+    @delivery_access
     def version_delivery_actions_api(project_id: str, version_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -68,7 +68,7 @@ def register_journey_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/versions/<version_id>/quick-build", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def version_quick_build_api(project_id: str, version_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -79,7 +79,7 @@ def register_journey_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/versions/<version_id>/ensure-release-order", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def version_ensure_release_order_api(project_id: str, version_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -92,7 +92,7 @@ def register_journey_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/delivery-attempts/quick-publish", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def delivery_quick_publish_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404
@@ -114,7 +114,7 @@ def register_journey_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
     @bp.route("/api/projects/<project_id>/release-orders/sync-building", methods=["POST"])
-    @admin_required("projects")
+    @delivery_access
     def release_orders_sync_building_api(project_id: str):
         if project_id not in projects_db:
             return jsonify({"ok": False, "error": "项目不存在"}), 404

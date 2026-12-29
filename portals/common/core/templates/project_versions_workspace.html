@@ -1,8 +1,8 @@
-{% set pipeline_version = '20261228-pipe1' %}
+{% set pipeline_version = '20261229-pipe2' %}
 <link rel="stylesheet" href="/static/project_versions_workspace.css?v={{ pipeline_version }}">
 <link rel="stylesheet" href="/static/version_group_pipeline.css?v={{ pipeline_version }}">
 <section class="version-workspace" data-versions-workspace data-project-id="{{ project_id }}"
-         data-env-scoped="true" data-env-key="{{ env_key }}" data-channel-filter="{{ channel_filter }}"
+         data-can-build="{{ 'true' if can_build else 'false' }}" data-env-scoped="true" data-env-key="{{ env_key }}" data-channel-filter="{{ channel_filter }}"
          data-platform-filter="{{ platform_filter }}" data-can-edit="{{ 'true' if can_edit else 'false' }}"
          data-server-mode="{{ server_mode }}">
   <header class="pm-page-head">

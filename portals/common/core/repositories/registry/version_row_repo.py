@@ -130,6 +130,27 @@ class VersionRowRepository:
             )
         self._mirror_all()
 
+    def update_if_unchanged(self, project_id: str, expected: dict, changes: dict) -> bool:
+        """Patch only the version read by the caller, without recreating a deleted row."""
+        vid = expected["id"]
+        init_db()
+        with get_cursor() as cur:
+            row = cur.execute(
+                "SELECT payload FROM project_versions WHERE project_id=? AND version_id=?",
+                (project_id, vid),
+            ).fetchone()
+            if not row or self._normalize_payload(json.loads(row[0]), vid) != expected:
+                return False
+            body = json.dumps({**expected, **changes}, ensure_ascii=False)
+            updated = cur.execute(
+                "UPDATE project_versions SET payload=?, updated_at=? "
+                "WHERE project_id=? AND version_id=? AND payload=? RETURNING version_id",
+                (body, datetime.now().isoformat(), project_id, vid, row[0]),
+            ).fetchone()
+        if updated:
+            self._mirror_all()
+        return bool(updated)
+
     def delete(self, version_id: str) -> None:
         vid = str(version_id or '').strip()
         if not vid:

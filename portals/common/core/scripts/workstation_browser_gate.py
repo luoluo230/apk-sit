@@ -29,6 +29,7 @@ def isolated_site(root, password):
     import config
 
     config.DATA_DIR = str(root)
+    config.Config.APK_DIR = str(root / "apk")
     config.load_dotenv = lambda *args, **kwargs: None
     from models import db
 
@@ -97,6 +98,7 @@ def exercise(page, base, password):
     assert page.evaluate("document.activeElement.matches('[data-page-help-open]')")
     check_components(page)
     check_projects(page, base)
+    check_pipeline(page, base)
     assert not failures, failures
     return results
 
@@ -188,6 +190,81 @@ def check_projects(page, base):
     page.locator('[data-project-id="nightbay"]').wait_for()
     assert len(versions_repo.list_versions("nightbay")) == 1
     assert len(versions_repo.list_versions("duskbay")) == 1
+
+
+def check_pipeline(page, base):
+    endpoint = base + "/admin/projects/nightbay/versions?env_key=development&channel_id=1001&platform=android"
+    if OUT:
+        page.route("**/version-groups?**", lambda route: (page.screenshot(
+            path=OUT / "02-pipeline-loading.png"), route.continue_()), times=1)
+    assert page.goto(endpoint).ok
+    page.wait_for_selector('#versionGroups[aria-busy="false"]')
+    assert page.locator(".vw-track").count(), page.locator("#versionGroups").inner_text()
+    for width in (1920, 1280, 768, 390, 375, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        if OUT:
+            page.screenshot(path=OUT / f"02-pipeline-{width}.png")
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+    page.locator(".vw-select").click()
+    page.locator(".vw-matrix summary").click()
+    page.locator("[data-matrix] button").first.wait_for()
+    page.keyboard.press("Escape")
+    page.locator("#btnCreateVersionGroup").click()
+    page.locator('[name="version_name"]').fill("1.3.0")
+    page.locator('#vwDialog [type="submit"]').click()
+    page.locator(".vw-select", has_text="1.3.0").wait_for()
+    page.locator(".vw-select").click()
+    page.locator("#versionSearch").fill("1.3.0")
+    page.get_by_text("添加 VersionCode", exact=True).last.click()
+    page.locator('[name="version_code"]').fill("25001")
+    page.locator('#vwDialog [type="submit"]').click()
+    page.locator('#vwDialog [name="owner"]').fill("林遥")
+    page.locator('#vwDialog [name="reason"]').fill("验证发版信息保存")
+    page.locator('#vwDialog [type="submit"]').click()
+    page.locator(".vw-release").wait_for()
+    check_pipeline_states(page, base)
+
+
+def check_pipeline_states(page, base):
+    from config import Config
+    from repositories.admin import versions_repo
+    from services.release.order_crud import _transition, list_release_orders
+
+    orders = list_release_orders("nightbay", sync_builds=False)
+    assert len(orders) == 1 and orders[0]["reason"] == "验证发版信息保存"
+    order = orders[0]
+    oid = order["release_order_id"]
+    rows = versions_repo.list_versions("nightbay")
+    row = next(item for item in rows if str(item["version_code"]) == "25001")
+    # Exercise the real state machine against isolated fixture data. Never submit a Jenkins job.
+    _transition("nightbay", oid, "林遥", "building", "build_requested")
+    _transition("nightbay", oid, "林遥", "build_failed", "build_failed",
+                {"failure_summary": "构建节点断开连接", "build_number": 8421})
+    page.reload()
+    page.locator('[data-do="retry"]').wait_for()
+    if OUT:
+        page.screenshot(path=OUT / "02-pipeline-retry.png")
+    page.locator('[data-do="retry"]').click()
+    page.locator("dialog[open] [type=checkbox]").wait_for()
+    page.keyboard.press("Escape")
+    assert list_release_orders("nightbay", sync_builds=False)[0]["status"] == "build_failed"
+    path = Path(Config.APK_DIR) / "nightbay-1.3.0-25001.apk"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"browser-gate isolated download fixture")
+    row.update(apk_path=path.name, apk_status="found", apk_download={"build_number": 8422})
+    versions_repo.save_versions("nightbay", rows)
+    _transition("nightbay", oid, "林遥", "artifacts_ready", "artifacts_ready")
+    page.reload()
+    page.wait_for_selector('#versionGroups[aria-busy="false"]')
+    assert page.locator('[data-do="accept"]').count(), page.locator("#versionGroups").inner_text()
+    if OUT:
+        page.screenshot(path=OUT / "02-pipeline-acceptance.png")
+    page.locator('[data-do="accept"]').click()
+    page.locator('[name=note]').fill("浏览器验收写回测试")
+    page.locator('[data-do="passed"]').click()
+    page.locator('[data-do="release"]').wait_for()
+    updated = versions_repo.list_versions("nightbay")
+    assert any(item.get("client_acceptance", {}).get("status") == "passed" for item in updated)
 
 
 def check_components(page):

@@ -14,7 +14,7 @@ from models.data import (
     projects_db,
 )
 from routes.project_scope import page_environment
-from services.authz import admin_required, admin_required_any
+from services.authz import admin_required, admin_required_any, has_scope
 
 
 def register_routes(bp, *, current_username):
@@ -99,6 +99,7 @@ def register_routes(bp, *, current_username):
             platform_filter=platform_filter,
             channel_filter=channel_filter,
             can_edit=can_edit,
+            can_build=can_edit and has_scope("build.trigger"),
             server_mode=project_server_mode(project_id),
         )
         return _render_ops_page(

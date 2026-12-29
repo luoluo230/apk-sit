@@ -1,0 +1,51 @@
+.version-workspace [data-color] { --tone:var(--color-primary); --light:var(--color-primary-weak) }
+.version-workspace [data-color=success] { --tone:var(--color-success); --light:var(--color-success-weak) }
+.version-workspace [data-color=danger] { --tone:var(--color-danger); --light:var(--color-danger-weak) }
+.version-workspace [data-color=warning] { --tone:var(--color-warning); --light:var(--color-warning-weak) }
+.version-workspace [data-color=muted] { --tone:var(--color-muted); --light:#eff2f6 }
+.vw-tag { display:inline-flex; gap:6px; align-items:center; color:var(--tone); background:var(--light); font-size:13px; line-height:26px; padding:0 10px; border-radius:20px }
+.vw-tag::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor }
+.vw-pipe { min-height:328px }
+.vw-track,.vw-skeleton { margin-top:28px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px }
+.vw-stage { position:relative }
+.vw-stage button { display:flex; align-items:center; width:100%; border:1px solid var(--color-line); border-radius:10px; background:white; text-align:left; font:inherit; padding:12px 20px; min-height:88px; color:var(--tone); gap:18px }
+.vw-stage button:hover:enabled,.vw-stage [aria-current] { background:var(--light); border-color:var(--tone) }
+.vw-stage strong { display:block; font-size:17px; margin-bottom:8px }
+.vw-stage[data-color=success] strong { color:var(--color-text) }
+.vw-stage b { width:36px; height:36px; display:grid; place-items:center; border-radius:50%; background:var(--tone); color:white; font-size:16px; flex:none }
+.vw-stage button:disabled b { background:var(--light); color:var(--tone) }
+.vw-stage>svg { position:absolute; right:-25px; top:calc(50% - 9px); color:#a4b6d0 }
+.vw-stage[data-color=success]>svg { color:var(--tone) }
+.vw-result { display:flex; gap:16px; align-items:center; justify-content:space-between; margin-top:24px; border-top:1px solid var(--color-line); padding-top:24px; overflow-wrap:anywhere }
+.vw-result strong { display:flex; align-items:center; gap:12px; font-size:17px; line-height:26px }
+.vw-result strong :is(svg,img) { width:24px; height:24px; flex:none }
+.vw-result[data-color=danger] strong { color:var(--tone) }
+.vw-result p { margin:16px 0 0 36px; color:#394e70; white-space:pre-wrap }
+.vw-actions { display:flex; align-items:center; gap:16px; flex:none }
+.vw-actions button { min-width:112px }
+.vw-actions button[data-tone=primary] { min-width:128px }
+.vw-placeholder,.vw-skeleton :is(b,span,i),.vw-lines i { display:block; background:#e9edf5; border-radius:7px }
+.vw-placeholder { width:152px; height:28px; margin-left:8px }
+.vw-loading { color:var(--color-primary); display:flex; gap:12px; align-items:center; margin-left:auto; margin-right:40px }
+.vw-loading i { border:2px solid; border-top-color:transparent; border-radius:50%; width:16px; height:16px; animation:vw-spin .9s linear infinite }
+@keyframes vw-spin { to { transform:rotate(360deg) } }
+@media(prefers-reduced-motion:reduce) { .vw-loading i { animation:none } }
+.vw-skeleton { margin-top:20px; gap:16px }
+.vw-skeleton div { display:grid; grid-template-columns:38px 1fr; gap:16px; padding:26px 16px; background:#f6f8fc; border:1px solid var(--color-line); border-radius:10px; height:100px }
+.vw-skeleton i { grid-row:span 2; height:38px; align-self:center; border-radius:50%; background:#dfe6f0 }
+.vw-skeleton b { width:50%; height:15px; background:#dfe6f0 }
+.vw-skeleton span { width:86%; height:12px }
+.vw-lines i { width:min(600px,100%); height:16px; margin-top:42px }
+.vw-lines i+i { width:min(396px,75%); margin-top:24px }
+@media(max-width:1280px) { .vw-stage button { padding-inline:10px; gap:10px } }
+@media(max-width:1080px) {
+  .vw-track,.vw-skeleton { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .vw-stage:nth-child(2)>svg { display:none }
+}
+@media(max-width:768px) {
+  .vw-track,.vw-skeleton { grid-template-columns:minmax(0,1fr); gap:12px }
+  .vw-stage>svg { display:none }
+  .vw-result { flex-direction:column; align-items:stretch }
+  .vw-actions { flex-wrap:wrap; gap:8px }
+  .vw-actions button { flex:1 }
+}

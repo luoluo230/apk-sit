@@ -188,7 +188,11 @@ def register_routes(bp, current_username_getter):
 
     @admin_required("projects")
     def _version_client_acceptance(project_id: str, version_id: str):
+        from repositories.admin.versions_repo import can_edit
         from services.release.client_acceptance_service import set_client_acceptance
+
+        if not can_edit(project_id, current_username_getter()):
+            return jsonify(ok=False, error="无项目编辑权限"), 403
 
         body = request.get_json(silent=True) or {}
         payload, status = set_client_acceptance(

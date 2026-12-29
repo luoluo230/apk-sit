@@ -80,7 +80,8 @@
     const symbol = danger || pipe.index === 0 ? icon("warn") : platform
       ? `<img src="/static/project_ui/svg/file_${platform}.svg" alt="">` : icon("check");
     const write = ["retry", "edit", "new"].includes(pipe.action);
-    const reason = write && !canEdit ? "当前账号仅可查看" : write && pipe.readonly ? "归档或失效版本不可操作" : "";
+    const reason = pipe.action === "retry" && vw.root.dataset.canBuild !== "true" ? "无构建权限"
+      : write && !canEdit ? "当前账号仅可查看" : write && pipe.readonly ? "归档或失效版本不可操作" : "";
     return `<div class="vw-result" data-color="${danger ? "danger" : "primary"}">
       <div><strong>${symbol}${esc(title)}</strong><p>${esc(hint)}</p></div>
       <div class="vw-actions">${secondary}${button(pipe.action, pipe.label, true, glyph, reason)}</div>

@@ -203,3 +203,47 @@ def test_resource_id_cannot_reassign_another_service(login, path, field):
     before = _stored_state()
     assert client.post(f"{base}/svc_dev/{path}", json={**body, "title": "拒绝"}).status_code == 400
     assert _stored_state() == before
+
+
+@pytest.mark.parametrize("actor", ["reader", "outside"])
+@pytest.mark.parametrize("method,path", [
+    ("POST", "release-orders"),
+    ("PATCH", "release-orders/sample"),
+    ("POST", "release-orders/sample/build"),
+    ("POST", "versions/sample/quick-build"),
+    ("POST", "versions/sample/ensure-release-order"),
+    ("POST", "versions/sample/client-acceptance"),
+])
+def test_delivery_write_requires_project_edit(login, actor, method, path):
+    response = login(actor).open(f"/api/projects/topo/{path}", method=method, json={})
+    assert response.status_code == 403
+
+
+def test_delivery_read_and_build_scopes(login):
+    url = "/api/projects/topo/release-orders"
+    assert login("reader").get(url).status_code == 200
+    assert login("outside").get(url).status_code == 403
+    editor = login("editor")
+    assert editor.post(url + "/sample/build", json={}).status_code == 403
+    assert editor.post("/api/projects/topo/versions/sample/quick-build", json={}).status_code == 403
+
+
+def test_acceptance_persistence_and_stale_write(login, tmp_path, monkeypatch):
+    from config import Config
+    from repositories.admin import versions_repo
+    from repositories.registry.version_row_repo import get_version_row_repository
+
+    monkeypatch.setattr(Config, "APK_DIR", str(tmp_path))
+    versions_repo.save_versions("topo", [{"id": "vc1", "apk_path": "fixture.apk"}, {"id": "vc2"}])
+    client = login("editor")
+    url = "/api/projects/topo/versions/vc1/client-acceptance"
+    assert client.post(url, json={"status": "passed"}).status_code == 400
+    (tmp_path / "fixture.apk").write_bytes(b"isolated test fixture")
+    repo = get_version_row_repository()
+    before = repo.get("topo::vc1")
+    assert client.post(url, json={"status": "failed", "note": "测试"}).status_code == 200
+    assert repo.get("topo::vc1")["client_acceptance"]["note"] == "测试"
+    assert not repo.update_if_unchanged("topo", before, {"client_acceptance": {}})
+    assert client.post(url, json={"status": "passed"}).status_code == 200
+    assert repo.get("topo::vc1")["client_acceptance"]["status"] == "passed"
+    assert "client_acceptance" not in repo.get("topo::vc2")
