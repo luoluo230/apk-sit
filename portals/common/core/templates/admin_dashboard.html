@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-analytics5">
 <section class="record-page analytics-page" data-server-today="{{ server_today }}">
   <div class="record-heading">
     <h1>数据分析</h1>
@@ -18,10 +18,13 @@
     </select>
     <button type="submit" class="record-btn primary">筛选</button>
   </form>
+  {% if from_date < oldest_event_date %}
+  <p class="analytics-history-note" role="status">仅保留 {{ oldest_event_date }} 起的下载明细。区间统计和导出仅包含保留的记录。</p>
+  {% endif %}
   {% set total_size = ("%.1f GB"|format(total_size_mb/1024)) if total_size_mb >= 1024 else ("%.1f MB"|format(total_size_mb)) %}
   <div class="insight-metrics">
-    {% for label, value in [('总安装包数', total_packages), ('区间下载量','{:,}'.format(total_downloads)), ('总大小',total_size), ('项目数',project_count)] %}
-    <div class="record-card"><i aria-hidden="true"></i><div>{{ label }}<strong>{{ value }}</strong></div></div>
+    {% for label, value in [('历史构建数', '{:,}'.format(total_builds)), ('区间下载量','{:,}'.format(total_downloads)), ('总大小',total_size), ('项目数',project_count)] %}
+    <div class="record-card"{% if loop.first %} title="按当前项目范围内保留的构建记录去重，包含停止和失败的构建"{% endif %}><i aria-hidden="true"></i><div>{{ label }}<strong>{{ value }}</strong></div></div>
     {% endfor %}
   </div>
   <div class="analytics-grid">
@@ -79,14 +82,15 @@
     <p id="trendsSummary" role="status">加载中…</p>
   </section>
   <details class="analytics-more">
-    <summary>更多维度（版本 / 渠道 / 地域 / 留存）</summary>
+    <summary>更多维度（版本 / 渠道 / 地域 / IP）</summary>
+    <p class="analytics-inventory">当前范围内共有 {{ total_packages }} 个安装包。历史构建数按保留的提交记录去重，包含停止和失败的构建。</p>
     <div class="analytics-grid">
-      <section class="record-card"><div class="pm-panel-head"><h2>版本维度</h2></div><div class="dimension-body" id="versionStats">加载中...</div></section>
-      <section class="record-card"><div class="pm-panel-head"><h2>渠道/来源</h2></div><div class="dimension-body" id="sourceStats">加载中...</div></section>
+      <section class="record-card"><div class="pm-panel-head"><h2>版本维度（累计）</h2></div><div class="dimension-body" id="versionStats">加载中...</div></section>
+      <section class="record-card"><div class="pm-panel-head"><h2>渠道与来源（区间）</h2></div><div class="dimension-body" id="sourceStats">加载中...</div></section>
       <section class="record-card"><div class="pm-panel-head"><h2>地域分布（近 90 天）</h2></div><div class="dimension-body" id="regionStats">加载中...</div></section>
-      <section class="record-card"><div class="pm-panel-head"><h2>留存概览</h2></div><div class="dimension-body" id="retentionStats">加载中...</div></section>
+      <section class="record-card"><div class="pm-panel-head"><h2>下载 IP（区间）</h2></div><div class="dimension-body" id="retentionStats">加载中...</div></section>
     </div>
   </details>
 </section>
 
-<script src="/static/admin/analytics.js?v=20261230-1"></script>
+<script src="/static/admin/analytics.js?v=20261230-analytics5"></script>

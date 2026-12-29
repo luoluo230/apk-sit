@@ -11,9 +11,10 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from urllib.parse import quote as url_quote
 
-from flask import Blueprint, jsonify, render_template, render_template_string, request, send_file, session
+from flask import Blueprint, Response, abort, jsonify, render_template, request, session
 
-from config import Config
+from data._store import DOWNLOAD_EVENTS_MAX_DAYS
+
 from models.data import (
     download_stats,
     extract_version_from_filename,
@@ -46,6 +47,8 @@ def _ip_to_country(ip):
 
 
 def _scope():
+    if len(request.args.getlist("project")) > 1:
+        abort(400, "请只选择一个项目")
     return ReportScope(session["user"], request.args.get("project"))
 
 
@@ -53,7 +56,25 @@ def _events():
     return _scope().events(load_download_events())
 
 
+def _oldest_event_date():
+    return (datetime.now().date() - timedelta(days=DOWNLOAD_EVENTS_MAX_DAYS)).isoformat()
+
+
+def _interval_events(scope, start, end):
+    rows = scope.events(load_download_events())
+    return (event for event in rows if start <= (event.get("date") or "")[:10] <= end)
+
+
+def _filtered_events(scope):
+    if "from" not in request.args and "to" not in request.args:
+        return scope.events(load_download_events())
+    _, _, start, end = _parse_date_range()
+    return _interval_events(scope, start, end)
+
+
 def _parse_date_range():
+    if any(len(request.args.getlist(key)) > 1 for key in ("from", "to")):
+        abort(400, "请只选择一组起止日期")
     now = datetime.now()
     from_date = (request.args.get("from") or "").strip()
     to_date = (request.args.get("to") or "").strip()
@@ -65,7 +86,6 @@ def _parse_date_range():
         from_d = datetime.strptime(from_date, "%Y-%m-%d").date()
         to_d = datetime.strptime(to_date, "%Y-%m-%d").date()
     except ValueError:
-        from flask import abort
         abort(400, "请选择有效的起止日期")
     if from_d > to_d:
         from_d, to_d = to_d, from_d
@@ -141,7 +161,7 @@ def api_trends():
     data = [week_counts[key] for key in labels]
     this_week = data[-1] if data else 0
     last_week = data[-2] if len(data) >= 2 else 0
-    wow = round((this_week - last_week) / last_week * 100, 1) if last_week else 0
+    wow = round((this_week - last_week) / last_week * 100, 1) if last_week else None
     return jsonify(
         {
             "labels": labels,
@@ -177,9 +197,10 @@ def api_version_stats():
 @admin_required("dashboard")
 def api_source_stats():
     counts = {"site": 0, "qr": 0, "direct": 0}
-    for event in _events():
+    for event in _filtered_events(_scope()):
         source = (event.get("source") or "site").strip().lower()
-        counts[source] = counts.get(source, 0) + 1
+        key = source if source in ("site", "qr", "direct") else "other"
+        counts[key] = counts.get(key, 0) + 1
     total = sum(counts.values())
     items = [
         {
@@ -198,6 +219,8 @@ def api_source_stats():
             "pct": round(counts.get("direct", 0) / total * 100, 1) if total else 0,
         },
     ]
+    if counts.get("other"):
+        items.append({"label": "其他", "count": counts["other"], "pct": round(counts["other"] / total * 100, 1)})
     return jsonify({"items": items, "total": total})
 
 
@@ -220,15 +243,21 @@ def api_region_stats():
 @admin_required("dashboard")
 def api_retention():
     scope = _scope()
-    events = list(scope.events(load_download_events()))
-    total = len(events)
-    ips = {(event.get("ip") or "").strip() for event in events if (event.get("ip") or "").strip()}
+    total = identified = 0
+    ips = set()
+    for event in _filtered_events(scope):
+        total += 1
+        ip = (event.get("ip") or "").strip()
+        if ip:
+            identified += 1
+            ips.add(ip)
     distinct = len(ips)
-    avg = round(total / distinct, 1) if distinct else 0
+    avg = round(identified / distinct, 1) if distinct else None
     return jsonify(
         {
             "total_downloads": total,
             "distinct_ips": distinct,
+            "downloads_with_ip": identified,
             "avg_per_ip": avg,
             "total_all_time": sum(scope.stats(download_stats.items()).values()),
         }
@@ -247,6 +276,7 @@ def dashboard_page():
     now = datetime.now()
 
     try:
+        total_builds = scope.build_count()
         total_packages = 0
         total_size = 0
         counts = defaultdict(int)
@@ -259,10 +289,8 @@ def dashboard_page():
             total_packages += 1
             total_size += stat.st_size
 
-        for event in scope.events(load_download_events()):
-            date_str = (event.get("date") or "")[:10]
-            if from_date <= date_str <= to_date:
-                counts[scope.project(event.get("filename")) or ""] += 1
+        for event in _interval_events(scope, from_date, to_date):
+            counts[scope.project(event.get("filename")) or ""] += 1
         total_downloads = sum(counts.values())
 
         project_data = {
@@ -287,7 +315,7 @@ def dashboard_page():
             for project_id in sorted(project_option_ids, key=lambda item: (projects_db.get(item, {}).get("name", item), item))
         ]
         export_params = f"?from={from_date}&to={to_date}&project={url_quote(project_filter) if project_filter else ''}"
-    except Exception as exc:
+    except Exception:
         import traceback
 
         traceback.print_exc()
@@ -297,8 +325,8 @@ def dashboard_page():
             '<section class="pm-page"><header class="pm-page-head"><div class="pm-page-head-text">'
             "<h1>数据分析</h1><p>数据加载出错，请查看控制台日志。</p></div></header>"
             '<div class="ops-workspace-empty"><strong>加载失败</strong><span>'
-            + str(exc)
-            + '</span><a class="pm-btn pm-btn--primary pm-btn--compact" href="/admin">返回工作台</a></div></section>'
+            '当前无法读取下载数据，请稍后重试。'
+            '</span><a class="pm-btn pm-btn--primary pm-btn--compact" href="/admin">返回工作台</a></div></section>'
         )
         return _render_ops_page(err_html, "数据分析", active_page="dashboard", breadcrumb_module="工作室")
 
@@ -312,10 +340,12 @@ def dashboard_page():
         project_data=project_data,
         project_options=project_options,
         server_today=now.strftime("%Y-%m-%d"),
+        oldest_event_date=_oldest_event_date(),
         to_date=to_date,
         top_rows=top_rows,
         total_downloads=total_downloads,
         total_packages=total_packages,
+        total_builds=total_builds,
         total_size_mb=total_size / 1024 / 1024,
     )
     return _render_ops_page(content, "数据分析", active_page="dashboard", breadcrumb_module="工作室")
@@ -328,36 +358,39 @@ def dashboard_export():
     scope = _scope()
     stats = scope.stats(download_stats.items())
 
+    events = _interval_events(scope, from_date, to_date)
+    timestamp = datetime.now()
+
+    def lines():
+        yield ["文件名", "项目", "版本", "累计下载次数", "统计时间"]
+        for filename, count in sorted(stats.items(), key=lambda item: -item[1]):
+            yield [filename, scope.project(filename) or "未归属", extract_version_from_filename(filename),
+                   count, timestamp.strftime("%Y-%m-%d %H:%M")]
+        yield []
+        yield [f"下载事件明细（{from_date} 至 {to_date}）"]
+        if from_date < _oldest_event_date():
+            yield [f"明细仅保留 {_oldest_event_date()} 起的数据"]
+        yield ["日期", "文件名", "来源", "IP"]
+        for event in events:
+            yield [event.get(field, "") for field in ("date", "filename", "source", "ip")]
+
+    name = timestamp.strftime("apk_analytics_%Y%m%d_%H%M.csv")
+    return Response(_csv_chunks(lines()), mimetype="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "private, no-store",
+    })
+
+
+def _csv_chunks(rows):
+    # Bound the serialization buffer without dropping earlier rows.
     buffer = io.StringIO()
+    buffer.write("\ufeff")
     writer = csv.writer(buffer)
-    writer.writerow(["文件名", "项目", "版本", "下载次数", "统计时间"])
-
-    items = stats.items()
-    for filename, count in sorted(items, key=lambda item: -item[1]):
-        writer.writerow(
-            [
-                filename,
-                (scope.project(filename) or "未归属"),
-                extract_version_from_filename(filename),
-                count,
-                datetime.now().strftime("%Y-%m-%d %H:%M"),
-            ]
-        )
-
-    writer.writerow([])
-    writer.writerow([f"下载事件明细：{from_date} 至 {to_date}"])
-    writer.writerow(["日期", "文件名", "来源", "IP"])
-    events = list(scope.events(load_download_events()))
-    if from_date and to_date:
-        events = [event for event in events if from_date <= (event.get("date") or "")[:10] <= to_date]
-    for event in events[-5000:]:
-        writer.writerow([event.get("date", ""), event.get("filename", ""), event.get("source", ""), event.get("ip", "")])
-
-    output = io.BytesIO(buffer.getvalue().encode("utf-8-sig"))
-    output.seek(0)
-    return send_file(
-        output,
-        as_attachment=True,
-        download_name="apk_analytics_" + datetime.now().strftime("%Y%m%d_%H%M") + ".csv",
-        mimetype="text/csv",
-    )
+    for row in rows:
+        writer.writerow(["'" + cell if isinstance(cell, str) and cell.lstrip().startswith(("=", "+", "-", "@"))
+                         else cell for cell in row])
+        if buffer.tell() >= 65536:
+            yield buffer.getvalue()
+            buffer.seek(0)
+            buffer.truncate()
+    if buffer.tell():
+        yield buffer.getvalue()

@@ -49,8 +49,8 @@ def compare(matrix, analytics, target, populated=None):
         for folder in populated or []:
             count = len(captures)
             for name, index in SCREENS.items():
-                capture = folder / f"surface-{index}-1440.png"
-                if index is not None and capture.is_file():
+                capture = folder / ("analytics-populated.png" if name == "analytics" else f"surface-{index}-1440.png")
+                if capture.is_file():
                     if any(key == name + "-populated" for key, _, _ in captures):
                         raise ValueError(f"Duplicate supplemental capture for {name}")
                     captures.append((name + "-populated", name, capture))

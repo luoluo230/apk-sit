@@ -17,7 +17,10 @@ def check_report_board(page, base, out):
     path = base + "/admin/reports"
     assert page.goto(path).ok
     post(page, "/admin/notifications/read-all", {})
-    assert page.reload().ok
+    from analytics_scope_cases import check_analytics_board
+    check_analytics_board(page, base, out)
+    page.set_viewport_size(dict(width=1440, height=900))
+    assert page.goto(path).ok
     assert page.locator("#templates_page strong").all_text_contents() == list(labels)
     assert page.locator(".report-page > form select").bounding_box()["width"] == 119
     assert page.locator("#tplName").bounding_box()["height"] == 40

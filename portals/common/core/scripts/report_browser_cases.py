@@ -107,7 +107,14 @@ def check_reports(page, peer, base, out, username):
     assert peer.goto(base + "/dashboard?project=" + pid, wait_until="domcontentloaded", timeout=17000).ok
     peer.locator(".analytics-more summary").click()
     peer.locator("#versionStats").get_by_text("1.2.3", exact=False).first.wait_for()
-    assert len(requests) == 5 and all(url.endswith("?project=" + pid) for url in requests), requests
+    from urllib.parse import parse_qs, urlsplit
+    assert len(requests) == 5
+    for url in requests:
+        endpoint = urlsplit(url)
+        expected = {"project": [pid]}
+        if endpoint.path.endswith(("/source-stats", "/retention")):
+            expected.update({key: [peer.input_value(f".analytics-filter [name={key}]")] for key in ("from", "to")})
+        assert parse_qs(endpoint.query) == expected, url
     assert names[1] not in peer.locator("body").inner_text()
     assert peer.locator(".distribution-legend a span").all_text_contents() == ["隔离报表", "1"]
     assert peer.locator("#projectChart a").count() == 1
@@ -152,9 +159,12 @@ def check_reports(page, peer, base, out, username):
         page.click(".analytics-filter button")
     page.locator("#dashboardTip").wait_for()
     assert "趋势加载失败" in page.inner_text("#trendsSummary")
+    assert "仅保留" in page.inner_text(".analytics-history-note")
     assert page.locator("#projectChart").count() == 0 and "暂无下载数据" in page.inner_text(".distribution")
     assert names[1] in page.inner_text(".ranking") and names[0] not in page.inner_text(".ranking")
     print("Analytics three slices, keyboard, exact dates, empty interval, trend failure PASS", flush=True)
+    from analytics_scope_cases import check_interval
+    check_interval(peer, base, out, pid, names, today)
     upsert_project(pid, owner)
     for url in (project_url, project_url + "&section=exports", base + run, base + "/dashboard/export?project=" + pid, api + "trends?project=" + pid):
         assert peer.request.get(url).status == 403, url

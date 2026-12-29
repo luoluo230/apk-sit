@@ -51,6 +51,24 @@ class ReportScope:
             self._resolved[stem] = pid
         return self._resolved[stem]
 
+    def build_count(self):
+        """Count retained submissions, regardless of their eventual result."""
+        from data._store import BUILD_VERSION_RECORDS_FILE, load_document
+
+        jobs = set()
+        records = load_document(BUILD_VERSION_RECORDS_FILE, [])
+        for row in records if isinstance(records, list) else ():
+            if not isinstance(row, dict):
+                continue
+            pid = str(row.get("project_id") or "").strip()
+            if pid not in self.visible or not self.allows(pid):
+                continue
+            number = str(row.get("build_number") or "").strip()
+            if not number.isdecimal():
+                continue
+            jobs.add((pid, str(row.get("instance_id") or ""), str(row.get("jenkins_job") or ""), number))
+        return len(jobs)
+
     def stats(self, items):
         return {name: count for name, count in items if self.allows(self.project(name))}
 

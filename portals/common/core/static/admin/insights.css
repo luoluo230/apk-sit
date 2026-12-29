@@ -75,6 +75,7 @@
 .analytics-page .record-heading {flex-wrap:wrap}
 .analytics-page h1 {margin-right:auto}
 .analytics-page #dashboardTip {color:#b72837}
+.analytics-page .analytics-history-note {color:#915300;background:#fff4dc;padding:10px 14px;border-radius:8px}
 .analytics-filter label {display:flex;align-items:center;gap:12px}
 .analytics-filter input[type=date] {width:145px}
 .analytics-filter select {flex:1 1 120px}

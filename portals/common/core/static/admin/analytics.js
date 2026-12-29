@@ -19,8 +19,15 @@
     if (tip) tip.hidden = false;
   }
   const project = document.querySelector(".analytics-filter [name=project]").value;
-  function fetchJson(url) {
-    if (project) url += "?project=" + encodeURIComponent(project);
+  function fetchJson(url, interval = false) {
+    const params = new URLSearchParams();
+    if (project) params.set("project", project);
+    if (interval) {
+      const form = document.querySelector(".analytics-filter");
+      params.set("from", form.elements.from.defaultValue);
+      params.set("to", form.elements.to.defaultValue);
+    }
+    if (params.size) url += "?" + params;
     return fetch(url, opts).then(function(response) {
       if (!response.ok) throw new Error(response.status);
       return response.json();
@@ -33,7 +40,10 @@
       var trendLabels = (d && d.labels) || [];
       var trendData = (d && d.data) || [];
       var trendMax = trendData.length ? Math.max.apply(null, trendData) : 0;
-      setText("trendsSummary", "本周 " + (d.this_week || 0) + " 次，上周 " + (d.last_week || 0) + " 次；环比 " + (d.week_over_week_pct >= 0 ? "+" : "") + (d.week_over_week_pct || 0) + "%。");
+      const delta = d.week_over_week_pct;
+      const comparison = Number.isFinite(delta)
+        ? "环比 " + (delta > 0 ? "+" : "") + delta + "%" : "上周无下载，无法计算环比";
+      setText("trendsSummary", "本周 " + d.this_week + " 次，上周 " + d.last_week + " 次。" + comparison + "。");
       if (!trendLabels.length || !trendMax) {
         setText("trendsSummary", "暂无趋势数据，后续下载记录会在此显示。");
         return;
@@ -71,10 +81,16 @@
     showLoginTip();
   });
 
-  fetchJson("/api/analytics/source-stats").then(function(d) {
+  function shareLabel(item, total) {
+    if (item.count > 0 && item.pct === 0) return "不足 0.1%";
+    if (item.count < total && item.pct === 100) return "超过 99.9%";
+    return item.pct + "%";
+  }
+
+  fetchJson("/api/analytics/source-stats", true).then(function(d) {
     try {
       var html = (d && d.items && d.items.length)
-        ? d.items.map(function(x) { return "<div>" + escapeValue(x.label) + " " + x.count + " 次 (" + x.pct + "%)</div>"; }).join("")
+        ? d.items.map(function(x) { return "<div>" + escapeValue(x.label) + " " + x.count + " 次 (" + shareLabel(x, d.total) + ")</div>"; }).join("")
         : "<span class=\"pm-empty-dash\">暂无（按日记录后的下载会区分站内、扫码和直链）</span>";
       setHtml("sourceStats", html);
     } catch (e) {
@@ -99,9 +115,11 @@
     showLoginTip();
   });
 
-  fetchJson("/api/analytics/retention").then(function(d) {
+  fetchJson("/api/analytics/retention", true).then(function(d) {
     try {
-      setHtml("retentionStats", "全量总下载 " + (d.total_all_time || 0) + " 次。按日记录：总 " + (d.total_downloads || 0) + " 次，去重 IP " + (d.distinct_ips || 0) + "，人均 " + (d.avg_per_ip || 0) + " 次。");
+      setText("retentionStats", "累计下载 " + d.total_all_time + " 次。区间下载 " + d.total_downloads
+        + " 次，其中 " + d.downloads_with_ip + " 次有 IP 记录。去重 IP " + d.distinct_ips
+        + " 个。" + (Number.isFinite(d.avg_per_ip) ? "平均每个 IP 下载 " + d.avg_per_ip + " 次。" : "无有效 IP，无法计算平均值。"));
     } catch (e) {
       setText("retentionStats", "加载失败");
     }
