@@ -42,3 +42,9 @@ $env:DATABASE_URL = 'sqlite://'
 - [发布工作流](.github/workflows/release-platform-gate.yml)在推送和合并请求时运行快速与 Web 检查。定时或手动运行还需 PostgreSQL、客户端、Unity 和外部验收证据。检查 `release-readiness` 的实际结果，跳过项不能用于上线签字。
 - 外部检查使用带 `release-integration` 标签的 Windows runner，配置 MACLIENT_ROOT、RELEASE_GATE_BASE_URL、UNITY_PATH 和 RELEASE_EVIDENCE_ROOT。协议校验支持同级 Client/Server 布局，以及 Assets/game-server 布局。
 - 参阅[数据备份与恢复](docs/runbooks/production_backup_restore.md)、[迁移手册](docs/runbooks/postgres_migration.md)、[打包节点](docs/runbooks/packaging_agents_onboarding.md)和[回滚流程](docs/runbooks/incident_release_rollback.md)。生产发布需要单独授权。
+
+## 本地发布链路复验
+
+在仓库根目录执行 `& $python -X utf8 portals/common/core/scripts/local_release_smoke.py`。脚本仅监听本机随机端口。它创建临时 SQLite、测试用户与资源目录，运行发版详情、发版控制台、启动配置、资源目录 HEAD 和作用域 HTTP 检查。退出后关闭实例，不写真实验收日志。独立运行这两项是因为普通 pytest 不启动站点。此检查不包含真实 Unity、网关连接、构建或生产签字。
+
+直接对授权测试站运行时，设置 `RELEASE_GATE_BASE_URL`。发版页脚本使用 `RELEASE_GATE_USERNAME`、`RELEASE_GATE_PASSWORD` 和 `RELEASE_GATE_PROJECT_ID`。启动脚本使用 `RELEASE_GATE_GAME_ID`、`RELEASE_GATE_GAME_KEY`、`RELEASE_GATE_CHANNEL`、`RELEASE_GATE_SCOPE_ID`、`RELEASE_GATE_PLATFORM` 和 `RELEASE_GATE_VERSION_NAME`。通过凭据管理器或 CI Secret 注入密钥。外部集成和夜间检查需要仓库 Secret `RELEASE_GATE_GAME_KEY`。该环境使用测试凭据，避免在访问日志中记录带凭据的查询串。

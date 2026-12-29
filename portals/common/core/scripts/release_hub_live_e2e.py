@@ -19,18 +19,29 @@ def login(session: requests.Session) -> None:
     m = re.search(r'name="csrf_token"\s+value="([^"]+)"', r.text)
     if not m:
         raise RuntimeError("csrf_token not found on login page")
-    session.post(
+    user = os.environ.get("RELEASE_GATE_USERNAME", "admin")
+    password = os.environ.get("RELEASE_GATE_PASSWORD")
+    if not password:
+        raise RuntimeError("Set RELEASE_GATE_PASSWORD for a dedicated test account")
+    signed_in = session.post(
         f"{BASE}/login",
-        data={"username": "admin", "password": "admin123", "csrf_token": m.group(1)},
-        timeout=20,
+        data={"username": user, "password": password, "csrf_token": m.group(1)},
+        timeout=20, allow_redirects=False,
     )
+    if signed_in.status_code not in (302, 303):
+        raise RuntimeError("Release gate login failed")
 
 
 def pick_project_id(session: requests.Session) -> str:
+    configured = os.environ.get("RELEASE_GATE_PROJECT_ID")
+    if configured:
+        return configured
     r = session.get(f"{BASE}/admin/projects", timeout=20)
     r.raise_for_status()
     m = re.search(r"/admin/projects/([^\"'/]+)/overview", r.text)
-    return m.group(1) if m else "GomeKu"
+    if not m:
+        raise RuntimeError("Set RELEASE_GATE_PROJECT_ID for a project visible to this account")
+    return m.group(1)
 
 
 def main() -> int:
@@ -41,11 +52,14 @@ def main() -> int:
 
     hub_page = s.get(f"{BASE}/admin/projects/{pid}/release-hub", timeout=30)
     checks["release_hub_page_200"] = hub_page.status_code == 200
-    checks["release_hub_title"] = "发版中心" in hub_page.text
+    checks["release_hub_title"] = "<h1>发版详情</h1>" in hub_page.text
+    checks["release_hub_scope"] = f'data-release-hub data-project-id="{pid}" data-env-key="development"' in hub_page.text
+    checks["release_hub_pipeline"] = f'/admin/projects/{pid}/versions?env_key=development' in hub_page.text
 
     console_page = s.get(f"{BASE}/admin/projects/{pid}/release?env_key=development", timeout=30)
     checks["release_console_page_200"] = console_page.status_code == 200
-    checks["release_console_title"] = "发版" in console_page.text
+    checks["release_console_title"] = "<h1>发版</h1>" in console_page.text
+    checks["release_console_scope"] = f'data-release-console data-project-id="{pid}" data-env-key="development"' in console_page.text
 
     hub_api = s.get(f"{BASE}/api/projects/{pid}/release-hub?env_key=development", timeout=20)
     checks["release_hub_api_200"] = hub_api.status_code == 200 and hub_api.json().get("ok") is True

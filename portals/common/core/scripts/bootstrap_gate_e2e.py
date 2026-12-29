@@ -15,7 +15,7 @@ if ROOT not in sys.path:
 
 DEFAULT_BASE = os.environ.get("RELEASE_GATE_BASE_URL", "http://127.0.0.1:5003")
 DEFAULT_GAME_ID = os.environ.get("RELEASE_GATE_GAME_ID", "gomeku-fb64779f94b161d0")
-DEFAULT_GAME_KEY = os.environ.get("RELEASE_GATE_GAME_KEY", "zpf2zNQPoVfiqWjRCSpt70Rx9x4wjTWf")
+DEFAULT_GAME_KEY = os.environ.get("RELEASE_GATE_GAME_KEY", "")
 DEFAULT_VERSION = os.environ.get("RELEASE_GATE_VERSION_NAME", "1.0.0")
 DEFAULT_SCOPE = os.environ.get("RELEASE_GATE_SCOPE_ID", "gomeku:development:1001:android")
 DEFAULT_PLATFORM = os.environ.get("RELEASE_GATE_PLATFORM", "android")
@@ -27,7 +27,7 @@ def _fetch_bootstrap(base_url: str) -> dict:
             "game_id": DEFAULT_GAME_ID,
             "game_key": DEFAULT_GAME_KEY,
             "env_key": "development",
-            "channel": "wechat",
+            "channel": os.environ.get("RELEASE_GATE_CHANNEL", "wechat"),
             "platform": DEFAULT_PLATFORM,
             "version_name": DEFAULT_VERSION,
         }
@@ -109,6 +109,9 @@ def _check_scope_api(base_url: str, payload: dict) -> list[str]:
 
 
 def main() -> int:
+    if not DEFAULT_GAME_KEY:
+        print("RELEASE_GATE_GAME_KEY required")
+        return 1
     base = DEFAULT_BASE
     print("=== Bootstrap Gate E2E (full chain) ===")
     print(f"base_url={base} scope={DEFAULT_SCOPE} platform={DEFAULT_PLATFORM} version={DEFAULT_VERSION}")
@@ -128,6 +131,8 @@ def main() -> int:
         for err in errors:
             print(f"FAIL: {err}")
         try:
+            if os.environ.get("ISOLATED_RELEASE_SMOKE") == "1":
+                return 1
             from services.client_telemetry import record_gate_pass
 
             record_gate_pass(
@@ -154,6 +159,8 @@ def main() -> int:
             indent=2,
         )
     )
+    if os.environ.get("ISOLATED_RELEASE_SMOKE") == "1":
+        return 0
     try:
         from services.client_telemetry import record_gate_pass
 

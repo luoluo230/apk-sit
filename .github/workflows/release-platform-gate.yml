@@ -101,6 +101,9 @@ jobs:
       - name: pytest
         run: python -X utf8 -m pytest tests\ -q
 
+      - name: Isolated release hub and bootstrap HTTP tests
+        run: python -X utf8 scripts/local_release_smoke.py
+
       - name: UTF-8 encoding gate
         run: python -X utf8 scripts/encoding_gate.py
 
@@ -190,6 +193,7 @@ jobs:
 
       - name: bootstrap gate e2e
         env:
+          RELEASE_GATE_GAME_KEY: ${{ secrets.RELEASE_GATE_GAME_KEY }}
           RELEASE_GATE_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL || 'http://127.0.0.1:5003' }}
         run: py -3 scripts/bootstrap_gate_e2e.py
 
@@ -227,6 +231,7 @@ jobs:
       - name: Nightly release chain smoke (fixture)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
+          RELEASE_GATE_GAME_KEY: ${{ secrets.RELEASE_GATE_GAME_KEY }}
           RELEASE_GATE_BASE_URL: ${{ vars.RELEASE_GATE_BASE_URL || 'http://127.0.0.1:5003' }}
           RELEASE_GATE_SCOPE_ID: ${{ vars.RELEASE_GATE_SCOPE_ID || 'gomeku:development:1001:android' }}
         run: py -3 scripts/nightly_release_chain_smoke.py --mode fixture

@@ -40,11 +40,11 @@
 | P7-00 | 基线、问题映射、依赖 | DONE | [四入口台账](../../design_specs/p7_surface_inventory.md)，`py -3 tools/p7_inventory.py`，942 注册规则、165 页面或跳转候选；用户及性能实测归 06A |
 | P7-01A | 建项三入口后端 | DONE | `13323d1b` 六组合、预检、失败补偿和重试。前端 `db6fae03` 已传模式，Chrome 验证向导双模式写入与 CSV 部分成功重试。真实首包归 04A |
 | P7-01B | 角色与环境路由 | DONE | `65b88c2d`，`test_p7_01b_project_routes.py` 四角色、双模式、双环境及拒绝写入；外部网关写入需 `GAME_OPS_SERVICE_ID` 明确绑定，真实执行归 04C |
-| P7-01C | CI | PARTIAL | [5e44939f 远端快速与 Web 检查](https://github.com/luoluo230/apk-sit/actions/runs/52452936386) 通过。集成任务在推送时跳过，不计入生产验收。仍需仓库侧必需状态与失败阻断证明，外部任务需 release-integration、MACLIENT_ROOT、RELEASE_GATE_BASE_URL、UNITY_PATH、RELEASE_EVIDENCE_ROOT |
+| P7-01C | CI | PARTIAL | [5e44939f 远端快速与 Web 检查](https://github.com/luoluo230/apk-sit/actions/runs/52452936386) 通过。集成任务在推送时跳过，不计入生产验收。仍需仓库侧必需状态与失败阻断证明，外部任务需 release-integration、MACLIENT_ROOT、RELEASE_GATE_BASE_URL、UNITY_PATH、RELEASE_EVIDENCE_ROOT、RELEASE_GATE_GAME_KEY |
 | P7-02 | 全站样板 | DONE | [四组 15 屏及规范](../../design_specs/p7_design_system.md) 记录产品于 2026-12-28 确认 `88239317`。批准范围限设计基准，浏览器验收归 03 |
 | P7-03 | 组件与反馈 | PARTIAL | [项目](../../design_specs/p7_projects.md)、[发布](../../design_specs/p7_pipeline.md)、[GM](../../design_specs/p7_gm.md)、[下载](../../design_specs/p7_mobile.md) 有浏览器记录。[323b75fa 远端验证](https://github.com/luoluo230/apk-sit/actions/runs/52457302387) 五组 Chrome、增量原生弹窗和样式引用检查通过。发布详情接口在 CI 耗时 6.6–7 秒。待逐屏消除字形、图标、业务主态差异并覆盖异常矩阵，暂不批量迁移 |
 | P7-04A | 工作台和首包 | PARTIAL | 隔离 SQLite 实建及重复 ID 恢复已验证。工作台迁移及在线首包仍需 03 验收、授权测试工程和节点 |
-| P7-04B | 发版主轨 | PARTIAL | `36401bf8` 验证版本组、版本、计划、验收写回。P6-01-W2/W3、全深链、真实审批、灰度、验证与回退待验 |
+| P7-04B | 发版主轨 | PARTIAL | `36401bf8` 验证版本组、版本、计划、验收写回。P6-01-W2/W3、全深链、真实审批、灰度、验证与回退待验。scripts/local_release_smoke.py 在临时服务验证发版详情、控制台、启动与本地资源目录，非外部实发 |
 | P7-04C | 运营与运维 | PARTIAL | `c49281d` 集成与独立 GM 暂停、恢复、审计及跨服务隔离。待补拓扑、在线 Agent 与角色矩阵 |
 | P7-04D | 管理与编辑器 | PARTIAL | 非菜单页、弹层、权限、保存回显 |
 | P7-04E | 玩家门户与公共页 | PARTIAL | `e24f638b` 合站及分站下载、失败恢复与计数。仍需论坛、跨门户、双布局、错误页及真机安装 |

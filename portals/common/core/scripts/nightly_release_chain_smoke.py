@@ -29,6 +29,9 @@ def _parse_args() -> argparse.Namespace:
 
 def _run_fixture(scope_id: str) -> int:
     env = os.environ.copy()
+    if not env.get("RELEASE_GATE_GAME_KEY"):
+        print("Set RELEASE_GATE_GAME_KEY before preparing the nightly fixture")
+        return 1
     env["RELEASE_GATE_SCOPE_ID"] = scope_id
     seed = os.path.join(ROOT, "scripts", "seed_release_gate_fixture.py")
     gate = os.path.join(ROOT, "scripts", "bootstrap_gate_e2e.py")

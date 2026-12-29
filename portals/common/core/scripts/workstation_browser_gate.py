@@ -12,7 +12,6 @@ import sys
 import tempfile
 from threading import Thread
 
-from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 CORE = Path(__file__).resolve().parents[1]
@@ -526,6 +525,8 @@ def check_components(page):
 
 
 def main():
+    from playwright.sync_api import sync_playwright
+
     if OUT:
         OUT.mkdir(parents=True, exist_ok=True)
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
