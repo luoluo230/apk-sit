@@ -1,36 +1,44 @@
-{% extends "knowledge/base.html" %}
-{% block actions %}<a class="pm-btn pm-btn--primary" href="/docs/new{{ suffix }}">新建文档</a>{% endblock %}
-{% block body %}
-<div class="pm-kpi-row">
+{% from "knowledge/base.html" import actions, options with context %}
+<link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
+<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-3">
+<section class="record-page knowledge doc-index" data-suffix="{{ suffix }}">
+<div class="record-heading">
+  <h1>{{ title }}</h1>
+  {% if project_back %}<a class="record-btn back" href="{{ project_back }}">返回项目文档</a>{% endif %}
+  <a class="record-btn primary" href="/docs/new{{ suffix }}">新建文档</a>
+</div>
+<div id="docError" role="alert" hidden></div>
+<div class="insight-metrics">
   {% for label, count in metrics %}
-  <div class="pm-kpi-card"><div class="pm-kpi-body"><span>{{ label }}</span><div class="pm-kpi-value-row"><strong>{{ count }}</strong></div></div></div>
+  <div class="record-card"><i aria-hidden="true"></i><div>{{ label }}<strong>{{ count }}</strong></div></div>
   {% endfor %}
 </div>
-<form class="pm-filter-bar" action="/docs">
+<form class="record-filter" action="/docs">
   {% for key in ('from_project', 'env_key') if args.get(key) %}<input type="hidden" name="{{ key }}" value="{{ args[key] }}">{% endfor %}
-  <div class="pm-filter-search"><input id="docSearch" name="q" aria-label="搜索文档" value="{{ args.q }}" placeholder="搜索标题、创建者、标签…"></div>
+  <input type="search" id="docSearch" name="q" aria-label="搜索文档" value="{{ args.q }}" placeholder="搜索标题、创建者、标签">
   <select id="docProjectFilter" name="project_id" aria-label="项目">{{ options(projects, args.project_id, '全部项目') }}</select>
   <select id="docModFilter" name="module" aria-label="模块">{{ options(modules, args.module, '全部模块') }}</select>
   <select id="docCatFilter" name="category" aria-label="分类">{{ options(categories, args.category, '全部分类') }}</select>
-  <button class="pm-btn pm-btn--primary">查询</button><a class="pm-btn" href="{{ reset }}">重置</a>
+  <button class="record-btn primary">筛选</button><a class="record-btn" href="{{ reset }}">重置</a>
 </form>
-<section class="studio-section">
-  <div class="studio-section-head"><h2>从模板创建</h2></div>
-  <div class="doc-buttons">{% for key, item in templates.items() %}
-    <a class="pm-btn" href="/docs/new{{ suffix ~ '&' if suffix else '?' }}template={{ key }}">{{ item.title }}</a>
-  {% endfor %}</div>
-</section>
-<div class="pm-table-panel" id="page">
-  <table class="pm-table">
-    <thead><tr><th>标题</th><th>项目</th><th>模块 / 分类</th><th>创建者</th><th>更新时间</th><th>操作</th></tr></thead>
+<section class="record-card" id="page">
+  <div class="doc-templates"><b>从模板创建</b>
+    {% set labels = {'product_module':'产品说明','sop_release':'发布流程','runbook':'运维手册','faq':'常见问题'} %}
+    {% for key, item in templates.items() %}
+    <a class="record-btn" title="{{ item.title }}" href="/docs/new{{ suffix ~ '&' if suffix else '?' }}template={{ key }}">{{ labels.get(key, item.title) }}</a>
+    {% endfor %}
+  </div>
+  <div class="record-scroll"><table aria-label="文档列表">
+    <thead><tr><th>标题</th><th>项目</th><th>创建者</th><th>更新时间</th><th>操作</th></tr></thead>
     <tbody>{% for row in items %}
-      <tr><td>{% if row.pinned %}<span class="pm-tag">置顶</span> {% endif %}<a href="/docs/{{ row.id }}{{ suffix }}">{{ row.title }}</a></td>
+      <tr><td>{% if row.pinned %}<span class="record-tag amber">置顶</span> {% endif %}<a href="/docs/{{ row.id }}{{ suffix }}">{{ row.title }}</a>
+        {% if row.module or row.category %}<small>{{ modules.get(row.module, '—') }} / {{ categories.get(row.category, '—') }}</small>{% endif %}</td>
         <td>{{ projects.get(row.project_id, '受限项目') if row.project_id else '未关联' }}</td>
-        <td>{{ modules.get(row.module, '—') }} / {{ categories.get(row.category, '—') }}</td>
         <td>{{ row.created_by }}</td><td>{{ (row.updated_at or '')[:16]|replace('T',' ') }}</td>
-        <td><div class="doc-buttons">{{ actions(row) }}</div></td></tr>
-    {% else %}<tr><td colspan="6">暂无符合条件的文档</td></tr>{% endfor %}</tbody>
-  </table>
-</div>
-{{ pager }}
-{% endblock %}
+        <td><div class="doc-controls">{{ actions(row) }}</div></td></tr>
+    {% else %}<tr><td class="record-empty" colspan="5">暂无符合条件的文档</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {{ pager }}
+</section>
+<p>附件总数　{{ attachments }}</p>
+</section>

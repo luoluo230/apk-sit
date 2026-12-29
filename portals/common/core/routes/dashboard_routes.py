@@ -70,7 +70,7 @@ def _parse_date_range():
     if from_d > to_d:
         from_d, to_d = to_d, from_d
         from_date, to_date = from_d.strftime("%Y-%m-%d"), to_d.strftime("%Y-%m-%d")
-    return from_d, to_d, from_date, to_date
+    return from_d, to_d, from_d.isoformat(), to_d.isoformat()
 
 
 @bp.route("/api/analytics/downloads-by-date")
@@ -310,7 +310,6 @@ def dashboard_page():
         from_date=from_date,
         project_count=len((package_projects | set(counts)) - {""}),
         project_data=project_data,
-        project_filter=project_filter,
         project_options=project_options,
         server_today=now.strftime("%Y-%m-%d"),
         to_date=to_date,

@@ -18,7 +18,7 @@ def check_documents(page, peer, base, out, username):
     assert peer.request.get(base + "/docs?project_id=teamqa").status == 403
     assert page.request.get(base + "/docs?project_id=missing").status == 404
     assert page.request.get(base + "/docs/client_bootstrap_contract").ok
-    page.get_by_text("【故障排查 Runbook】模板").click()
+    page.get_by_text("运维手册", exact=True).filter(visible=True).click()
     assert "故障标题" in page.input_value("textarea")
     title = "QA-public-001"
     page.fill('[name=title]', title)
@@ -36,6 +36,7 @@ def check_documents(page, peer, base, out, username):
     assert not page.evaluate("window.unsafeDoc")
     url = urlsplit(page.url).path
     doc = base + url
+    page.wait_for_selector("[data-star-doc]:enabled")
     link = page.get_by_text("手册.txt")
     attachment = base + link.get_attribute("href")
     with page.expect_download() as file:
@@ -45,29 +46,40 @@ def check_documents(page, peer, base, out, username):
     post(page, "/docs", dict(title="伪造附件", attachments=[dict(id="no-such-file")]), 409)
     for i in range(20):
         post(page, "/docs", dict(title=f"QA-public-{i+2:03d}", project_id=pid, pinned=i == 0))
+    star = page.locator("[data-star-doc]")
+    page.route("**/api/user/favorites/toggle-page", lambda route: route.abort(), times=1)
+    star.click()
+    page.locator("#docError").wait_for()
+    assert star.inner_text() == "收藏文档"
+    star.click()
+    star.get_by_text("取消收藏").wait_for()
+    page.reload()
+    assert star.get_attribute("aria-pressed") == "true"
     page.get_by_text("返回列表").click()
     page.fill("#docSearch", "QA-public")
     with page.expect_navigation():
         page.press("#docSearch", "Enter")
-    values = page.locator(".knowledge .pm-kpi-value-row strong").all_text_contents()
+    values = page.locator(".knowledge .insight-metrics strong").all_text_contents()
     assert values == ["21", "21", "21", "1"], (values, page.url)
     assert "QA-public-002" in page.locator("#page tbody tr").first.inner_text()
-    page.locator("[data-pager=page] a").click()
+    assert page.locator("#page tbody tr").count() == 5
+    assert "附件总数" in page.locator(".doc-index").inner_text()
+    page.get_by_role("navigation", name="文档分页").get_by_label("第 5 页").click()
     page.get_by_text(title).wait_for()
     assert page.locator("#page tbody tr").count() == 1
     check_widths(page)
-    page.screenshot(path=out / "docs-page2.png")
+    page.screenshot(path=out / "docs-page5.png")
     page.get_by_text(title).click()
     page.locator(".knowledge").get_by_text("编辑", exact=True).click()
     page.set_input_files("#docAttInput", dict(upload, name="取消.txt"))
     page.get_by_text("取消", exact=True).click()
     assert "取消.txt" not in page.locator(".knowledge").inner_text()
     page.get_by_text("返回列表").click()
-    assert "page=2" in page.url and "q=QA-public" in page.url
+    assert "page=5" in page.url and "q=QA-public" in page.url
     page.get_by_text(title).click()
     page.get_by_text("返回项目文档").click()
     assert page.url == base + path
-    print("document template, Markdown, upload, query, page 2, cancel, project return", flush=True)
+    print("document template, Markdown, upload, query, page 5, cancel, project return", flush=True)
 
     def visible(allowed):
         for entry in (path, "/api/admin/search?q=QA-public-001", "/api/projects/docqa/activities?kind=doc",
@@ -92,6 +104,11 @@ def check_documents(page, peer, base, out, username):
     grant("viewer")
     visible(True)
     peer.goto(doc)
+    other_star = peer.locator("[data-star-doc]")
+    assert other_star.inner_text() == "收藏文档"
+    for target in ("取消收藏", "收藏文档", "取消收藏"):
+        other_star.click()
+        other_star.get_by_text(target).wait_for()
     assert peer.locator('.knowledge a[href$="/edit"]').count() == 0
     assert peer.request.get(doc + "/edit").status == 403
     headers = {"X-CSRFToken": peer.locator('meta[name=csrf-token]').first.get_attribute("content")}
@@ -141,6 +158,9 @@ def check_documents(page, peer, base, out, username):
     peer.locator("#docError").wait_for()
     peer.screenshot(path=out / "docs-revoked.png")
     assert peer.request.get(doc + "/edit").status == 403
+    peer.goto(base + "/docs?q=QA-public-001")
+    assert peer.locator(".insight-metrics strong").all_text_contents() == ["0"] * 4
+    print("Document favorite retry, reload, account isolation and removal PASS", flush=True)
     page.goto(doc)
     page.click("[data-delete]")
     page.click(".p7-confirm [data-tone=danger]")

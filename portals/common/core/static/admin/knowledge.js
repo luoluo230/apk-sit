@@ -17,6 +17,23 @@
     });
   }
 
+  const star = root.querySelector("[data-star-doc]");
+  if (star) {
+    star.disabled = false;
+    const label = star.querySelector("span");
+    star.addEventListener("click", () => submit(star, async () => {
+      const desired = star.getAttribute("aria-pressed") !== "true";
+      let active;
+      try {
+        active = await window.PmUserFavorites.togglePageFavorite("document", star.dataset.starDoc, desired);
+      } catch {
+        throw new Error("未能确认收藏状态，请检查网络后重试");
+      }
+      star.setAttribute("aria-pressed", String(active));
+      label.textContent = active ? "取消收藏" : "收藏文档";
+    }));
+  }
+
   const write = (url, method, data) => PortalUI.request(url, {
     method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
   });

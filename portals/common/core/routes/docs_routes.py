@@ -12,6 +12,7 @@ from config import Config
 from repositories.admin import shared_documents
 from routes.admin.views.list_pager import list_page
 from services.admin import knowledge as docs
+from services.admin.user_favorites_service import get_user_favorites
 from services.admin.document_templates import DOC_MODULES, DOC_CATEGORIES, DOC_TEMPLATES
 from services.authz import admin_required
 from services.ops.helpers import _render_ops_page
@@ -56,7 +57,7 @@ def _page(view, title, args, doc=None, **values):
         html, title, active_page="docs", breadcrumb_module="文档",
         extra_css='<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261029-w3">'
                   '<link rel="stylesheet" href="/static/admin/knowledge.css?v=20261229-1">',
-        extra_js='<script src="/static/admin/knowledge.js?v=20261229-1"></script>')
+        extra_js='<script src="/static/admin/knowledge.js?v=20261230-2"></script>')
 
 
 @bp.get("/docs")
@@ -66,14 +67,19 @@ def docs_list_page():
     rows = [row for row in docs.visible_docs(args.get("project_id")) if docs.matches(row, args)]
     rows.sort(key=lambda d: (bool(d.get("pinned")), d.get("updated_at") or ""), reverse=True)
     week = (datetime.now() - timedelta(days=7)).isoformat()
+    favorites = get_user_favorites(session["user"])["page_favorites"]
+    starred = [row for row in rows if favorites.get("document::" + row["id"])]
     metrics = [("文档总数", len(rows)),
                ("近 7 日更新", sum((d.get("updated_at") or "") >= week for d in rows)),
-               ("我创建的", sum(d.get("created_by") == session["user"] for d in rows)),
-               ("附件总数", sum(len(d.get("attachments") or []) for d in rows))]
-    items, pager = list_page(rows)
+               ("我的创建", sum(d.get("created_by") == session["user"] for d in rows)),
+               ("我的收藏", len(starred))]
+    attachments = sum(len(d.get("attachments") or []) for d in rows)
+    items, pager = list_page(rows, size=5, label="文档")
     reset = {k: v for k, v in args.items() if k in ("from_project", "env_key", "project_id")}
+    if not args.get("from_project"):
+        reset.pop("project_id", None)
     return _page("index", "文档中心", args, items=items, pager=Markup(pager), metrics=metrics,
-                 templates=DOC_TEMPLATES, reset=url_for(".docs_list_page", **reset))
+                 attachments=attachments, templates=DOC_TEMPLATES, reset=url_for(".docs_list_page", **reset))
 
 
 @bp.get("/docs/new")
@@ -105,7 +111,9 @@ def docs_view_page(doc_id):
     else:
         markdown = mistune.create_markdown(escape=True, plugins=["table", "strikethrough", "task_lists"])
         rendered = Markup(markdown(doc.get("content") or ""))
-    return _page("detail", "文档详情", _scope(), doc, rendered=rendered)
+    favorites = get_user_favorites(session["user"])["page_favorites"]
+    return _page("detail", "文档详情", _scope(), doc, rendered=rendered,
+                 starred=favorites.get("document::" + doc_id, False))
 
 
 @bp.get("/docs/<doc_id>/edit")
