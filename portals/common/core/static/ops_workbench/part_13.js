@@ -109,44 +109,24 @@
     if (selectedNodeId() === id) openNodeEditor(id);
   }
 
-  async function startRemoteForNode(nodeId, launchVisibleConsole) {
-    const nid = String(nodeId || "").trim();
-    if (!nid) return { ok: false, message: "missing_node_id" };
-    const n = getNode(nid);
-    if (!n) return { ok: false, message: "node_not_found" };
-    const aid = String((state.nodeBindings || {})[nid] || "");
-    if (!aid) return { ok: false, message: "节点未绑定 Agent", error_code: "OPS_AGENT_NOT_BOUND" };
-    const ag = (state.agents || []).find((x) => String((x || {}).agent_id || "") === aid) || null;
-    if (!ag) return { ok: false, message: "绑定的 Agent 不存在", error_code: "OPS_AGENT_NOT_REGISTERED" };
-    const probe = String(ag.probe_status || "").toUpperCase();
-    if (probe !== "PASS") return { ok: false, message: "Agent 连通性检测未通过", error_code: "OPS_AGENT_PROBE_REQUIRED" };
-    const visible = (typeof launchVisibleConsole === "boolean")
-      ? launchVisibleConsole
-      : !!($("insNodeVisibleConsole") ? $("insNodeVisibleConsole").checked : true);
-    const resp = await OpsApi.startRemoteNode(Object.assign(currentScope(), {
-      node_id: nid,
-      service_id: String((n.ui && n.ui.remote && n.ui.remote.service_id) || n.service_id || n.id || ""),
-      launch_visible_console: visible,
-    }));
-    if (resp && resp.ok !== false) logDeployment("节点 " + nid + " 远端启动已提交 job_id=" + (resp.job_id || "-"), "info");
-    return resp || { ok: false, message: "remote_start_no_response" };
-  }
-
-  async function precheckAndStartRemoteForNodes(nodeIds) {
+  // Flow control owns dispatch and approval. Preflight must never launch a process.
+  async function checkAgentBindings(nodeIds) {
+    const originalScope = queryStringForScope();
     await refreshAgentsIfNeeded(true);
-    const uniq = Array.from(new Set((nodeIds || []).map((x) => String(x || "").trim()).filter(Boolean)));
     const failures = [];
-    for (const nid of uniq) {
-      const r = await startRemoteForNode(nid, true);
-      if (!r || r.ok === false) {
-        failures.push({ node_id: nid, error_code: (r && r.error_code) || "OPS_REMOTE_START_FAILED", message: (r && (r.message || r.error)) || "远端启动失败" });
-        logMode("远端启动失败 " + nid + ": " + ((r && (r.message || r.error)) || "未知错误"), "error");
-        appendJsonDetail("远端启动失败 " + nid, r || {});
-      } else {
-        logMode("远端启动已提交 " + nid + " job_id=" + (r.job_id || "-") + " trace_id=" + (r.trace_id || "-"));
-      }
+    if (originalScope !== queryStringForScope()) {
+      return {ok: false, failures: [{message: "拓扑已变更，请重新选择"}]};
     }
-    return { ok: failures.length === 0, failures };
+    for (const node_id of new Set(nodeIds)) {
+      const aid = state.nodeBindings?.[node_id];
+      const agent = effectiveAgents().find(a => a.agent_id === aid);
+      let message;
+      if (!aid) message = "节点未绑定 Agent";
+      else if (!agent) message = "当前环境中未找到绑定的 Agent";
+      else if (agent.probe_status !== "PASS") message = "Agent 连通性检测未通过";
+      if (message) failures.push({node_id, message});
+    }
+    return {ok: !failures.length, failures};
   }
 
   async function deleteNode() {
@@ -181,6 +161,8 @@
       return;
     }
     state.nodeBindings = d.bindings || state.nodeBindings;
+    state.serviceBindings = d.service_bindings || state.serviceBindings;
+    if (selectedNodeId()) fillAgentSelect(selectedNodeId());
     drawNodes();
     renderRuntimeNodeList();
     toast(`自动绑定完成：成功 ${d.bound_count || 0}，跳过 ${d.skipped_count || 0}`, "ok");
@@ -229,10 +211,10 @@
     logMode((start ? "开始" : "开始") + (start ? "一键启动" : "一键停止") + "全流程");
     if (start && !isRuntimeTopologyProject()) {
       const startupNodes = (state.topology.nodes || []).map((n) => n.id);
-      const pre = await precheckAndStartRemoteForNodes(startupNodes);
+      const pre = await checkAgentBindings(startupNodes);
       if (!pre.ok) {
         state.runtimeStarting = false;
-        toast("前置校验失败：存在未通过联通或远端启动失败节点", "error");
+        toast("请先核对节点绑定和 Agent 连通性", "error");
         appendJsonDetail("运行前置校验失败节点清单", pre.failures);
         return;
       }

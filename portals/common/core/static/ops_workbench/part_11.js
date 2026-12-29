@@ -333,8 +333,8 @@
   function fillServiceSelect(nodeId, agentId) {
     const sel = $("insNodeService");
     if (!sel) return;
-    const aid = String(agentId || (state.nodeBindings || {})[nodeId] || "");
-    const services = (state.services || []).filter((s) => !aid || String(s.agent_id || "") === aid);
+    const aid = String(agentId ?? state.nodeBindings?.[nodeId] ?? "");
+    const services = (state.services || []).filter((s) => aid && String(s.agent_id || "") === aid);
     sel.innerHTML = '<option value="">' + (aid ? "请选择服务实例" : "请先选择 Agent") + "</option>"
       + services.map((s) => '<option value="' + esc(s.service_id || "") + '">' + esc(s.name || s.service_id || "-") + "</option>").join("");
     const current = String((state.serviceBindings || {})[nodeId] || "");
@@ -356,8 +356,8 @@
     if ($("insNodeAgentDisplay")) $("insNodeAgentDisplay").value = agentName;
     const node = getNode(nid);
     if ($("insNodeOwnerDisplay") && node) $("insNodeOwnerDisplay").value = String(node.owner || "运维团队");
-    const svc = (state.services || []).find((s) => String(s.service_id || "") === sid);
-    const services = (state.services || []).filter((s) => !aid || String(s.agent_id || "") === aid);
+    const svc = (state.services || []).find((s) => s.agent_id === aid && String(s.service_id || "") === sid);
+    const services = (state.services || []).filter((s) => aid && String(s.agent_id || "") === aid);
     const deployVer = svc ? String(svc.version || svc.deploy_version || "-") : "-";
     const serviceSummary = aid ? (String(services.length) + " 个实例") : "0 个实例";
     if ($("insNodeDeployVersion")) $("insNodeDeployVersion").value = deployVer;

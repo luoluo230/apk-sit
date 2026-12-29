@@ -124,18 +124,28 @@
     if ($("insNodeEndpointsBasic")) {
       $("insNodeEndpointsBasic").oninput = () => syncInspectorPortFieldsFromBasic();
     }
-    if ($("btnStartRemoteNode")) $("btnStartRemoteNode").onclick = async () => {
-      const nid = String((($("insNodeId") || {}).value || "")).trim();
-      if (!nid) return;
-      const r = await startRemoteForNode(nid);
-      if (!r || r.ok === false) {
-        toast((r && (r.message || r.error)) || "远端启动失败", "error");
-        appendJsonDetail("节点远端启动失败 " + nid, r || {});
+    function requestLifecycleAction(action) {
+      const nid = selectedNodeId();
+      if (!nid || state.readOnly) return;
+      if (pendingBindingNode === nid) {
+        toast("请先保存节点绑定，再申请操作", "warn");
         return;
       }
-      toast("远端启动已提交", "ok");
-      logMode("节点远端启动提交成功: " + nid + " job_id=" + (r.job_id || "-"));
-    };
+      const agent = state.nodeBindings?.[nid];
+      if (!agent) {
+        toast("请先为当前节点绑定 Agent", "warn");
+        return;
+      }
+      const query = new URLSearchParams({
+        env_key: state.envKey, topology_id: state.topologyId,
+        target_key: "topology:" + nid, action_type: action,
+        launch_visible_console: $("insNodeVisibleConsole")?.checked ? "1" : "0",
+        agent_id: agent, service_id: state.serviceBindings?.[nid] || nid,
+      });
+      window.open("/admin/projects/" + encodeURIComponent(state.projectId) + "/actions?" + query, "_blank", "noopener");
+    }
+    if ($("btnStartRemoteNode")) $("btnStartRemoteNode").onclick = () => requestLifecycleAction("start");
+    if ($("btnRestartNode")) $("btnRestartNode").onclick = () => requestLifecycleAction("restart");
     if ($("btnDeleteEdge")) $("btnDeleteEdge").onclick = async () => {
       const id = state.selection.edgeId;
       if (!id) { toast("请先选中一条连线", "warn"); return; }
@@ -205,28 +215,6 @@
       redrawGraph();
       openNodeEditor(nid);
       toast(nextDisabled ? "节点已禁用" : "节点已恢复", "ok");
-    };
-    if ($("btnRestartNode")) $("btnRestartNode").onclick = () => {
-      const nid = String(($("insNodeId") || {}).value || "").trim();
-      if (!nid) return;
-      const serviceId = String((state.serviceBindings || {})[nid] || "");
-      const agentId = String((state.nodeBindings || {})[nid] || "");
-      if (!serviceId) {
-        $("btnStartRemoteNode").click();
-        return;
-      }
-      OpsApi.serviceAction(Object.assign(currentScope(), {
-        service_id: serviceId,
-        agent_id: agentId,
-        node_id: nid,
-        action: "restart",
-      })).then((resp) => {
-        if (!resp || resp.ok === false) {
-          toast((resp && (resp.message || resp.error)) || "重启服务失败", "error");
-          return;
-        }
-        toast("服务重启任务已提交", "ok");
-      });
     };
     if ($("btnProbeNode")) $("btnProbeNode").onclick = async () => {
       const nid = String(($("insNodeId") || {}).value || "").trim();

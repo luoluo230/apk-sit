@@ -58,7 +58,7 @@
     }
     const pathNodesForTest = pathNodes;
     if (!isRuntimeTopologyProject()) {
-      const pre = await precheckAndStartRemoteForNodes(pathNodesForTest);
+      const pre = await checkAgentBindings(pathNodesForTest);
       if (!pre.ok) {
         toast("测试前置校验失败，请先修复失败节点", "error");
         appendJsonDetail("测试前置校验失败节点清单", pre.failures);

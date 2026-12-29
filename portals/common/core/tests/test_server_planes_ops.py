@@ -251,16 +251,16 @@ class ServerPlanesOpsTests(unittest.TestCase):
             from routes.ops.topology_platform_nodes import ops_helpers
 
             scope = dict(project_id=TOPO_PROJECT, env_key=ENV, topology_id=TOPO_ID)
-            candidate = dict(status="ONLINE", probe_status="PASS", services=[{"node_id": GW_ID}])
+            candidate = dict(env_key=ENV, status="ONLINE", probe_status="PASS", services=[{"node_id": GW_ID}])
             with patch.object(ops_helpers, "_project_uses_runtime_topology", return_value=True), \
                     patch.object(ops_helpers, "_load_agent_registry_v2") as agents, \
                     patch.object(ops_helpers, "_save_scope_agent_binding") as bind:
-                for owner in ("other", TOPO_PROJECT):
-                    agents.return_value = {CANONICAL_LOCAL_AGENT_ID: dict(candidate, project_id=owner)}
+                for owner, env in (("other", ENV), (TOPO_PROJECT, "testing"), (TOPO_PROJECT, ENV)):
+                    agents.return_value = {CANONICAL_LOCAL_AGENT_ID: dict(candidate, project_id=owner, env_key=env)}
                     bound = self.client.post("/api/ops-platform/topology/auto-bind-agents", json=scope)
                     self.assertEqual(bound.status_code, 200, bound.get_data(as_text=True))
                     data = bound.get_json()
-                    self.assertEqual(data["bound_count"], int(owner == TOPO_PROJECT))
+                    self.assertEqual(data["bound_count"], int(owner == TOPO_PROJECT and env == ENV))
                 bind.assert_called_once_with(TOPO_ID, GW_ID, CANONICAL_LOCAL_AGENT_ID)
 
             artifact = sas.register_artifact(

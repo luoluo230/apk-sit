@@ -188,8 +188,8 @@
 
   function applyBindingsPayload(bindings) {
     if (!bindings || bindings.ok === false) return false;
-    state.nodeBindings = Object.assign({}, state.nodeBindings, bindings.bindings || {});
-    state.serviceBindings = Object.assign({}, state.serviceBindings, bindings.service_bindings || {});
+    state.nodeBindings = {...bindings.bindings};
+    state.serviceBindings = {...bindings.service_bindings};
     state.bindingsHydrated = true;
     return true;
   }

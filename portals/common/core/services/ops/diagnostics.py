@@ -173,7 +173,9 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
     out: List[Dict[str, Any]] = []
     seen = set()
 
-    for svc in _services_for_project(pid, env):
+    services = _services_for_project(pid, env)
+    valid_services = {(s.get("agent_id"), s.get("service_id")) for s in services if isinstance(s, dict)}
+    for svc in services:
         if not isinstance(svc, dict):
             continue
         sid = str(svc.get("service_id") or "").strip()
@@ -202,6 +204,7 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
     row = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
     tid = str(row.get("topology_id") or "")
     bindings = _load_scope_agent_bindings(tid)
+    service_bindings = _load_scope_service_bindings(tid)
     agents_map = {
         str(a.get("agent_id") or ""): a
         for a in _agents_v2_for_project(pid, env)
@@ -218,13 +221,17 @@ def _list_action_targets(project_id: str, env_key: str = "production") -> List[D
             continue
         seen.add(key)
         aid = str(bindings.get(nid) or "")
+        if aid and aid not in agents_map:
+            continue
+        if service_bindings.get(nid) and (aid, service_bindings[nid]) not in valid_services:
+            continue
         agent = agents_map.get(aid) or {}
         out.append({
             "target_type": "topology",
             "topology_id": tid,
             "target_key": key,
             "node_id": nid,
-            "service_id": nid,
+            "service_id": str(service_bindings.get(nid) or nid),
             "agent_id": aid,
             "label": f"{node.get('name') or nid} · 拓扑",
             "role": str(node.get("role") or ""),

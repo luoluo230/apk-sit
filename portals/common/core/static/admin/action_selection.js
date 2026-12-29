@@ -66,7 +66,8 @@ window.actionSelection = function actionSelection(state, submit) {
     const selected = target();
     const stale = (type && type !== kind.value) || (operation && operation !== action.value)
       || (requested && !selected) || (tid && tid !== selected?.topology_id)
-      || (selected?.target_type === "topology" && !tid);
+      || (selected?.target_type === "topology" && !tid)
+      || ["agent_id", "service_id"].some(name => qs.has(name) && qs.get(name) !== (selected?.[name] || ""));
     if (!ok) invalidate("获取动作或目标失败，请刷新页面重试");
     else if (stale) invalidate("链接已失效，请重新选择动作和目标");
     else { sync(); resetResult(); }
@@ -76,7 +77,9 @@ window.actionSelection = function actionSelection(state, submit) {
     resetResult();
     sync();
     const url = new URL(location.href);
-    const params = {target_key:key.value, target_type:kind.value, action_type:action.value, topology_id:target()?.topology_id};
+    url.searchParams.delete("launch_visible_console");
+    const params = {target_key:key.value, target_type:kind.value, action_type:action.value,
+      topology_id:target()?.topology_id, agent_id:target()?.agent_id, service_id:target()?.service_id};
     for (const [name, value] of Object.entries(params)) {
       if (value) url.searchParams.set(name, value);
       else url.searchParams.delete(name);
@@ -99,7 +102,7 @@ window.actionSelection = function actionSelection(state, submit) {
           title:"执行动作", action:"确认执行", danger:high,
           message:"请核对本次执行的目标和动作。",
           details:{"项目":state.projectId, "环境":state.envKey, "拓扑":selected.topology_id || "—",
-            "目标":selected.target_key, "动作":label}
+            "目标":selected.target_key, "Agent":selected.agent_id || "—", "服务":selected.service_id || "—", "动作":label}
         });
         if (!answer) return;
       }

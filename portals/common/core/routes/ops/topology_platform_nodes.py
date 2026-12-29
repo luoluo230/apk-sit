@@ -5,7 +5,7 @@ from __future__ import annotations
 from routes.ops.common import *  # noqa: F403
 from flask import jsonify, redirect, render_template_string, request, session
 
-from models.data import create_approval, get_channels_for_project, log_audit, project_versions_db
+from models.data import log_audit
 from services.authz import admin_required
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
@@ -18,8 +18,16 @@ from services.release.topology_binding_service import (
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
 from routes.ops.topology_helpers import matches_requested_topology
+from services.ops.agent_scope import owned_by
 
-from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog
+
+def _scope_error():
+    return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 不在当前项目或环境中，请重新选择"), 409
+
+
+def _binding_changed():
+    return jsonify(ok=False, error="binding_changed", message="节点绑定已变化，请重新选择 Agent 和服务"), 409
+
 
 
 @bp.route("/api/ops-platform/topology/node/bindings")
@@ -38,21 +46,12 @@ def ops_platform_node_bindings():
     valid_nodes = set(str(x.get("id") or "") for x in (scoped.get("nodes") or []) if isinstance(x, dict))
     bindings = ops_helpers._resolve_scope_agent_bindings_for_scope(tid, project_id, env_key, valid_nodes)
     service_bindings = ops_helpers._resolve_scope_service_bindings_for_scope(tid, project_id, env_key, valid_nodes)
-    out: Dict[str, str] = {str(nid): str(aid) for nid, aid in bindings.items() if str(nid or "").strip() in valid_nodes and str(aid or "").strip()}
-    out_services: Dict[str, str] = {}
-    valid_services = set(
-        str(x.get("service_id") or "").strip()
-        for x in ops_helpers._services_for_project(project_id)
-        if isinstance(x, dict)
-    )
-    for nid, sid in service_bindings.items():
-        n = str(nid or "").strip()
-        s = str(sid or "").strip()
-        if not n or not s or n not in valid_nodes:
-            continue
-        if valid_services and s not in valid_services:
-            continue
-        out_services[n] = s
+    agents = ops_helpers._load_agent_registry_v2()
+    scope = dict(project_id=project_id, env_key=env_key)
+    out = {nid: aid for nid, aid in bindings.items() if nid in valid_nodes and owned_by(agents.get(aid), scope)}
+    pairs = {(s.get("agent_id"), s.get("service_id")) for s in ops_helpers._services_for_project(project_id, env_key)}
+    out_services = {nid: sid for nid, sid in service_bindings.items()
+                    if nid in out and (out[nid], sid) in pairs}
     return jsonify({"ok": True, "project_id": project_id, "env_key": str(registry.get("env_key") or env_key or ""), "topology_id": tid, "bindings": out, "service_bindings": out_services})
 
 
@@ -83,34 +82,24 @@ def ops_platform_bind_node_agent():
         ag = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
         if not ag:
             return jsonify({"ok": False, "error": "agent_not_found"}), 404
-        ag_project = str(ag.get("project_id") or "")
-        if project_id and ag_project and ag_project != project_id:
-            return jsonify({"ok": False, "error": "OPS_AGENT_NOT_IN_PROJECT", "error_code": "OPS_AGENT_NOT_IN_PROJECT"}), 409
+        if not owned_by(ag, dict(project_id=project_id, env_key=env_key)):
+            return _scope_error()
         if str(ag.get("probe_status") or "").upper() != "PASS":
             return jsonify({"ok": False, "error": "OPS_AGENT_PROBE_REQUIRED", "error_code": "OPS_AGENT_PROBE_REQUIRED", "message": "Agent 尚未通过联通测试，禁止绑定"}), 412
     bindings = ops_helpers._load_scope_agent_bindings(tid)
     service_bindings = ops_helpers._load_scope_service_bindings(tid)
     if agent_id:
         bindings[node_id] = agent_id
-        # Backward-compat: if service primary missing, map by node->service candidate under this agent.
-        if not str(service_bindings.get(node_id) or "").strip():
-            for svc in ops_helpers._services_for_project(project_id):
-                if not isinstance(svc, dict):
-                    continue
-                if str(svc.get("agent_id") or "").strip() != agent_id:
-                    continue
-                if str(svc.get("node_id") or "").strip() == node_id:
-                    sid = str(svc.get("service_id") or "").strip()
-                    if sid:
-                        service_bindings[node_id] = sid
-                        break
+        service_bindings.pop(node_id, None)
+        candidates = [s for s in ops_helpers._services_for_project(project_id, env_key)
+                      if s.get("agent_id") == agent_id and s.get("node_id") == node_id]
+        if len(candidates) == 1:
+            service_bindings[node_id] = candidates[0]["service_id"]
     else:
         bindings.pop(node_id, None)
         service_bindings.pop(node_id, None)
     ops_helpers._save_scope_agent_binding(tid, node_id, agent_id)
     ops_helpers._save_scope_service_binding(tid, node_id, str(service_bindings.get(node_id) or ""))
-    if not agent_id:
-        ops_helpers._save_scope_service_binding(tid, node_id, "")
     log_audit("ops_platform_bind_node_agent", f"node={node_id}; agent={agent_id}")
     return jsonify({"ok": True, "node_id": node_id, "agent_id": agent_id, "topology_id": tid, "bindings": bindings, "service_bindings": service_bindings})
 
@@ -140,26 +129,19 @@ def ops_platform_bind_node_service():
         return jsonify({"ok": False, "error": "node_not_found"}), 404
 
     agent_id = str(payload.get("agent_id") or "").strip()
-    service_hit = None
-    for svc in ops_helpers._services_for_project(project_id):
-        if not isinstance(svc, dict):
-            continue
-        if str(svc.get("service_id") or "").strip() == service_id:
-            service_hit = svc
-            break
-    if not service_hit:
-        return jsonify({"ok": False, "error": "service_not_found", "error_code": "OPS_SERVICE_NOT_FOUND"}), 404
+    matches = [s for s in ops_helpers._services_for_project(project_id, env_key)
+               if s.get("service_id") == service_id and (not agent_id or s.get("agent_id") == agent_id)]
+    if len(matches) != 1:
+        return _binding_changed()
+    agent_id = str(matches[0].get("agent_id") or "").strip()
     if not agent_id:
-        agent_id = str(service_hit.get("agent_id") or "").strip()
-    if not agent_id:
-        return jsonify({"ok": False, "error": "missing_agent_id"}), 400
+        return _binding_changed()
     reg = ops_helpers._load_agent_registry_v2()
     ag = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
     if not ag:
         return jsonify({"ok": False, "error": "agent_not_found"}), 404
-    ag_project = str(ag.get("project_id") or "")
-    if project_id and ag_project and ag_project != project_id:
-        return jsonify({"ok": False, "error": "OPS_AGENT_NOT_IN_PROJECT", "error_code": "OPS_AGENT_NOT_IN_PROJECT"}), 409
+    if not owned_by(ag, dict(project_id=project_id, env_key=env_key)):
+        return _scope_error()
     if str(ag.get("probe_status") or "").upper() != "PASS":
         return jsonify({"ok": False, "error": "OPS_AGENT_PROBE_REQUIRED", "error_code": "OPS_AGENT_PROBE_REQUIRED", "message": "Agent 尚未通过联通测试，禁止绑定"}), 412
 
@@ -209,41 +191,46 @@ def ops_platform_topology_node_start_remote():
 
     bindings = ops_helpers._load_scope_agent_bindings(tid)
     service_bindings = ops_helpers._load_scope_service_bindings(tid)
-    bound_service_id = str(payload.get("service_id") or service_bindings.get(node_id) or "").strip()
+    bound_service_id = str(service_bindings.get(node_id) or "").strip()
     agent_id = str(bindings.get(node_id) or "")
-    if bound_service_id and not agent_id:
-        for svc in ops_helpers._services_for_project(project_id):
-            if not isinstance(svc, dict):
-                continue
-            if str(svc.get("service_id") or "").strip() == bound_service_id:
-                agent_id = str(svc.get("agent_id") or "").strip()
-                if agent_id:
-                    break
+    if (("agent_id" in payload and payload["agent_id"] != agent_id)
+            or ("service_id" in payload and payload["service_id"] != (bound_service_id or node_id))):
+        return _binding_changed()
     if not agent_id:
         return jsonify({"ok": False, "error": "agent_not_bound", "error_code": "OPS_REMOTE_START_FAILED", "message": "节点未绑定 Agent"}), 412
     reg = ops_helpers._load_agent_registry_v2()
     ag = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
     if not ag:
         return jsonify({"ok": False, "error": "agent_not_registered", "error_code": "OPS_REMOTE_START_FAILED", "message": "绑定 Agent 不存在"}), 404
-    if project_id and str(ag.get("project_id") or "") not in ("", project_id):
-        return jsonify(ok=False, error="OPS_AGENT_NOT_IN_PROJECT", message="绑定的 Agent 不属于当前项目"), 409
+    if not owned_by(ag, dict(project_id=project_id, env_key=env_key)):
+        return _scope_error()
+    if bound_service_id and not any(s.get("agent_id") == agent_id and s.get("service_id") == bound_service_id
+                                    for s in ops_helpers._services_for_project(project_id, env_key)):
+        return _binding_changed()
     if str(ag.get("probe_status") or "").upper() != "PASS":
         return jsonify({"ok": False, "error": "OPS_AGENT_PROBE_FAILED", "error_code": "OPS_AGENT_PROBE_FAILED", "message": "Agent 联通测试未通过"}), 412
 
+    if ops_helpers._change_freeze_for_project(project_id).get("active"):
+        return jsonify(ok=False, error="change_freeze_active", message="变更冻结期间禁止启动服务"), 423
+    if not payload.get("ticket_id"):
+        return jsonify(ok=False, error="approval_required", message="请在动作执行页填写变更单并申请审批"), 412
     req = {
-        "node_id": node_id,
+        "project_id": project_id, "env_key": env_key, "topology_id": tid,
+        "node_id": node_id, "agent_id": agent_id, "service_id": bound_service_id or node_id,
         "action_type": "start",
-        "target": node_id,
-        "ticket_id": "OPS-REMOTE-" + uuid.uuid4().hex[:8],
-        "reason": "节点编辑器远端启动",
-        "approver": str(session.get("user") or "admin"),
+        "target": bound_service_id or node_id,
+        "ticket_id": payload.get("ticket_id"),
+        "reason": payload.get("reason"),
+        "approver": payload.get("approver"),
+        "approval_id": payload.get("approval_id"),
         "run_mode": "agent",
         "via_agent": True,
         "payload": {
             "run_mode": "agent",
             "desired_role": str(node.get("role") or ""),
             "desired_server_id": str(node.get("server_id") or ""),
-            "desired_service_id": bound_service_id,
+            "desired_agent_id": agent_id,
+            "desired_service_id": bound_service_id or node_id,
             "switch_required": True,
             "launch_visible_console": bool(payload.get("launch_visible_console", True)),
         },
@@ -252,19 +239,7 @@ def ops_platform_topology_node_start_remote():
     if not validation.get("ok"):
         return jsonify({"ok": False, "error": "validation_failed", "missing": validation.get("missing") or []}), 400
     if validation.get("require_approval") and not validation.get("approved"):
-        aid = create_approval(
-            "gm_ops_action",
-            str(session.get("user") or "admin"),
-            "ops_action",
-            str(validation.get("approval_target_id") or ""),
-            reason=str(validation.get("reason") or "remote start"),
-            project_id=str(node.get("project_id") or project_id),
-        )
-        ok, err = approve_or_reject(aid, str(session.get("user") or "admin"), "approve", "remote start auto approve")
-        if not ok:
-            return jsonify({"ok": False, "error": "approval_failed", "message": str(err or "approval failed")}), 502
-        req["approval_id"] = aid
-        validation = ops_helpers._validate_ops_request(req, node)
+        return jsonify(ok=False, error="approval_required", message="本次启动尚未获批，请在动作执行页申请审批"), 412
 
     result = ops_helpers._execute_validated(req, node, validation)
     if not result.get("ok"):
@@ -297,6 +272,8 @@ def ops_platform_topology_auto_bind_agents():
     node_ids = [str(n.get("id") or "") for n in (topo.get("nodes") or []) if isinstance(n, dict) and str(n.get("id") or "")]
     reg = ops_helpers._load_agent_registry_v2()
     bindings = ops_helpers._load_scope_agent_bindings(tid)
+    scope = dict(project_id=project_id, env_key=env_key)
+    reg = {aid: row for aid, row in reg.items() if isinstance(row, dict) and owned_by(row, scope)}
     bound = 0
     skipped = 0
     failed = 0
@@ -310,7 +287,6 @@ def ops_platform_topology_auto_bind_agents():
     use_canonical = bool(
         ops_helpers._project_uses_runtime_topology(project_id)
         and canonical and not canonical.get("stale")
-        and str(canonical.get("project_id") or "") in ("", project_id)
         and str(canonical.get("probe_status") or "").upper() == "PASS"
         and str(canonical.get("effective_status") or canonical.get("status") or "").upper() in ("ONLINE", "READY", "RUNNING")
     )
@@ -323,8 +299,6 @@ def ops_platform_topology_auto_bind_agents():
             for aid, row in reg.items():
                 if aid == CANONICAL_LOCAL_AGENT_ID or not isinstance(row, dict) or row.get("stale"):
                     continue
-                if project_id and str(row.get("project_id") or "") not in ("", project_id):
-                    continue
                 if str(row.get("node_id") or "") != nid:
                     continue
                 if str(row.get("probe_status") or "").upper() != "PASS":
@@ -336,6 +310,8 @@ def ops_platform_topology_auto_bind_agents():
                 matched = str(aid or "")
                 break
         if matched:
+            if bindings.get(nid) != matched:
+                ops_helpers._save_scope_service_binding(tid, nid, "")
             bindings[nid] = matched
             ops_helpers._save_scope_agent_binding(tid, nid, matched)
             bound += 1
@@ -348,6 +324,6 @@ def ops_platform_topology_auto_bind_agents():
             else:
                 skipped += 1
                 detail.append({"node_id": nid, "agent_id": "", "ok": False, "result": "skipped", "reason": "no_candidate"})
-    return jsonify({"ok": True, "project_id": project_id, "env_key": str(registry.get("env_key") or env_key or ""), "topology_id": tid, "bound_count": bound, "skipped_count": skipped, "failed_count": failed, "bindings": bindings, "detail": detail})
+    return jsonify({"ok": True, "project_id": project_id, "env_key": str(registry.get("env_key") or env_key or ""), "topology_id": tid, "bound_count": bound, "skipped_count": skipped, "failed_count": failed, "bindings": bindings, "service_bindings": ops_helpers._load_scope_service_bindings(tid), "detail": detail})
 
 

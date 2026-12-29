@@ -82,6 +82,11 @@
       via_agent:true,
       run_mode:'agent'
     };
+    const query = new URLSearchParams(location.search);
+    if (req.target_type === "topology" && ["start", "restart"].includes(req.action_type)
+        && query.has("launch_visible_console")) {
+      req.payload = {launch_visible_console: query.get("launch_visible_console") === "1", switch_required: true};
+    }
     return Object.assign(req, extra||{});
   }
 

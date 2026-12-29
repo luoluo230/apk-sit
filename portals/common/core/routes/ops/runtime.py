@@ -7,6 +7,7 @@ from data.projects import can_view_project
 
 from models.data import log_audit
 from services.ops.runtime_approval import authorize_run
+from services.ops.agent_scope import owned_by
 from services.authz import admin_required
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
@@ -61,14 +62,21 @@ def ops_platform_runtime_flow_control():
     items: List[Dict[str, Any]] = []
     bindings = ops_helpers._load_scope_agent_bindings(scoped_topology_id)
     service_bindings = ops_helpers._load_scope_service_bindings(scoped_topology_id)
+    scope = dict(project_id=scoped_project_id, env_key=scoped_env_key)
+    reg_v2 = ops_helpers._load_agent_registry_v2()
+    for nid in node_ids:
+        aid = bindings.get(nid)
+        if aid and not owned_by(reg_v2.get(aid), scope):
+            return jsonify(ok=False, error="agent_scope_mismatch", node_id=nid,
+                           message="Agent 绑定已失效，请在当前项目和环境中重新选择"), 409
 
     if ops_helpers._project_uses_runtime_topology(scoped_project_id):
         local_id = ops_helpers.CANONICAL_LOCAL_AGENT_ID
         if any((bindings.get(nid) or local_id) == local_id for nid in node_ids):
-            agent = ops_helpers._load_agent_registry_v2().get(local_id) or {}
-            if agent.get("project_id") and agent["project_id"] != scoped_project_id:
+            agent = reg_v2.get(local_id) or {}
+            if agent.get("project_id") and not owned_by(agent, scope):
                 return jsonify(ok=False, error="local_agent_project_mismatch",
-                               message="本机 Agent 已绑定其他项目，请重新选择节点绑定"), 409
+                               message="本机 Agent 已绑定其他项目或环境，请重新选择节点绑定"), 409
         if op == "stop":
             ops_helpers._cancel_runtime_start_runs_for_scope(
                 scoped_project_id, scoped_env_key, scoped_topology_id, except_run_id=run_id
@@ -112,10 +120,9 @@ def ops_platform_runtime_flow_control():
             "logs": logs,
         })
 
-    reg_v2 = ops_helpers._load_agent_registry_v2()
     fresh_sec = max(20, int(policy.get("agent_online_fresh_sec") or 120))
     cluster_status = ops_helpers._fetch_cluster_runtime_status(
-        [x for x in reg_v2.values() if isinstance(x, dict) and str(x.get("project_id") or "") in ("", scoped_project_id)]
+        [x for x in reg_v2.values() if isinstance(x, dict) and owned_by(x, scope)]
     )
     stop_node_ids = list(reversed(node_ids)) if op == "stop" else node_ids
 

@@ -90,3 +90,100 @@ def check_binding(page, base, scope, select, read):
         select("tools")
         expect(primary).to_have_value(value)
     print("Agent probe failure, retry and unbind PASS", flush=True)
+
+    empty = page.request.get(api + "agents", params=dict(project_id=scope["project_id"], env_key="testing"))
+    assert not empty.json()["agents"]
+    other = dict(agent, agent_id="inspector-test", device_id="inspector-test", env_key="testing", topology_id="test-qa")
+    assert page.request.post(api + "agents/upsert", data=other).ok
+    assert page.request.post(api + "agents/probe", data=other).json()["probe_status"] == "PASS"
+    node = dict(scope, node_id="game-01")
+    for action in ("bind-agent", "bind-service"):
+        attempt = page.request.post(api + "topology/node/" + action,
+                                    data=dict(node, agent_id=other["agent_id"], service_id="inspect-service"))
+        assert attempt.status == 409, (action, attempt.status)
+    good = page.request.post(api + "topology/node/bind-service",
+                             data=dict(node, agent_id=aid, service_id="inspect-service"))
+    assert good.ok and good.json()["bindings"]["game-01"] == aid
+    print("Cross-environment binding rejected for matching service IDs", flush=True)
+
+    check_lifecycle(page, base, select, dict(node, agent_id=aid, service_id="inspect-service"))
+
+
+def check_lifecycle(page, base, select, target):
+    from services.ops.storage import _load_agent_jobs
+    from services.ops.diagnostics import _save_change_freeze
+
+    api = base + "/api/ops-platform/"
+    start = api + "topology/node/start-remote"
+    jobs = _load_agent_jobs()
+    from services.ops.topology_registry import _save_scope_agent_binding
+    _save_scope_agent_binding(target["topology_id"], target["node_id"], "inspector-test")
+    try:
+        scope = {k: target[k] for k in ("project_id", "env_key", "topology_id")}
+        for path in ("agents", "topology/node/bindings"):
+            view = page.request.get(api + path, params=scope).json()
+            assert target["node_id"] not in view["bindings"] and target["node_id"] not in view["service_bindings"]
+        catalogue = page.request.get(api + "action-targets", params=scope).json()
+        assert not any(t["target_key"] == "topology:game-01" for t in catalogue["targets"])
+        for path in ("topology/node/start-remote", "runtime/flow-control"):
+            attempt = page.request.post(api + path, data=dict(target, op="start", agent_id="inspector-test"))
+            assert attempt.status == 409 and attempt.json()["error"] == "agent_scope_mismatch"
+    finally:
+        _save_scope_agent_binding(target["topology_id"], target["node_id"], target["agent_id"])
+    for change, status in [({"agent_id": "inspector-test"}, 409), ({"service_id": "old"}, 409), ({}, 412),
+                           (dict(reason="本机检查", approver="林遥", ticket_id="not-approved"), 412)]:
+        reply = page.request.post(start, data={**target, **change})
+        assert reply.status == status, (reply.status, reply.text()[:120])
+    _save_change_freeze(target["project_id"], True, "本机检查", "林遥")
+    try:
+        assert page.request.post(start, data=target).status == 423
+    finally:
+        _save_change_freeze(target["project_id"], False, "检查结束", "林遥")
+    page.reload()
+    select("tools")
+    expect(page.locator("#insNodePrimaryAgentBasic")).to_have_value(target["agent_id"])
+    for button, action in [("btnStartRemoteNode", "start"), ("btnRestartNode", "restart")]:
+        with page.context.expect_page(timeout=6000) as opened:
+            page.click("#" + button)
+        tab = opened.value
+        try:
+            tab.set_default_timeout(7500)
+            expect(tab.locator("#actTargetKey")).to_have_value("topology:game-01")
+            assert tab.input_value("#actType") == action and tab.input_value("#actTarget") == target["service_id"]
+            tab.fill("#actTicket", "TEST-INSPECTOR")
+            tab.fill("#actReason", "本机检查")
+            tab.fill("#actApprover", "林遥")
+            with tab.expect_response(api + "actions/validate") as validation:
+                tab.click("#btnValidate")
+            assert validation.value.ok and validation.value.json()["require_approval"]
+            assert validation.value.request.post_data_json["payload"]["launch_visible_console"] is True
+            assert all(validation.value.request.post_data_json[k] == v for k, v in target.items())
+            assert _load_agent_jobs() == jobs
+            if action == "restart":
+                with tab.expect_response(api + "actions/approval") as request:
+                    tab.click("#btnCreateApproval")
+                approval = request.value.json()["approval_id"]
+                token = tab.locator('meta[name="csrf-token"]').first.get_attribute("content")
+                decision = tab.request.post(base + "/admin/approval/" + approval + "/approve",
+                                            data={}, headers={"X-CSRFToken": token})
+                assert decision.ok
+                with tab.expect_response(api + "actions/execute") as executed:
+                    tab.click("#btnExecute")
+                    tab.get_by_role("button", name="确认执行", exact=True).click()
+                assert executed.value.ok, executed.value.text()[:200]
+                job_id = executed.value.json()["data"]["job_id"]
+                queued = _load_agent_jobs()
+                assert len(queued) == len(jobs) + 1
+                job = next(row for row in queued if row["job_id"] == job_id)
+                assert job["action_type"] == "restart" and job["node_id"] == target["node_id"]
+                assert job["payload"]["desired_service_id"] == target["service_id"]
+                assert job["payload"]["desired_agent_id"] == target["agent_id"]
+                jobs = queued
+                print("Approved restart queued once with exact binding in disposable database", flush=True)
+            tab.goto(tab.url.replace("inspect-service", "changed-service"))
+            expect(tab.locator("#actTargetMeta")).to_contain_text("已失效")
+            assert tab.is_disabled("#btnExecute")
+        finally:
+            tab.close()
+    assert _load_agent_jobs() == jobs
+    print("Selected Agent/service, start vs restart, stale link, freeze, no unapproved jobs PASS", flush=True)
