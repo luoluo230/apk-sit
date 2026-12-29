@@ -181,7 +181,7 @@ def _agents_v2_for_project(project_id: str = "", env_key: str = "") -> List[Dict
             continue
         if pid and _project_uses_runtime_topology(pid):
             aid = str(item.get("agent_id") or "").strip()
-            if aid != CANONICAL_LOCAL_AGENT_ID:
+            if aid != CANONICAL_LOCAL_AGENT_ID and item.get("registration_origin") != "runtime.agent":
                 nid = str(item.get("node_id") or "").strip()
                 if nid.endswith("-cn-1") or (aid.startswith("agent-") and aid.endswith("-cn-1")):
                     continue

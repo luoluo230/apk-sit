@@ -1,4 +1,5 @@
 """Verify the canvas controls using a real portal-owned gateway and loopback dependencies."""
+import re
 import time
 import json
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 from gameserver_cluster_gate import probe
 
 
-def check_lifecycle(page, base, pid, env, tid, node, cluster):
+def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
     from services.ops import local_processes as owned
     from services.ops.storage import _find_runtime_run
 
@@ -19,7 +20,7 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster):
         if response.url.startswith(endpoint + "flow-status?"):
             observed.append((time.monotonic(), response))
 
-    def toggle(action):
+    def toggle(action, approved=False):
         observed.clear()
         with page.expect_response(lambda r: r.url == endpoint + "flow-control", timeout=30000) as hit:
             page.locator("#btnRun" + action.title() + "All").click()
@@ -44,7 +45,13 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster):
                 assert all(status[k] == v for k, v in scope.items())
                 print(action, round(when - observed[0][0], 2), status["status"], status["done"], flush=True)
                 if status["status"] == "failed":
-                    raise AssertionError([row["message"][:180] for row in status["logs"][-5:]])
+                    messages = [row["message"][:180] for row in status["logs"][-5:]]
+                    pending = re.search(r"审批单 ([0-9a-f]+)", " ".join(messages))
+                    if agent and not approved and pending:
+                        from online_agent_gate import approve
+                        approve(page, base, pending[1], action)
+                        return toggle(action, approved=True)
+                    raise AssertionError(messages)
                 if status["status"] != "success":
                     continue
                 assert status["done"] == status["success"] == status["total"] == 1
@@ -66,7 +73,12 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster):
                     from services.ops import runtime_orchestrator as runtime
                     port, path = cluster["gateway"]
                     raise AssertionError((action, "gateway_ws", runtime._ws_handshake_probe("127.0.0.1", port, path)))
-                assert bool(owned.owned_pid(service_id, scope)) == expected
+                if agent:
+                    from online_agent_gate import verify_result
+                    assert not owned.owned_pid(service_id, scope)
+                    assert verify_result(agent, action, service_id) == status["items"][0]["job_id"]
+                else:
+                    assert bool(owned.owned_pid(service_id, scope)) == expected
                 return
         raise AssertionError((run_id, (_find_runtime_run(run_id) or {}).get("status"), read))
 
@@ -78,6 +90,15 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster):
             page.locator('[data-mode-value="run"]').click()
         assert mode.value.ok
         toggle("start")
+        if agent:
+            res = page.request.get(base + "/api/ops-platform/agents", params={**scope, "live": 1})
+            assert res.ok
+            agents = res.json()["agents"]
+            assert any(s["service_id"] == service_id and s["probe_status"] == "PASS" and
+                       int(s["service_port"]) == cluster["gateway"][0] for a in agents for s in a["services"])
+            for row in agents:
+                print("Live service probes", row.get("agent_id"), [(s.get("service_id"), s.get("service_port"),
+                      s.get("probe_status")) for s in row["services"]], flush=True)
         page.locator("#runtimeSuccessCount").get_by_text("1", exact=True).wait_for()
         page.locator("#runtimeStatusPill").filter(has_text="运行中").wait_for(timeout=15000)
         page.locator(".node-status-line").filter(has_text="运行中").wait_for()
@@ -90,7 +111,7 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster):
         print("Gateway UI running, interrupted, recovered PASS", flush=True)
         toggle("stop")
         page.locator("#runtimeStatusPill").filter(has_text="已停止").wait_for(timeout=15000)
-        print("Portal-owned Gateway lifecycle PASS", flush=True)
+        print("Agent-owned Gateway lifecycle PASS" if agent else "Portal-owned Gateway lifecycle PASS", flush=True)
         verify_import(page, base, pid, env, tid, service_id)
     finally:
         if owned.owned_pid(service_id, scope):

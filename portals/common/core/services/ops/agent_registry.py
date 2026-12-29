@@ -241,6 +241,8 @@ def _consolidate_runtime_agents_to_canonical(project_id: str) -> Dict[str, Any]:
     for aid, item in reg.items():
         if not isinstance(item, dict) or item.get("stale"):
             continue
+        if aid != CANONICAL_LOCAL_AGENT_ID and item.get("registration_origin") == "runtime.agent":
+            continue
         if item.get("project_id") != pid or _normalize_env_key(item.get("env_key") or item.get("env")) != env:
             continue
         if aid == CANONICAL_LOCAL_AGENT_ID:
@@ -270,7 +272,7 @@ def _consolidate_runtime_agents_to_canonical(project_id: str) -> Dict[str, Any]:
         if item.get("project_id") != pid or _normalize_env_key(item.get("env_key") or item.get("env")) != env:
             continue
         nid = str(item.get("node_id") or "").strip()
-        if nid and nid in services_map:
+        if item.get("registration_origin") != "runtime.agent" and nid and nid in services_map:
             item["stale"] = True
             item["stale_reason"] = "consolidated_to_canonical"
             item["superseded_by"] = CANONICAL_LOCAL_AGENT_ID

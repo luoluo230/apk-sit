@@ -150,7 +150,7 @@ def exercise_topology(cluster, nodes, key, directory):
     print("Portal Ops apply PASS: live readback and seven rejected changes preserved the running cluster", flush=True)
 
 
-def exercise_canvas(root, nodes, key, cluster, dependencies=None):
+def exercise_canvas(root, nodes, key, cluster, dependencies=None, agent_bin=None):
     import logging
     from threading import Thread
     from playwright.sync_api import sync_playwright
@@ -188,16 +188,23 @@ def exercise_canvas(root, nodes, key, cluster, dependencies=None):
     registry._save_topology_scoped(pid, env, tid, graph)
     if dependencies:
         assert registry._project_uses_runtime_topology(pid)
+    if dependencies and not agent_bin:
         from services.ops.agent_registry import _upsert_agents_from_topology
         assert _upsert_agents_from_topology(pid, graph["nodes"])["updated"] == 1
     target = dict(id="isolated", project_id=pid, env=env, topology_id=tid, role="ops", enabled=True,
                   ops_base_url="http://127.0.0.1:" + str(cluster["ops"][0]), ops_read_key=key, ops_write_key=key)
+    if agent_bin:
+        target.update(id=nodes[0]["ServerId"], role="gateway", server_id=nodes[0]["ServerId"])
     registry._save_nodes([target])
     server = make_server("127.0.0.1", 0, app, threaded=True)
     base = f"http://127.0.0.1:{server.server_port}"
     Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with sync_playwright() as pw:
+        with ExitStack() as stack, sync_playwright() as pw:
+            agent = None
+            if agent_bin:
+                from online_agent_gate import register
+                agent = register(stack, agent_bin, root, base, nodes[0], key, pid, env, tid)
             browser = pw.chromium.launch(channel="chrome")
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(9000)
@@ -207,7 +214,7 @@ def exercise_canvas(root, nodes, key, cluster, dependencies=None):
             page.locator("#nodeLayer > *").first.wait_for()
             if dependencies:
                 from isolated_gateway_lifecycle import check_lifecycle
-                check_lifecycle(page, base, pid, env, tid, nodes[0], cluster)
+                check_lifecycle(page, base, pid, env, tid, nodes[0], cluster, agent)
                 browser.close()
                 return
             if page.locator("#toolSave").is_disabled():
@@ -254,9 +261,9 @@ def exercise_unity(root, args, cluster):
                     "-Bootstrap", fixture, "-Work", root], check=True)
 
 
-def run_browser(root, nodes, key, cluster, dependencies=None):
+def run_browser(root, nodes, key, cluster, dependencies=None, agent_bin=None):
     from multiprocessing import get_context
-    worker = get_context("spawn").Process(target=exercise_canvas, args=(root, nodes, key, cluster, dependencies))
+    worker = get_context("spawn").Process(target=exercise_canvas, args=(root, nodes, key, cluster, dependencies, agent_bin))
     worker.start()
     worker.join(240 if dependencies else 75)
     if worker.is_alive():
@@ -283,8 +290,8 @@ def run(root, args, stack):
     selection = ",".join(n["ServerId"] for n in nodes)
     print("Selected nodes", selection, flush=True)
     cluster = endpoints(root / "config/cluster.json")
-    if args.lifecycle:
-        run_browser(root, nodes, key, cluster, (mongo, redis))
+    if args.lifecycle or args.agent_bin:
+        run_browser(root, nodes, key, cluster, (mongo, redis), args.agent_bin)
         assert not any(probe(cluster).values()), "Gateway did not stop"
     server = spawn(stack, exe.parent, [exe, "--servers=" + selection, "--headless-seconds=200"])
     wait_port(cluster["gateway"][0], server)
@@ -313,6 +320,7 @@ def main():
     parser.add_argument("--repo", type=Path, default=cfg.parent.parent if cfg else None)
     parser.add_argument("--server-bin", type=Path)
     parser.add_argument("--unity", type=Path, help="Run the companion maclient Unity Editor test")
+    parser.add_argument("--agent-bin", type=Path, help="Use the actual local ServerAgent executable to control Gateway")
     parser.add_argument("--canvas", action="store_true", help="Save to the isolated cluster in Chrome")
     parser.add_argument("--lifecycle", action="store_true", help="Also start and stop the isolated gateway from Chrome")
     parser.add_argument("--mongo", type=Path, default=Path("C:/Program Files/MongoDB/Server/6.0/bin/mongod.exe"))

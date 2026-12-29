@@ -118,3 +118,11 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 隔离证据位于 docs/evidence/2026-12-29/04C。agent4.log 验证无权直达、读者禁止维护、编辑者可保存并探测、跨项目和跨环境同名服务保留。suite34.log 记录 207 项回归。live11.log 记录独立网关启停、探活中断和恢复、七节点下发回读与 Unity 编辑器握手。review28/comparison.png 左侧为四份归档图，右侧为 Chrome 实际页面。P7 外壳和实值按用户决定保留。工具、节点、测试、管理四态均能进入，节点字号与间距、弹层信息密度仍有差异，严格视觉为 PARTIAL。
 控制面增量视觉检查沿用 p7_platform.md 的 Agent 入口要求。未取得有效状态时，卡片左线应为灰色，背景由浅灰渐变至白，徽标为未知。仅在线用绿色，异常用橙色，离线用红色。保留原控制面尺寸、选中轮廓及分页。
 复验见 canvas29.log、agent5.log、agentQA/agent-edit.png 和 workstationG.log。Chrome 从 /admin/projects/canvasqa/agents 进入编辑、探测与详情，核实 /api/ops-platform/agent/detail、agent/jobs、agents/upsert、agents/probe 使用开发环境。未知状态灰色，实测耗时可见。双环境、跨项目、同名服务、未授权直达与更新后拒删通过。四 Agent 并发派单 job-1919cc5f7b054e5d 只领取一次，回报 HTTP 200。
+
+### 04C.3 与 05B.3 本机在线编排
+
+按 2026-12-29 追加确认，本机承担物理测试机。Portal 基线 8e524e8，maclient 8863c965、b284d61b。真实 ServerAgent 通过 register、heartbeat、pull、report 接入独立临时 Portal。运行时注册保留节点名后缀 -cn-1，拓扑页按心跳里的服务端口在线探活，缺失业务数据不估算百分位。Agent 校验任务批次与节点，收到 RUNNING 拒绝不执行。记录进程实际起始时间，核对旧 PID 身份，停服等待退出和端口关闭。旧版状态文件缺少可验证的起始时间时不控制该进程。
+
+在 core 下执行 py -3 scripts/isolated_gameserver_gate.py --server-bin <GameServer目录> --agent-bin <ServerAgent.exe> --canvas --unity <Unity.exe>。ServerAgent 用 dotnet build Server/tools/ServerAgent/ServerAgent.csproj -c Release -o <独立目录>。依赖仅绑定本地随机端口。以 Chrome 打开 test-project 的 development 环境与 test-topology 画布，分别点击全部启动、全部停止。两次首次提交均等待审批并确认无派单。隔离审核账号通过 HTTP 审批后从画布重试，核对任务 ID、Agent 身份、子进程路径与 PID、服务监听、画布节点、断线恢复和实际 WebSocket 握手。
+
+本机证据 docs/evidence/2026-12-29/04C/agentReal7.log。启动 job-3b439f9fca674ebe 由在线 Agent 创建网关进程 38324，监听 57397，停止 job-46eb4ba6101c4202 后该进程与端口均退出。随后同一隔离环境下单独启动七节点，验证 Chrome 下发、读回、7 种非法变更拒绝、Unity Editor 握手及全部临时进程退出。七节点未做跨主机部署。suite57.log 共 248 项通过。严格对图仍按四态检查。

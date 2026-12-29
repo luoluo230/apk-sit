@@ -274,6 +274,8 @@ def _sync_cluster_to_agents(project_id: str = "GomeKu") -> Dict[str, Any]:
             if item.get("project_id") != pid or _normalize_env_key(item.get("env_key") or item.get("env")) != env:
                 continue
             nid = str(item.get("node_id") or "").strip()
+            if item.get("registration_origin") == "runtime.agent":
+                continue
             if (nid and nid in active_node_ids) or str(aid).endswith("-cn-1"):
                 item["stale"] = True
                 item["stale_reason"] = "consolidated_to_canonical"

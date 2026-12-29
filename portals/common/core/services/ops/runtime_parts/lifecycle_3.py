@@ -53,6 +53,7 @@ def _runtime_orchestrate_stop_worker(
         probe_port = _resolve_topology_probe_port(topo_node, contract, None, None)
         probe_host = _resolve_orchestration_probe_host(pid, tid, topo_node, bindings)
         service_id = str((service_bindings or {}).get(nid) or nid).strip()
+        job_id = ""
         bound_agent_id = str((bindings or {}).get(nid) or CANONICAL_LOCAL_AGENT_ID).strip()
         ok = False
         detail = ""
@@ -69,12 +70,12 @@ def _runtime_orchestrate_stop_worker(
                 st = "STOPPED" if ok else "FAILED"
                 _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
         elif not _is_local_runtime_agent(bound_agent_id):
-            ok, detail, _job_id = _orchestrate_remote_node_action(
+            ok, detail, job_id = _orchestrate_remote_node_action(
                 pid, env, tid, topo_node, service_bindings, bindings, "stop", actor, reason, ticket_id
             )
-            if service_id:
-                st = "STOPPED" if ok else "FAILED"
-                _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
+            if ok and probe_port > 0:
+                ok, down_msg = _wait_topology_node_down(probe_port, timeout_sec=12.0, probe_host=probe_host)
+                detail += "; " + down_msg
         else:
             stop_res = _stop_gameserver_service(service_id, node, probe_host=probe_host)
             ok = bool(stop_res.get("success"))
@@ -88,10 +89,10 @@ def _runtime_orchestrate_stop_worker(
                 _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
 
         if ok:
-            _runtime_orchestrator_set_item(items, nid, "SUCCESS", step=seq, step_total=total)
+            _runtime_orchestrator_set_item(items, nid, "SUCCESS", step=seq, step_total=total, job_id=job_id)
             _runtime_orchestrator_log(run_id, nid, "info", f"Step {seq}/{total}: 节点 {nid} 已停止 — {detail}")
         else:
-            _runtime_orchestrator_set_item(items, nid, "FAILED", step=seq, step_total=total, detail=detail)
+            _runtime_orchestrator_set_item(items, nid, "FAILED", step=seq, step_total=total, detail=detail, job_id=job_id)
             _runtime_orchestrator_log(run_id, nid, "error", f"Step {seq}/{total}: 节点 {nid} 停止失败 — {detail}")
             fail += 1
 

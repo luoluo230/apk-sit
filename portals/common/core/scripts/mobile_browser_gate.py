@@ -96,7 +96,9 @@ def exercise(page, base, file, out, origin):
     page.locator("#game-start").wait_for()
     capture(page, "download", out)
     assert page.locator("#game-start").evaluate("a => a.origin") == origin
+    page.wait_for_load_state("load")
     page.context.set_offline(True)
+    page.wait_for_function("navigator.onLine === false")
     page.locator("#game-start").click()
     page.locator("#game-retry").wait_for(timeout=2000)
     capture(page, "retry", out)
@@ -104,6 +106,7 @@ def exercise(page, base, file, out, origin):
     page.locator("#game-faq[open]").wait_for()
     page.keyboard.press("Escape")
     page.context.set_offline(False)
+    page.wait_for_function("navigator.onLine === true")
     assert not download_stats.get(file.name)
     with page.expect_download() as event:
         page.locator("#game-retry").click()

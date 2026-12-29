@@ -19,7 +19,8 @@ def ops_platform_agents_list():
     if topology_id:
         from routes.ops.topology_helpers import require_scoped_topology
         require_scoped_topology(project_id, env_key, topology_id)
-    force_live = str(request.args.get("live") or "").strip().lower() in ("1", "true", "yes", "on")
+    # Canvas services need their own probes. A new heartbeat updates the device, not its listeners.
+    force_live = bool(topology_id) or str(request.args.get("live") or "").strip().lower() in ("1", "true", "yes", "on")
     status = str(request.args.get("status") or "").strip().upper()
     device_id = str(request.args.get("device_id") or "").strip()
     host_ip = str(request.args.get("host_ip") or "").strip().lower()
