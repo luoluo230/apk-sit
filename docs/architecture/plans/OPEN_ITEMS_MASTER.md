@@ -42,7 +42,7 @@
 | P7-01B | 角色与环境路由 | DONE | `65b88c2d`，`test_p7_01b_project_routes.py` 四角色、双模式、双环境及拒绝写入；外部网关写入需 `GAME_OPS_SERVICE_ID` 明确绑定，真实执行归 04C |
 | P7-01C | CI | PARTIAL | [5e44939f 远端快速与 Web 检查](https://github.com/luoluo230/apk-sit/actions/runs/52452936386) 通过。集成任务在推送时跳过，不计入生产验收。仍需仓库侧必需状态与失败阻断证明，外部任务需 release-integration、MACLIENT_ROOT、RELEASE_GATE_BASE_URL、UNITY_PATH、RELEASE_EVIDENCE_ROOT、RELEASE_GATE_GAME_KEY |
 | P7-02 | 全站样板 | DONE | [四组 15 屏及规范](../../design_specs/p7_design_system.md) 记录产品于 2026-12-28 确认 `88239317`。批准范围限设计基准，浏览器验收归 03 |
-| P7-03 | 组件与反馈 | PARTIAL | [项目](../../design_specs/p7_projects.md)、[发布](../../design_specs/p7_pipeline.md)、[GM](../../design_specs/p7_gm.md)、[下载](../../design_specs/p7_mobile.md) 有浏览器记录。[323b75fa 远端验证](https://github.com/luoluo230/apk-sit/actions/runs/52457302387) 五组 Chrome、增量原生弹窗和样式引用检查通过。发布详情接口在 CI 耗时 6.6–7 秒。管线三屏新增 27 处位置与尺寸断言，临时环境验证历史、日志及跨项目拒绝。待逐屏消除字形、图标、业务主态差异并覆盖异常矩阵，暂不批量迁移 |
+| P7-03 | 组件与反馈 | PARTIAL | [项目](../../design_specs/p7_projects.md)、[发布](../../design_specs/p7_pipeline.md)、[GM](../../design_specs/p7_gm.md)、[下载](../../design_specs/p7_mobile.md) 有浏览器记录。[323b75fa 远端验证](https://github.com/luoluo230/apk-sit/actions/runs/52457302387) 五组 Chrome、增量原生弹窗和样式引用检查通过。发布详情接口在 CI 耗时 6.6–7 秒。6153a6ac 管线三屏新增 27 处位置与尺寸断言，临时环境验证历史、日志及跨项目拒绝。待逐屏消除字形、图标、业务主态差异并覆盖异常矩阵，暂不批量迁移 |
 | P7-04A | 工作台和首包 | PARTIAL | 隔离 SQLite 实建及重复 ID 恢复已验证。工作台迁移及在线首包仍需 03 验收、授权测试工程和节点 |
 | P7-04B | 发版主轨 | PARTIAL | `36401bf8` 验证版本组、版本、计划、验收写回。隔离 Chrome 已验证缺回滚基线拒绝与重试、版本详情、编辑和下载深链、同名版本隔离与交付线恢复。P6-01-W2/W3、其余深链、真实审批、灰度、验证与回退待验。scripts/local_release_smoke.py 在临时服务验证发版详情、控制台、启动与本地资源目录，非外部实发 |
 | P7-04C | 运营与运维 | PARTIAL | `c49281d` 集成与独立 GM 暂停、恢复、审计及跨服务隔离。待补拓扑、在线 Agent 与角色矩阵 |
@@ -50,7 +50,7 @@
 | P7-04E | 玩家门户与公共页 | PARTIAL | `e24f638b` 合站及分站下载、失败恢复与计数。仍需论坛、跨门户、双布局、错误页及真机安装 |
 | P7-05A | 应用与数据边界 | PARTIAL | `tests/test_p7_app_factory.py` 验证三入口、独立 BaaS、并发跳转、会话及同进程任务防重。`scripts/storage_rehearsal.py` 隔离 SQLite / PostgreSQL 17 六表迁移、追加事件、钱包回滚和恢复通过。发布单创建、编辑、状态流转、详情和审批已独立仓储，双库覆盖旧状态拒写、审计回滚、重复超时扫描与按审批 ID 回调。玩家会话、钱包与订单已提取仓储，80ffb018 覆盖嵌套事务、并发扣款、发货失败及堆叠上限回滚，双库各 10 项。待拆发布执行，补生产备份恢复签字 |
 | P7-05B | 维护热点 | PARTIAL | `cac94ddb` 发布模块 9 处拆分，原行数门槛通过。根目录启动说明与恢复手册已补，四入口临时检出健康检查 200。两库共享 20 个 BaaS 迁移，升级旧礼包、排行榜和身份别名并重启通过。仍需拆分其他热点和验证可重建，移出实例数据须另获授权 |
-| P7-06A | 视觉与用户验收 | PARTIAL | QA 逐屏实测；产品需组织新用户、发布、运营各 ≥5 人，记录前后成功率、耗时、求助、误操作，不能由开发代签 |
+| P7-06A | 视觉与用户验收 | PARTIAL | `scripts/p7_visual_review.py` 核对 15 张批准稿的 21 组 Chrome 截图，6153a6ac 首次逐像素比较全部仍有差异。严格检查退出码 1。QA 仍需逐屏实测。产品需组织新用户、发布、运营各 ≥5 人，记录前后成功率、耗时、求助、误操作，不能由开发代签 |
 | P7-06B | 生产验收 | BLOCKED | 见 [运维队列](OPS_SIGN_OFF_QUEUE.md) Wave A、C-P1-2、多端真发四项及 GAP-P4-02-C-LOAD-SM/L-LOAD。需运维签字、客户端与打包负责人提供真机和发布记录、批准的多副本及 L 规模集群；未接入预约系统，未执行生产发布 |
 
 ## Wave A — P0 生产阻断

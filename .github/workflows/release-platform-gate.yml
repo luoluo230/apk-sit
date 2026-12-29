@@ -54,6 +54,11 @@ jobs:
       - run: python -X utf8 scripts/gm_browser_gate.py "$env:RUNNER_TEMP/ui/standalone" --standalone
       - run: python -X utf8 scripts/mobile_browser_gate.py "$env:RUNNER_TEMP/ui/player"
       - run: python -X utf8 scripts/mobile_browser_gate.py "$env:RUNNER_TEMP/ui/combined" all
+      - name: Compare Chrome samples and require exact visuals for release readiness
+        run: |
+          $options = @()
+          if ($env:GITHUB_EVENT_NAME -in @('schedule','workflow_dispatch')) { $options += '--require-exact' }
+          python -X utf8 scripts/p7_visual_review.py "$env:RUNNER_TEMP/ui" @options
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,6 +66,7 @@ jobs:
           path: |
             ${{ runner.temp }}/ui/**/*.png
             ${{ runner.temp }}/ui/**/*.json
+            ${{ runner.temp }}/ui/visual-review.html
           retention-days: 14
 
   web-gate:

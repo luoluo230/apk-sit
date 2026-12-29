@@ -48,8 +48,17 @@ def seed(root, products):
 def capture(page, name, out):
     for width in (1920, 1440, 1280, 768, 375, 390):
         page.set_viewport_size({"width": width, "height": 844})
-        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), (name, width)
-        assert page.locator("footer").bounding_box()["y"] <= 760
+        page.wait_for_function("w => innerWidth === w && innerHeight === 844", arg=width)
+        metrics = page.evaluate("""async () => {
+            await document.fonts.ready;
+            await Promise.all(Array.from(document.images, img => img.decode()));
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const {top, bottom, height} = document.querySelector("footer").getBoundingClientRect();
+            return {top, bottom, height, overflow: document.documentElement.scrollWidth - innerWidth};
+        }""")
+        if metrics["overflow"] or metrics["top"] > 760 or metrics["bottom"] > 844 or metrics["height"] < 84:
+            page.screenshot(path=out / f"failed-{name}-{width}.png")
+            raise AssertionError((name, width, metrics))
     page.mouse.move(0, 0)
     page.screenshot(path=out / f"04-mobile-{name}.png")
 

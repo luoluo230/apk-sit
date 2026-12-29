@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P7 样板复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#17243d;background:#f4f6fa;font:15px/1.6 "Microsoft YaHei",sans-serif}
+header{background:white;border-bottom:1px solid #dfe6f0;padding:18px 3vw}h1{font-size:21px;margin:0}
+section,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{margin-top:16px}
+select,button{font:inherit;color:inherit;min-height:44px;padding:6px 14px;max-width:100%;border:1px solid #b5c4dc;border-radius:8px;background:white;cursor:pointer}
+button:hover,select:hover{border-color:#2059d3}button[aria-pressed=true]{color:white;background:#2059d3}
+output{font-size:14px;display:block;margin-top:14px;color:#41516b}small{color:#526481}
+main{padding:20px 3vw;overflow:auto}article{display:flex;gap:18px;justify-content:safe center}
+figure{min-width:0;margin:0}figcaption{font-weight:bold;margin-bottom:8px}
+img{display:block;max-width:100%;height:auto}article.full{width:max-content;min-width:100%}.full img{max-width:none}
+article.diff{display:grid;grid-template-columns:minmax(0,auto);justify-content:safe center}
+.diff figure{grid-area:1/1}.diff figure+figure{mix-blend-mode:difference}
+.diff figcaption{visibility:hidden}.diff{isolation:isolate}
+[hidden]{display:none}
+</style>
+<header>
+<section><h1>P7 样板复核</h1><small id="revision"></small></section>
+<nav aria-label="切换对照图">
+<button id="prev" type="button">上一屏</button><select id="screens" aria-label="选择样板"></select>
+<button id="next" type="button">下一屏</button>
+<button id="size" type="button" aria-pressed="false">原尺寸</button>
+<button id="difference" type="button" aria-pressed="false">叠加差异</button>
+</nav>
+<output id="stats" aria-live="polite"></output>
+</header>
+<main>
+<article>
+<figure><figcaption>批准稿</figcaption><img alt="产品确认的设计稿"></figure>
+<figure><figcaption>Chrome 实测</figcaption><img alt="浏览器截图"></figure>
+</article>
+</main>
+<script>
+"use strict";
+const report = null /*REPORT*/;
+const el = id => document.getElementById(id);
+const list = el("screens"), board = document.querySelector("article");
+const [expected, actual] = document.images;
+const labels = {admin:"工作台",gm:"集成 GM",standalone:"独立 GM",player:"分站下载",combined:"合站下载"};
+const data = report.screens;
+el("revision").textContent = report.commit.slice(0, 8) + " · " + new Date(report.timestamp).toLocaleString("zh-CN");
+data.forEach((row, i) => list.add(new Option((i+1) + " / " + data.length + "　" + labels[row.mode] + " · " + row.name.slice(0,-4), i)));
+function render() {
+  const row = data[list.selectedIndex];
+  board.hidden = Boolean(row.error);
+  if (row.error) { el("stats").textContent = row.error; return; }
+  expected.src = "reference/" + row.name;
+  actual.src = row.mode + "/" + row.actual;
+  const counts = Object.entries(row.regions).map(([name,n]) => name + " " + n.toLocaleString()).join("　");
+  el("stats").textContent = row.size.join(" × ") + "　差异像素 " + row.changed.toLocaleString() + "　" + counts +
+    (board.classList.contains("diff") ? "　黑色代表两个像素一致，建议按原尺寸检查。" : "");
+}
+list.onchange = render;
+for (const [id,step] of [["prev",-1],["next",1]]) el(id).onclick = () => {
+  list.selectedIndex = (list.selectedIndex + step + data.length) % data.length;
+  render();
+};
+for (const [id,mode] of [["size","full"],["difference","diff"]]) el(id).onclick = () => {
+  el(id).setAttribute("aria-pressed", String(board.classList.toggle(mode)));
+  render();
+};
+render();
+</script></html>

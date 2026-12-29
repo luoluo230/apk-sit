@@ -1,0 +1,26 @@
+"""Visual comparison is exact even for a single channel and cannot accept missing inputs."""
+from pathlib import Path
+
+from scripts import p7_visual_review as review
+
+
+def test_approved_inventory():
+    pairs = list(review.pairs())
+    assert len(pairs) == len(set(pairs)) == 21
+    assert len({name for _, name, _ in pairs}) == 15
+    assert len({(mode, capture) for mode, _, capture in pairs}) == 21
+
+
+def test_comparison(tmp_path):
+    sample = Path(__file__).parent / "fixtures/mobile"
+    icon = sample / "icon.png"
+    assert "error" in review.compare(icon, tmp_path / "missing.png")
+    assert "error" in review.compare(icon, sample / "cover.png")
+    same = review.compare(icon, icon)
+    assert same["changed"] == same["max_channel_delta"] == 0
+    assert same["bbox"] is None
+    assert same["capture_sha256"] == same["reference_sha256"]
+    day, night = sample / "day.png", sample / "night.png"
+    different = review.compare(day, night)
+    assert different["changed"] == sum(different["regions"].values()) > 0
+    assert different["max_channel_delta"] > 0 and different["bbox"]
