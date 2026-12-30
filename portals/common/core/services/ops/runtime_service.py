@@ -16,6 +16,21 @@ def _created(row):
         return datetime.min.replace(tzinfo=timezone.utc)
 
 
+def pending_transition(scope):
+    """Read the latest transition without running live probes under the edit lock."""
+    pid, env, tid = (scope.get(k) for k in ("project_id", "env_key", "topology_id"))
+    if not (pid and env and tid):
+        return None
+    rows = (r for r in _load_runtime_runs(pid, env, tid)
+            if r.get("project_id") == pid and r.get("topology_id") == tid
+            and _normalize_env_key(r.get("env_key")) == _normalize_env_key(env)
+            and r.get("op") in ("start", "stop"))
+    last = max(rows, key=_created, default=None)
+    if last and last.get("status") in ("queued", "pending", "running"):
+        return last
+    return None
+
+
 def _runtime_active_for_scope(project_id, env_key, topology_id):
     pid = str(project_id or "").strip()
     env = _normalize_env_key(env_key)

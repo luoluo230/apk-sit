@@ -7,7 +7,7 @@ from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import create_approval, get_channels_for_project, log_audit, project_versions_db
 from services.authz import admin_required
-from services.ops.topology_service import require_edit_mode, topology_write, require_revision
+from services.ops.topology_service import require_edit_mode, require_idle, require_revision, topology_write
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
     delete_topology_binding,
@@ -68,6 +68,8 @@ def ops_platform_topology_workbench_mode():
     contents = ops_helpers._load_topology_contents()
     if not tid or not isinstance(contents.get(tid), dict):
         return jsonify(ok=False, error="topology_mismatch", topology_id=tid, message="该拓扑已失效，请重新选择"), 409
+    if workbench_mode in ("edit", "test") or locked_mode in ("edit", "test"):
+        require_idle(registry)
     meta = contents[tid].setdefault("meta", {})
     current_lock = meta.get("workbench_locked_mode") or ""
     expected_lock = payload.get("expected_locked_mode")
@@ -135,7 +137,7 @@ def ops_platform_topology_save():
         return jsonify({"ok": False, "error": "topology_contract_invalid", "message": "；".join(errors), "errors": errors}), 400
     with topology_write():
         ctx = ops_helpers._resolve_topology_context(project_id, env_key, topology_id)
-        require_edit_mode(ctx["topology"])
+        require_edit_mode(dict(ctx["topology"], registry=ctx["row"]))
         existing = {n["id"]: n for n in ctx["topology"].get("nodes") or [] if isinstance(n, dict) and n.get("id")}
         for item in topo.get("nodes") or []:
             stored = existing.get(item["id"])

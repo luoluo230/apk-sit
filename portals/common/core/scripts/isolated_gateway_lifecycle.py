@@ -14,6 +14,7 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
     endpoint = base + "/api/ops-platform/runtime/"
     service_id = node["ServerId"]
     observed = []
+    guarded = set()
 
     def observe(response):
         if response.url.startswith(endpoint + "flow-status?"):
@@ -29,6 +30,17 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
         assert hit.value.ok, (action, body.get("error"))
         run_id = body["run_id"]
         print("Gateway", action, run_id, flush=True)
+        if approved and (_find_runtime_run(run_id) or {}).get("status") == "running":
+            attempt = page.request.post(base + "/api/ops-platform/topology/workbench-mode",
+                                        data=dict(scope, workbench_mode="edit", workbench_locked_mode=""))
+            print("During", action, run_id, "switch to edit", attempt.status, attempt.json().get("error"), flush=True)
+            assert attempt.status == 409 and attempt.json().get("run_id") == run_id
+            for path in ("node/disable", "node/delete", "node/bind-agent"):
+                rejected = page.request.post(base + "/api/ops-platform/topology/" + path,
+                                             data=dict(scope, node_id=service_id))
+                assert rejected.status == 409 and rejected.json().get("run_id") == run_id, (path, rejected.text()[:140])
+            guarded.add(action)
+            print("In-flight edit, disable, delete and binding blocked", action, run_id, flush=True)
         if approved and action == "start":
             page.locator("#runtimeStatusPill").filter(has_text="跟踪中断").wait_for(timeout=6000)
             assert page.locator(".node-status-line.status-ok").count() == 0
@@ -164,6 +176,21 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
         page.locator(".node-probe").filter(has_text="已停止").first.wait_for()
         assert not page.locator(".node-queue, .node-status-line.status-ok").count()
         print("Agent-owned Gateway lifecycle PASS" if agent else "Portal-owned Gateway lifecycle PASS", flush=True)
+        if agent:
+            assert guarded == {"start", "stop"}, guarded
+        page.locator('[data-topology-left-tab="mode"]').click()
+        with page.expect_response("**/topology/workbench-mode") as switched:
+            page.locator('[data-mode-value="edit"]').click()
+        assert switched.value.ok, switched.value.text()[:140]
+        page.locator('[data-topology-left-tab="nodes"]').click()
+        page.locator(f'[data-graph-node="{service_id}"]').click()
+        page.fill("#insNodeName", "停服后编辑回读")
+        with page.expect_response("**/topology/node/update*") as saved:
+            page.click("#btnSaveNode")
+        assert saved.value.ok, saved.value.text()[:140]
+        current = page.request.get(base + "/api/ops-platform/topology", params=scope).json()["topology"]
+        assert current["nodes"][0]["name"] == "停服后编辑回读"
+        print("After stop edit, save and scoped readback PASS", flush=True)
         verify_import(page, base, pid, env, tid, service_id)
     finally:
         if owned.owned_pid(service_id, scope):

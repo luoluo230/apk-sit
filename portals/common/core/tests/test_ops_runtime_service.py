@@ -8,6 +8,27 @@ from unittest import mock
 
 
 class RuntimeActiveForScopeTests(unittest.TestCase):
+    def test_edits_wait_only_for_matching_transition(self):
+        from services.ops.topology_service import require_idle, TopologyInProgress
+
+        scope = dict(project_id="one", env_key="development", topology_id="map-a")
+        start = dict(scope, op="start", status="running", run_id="start", created_at="2026-12-30T10:00:00Z")
+        stop = dict(scope, op="stop", status="queued", run_id="stop", created_at="2026-12-30T10:00:02Z")
+        with mock.patch("services.ops.runtime_service._load_runtime_runs", return_value=[start]) as history:
+            for other in (dict(project_id="two"), dict(env_key="testing"), dict(topology_id="map-b")):
+                require_idle(dict(scope, **other))
+            with self.assertRaises(TopologyInProgress) as active:
+                require_idle(scope)
+            self.assertEqual(active.exception.run_id, "start")
+            require_idle(scope, stopping=True)
+            history.return_value = [start, stop]
+            with self.assertRaises(TopologyInProgress) as active:
+                require_idle(scope, stopping=True)
+            self.assertEqual(active.exception.run_id, "stop")
+            stop["status"] = "success"
+            start["updated_at"] = "2026-12-30T11:00:00Z"
+            require_idle(scope)
+
     def test_no_start_run(self):
         with mock.patch("services.ops.runtime_service._load_runtime_runs", return_value=[]):
             from services.ops.runtime_service import _runtime_active_for_scope

@@ -7,7 +7,7 @@ from data.projects import can_view_project
 
 from models.data import log_audit
 from services.ops.runtime_approval import authorize_run
-from services.ops.topology_service import node_disabled
+from services.ops.topology_service import node_disabled, require_idle, require_revision, topology_write
 from services.ops.agent_scope import owned_by
 from services.ops.sample_time import age_seconds
 from services.authz import admin_required
@@ -84,10 +84,6 @@ def ops_platform_runtime_flow_control():
             if agent.get("project_id") and not owned_by(agent, scope):
                 return jsonify(ok=False, error="local_agent_project_mismatch",
                                message="本机 Agent 已绑定其他项目或环境，请重新选择节点绑定"), 409
-        if op == "stop":
-            ops_helpers._cancel_runtime_start_runs_for_scope(
-                scoped_project_id, scoped_env_key, scoped_topology_id, except_run_id=run_id
-            )
         run_obj = {
             "run_id": run_id,
             "project_id": scoped_project_id,
@@ -102,7 +98,18 @@ def ops_platform_runtime_flow_control():
             "items": [],
             "logs": [],
         }
-        ops_helpers._upsert_runtime_run(run_obj)
+        with topology_write():
+            require_idle(registry, stopping=op == "stop")
+            current = ops_helpers._load_topology_scoped(scoped_project_id, scoped_env_key, scoped_topology_id)
+            require_revision(current, topo["meta"].get("updated_at", ""))
+            if (bindings != ops_helpers._load_scope_agent_bindings(scoped_topology_id)
+                    or service_bindings != ops_helpers._load_scope_service_bindings(scoped_topology_id)):
+                return jsonify(ok=False, error="binding_changed", message="节点绑定已变更，请刷新后核对"), 409
+            if op == "stop":
+                ops_helpers._cancel_runtime_start_runs_for_scope(
+                    scoped_project_id, scoped_env_key, scoped_topology_id, except_run_id=run_id
+                )
+            ops_helpers._upsert_runtime_run(run_obj)
         spawn = (ops_helpers._spawn_runtime_start_orchestration if op == "start"
                  else ops_helpers._spawn_runtime_stop_orchestration)
         try:

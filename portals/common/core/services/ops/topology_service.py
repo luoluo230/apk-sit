@@ -29,12 +29,28 @@ class TopologyChanged(ValueError):
     """An earlier edit committed after this client loaded the graph."""
 
 
+class TopologyInProgress(ValueError):
+    def __init__(self, run):
+        self.run_id = run["run_id"]
+        action = "启动" if run["op"] == "start" else "停止"
+        super().__init__(f"拓扑正在{action}，请等待编排结束后再操作")
+
+
+def require_idle(scope, *, stopping=False):
+    from services.ops.runtime_service import pending_transition
+
+    run = pending_transition(scope)
+    if run and not (stopping and run["op"] == "start"):
+        raise TopologyInProgress(run)
+
+
 def require_revision(graph, expected):
     if expected is not None and expected != ((graph.get("meta") or {}).get("updated_at") or ""):
         raise TopologyChanged("拓扑已更新，本次未保存。请保留草稿，刷新后重新核对")
 
 
 def require_edit_mode(graph: Dict[str, Any], expected_revision=None) -> None:
+    require_idle(graph.get("registry") or {})
     meta = graph.get("meta") or {}
     mode = meta.get("workbench_locked_mode") or meta.get("workbench_mode") or "edit"
     if mode != "edit":
