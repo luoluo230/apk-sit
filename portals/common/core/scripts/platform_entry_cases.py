@@ -70,6 +70,10 @@ def check_entries(page, base, out):
     print("Missing scope, new channel selection, save, reload and clear PASS", flush=True)
     assert not bad, bad
     page.goto(base + "/admin/api-docs")
+    page.locator("#api-reader input").fill("/api/openapi.json")
+    page.locator("#api-operations summary").click()
+    expect(page.locator("#api-operations pre")).to_contain_text('"responses"')
+    page.locator("#api-reader a").click()
     page.locator("#swagger-ui .opblock-tag").first.wait_for(timeout=25000)
     page.locator("#swagger-ui input.operation-filter-input").fill("/api/openapi.json")
     tag = page.locator("#swagger-ui .opblock-tag")

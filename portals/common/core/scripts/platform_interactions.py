@@ -73,6 +73,12 @@ def check_interaction(page, name, document):
         button.press("Enter")
         button.wait_for(state="hidden")
         assert loc(trigger).is_enabled()
+    elif action == "filter-openapi" and loc("#api-reader").count():
+        page.fill("#api-reader input", "/api/openapi.json")
+        expect(loc("#api-operations summary")).to_have_count(1)
+        loc("#api-operations summary").click()
+        expect(loc("#api-operations code")).to_have_text("/api/openapi.json")
+        expect(loc("#api-operations pre")).to_contain_text('"responses"')
     elif action == "filter-openapi":
         page.fill("#swagger-ui .operation-filter-input", "/api/openapi.json")
         expect(loc("#swagger-ui .opblock-tag")).to_have_count(1)

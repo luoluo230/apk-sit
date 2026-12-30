@@ -1,0 +1,24 @@
+.api-reader-heading { padding: 16px 20px; }
+#api-reader, #api-debug { padding: 20px; color: #253651; font: 14px/1.5 var(--font-family, sans-serif); }
+#api-reader .api-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#api-reader input { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+#api-reader button, #api-reader a, #api-debug > a { color: #215dc7; font-weight: 600; }
+#api-reader button { padding: 10px 0; }
+#api-reader [role=status], #api-debug > p { margin: 12px 0; color: #53647c; }
+#api-reader [role=status][data-error] { color: #a12032; }
+#api-reader details { margin-bottom: 8px; border: 1px solid #dfe5ef; border-radius: 8px; min-width: 0; }
+#api-reader summary { padding: 12px; cursor: pointer; overflow-wrap: anywhere; }
+#api-reader summary:hover, #api-reader details[open] { background: #f6f9fd; }
+#api-reader summary::marker { color: #697e9c; }
+#api-reader :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+#api-reader summary b { margin: 0 10px 0 4px; color: #1957b6; }
+#api-reader b[data-method=post] { color: #067452; }
+#api-reader b:is([data-method=put],[data-method=patch]) { color: #9a4907; }
+#api-reader b[data-method=delete] { color: #bd2334; }
+#api-reader summary span { display: block; margin: 5px 0 0 18px; color: #53647c; }
+#api-reader :is(code,pre) { font: 13px/1.55 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#api-reader pre { margin: 0; padding: 12px; border-top: 1px solid #dfe5ef; }
+@media (max-width: 600px) {
+  .api-reader-heading, #api-reader, #api-debug { padding: 12px; }
+  #api-reader input { flex-basis: 100%; }
+}

@@ -28,7 +28,7 @@ def performance_routes(project):
         name = f"{i:02d}-" + title.split("/")[-1]
         ready = "body :is(h1,h2,main,form,article,section,[role=main]):visible"
         if i == 0:
-            ready = "#swagger-ui .opblock-tag, #swagger-ui .errors-wrapper, #swagger-ui .version-pragma__message"
+            ready = "#api-operations summary, #swagger-ui .opblock-tag"
         elif i in (4, 25, 46, 47):
             ready = "body"
         cases[name] = (path, ready)

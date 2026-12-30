@@ -454,6 +454,10 @@ def main(out):
                 from report_board_cases import check_report_board
                 check_report_board(page, base, out)
                 return
+            if "--api-reader" in sys.argv:
+                from platform_api_reader import check_reader
+                check_reader(browser, page, base, out)
+                return
             if "--members-board" in sys.argv:
                 from platform_members_board import check_members_board
                 check_members_board(page, base, out)

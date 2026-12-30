@@ -193,7 +193,7 @@ def sample(page, base, name, out, mode, repeat):
         assert response.ok and record["destination"] == urlsplit(expected).path, (response.status, page.url)
         page.locator(ready).first.wait_for(timeout=25000)
         if name == "00-api-docs":
-            assert page.locator("#swagger-ui .opblock-tag").count(), "OpenAPI definitions unavailable"
+            assert page.locator("#api-operations summary, #swagger-ui .opblock-tag").count(), "OpenAPI definitions unavailable"
         if name == "accounts":
             page.locator('tr[data-username="林遥"]').wait_for()
         record["ready"] = round(page.evaluate("performance.now()"))

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """API：APK 列表、统计、健康检查、状态、文档、运行时版本解析"""
 
+import gzip
 import os
 from datetime import datetime
 from flask import Blueprint, jsonify, make_response, request, Response
@@ -53,7 +54,12 @@ def openapi_spec():
     p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'openapi.json')
     if os.path.isfile(p):
         with open(p, 'r', encoding='utf-8') as f:
-            return jsonify(json.load(f))
+            response = jsonify(json.load(f))
+        response.vary.add("Accept-Encoding")
+        if request.accept_encodings.best_match(["gzip", "identity"]) == "gzip":
+            response.set_data(gzip.compress(response.get_data(), compresslevel=4, mtime=0))
+            response.headers["Content-Encoding"] = "gzip"
+        return response
     return jsonify({'openapi': '3.0.2', 'info': {'title': 'APK 下载中心 API', 'version': '1.0'}, 'paths': {}})
 
 
