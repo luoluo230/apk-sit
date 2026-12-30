@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from urllib.parse import quote
 
-from flask import Blueprint, jsonify, render_template, request, session, send_from_directory
+from flask import Blueprint, jsonify, make_response, render_template, request, session, send_from_directory
 from data.products import PRODUCTS_FILE, PRODUCT_MEDIA_DIR
 from repositories.admin import shared_documents
 
@@ -187,6 +187,7 @@ def _render_edit_page(product=None):
         page_title="编辑产品" if product_id else "新增产品",
         product=current,
         product_id=product_id,
+        draft_id="" if product_id else uuid.uuid4().hex[:12],
         project_choices=_project_choices(resolve_project_id_for_product(current) or current.get("project_id") or ""),
         selected_project_id=resolve_project_id_for_product(current) or str(current.get("project_id") or ""),
         store_links=store_links,
@@ -254,7 +255,32 @@ def edit_page(product_id=None):
         product = next((item for item in _products_list() if item.get("id") == product_id), None)
         if not product:
             return "产品不存在", 404
-    return _render_edit_page(product)
+    response = make_response(_render_edit_page(product))
+    response.cache_control.no_store = True
+    return response
+
+
+def _product_fields(name, project_id, cover=""):
+    form = request.form
+    return {
+        "name": name[:100],
+        "intro": (form.get("intro") or "")[:300],
+        "description": (form.get("description") or "")[:5000],
+        "cover_image": os.path.basename(form.get("cover_image") or cover or "")[:255],
+        "gallery": _normalize_gallery(form.get("gallery")),
+        "video_url": normalize_local_media_url(
+            (form.get("video_url") or "").strip()[:500],
+            allowed_prefixes=("/product-media/", "/uploaded-media/", "/static/"),
+        ),
+        "store_links": _store_links_from_form(form),
+        "project_id": project_id or None,
+        "order": _safe_int(form.get("order"), 0),
+    }
+
+
+def _same_submission(product, fields):
+    return (product.get("updated_by") == _current_username()
+            and all(product.get(key) == value for key, value in fields.items()))
 
 
 @bp.route("/admin/products", methods=["POST"])
@@ -271,28 +297,18 @@ def create():
     product_id = (request.form.get("id") or "").strip() or uuid.uuid4().hex[:12]
     if not _valid_id(product_id):
         return jsonify(error="产品编号格式错误"), 400
+    fields = _product_fields(name, project_id)
     with _edit_catalog() as products:
-        if any(product.get("id") == product_id for product in products):
-            return jsonify({"error": "产品 ID 已存在"}), 400
+        product = next((row for row in products if row.get("id") == product_id), None)
+        if product:
+            if request.form.get("draft_id") != product_id:
+                return jsonify(error="产品 ID 已存在"), 400
+            if product.get("created_at") == product.get("updated_at") and _same_submission(product, fields):
+                return jsonify(ok=True, id=product_id)
+            return jsonify(error="此草稿已提交，请保留当前内容并在列表核对原产品"), 409
         now = datetime.now().isoformat()
-        products.append(
-            {
-                "id": product_id,
-                "name": name[:100],
-                "slug": product_id,
-                "intro": (request.form.get("intro") or "")[:300],
-                "description": (request.form.get("description") or "")[:5000],
-                "cover_image": os.path.basename(request.form.get("cover_image") or "")[:255],
-                "gallery": _normalize_gallery(request.form.get("gallery")),
-                "video_url": normalize_local_media_url((request.form.get("video_url") or "").strip()[:500], allowed_prefixes=("/product-media/", "/uploaded-media/", "/static/")),
-                "store_links": _store_links_from_form(request.form),
-                "project_id": project_id or None,
-                "order": _safe_int(request.form.get("order"), 0),
-                "created_at": now,
-                "updated_at": now,
-                "updated_by": _current_username(),
-            }
-        )
+        products.append(dict(fields, id=product_id, slug=product_id, created_at=now,
+                             updated_at=now, updated_by=_current_username()))
     return jsonify({"ok": True, "id": product_id})
 
 
@@ -311,17 +327,12 @@ def update(product_id):
         name = request.form.get("name", product.get("name") or "").strip()
         if not name:
             return jsonify(error="请填写产品名称"), 400
+        fields = _product_fields(name, project_id, product.get("cover_image"))
         if "version" in request.form and request.form["version"] != product.get("updated_at", ""):
+            if _same_submission(product, fields):
+                return jsonify(ok=True)
             return jsonify(error="产品已更新，请保留草稿并刷新后重试"), 409
-        product["name"] = name[:100]
-        product["intro"] = (request.form.get("intro") or "")[:300]
-        product["description"] = (request.form.get("description") or "")[:5000]
-        product["cover_image"] = os.path.basename(request.form.get("cover_image") or product.get("cover_image") or "")[:255]
-        product["gallery"] = _normalize_gallery(request.form.get("gallery"))
-        product["video_url"] = normalize_local_media_url((request.form.get("video_url") or "").strip()[:500], allowed_prefixes=("/product-media/", "/uploaded-media/", "/static/"))
-        product["store_links"] = _store_links_from_form(request.form)
-        product["project_id"] = project_id or None
-        product["order"] = _safe_int(request.form.get("order"), 0)
+        product.update(fields)
         product["updated_at"] = datetime.now().isoformat()
         product["updated_by"] = _current_username()
     return jsonify({"ok": True})

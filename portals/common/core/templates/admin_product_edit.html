@@ -12,7 +12,8 @@
   </header>
 
   <form id="productForm" data-version="{{ product.updated_at or '' }}" data-gallery="{{ gallery_files|tojson|forceescape }}" data-cover="{{ product.cover_image or '' }}" class="product-edit-form">
-    <input type="hidden" name="id" value="{{ product_id }}">
+    <input type="hidden" name="id" value="{{ product_id or draft_id }}">
+    {% if draft_id %}<input type="hidden" name="draft_id" value="{{ draft_id }}">{% endif %}
 
     <section class="pm-list-panel">
       <div class="pm-panel-head"><h2>基础信息</h2></div>
@@ -123,4 +124,4 @@
 .product-edit-page :disabled{opacity:.6;cursor:wait}
 @media(max-width:640px){.product-edit-page :is(.pm-panel-head,.pm-panel-body){padding:12px}}
 </style>
-<script defer src="/static/admin_product_form.js?v=20261230.1"></script>
+<script defer src="/static/admin_product_form.js?v=20261230.2"></script>

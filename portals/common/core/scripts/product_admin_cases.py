@@ -8,6 +8,7 @@ def check_products(browser, page, base, out, root):
     from routes import admin_products
     admin_products.PRODUCT_MEDIA_DIR = str(root / "product_media")
     home = base + "/admin/products"
+    check_lost_creation(page, home)
     page.goto(home + "/new")
     errors, changes = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -57,9 +58,11 @@ def check_products(browser, page, base, out, root):
     page.wait_for_function("()=>{const v=document.querySelector('#videoPreview video');return v && (v.error || v.videoWidth)}")
     assert page.locator("#videoPreview video").evaluate("v=>v.videoWidth===160"), page.locator(
         "#videoPreview video").evaluate("v=>[v.error?.message,v.videoWidth,v.networkState]")
+    receipt = lose_response(page, home)
+    assert receipt["id"] == pid
     with page.expect_navigation():
         form.evaluate("f=>{f.requestSubmit();f.requestSubmit()}")
-    assert changes == ["POST"], changes
+    assert changes == ["POST", "POST"], changes
     expect(page.locator("tr").filter(has_text="中文产品")).to_have_count(1)
     stale = browser.new_page(storage_state=page.context.storage_state())
     stale.goto(home)
@@ -71,7 +74,7 @@ def check_products(browser, page, base, out, root):
       const images = [...document.querySelectorAll('#coverPreview img,#galleryPreviews img')];
       return images.length===3 && images.every(i=>i.naturalWidth>0);
     }""")
-    print("PNG bytes, gallery and cover preview, duplicate submit one POST and edit readback PASS", flush=True)
+    print("PNG bytes, gallery and cover preview, media retry after lost response, double click one additional POST and edit readback PASS", flush=True)
     video = page.locator("#videoPreview video")
     video_url = base + video.get_attribute("src")
     assert page.request.get(video_url).body() == clip
@@ -107,9 +110,13 @@ def check_products(browser, page, base, out, root):
     submit.click()
     expect(page.locator("#formResult[role=alert]")).to_be_visible()
     expect(name).to_have_value("中文产品修改")
+    lose_response(page, home + "/" + pid)
+    version = saved_version(page, edit)
     with page.expect_navigation():
         submit.click()
     expect(page.get_by_text("中文产品修改", exact=True)).to_be_visible()
+    assert saved_version(page, edit) == version
+    print("Edit receipt lost, exact retry returned same version PASS", flush=True)
     stale.click(".prod-del", timeout=5000)
     with stale.expect_response(home + "/" + pid, timeout=5500) as response:
         stale.click("dialog button[data-tone=danger]", timeout=5000)
@@ -138,3 +145,62 @@ def check_products(browser, page, base, out, root):
     assert page.request.get(edit).status == 404
     assert not errors, errors
     print("six widths, cancel preserves cover, failed edit retry, stale update and delete, remove PASS", flush=True)
+
+def saved_version(page, edit):
+    import re
+    return re.search(r'data-version="([^"]+)"', page.request.get(edit).text())[1]
+
+
+def lose_response(page, url):
+    receipts = []
+
+    def after_save(route):
+        response = route.fetch()
+        receipts.append((response.status, response.json()))
+        route.abort()
+
+    page.route(url, after_save, times=1)
+    page.click("#productForm [type=submit]")
+    expect(page.locator("#formResult[role=alert]")).to_be_visible()
+    assert len(receipts) == 1 and receipts[0][0] == 200, receipts
+    return receipts[0][1]
+
+
+def check_lost_creation(page, home):
+    page.goto(home + "/new")
+    name = page.locator('#productForm [name="name"]')
+    name.fill("重试产品")
+    first = lose_response(page, home)
+    expect(name).to_have_value("重试产品")
+    name.fill("重试产品改稿")
+    with page.expect_response(home) as conflict:
+        page.click("#productForm [type=submit]")
+    assert conflict.value.status == 409
+    expect(page.locator("#formResult")).to_contain_text("已提交")
+    expect(name).to_have_value("重试产品改稿")
+    name.fill("重试产品")
+    with page.expect_response(lambda r: r.url == home and r.request.method == "POST") as replay:
+        page.click("#productForm [type=submit]")
+    assert replay.value.ok
+    page.wait_for_url(home)
+    rows = page.locator("tr").filter(has_text="重试产品")
+    print("Acknowledgement lost, products", rows.count(), flush=True)
+    assert rows.count() == 1 and rows.locator(".prod-del").get_attribute("data-id") == first["id"]
+    response = page.goto(home + "/new")
+    assert "no-store" in response.headers.get("cache-control", "")
+    name.fill("重试产品")
+    draft = page.input_value('#productForm [name="draft_id"]')
+    assert draft != first["id"]
+    replies = page.evaluate("""async () => Promise.all(Array.from({length: 6}, async () => {
+        const result = await fetch('/admin/products', {method: 'POST', body: new FormData(document.querySelector('#productForm'))});
+        return [result.status, (await result.json()).id];
+    }))""")
+    assert replies == [[200, draft]] * 6, replies
+    page.goto(home)
+    expect(rows).to_have_count(2)
+    print("Independent same-name form, six concurrent submissions returned one new ID PASS", flush=True)
+    for _ in range(2):
+        rows.first.locator(".prod-del").click()
+        with page.expect_navigation():
+            page.click("dialog button[data-tone=danger]")
+    expect(rows).to_have_count(0)

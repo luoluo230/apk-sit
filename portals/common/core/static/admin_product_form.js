@@ -19,7 +19,7 @@
     button.onclick = () => remove(button).catch(error => ui.notify(error.message, "error"));
   });
   if (!form) return;
-  const existing = form.elements.namedItem("id").value;
+  const existing = form.elements.namedItem("draft_id") ? "" : form.elements.namedItem("id").value;
   const gallery = JSON.parse(form.dataset.gallery);
   const submit = form.querySelector("[type=submit]");
   const feedback = document.getElementById("formResult");
