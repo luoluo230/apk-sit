@@ -394,7 +394,7 @@ def _admin_submission(op, path, method):
     op["responses"]["409"] = _json_response("ApiError", "Submission conflict or stale task")
     if method == "DELETE":
         op.setdefault("parameters", []).append({
-            "name": "X-Task-Revision", "in": "header", "schema": {"type": "string"},
+            "name": "X-Task-Revision", "in": "header", "required": True, "schema": {"type": "string"},
             "description": "deletion_revision from the task list.",
         })
         return
@@ -414,6 +414,50 @@ def _admin_submission(op, path, method):
             properties["status"] = {"type": "string"}
     op["requestBody"] = {"required": True, "content": {"application/json": {
         "schema": {"type": "object", "properties": properties, "additionalProperties": True}}}}
+    if path != "/admin/approval/create":
+        op["requestBody"]["content"]["application/json"]["schema"]["required"] = list(properties)
+
+
+_TOPOLOGY_EDITS = {"/api/ops-platform/node/add-from-preset"} | {
+    "/api/ops-platform/topology/" + suffix for suffix in (
+        "apply-blueprint", "auto-bind-agents", "edge/delete", "edge/upsert", "node/bind-agent",
+        "node/bind-service", "node/clone", "node/delete", "node/disable", "node/update",
+        "structured/add-existing-target", "structured/add-new-target", "structured/delete-edge",
+        "structured/delete-node", "save",
+    )
+}
+_DEVICES = "/api/admin/projects/{project_id}/test-devices"
+
+
+def _revision_write(op, path, method):
+    op["responses"].pop("201", None)
+    op["responses"]["409"] = _json_response("ApiError", "Revision missing or stale. Refresh before retrying.")
+    if method == "DELETE":
+        op.setdefault("parameters", []).append({
+            "name": "expected_updated_at", "in": "query", "required": True,
+            "schema": {"type": "string"}, "description": "updated_at from the device list.",
+        })
+        return
+    if path == _DEVICES:
+        schema = {"type": "object", "required": ["device_id"], "properties": {
+            "device_id": {"type": "string"}, "id": {"type": "string"},
+            "expected_updated_at": {"type": "string", "description": "Required on edit. Copy updated_at from the device list."},
+        }, "anyOf": [{"not": {"required": ["id"]}}, {"properties": {"id": {"enum": [""]}}},
+                     {"required": ["expected_updated_at"]}]}
+    else:
+        schema = {"type": "object", "properties": {
+            "expected_revision": {"type": "string", "description": "Use topology.meta.updated_at from the loaded graph."},
+        }}
+        if path.endswith("/save"):
+            schema.update(required=["topology"], anyOf=[
+                {"required": ["expected_revision"]},
+                {"properties": {"topology": {"type": "object", "required": ["meta"], "properties": {
+                    "meta": {"type": "object", "required": ["updated_at"], "properties": {"updated_at": {"type": "string"}}}
+                }}}},
+            ])
+        else:
+            schema["required"] = ["expected_revision"]
+    op["requestBody"] = {"required": True, "content": {"application/json": {"schema": schema}}}
 
 
 def enrich_operation(method: str, endpoint: str, rule: str, op: Dict[str, Any]) -> Dict[str, Any]:
@@ -450,6 +494,9 @@ def enrich_operation(method: str, endpoint: str, rule: str, op: Dict[str, Any]) 
           (method == "POST" and path in ("/admin/approval/create", task_item + "/handoff",
                                          task_item + "/update-status", "/admin/projects/{project_id}/tasks/batch-delete"))):
         _admin_submission(op, path, method)
+    elif ((method == "POST" and (path in _TOPOLOGY_EDITS or path == _DEVICES))
+          or (method == "DELETE" and path == _DEVICES + "/{record_id}")):
+        _revision_write(op, path, method)
     elif path == "/ops-assets/workbench.js":
         op["responses"] = {
             "200": {"description": "Topology workbench script", "content": {"application/javascript": {"schema": {"type": "string"}}}},

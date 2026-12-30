@@ -27,6 +27,19 @@ def check_reader(browser, page, base, out):
     print("Identity and gzip bytes", len(plain.body()), compressed.headers["content-length"], flush=True)
     count = sum(method in ("get", "put", "post", "patch", "delete", "head", "options", "trace")
                 for item in spec["paths"].values() for method in item)
+    def schema(path, method="post"):
+        return spec["paths"][path][method]["requestBody"]["content"]["application/json"]["schema"]
+
+    tasks = "/admin/projects/{project_id}/tasks"
+    assert "expected_revision" in schema(tasks + "/{task_id}", "put")["required"]
+    assert "expected_revisions" in schema(tasks + "/batch-delete")["required"]
+    devices = "/api/admin/projects/{project_id}/test-devices"
+    for path, name in ((tasks + "/{task_id}", "X-Task-Revision"), (devices + "/{record_id}", "expected_updated_at")):
+        assert any(p["name"] == name and p["required"] for p in spec["paths"][path]["delete"]["parameters"])
+    assert "expected_updated_at" in schema(devices)["properties"]
+    assert "expected_revision" in schema("/api/ops-platform/topology/node/update")["required"]
+    assert len(schema("/api/ops-platform/topology/save")["anyOf"]) == 2
+    print("Live task, device and topology revision contracts PASS", flush=True)
     rows = page.locator("#api-operations summary")
     status = page.locator("#api-reader [role=status]")
     expect(status).to_contain_text(f"共 {count} 个接口")

@@ -130,6 +130,8 @@ def check_handoff(sessions, project):
                          json={"title": "并发流转", "assign_to_user": project})
     assert result.status_code == 200, result.status_code
     tid = result.json()["task_id"]
+    tasks = writer.get(base + path + "/list", timeout=15).json()["tasks"]
+    revision = next(task["revision"] for task in tasks if task["id"] == tid)
     barrier = Barrier(2)
 
     def handoff(index):
@@ -137,7 +139,7 @@ def check_handoff(sessions, project):
         user = project + ("-a", "-b")[index]
         barrier.wait(timeout=10)
         response = client.post(url + path + "/" + tid + "/handoff", timeout=20,
-                               json={"passed_to_user": user})
+                               json={"passed_to_user": user, "expected_revision": revision})
         return response.status_code, user
 
     with ThreadPoolExecutor(2) as pool:

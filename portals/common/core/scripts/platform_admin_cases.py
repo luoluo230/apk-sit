@@ -6,11 +6,15 @@ import secrets
 
 
 def post(page, path, data, status=200):
-    result = page.evaluate("""async ([path,data]) => {
-      const res = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'},
-                                        body:JSON.stringify(data)});
+    return mutate(page, "POST", path, data, status)
+
+
+def mutate(page, method, path, data, status):
+    result = page.evaluate("""async ([method,path,data]) => {
+      const res = await fetch(path, {method, headers:{'Content-Type':'application/json'},
+                                        body:data == null ? undefined : JSON.stringify(data)});
       return [res.status, res.ok ? await res.json() : null];
-    }""", [path, data])
+    }""", [method, path, data])
     assert result[0] == status, (path, result[0], status)
     return result[1]
 

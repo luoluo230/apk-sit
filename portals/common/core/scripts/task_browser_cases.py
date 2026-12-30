@@ -1,5 +1,5 @@
 """Chrome task and notification checks for the disposable platform site."""
-from platform_admin_cases import post
+from platform_admin_cases import mutate, post
 
 
 def check_tasks(page, peer, base, out, pid, username):
@@ -24,6 +24,16 @@ def check_tasks(page, peer, base, out, pid, username):
         tasks = page.request.get(base + path + "/list").json()["tasks"]
         return next(t for t in tasks if t["id"] == tid)
 
+    before = current()
+    mutate(page, "PUT", item, {"title": "无版本"}, 409)
+    post(page, item + "/handoff", {"passed_to_user": username}, 409)
+    post(page, item + "/update-status", {"status": "done"}, 409)
+    mutate(page, "DELETE", item, None, 409)
+    post(page, path + "/batch-delete", {"task_ids": [tid]}, 409)
+    post(page, path + "/batch-delete", {"task_ids": [tid], "expected_revisions": {}}, 409)
+    post(page, path + "/batch-delete", {"task_ids": [{}]}, 400)
+    assert current() == before
+    print("Task overwrite, handoff, status, single and batch delete require versions PASS", flush=True)
     page.goto(base + path)
     page.locator("#taskNext:enabled").wait_for()
     assert page.locator("#taskList>li").count() == 20 and page.is_disabled("#taskPrevious")
@@ -258,9 +268,9 @@ def check_task_controls(page, peer, base, out, pid, username):
     before = current()
     assert before["env_key"] == "development"
     for patch in (dict(env_key="unknown"), dict(end_time=(today-timedelta(days=1)).isoformat())):
-        submit(item, dict(title="错误修改", **patch), "PUT", "任务环境" if "env_key" in patch else "日期")
+        submit(item, dict(title="错误修改", expected_revision=before["revision"], **patch), "PUT", "任务环境" if "env_key" in patch else "日期")
         assert current() == before
-    submit(item, {"title": title}, "PUT")
+    submit(item, {"title": title, "expected_revision": before["revision"]}, "PUT")
     assert current()["env_key"] == "development"
     second = page.context.browser.new_page(storage_state=page.context.storage_state())
     second.goto(page.url)
@@ -349,7 +359,7 @@ def check_task_stats(page, peer, base, out, route, pid):
     items = page.request.get(base + route + "/list").json()["tasks"]
     assert len(items) == 2
     for task, state in zip(items, ("abandoned", "done")):
-        post(page, route + "/" + task["id"] + "/update-status", {"status": state})
+        post(page, route + "/" + task["id"] + "/update-status", {"status": state, "expected_revision": task["revision"]})
     url = base + route + "?env_key=testing"
     stats = base + route + "/stats"
     assert peer.request.get(stats).status == 403

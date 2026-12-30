@@ -563,3 +563,10 @@ e3cdda4f 已推送。wsOld1 实测中文账号笔记返回 200 后重载未见�
 
 - deviceStart1 通过。项目页 /admin/projects/<project_id>/test-devices 内载编辑者可读的列表，空态和有数据各 0 次额外列表 GET。手动刷新和写后回读用 /api/admin/projects/<project_id>/test-devices。实测创建、编辑、删除、取消、双击、断网重试、两种冲突、六档宽度，查看者页面无设备数据且 API 拒绝。保留既有状态色，无布局变化。
 - 06A/dev-embedded 三轮限速至设备计数与表格就绪为 2098、2035、2049 ms，dev-compressed 同指标中位 2358 ms。suite146 的 304 项与 9 子测通过。
+
+### 04D.2、04D.4 当前版本写入约束
+已推送基线 ae5228a2。沿用设备、任务十一项清单，布局和状态色不变。取消缺版本写入的兼容分支。设备编辑及删除、任务正文修改、流转、状态、单删、批删必须带对应列表读回的版本。冲突拒绝整次请求，原记录不变。评论和新增记录独立处理。对浏览器操作、接口声明、双库竞争和写后回读分别复核。
+
+- deviceStrict3、taskStrict2、controlStrict2 通过。浏览器正常登录及校验请求下，七种遗漏版本的写入均为 409。批量删除还覆盖空版本表和错误任务编号。删除确认期间有新评论会取消整批删除；刷新后可继续。临时项目经外部编辑、撤权、断网重试、任务状态和跨页流转、四任务十评论及设备六档宽度验证。版本要求取代 deviceDB1 和 taskDB1 的无版本分支。
+- deviceStrictDB、taskStrictDB 在 SQLite、PostgreSQL 17 验同一设备 4 次并发编辑成功 1 次，同任务 10 次并发编辑成功 1 次；缺版本更新及删除均拒绝。strictSQLite、strictPG 两进程实测每次仅 1 条移交和审计记录。matrixStrict1 复验管理业务和隔离 Jenkins，suite151 为 310 项与 9 子测通过。
+- 更新任务、设备和拓扑 OpenAPI 声明。generate_openapi.py --check 与 apiStrict1 验证 668 路径、738 操作，/admin/api-docs 从 /api/openapi.json 取同一份定义，六档布局、撤权、断网和空定义恢复正常。

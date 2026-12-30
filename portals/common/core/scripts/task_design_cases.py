@@ -35,11 +35,13 @@ def check_task_design(page, base, out):
         ids.append(item)
         if index in (0, 2):
             status = "done" if index == 2 else "in_progress"
-            changed = page.evaluate("""async ([path,status]) => {
+            rows = page.request.get(base + route + "/list").json()["tasks"]
+            revision = next(t["revision"] for t in rows if t["id"] == item)
+            changed = page.evaluate("""async ([path,status,expected_revision]) => {
                 const response = await fetch(path, {method:'PUT', headers:{'Content-Type':'application/json'},
-                    body:JSON.stringify({status})});
+                    body:JSON.stringify({status,expected_revision})});
                 return response.ok;
-            }""", [route + "/" + item, status])
+            }""", [route + "/" + item, status, revision])
             assert changed
         for n in range(index + 1):
             post(page, route + "/" + item + "/comment", {"content": f"{title} · 第 {n+1} 条记录"})

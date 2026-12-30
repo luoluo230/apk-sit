@@ -175,7 +175,9 @@ def check_admin_flows(page, base):
     tasks = project + "/tasks"
     post(tasks + "/create", {"title": ""}, 400)
     task_id = post(tasks + "/create", {"title": "协作验收任务"})["task_id"]
-    post(tasks + "/" + task_id + "/update-status", {"status": "in_progress"})
+    rows = page.request.get(base + tasks + "/list").json()["tasks"]
+    revision = next(t["revision"] for t in rows if t["id"] == task_id)
+    post(tasks + "/" + task_id + "/update-status", {"status": "in_progress", "expected_revision": revision})
     rows = page.request.get(base + tasks + "/list").json()["tasks"]
     assert any(t["id"] == task_id and t["status"] == "in_progress" for t in rows)
     print("task progress persisted", flush=True)

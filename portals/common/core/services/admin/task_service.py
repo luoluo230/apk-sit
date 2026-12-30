@@ -82,7 +82,7 @@ def _deletion_revision(task):
 
 
 def _stale(task, data):
-    return "expected_revision" in data and data["expected_revision"] != _revision(task)
+    return data.get("expected_revision") != _revision(task)
 
 
 def _conflict():
@@ -396,7 +396,7 @@ def update_task(project_id: str, task_id: str, username: str, data: Dict[str, An
 
 
 @tasks_repo.mutate
-def delete_task(project_id: str, task_id: str, username: str, *, rows, expected_revision=None) -> Tuple[Dict[str, Any], int]:
+def delete_task(project_id: str, task_id: str, username: str, *, rows, expected_revision) -> Tuple[Dict[str, Any], int]:
     if not tasks_repo.has_project(project_id) or not tasks_repo.can_edit(project_id, username):
         return {"error": "无权限"}, 403
 
@@ -406,7 +406,7 @@ def delete_task(project_id: str, task_id: str, username: str, *, rows, expected_
     if task.get("created_by") != username:
         return {"error": "仅创建者可删除任务"}, 403
 
-    if expected_revision is not None and expected_revision != _deletion_revision(task):
+    if expected_revision != _deletion_revision(task):
         return _conflict()
     rows.remove(task)
     tasks_repo.audit("task_delete", "%s %s" % (project_id, task_id))
@@ -418,7 +418,10 @@ def batch_delete_tasks(project_id: str, username: str, data: Dict[str, Any], *, 
     if not tasks_repo.has_project(project_id) or not tasks_repo.can_edit(project_id, username):
         return {"error": "无权限"}, 403
 
-    ids = list(set(data.get("task_ids") or []))
+    selected = data.get("task_ids") if isinstance(data, dict) else None
+    if not isinstance(selected, list) or not all(isinstance(i, str) and i for i in selected):
+        return {"error": "任务编号格式无效"}, 400
+    ids = list(dict.fromkeys(selected))
     if not ids:
         return {"error": "未选择任务"}, 400
 
@@ -427,10 +430,9 @@ def batch_delete_tasks(project_id: str, username: str, data: Dict[str, Any], *, 
     if len(removed) < len(ids):
         return {"error": "只能删除自己创建的任务，部分任务无法删除"}, 403
 
-    if "expected_revisions" in data:
-        versions = data["expected_revisions"]
-        if not isinstance(versions, dict) or any(versions.get(t["id"]) != _deletion_revision(t) for t in removed):
-            return _conflict()
+    versions = data.get("expected_revisions")
+    if not isinstance(versions, dict) or any(versions.get(t["id"]) != _deletion_revision(t) for t in removed):
+        return _conflict()
     rows[:] = kept
     tasks_repo.audit("task_batch_delete", "%s %s" % (project_id, ",".join(ids)))
     return {"success": True}, 200

@@ -3,6 +3,7 @@ from hashlib import sha256
 
 from playwright.sync_api import expect
 from topology_browser_gate import login
+from platform_admin_cases import mutate, post
 
 
 def check_devices(browser, page, base, password, out):
@@ -66,6 +67,10 @@ def check_devices(browser, page, base, password, out):
     assert writes == ["POST"] and resolve_stage_for_device(pid, "qa-local") == "test"
     print("Device cancel, close, Escape, focus, retry, one POST, six widths and stage PASS", flush=True)
 
+    post(page, url, dict(device, label="未携带版本"), 409)
+    mutate(page, "DELETE", url + "/" + device["id"], None, 409)
+    assert page.request.get(url).json()["devices"] == [device]
+    print("Missing revision cannot overwrite or remove a binding PASS", flush=True)
     peer = browser.new_page()
     login(peer, base, password, "qa-modifier")
     peer.on("request", lambda req: reads.append(req.url) if req.url == url and req.method == "GET" else None)
@@ -86,6 +91,7 @@ def check_devices(browser, page, base, password, out):
     expect(save).to_be_enabled()
     assert form.is_visible() and page.input_value("[data-td-label]") == "旧页面"
     page.keyboard.press("Escape")
+    writes.clear()
     page.click("[data-td-delete]")
     dialog = page.locator("dialog.p7-confirm")
     expect(dialog).to_contain_text("qa-local")

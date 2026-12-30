@@ -9152,7 +9152,10 @@
                     "description": "revision from the task list."
                   }
                 },
-                "additionalProperties": true
+                "additionalProperties": true,
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -9184,6 +9187,7 @@
           {
             "name": "X-Task-Revision",
             "in": "header",
+            "required": true,
             "schema": {
               "type": "string"
             },
@@ -9445,7 +9449,11 @@
                     "type": "string"
                   }
                 },
-                "additionalProperties": true
+                "additionalProperties": true,
+                "required": [
+                  "expected_revision",
+                  "passed_to_user"
+                ]
               }
             }
           }
@@ -9554,7 +9562,11 @@
                     "type": "string"
                   }
                 },
-                "additionalProperties": true
+                "additionalProperties": true,
+                "required": [
+                  "expected_revision",
+                  "status"
+                ]
               }
             }
           }
@@ -9661,7 +9673,11 @@
                     "description": "Task ID to deletion_revision."
                   }
                 },
-                "additionalProperties": true
+                "additionalProperties": true,
+                "required": [
+                  "task_ids",
+                  "expected_revisions"
+                ]
               }
             }
           }
@@ -16790,7 +16806,45 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "required": [
+                  "device_id"
+                ],
+                "properties": {
+                  "device_id": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "expected_updated_at": {
+                    "type": "string",
+                    "description": "Required on edit. Copy updated_at from the device list."
+                  }
+                },
+                "anyOf": [
+                  {
+                    "not": {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  },
+                  {
+                    "properties": {
+                      "id": {
+                        "enum": [
+                          ""
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "expected_updated_at"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -16798,16 +16852,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -16848,6 +16892,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16882,21 +16936,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected_updated_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "updated_at from the device list."
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkEmpty"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -16937,6 +16990,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -35716,7 +35779,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -35724,16 +35796,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -35774,6 +35836,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37701,7 +37773,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -37709,16 +37790,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -37759,6 +37830,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37782,7 +37863,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -37790,16 +37880,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -37840,6 +37920,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37863,7 +37953,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -37871,16 +37970,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -37921,6 +38010,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37944,7 +38043,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -37952,16 +38060,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38002,6 +38100,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38025,7 +38133,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -38033,16 +38150,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38083,6 +38190,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38106,7 +38223,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -38114,16 +38240,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38164,6 +38280,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38258,7 +38384,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -38266,16 +38401,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38316,6 +38441,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38339,7 +38474,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -38347,16 +38491,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38397,6 +38531,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38539,7 +38683,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -38547,16 +38700,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38597,6 +38740,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38772,7 +38925,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -38780,16 +38942,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38830,6 +38982,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38853,7 +39015,46 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "topology"
+                ],
+                "anyOf": [
+                  {
+                    "required": [
+                      "expected_revision"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "topology": {
+                        "type": "object",
+                        "required": [
+                          "meta"
+                        ],
+                        "properties": {
+                          "meta": {
+                            "type": "object",
+                            "required": [
+                              "updated_at"
+                            ],
+                            "properties": {
+                              "updated_at": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
               }
             }
           }
@@ -38861,16 +39062,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38911,6 +39102,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38934,7 +39135,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -38942,16 +39152,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -38992,6 +39192,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39015,7 +39225,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -39023,16 +39242,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -39073,6 +39282,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39096,7 +39315,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -39104,16 +39332,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -39154,6 +39372,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39177,7 +39405,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MutationRequest"
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "description": "Use topology.meta.updated_at from the loaded graph."
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ]
               }
             }
           }
@@ -39185,16 +39422,6 @@
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiOkDataObject"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -39235,6 +39462,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision missing or stale. Refresh before retrying.",
             "content": {
               "application/json": {
                 "schema": {

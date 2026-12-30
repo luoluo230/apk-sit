@@ -78,7 +78,7 @@ def _save(data, pid, payload):
         idx = next((i for i, x in enumerate(rows) if (x.get("id") or "") == record_id), -1)
         if idx < 0:
             return {}, "设备记录不存在"
-        if "expected_updated_at" in payload and payload["expected_updated_at"] != rows[idx].get("updated_at", ""):
+        if payload.get("expected_updated_at") != rows[idx].get("updated_at", ""):
             return {}, STALE
         dup = next(
             (
@@ -120,7 +120,7 @@ def _save(data, pid, payload):
     return out, None
 
 
-def delete_device(project_id: str, record_id: str, expected_updated_at=None) -> Optional[str]:
+def delete_device(project_id: str, record_id: str, expected_updated_at: Optional[str]) -> Optional[str]:
     pid = (project_id or "").strip()
     rid = (record_id or "").strip()
     if not pid or not rid:
@@ -131,7 +131,7 @@ def delete_device(project_id: str, record_id: str, expected_updated_at=None) -> 
             return "设备记录格式错误"
         for index, row in enumerate(rows):
             if row.get("id") == rid:
-                if expected_updated_at is not None and expected_updated_at != row.get("updated_at", ""):
+                if expected_updated_at != row.get("updated_at", ""):
                     return STALE
                 rows.pop(index)
                 return None
