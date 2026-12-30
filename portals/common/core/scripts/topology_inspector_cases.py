@@ -138,13 +138,14 @@ def check_binding(page, base, scope, select, read, out):
     other = dict(agent, agent_id="inspector-test", device_id="inspector-test", env_key="testing", topology_id="test-qa")
     assert page.request.post(api + "agents/upsert", data=other).ok
     assert page.request.post(api + "agents/probe", data=other).json()["probe_status"] == "PASS"
+    revision = page.request.get(api + "topology", params=scope).json()["topology"]["meta"]["updated_at"]
     node = dict(scope, node_id="game-01")
     for action in ("bind-agent", "bind-service"):
         attempt = page.request.post(api + "topology/node/" + action,
-                                    data=dict(node, agent_id=other["agent_id"], service_id="inspect-service"))
+                                    data=dict(node, expected_revision=revision, agent_id=other["agent_id"], service_id="inspect-service"))
         assert attempt.status == 409, (action, attempt.status)
     good = page.request.post(api + "topology/node/bind-service",
-                             data=dict(node, agent_id=aid, service_id="inspect-service"))
+                             data=dict(node, expected_revision=revision, agent_id=aid, service_id="inspect-service"))
     assert good.ok and good.json()["bindings"]["game-01"] == aid
     print("Cross-environment binding rejected for matching service IDs", flush=True)
 
@@ -254,8 +255,9 @@ def check_network_fields(page, base, scope, update, read, save, select):
     main = page.locator('[data-inspector-tab="agentPanel"]')
     basic = page.locator('[data-inspector-tab="basicInfoPanel"]')
     original = read()["ui"]
+    revision = page.request.get(update.removesuffix("/node/update"), params=scope).json()["topology"]["meta"]["updated_at"]
     for port in (-1, 0.5, True, 65536, "bad"):
-        payload = dict(scope, node_id="game-01", patch={"ui": {"remote": {"port": port}}})
+        payload = dict(scope, node_id="game-01", expected_revision=revision, patch={"ui": {"remote": {"port": port}}})
         result = page.request.post(update, data=payload)
         assert result.status == 400 and result.json()["error"] == "invalid_port", result.status
     assert read()["ui"] == original

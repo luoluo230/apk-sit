@@ -45,16 +45,22 @@ def require_idle(scope, *, stopping=False):
 
 
 def require_revision(graph, expected):
-    if expected is not None and expected != ((graph.get("meta") or {}).get("updated_at") or ""):
+    if not isinstance(expected, str):
+        raise TopologyChanged("缺少拓扑版本，本次未保存。请刷新后重新核对")
+    if expected != ((graph.get("meta") or {}).get("updated_at") or ""):
         raise TopologyChanged("拓扑已更新，本次未保存。请保留草稿，刷新后重新核对")
 
 
-def require_edit_mode(graph: Dict[str, Any], expected_revision=None) -> None:
+def require_editable(graph: Dict[str, Any]) -> None:
     require_idle(graph.get("registry") or {})
     meta = graph.get("meta") or {}
     mode = meta.get("workbench_locked_mode") or meta.get("workbench_mode") or "edit"
     if mode != "edit":
         raise TopologyEditConflict("当前拓扑不在编辑模式，请刷新后切换到编辑模式")
+
+
+def require_edit_mode(graph: Dict[str, Any], expected_revision) -> None:
+    require_editable(graph)
     require_revision(graph, expected_revision)
 
 

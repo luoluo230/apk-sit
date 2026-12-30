@@ -231,6 +231,7 @@ class ServerPlanesOpsTests(unittest.TestCase):
                         "project_id": TOPO_PROJECT,
                         "env_key": ENV,
                         "topology_id": TOPO_ID,
+                        "expected_revision": self._revision(),
                         "edge_id": edge["id"],
                     },
                 )
@@ -244,6 +245,7 @@ class ServerPlanesOpsTests(unittest.TestCase):
                     "topology_id": TOPO_ID,
                     "from": GW_ID,
                     "to": BIZ_ID,
+                    "expected_revision": self._revision(),
                     "note": "手工连线",
                 },
             )
@@ -284,7 +286,8 @@ class ServerPlanesOpsTests(unittest.TestCase):
                     patch.object(ops_helpers, "_save_scope_agent_binding") as bind:
                 for owner, env in (("other", ENV), (TOPO_PROJECT, "testing"), (TOPO_PROJECT, ENV)):
                     agents.return_value = {CANONICAL_LOCAL_AGENT_ID: dict(candidate, project_id=owner, env_key=env)}
-                    bound = self.client.post("/api/ops-platform/topology/auto-bind-agents", json=scope)
+                    bound = self.client.post("/api/ops-platform/topology/auto-bind-agents",
+                                             json=dict(scope, expected_revision=self._revision()))
                     self.assertEqual(bound.status_code, 200, bound.get_data(as_text=True))
                     data = bound.get_json()
                     self.assertEqual(data["bound_count"], int(owner == TOPO_PROJECT and env == ENV))
@@ -380,13 +383,36 @@ class ServerPlanesOpsTests(unittest.TestCase):
 
             removed = self.client.post(
                 "/api/ops-platform/topology/node/delete",
-                json={"project_id": TOPO_PROJECT, "env_key": ENV, "topology_id": TOPO_ID, "node_id": BIZ_ID},
+                json=dict(scope, node_id=BIZ_ID, expected_revision=self._revision()),
             )
             self.assertEqual(removed.status_code, 200, removed.get_data(as_text=True))
             left = {node.get("id") for node in (removed.get_json().get("topology") or {}).get("nodes") or []}
             self.assertNotIn(BIZ_ID, left)
+            cloned = self.client.post(
+                "/api/ops-platform/topology/node/clone",
+                json=dict(scope, node_id=GW_ID, expected_revision=self._revision()),
+            )
+            self.assertEqual(cloned.status_code, 200)
+            result = cloned.get_json()
+            rows = {row["id"]: row for row in result["topology"]["nodes"]}
+            registered = {row["id"]: row for row in load_nodes()}
+            self.assertEqual(registered[GW_ID]["ops_write_key"], TOKEN)
+            self.assertNotIn(result["node_id"], registered)
+            self.assertNotIn("ops_write_key", rows[GW_ID])
+            self.assertFalse(rows[result["node_id"]].get("ops_write_key"))
         finally:
             self._drop_nodes()
+
+    def test_copy_node_does_not_inherit_connection_or_credentials(self):
+        from services.ops.topology_node_copy import copy_node
+        source = dict(id="unit", name="网关", ops_write_key="fixture", ops_actor="operator",
+                      agent_id="bound", service_id="gateway", base_url="http://localhost",
+                      ui={"remote": {"port": 8000}, "network": {"endpoints": ["localhost:8000"]}})
+        result = copy_node(source, [source])
+        self.assertFalse(set(result).intersection({"ops_write_key", "ops_actor", "base_url", "agent_id", "service_id"}))
+        self.assertEqual(source["ui"]["remote"]["port"], 8000)
+        self.assertEqual(result["ui"]["remote"]["port"], 0)
+        self.assertFalse(result["ui"]["network"]["endpoints"])
 
     def test_baas_service_announce_mail_and_bootstrap(self):
         page = self.client.get(f"/admin/projects/{BAAS_PROJECT}/casual-services")
@@ -455,10 +481,18 @@ class ServerPlanesOpsTests(unittest.TestCase):
         self.assertTrue(callable(helpers._list_topologies))
         self.assertTrue(callable(helpers._spawn_runtime_start_orchestration))
 
+    def _revision(self):
+        response = self.client.get("/api/ops-platform/topology", query_string={
+            "project_id": TOPO_PROJECT, "env_key": ENV, "topology_id": TOPO_ID,
+        })
+        self.assertEqual(response.status_code, 200)
+        return response.get_json()["topology"]["meta"].get("updated_at", "")
+
     def _add_node(self, node_id: str, preset_id: str, name: str, x: int, y: int) -> dict:
         resp = self.client.post(
             "/api/ops-platform/node/add-from-preset",
             json={
+                "expected_revision": self._revision(),
                 "id": node_id,
                 "preset_id": preset_id,
                 "name": name,

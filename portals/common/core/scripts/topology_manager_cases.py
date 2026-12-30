@@ -238,8 +238,10 @@ def check_manager(page, base, out):
         detail(result.json()["topology_id"], n, e)
         print(bid, n, e, "PASS", flush=True)
     for replace, count in [(True, 3), (False, 6)]:
+        current = page.request.get(api + "topology", params=dict(scope, topology_id=copy)).json()["topology"]
         result = page.request.post(api + "topology/apply-blueprint", data=dict(
-            scope, topology_id=copy, blueprint_id="pressure_test_framework", replace_existing=replace))
+            scope, topology_id=copy, expected_revision=current["meta"]["updated_at"],
+            blueprint_id="pressure_test_framework", replace_existing=replace))
         assert result.ok, result.text()[:200]
         assert detail(copy, count, count // 3 * 2).isdisjoint(original)
     assert original == detail(source, 6, 6)

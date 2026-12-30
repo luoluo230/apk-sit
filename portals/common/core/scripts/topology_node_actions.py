@@ -150,7 +150,8 @@ def check_node_actions(page, base, out):
             before_attempt = snapshot()
             replies = [
                 page.request.post(base + API + "topology/node/update",
-                                  data=dict(scope, node_id=new_id, patch=old_node)),
+                                  data=dict(scope, node_id=new_id, patch=old_node,
+                                            expected_revision=before_attempt[0]["meta"]["updated_at"])),
                 page.request.post(base + API + "topology/save", data=dict(scope, topology=old_graph)),
             ]
             print("Disabled stale node and graph", [r.status for r in replies], flush=True)
@@ -168,4 +169,40 @@ def check_node_actions(page, base, out):
             copy.click()
     assert next(n for n in graph() if n["id"] == "game-01") == next(n for n in before if n["id"] == "game-01")
     page.screenshot(path=out / "copy.png")
-    print("One clone, separate service ID, no overlap, save, disable, restore, reload and source unchanged PASS", flush=True)
+    chain = [new_id]
+    for i in range(6):
+        with page.expect_response("**/node/clone") as result:
+            page.click("#btnCopyNode")
+        assert result.value.ok, result.value.text()[:120]
+        next_id = result.value.json()["node_id"]
+        expect(page.locator("#insNodeId")).to_have_value(next_id)
+        assert len(next_id) == len(new_id)
+        chain.append(next_id)
+        bounds = page.locator(f'[data-graph-node="{next_id}"]').evaluate("""el=>{
+            const a=el.getBoundingClientRect(), s=document.getElementById("canvasShell").getBoundingClientRect();
+            const overlaps=[...document.querySelectorAll("#nodeLayer [data-graph-node]")].some(other=>{
+                const b=other.getBoundingClientRect();
+                return other!==el && a.right>b.left && a.left<b.right && a.top<b.bottom && a.bottom>b.top;
+            });
+            return [a.left>=s.left && a.right<=s.right && a.top>=s.top && a.bottom<=s.bottom,!overlaps];
+        }""")
+        print("Clone", i+2, "ID length", len(next_id), "in viewport, clear", bounds, flush=True)
+        assert all(bounds)
+    page.screenshot(path=out / "chain.png")
+    page.fill("#insNodeName", "连续复制终点")
+    with page.expect_response("**/node/update*") as saved:
+        page.click("#btnSaveNode")
+    assert saved.value.ok
+    page.reload()
+    tab("nodes")
+    page.locator(f'[data-graph-node="{chain[-1]}"]').click()
+    expect(page.locator("#insNodeName")).to_have_value("连续复制终点")
+    restored = {n["id"]: n for n in graph()}
+    assert len(restored) == len(before) + len(chain) and len(set(chain)) == len(chain)
+    assert all(restored[n["id"]] == n for n in nodes if n["id"] != new_id)
+    assert restored[new_id]["name"] == "独立副本"
+    assert len({restored[key]["name"] for key in chain}) == len(chain)
+    for key in chain:
+        row = restored[key]
+        assert row["server_id"] == key and not row["daemon_port"] and not row["ui"]["network"]["endpoints"]
+    print("Seven clones, separate service IDs, no overlap, save, disable, restore, reload and source unchanged PASS", flush=True)

@@ -48,6 +48,14 @@ def check_concurrency(page, base, out):
             reply = other.request.post(api + "/" + operation, data=dict(scope, expected_revision=expected, **data))
             assert reply.status == 409 and reply.json()["error"] == "topology_changed", (operation, reply.status)
         print("Seven stale node, edge, binding and blueprint writes rejected PASS", flush=True)
+        for supplied in ({}, {"expected_revision": None}, {"expected_revision": False}):
+            reply = other.request.post(api + "/node/update", data=dict(
+                scope, node_id="game-01", patch={"name": "无版本写入"}, **supplied))
+            assert reply.status == 409 and reply.json()["error"] == "topology_changed"
+        unversioned = dict(current, meta={})
+        reply = other.request.post(api + "/save", data=dict(scope, topology=unversioned))
+        assert reply.status == 409 and reply.json()["error"] == "topology_changed"
+        print("Missing, null, boolean and unversioned graph writes rejected PASS", flush=True)
         last = read()
         responses = page.evaluate("""async ({api,scope,revision})=>Promise.all(Array.from({length:8}, async (_,i)=>{
             const r=await fetch(api+"/node/update",{method:"POST",headers:{"Content-Type":"application/json"},

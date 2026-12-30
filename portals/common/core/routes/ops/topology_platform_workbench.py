@@ -7,7 +7,7 @@ from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import create_approval, get_channels_for_project, log_audit, project_versions_db
 from services.authz import admin_required
-from services.ops.topology_service import require_edit_mode, require_idle, require_revision, topology_write
+from services.ops.topology_service import require_editable, require_edit_mode, require_idle, require_revision, topology_write
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
     delete_topology_binding,
@@ -137,7 +137,7 @@ def ops_platform_topology_save():
         return jsonify({"ok": False, "error": "topology_contract_invalid", "message": "；".join(errors), "errors": errors}), 400
     with topology_write():
         ctx = ops_helpers._resolve_topology_context(project_id, env_key, topology_id)
-        require_edit_mode(dict(ctx["topology"], registry=ctx["row"]))
+        require_editable(dict(ctx["topology"], registry=ctx["row"]))
         existing = {n["id"]: n for n in ctx["topology"].get("nodes") or [] if isinstance(n, dict) and n.get("id")}
         for item in topo.get("nodes") or []:
             stored = existing.get(item["id"])

@@ -1,6 +1,7 @@
 """Create an unbound node in a free space below the source column."""
 from copy import deepcopy
 import math
+import re
 import uuid
 
 
@@ -15,8 +16,21 @@ def _bounds(node):
 
 def copy_node(source, nodes):
     clone = deepcopy(source)
-    node_id = f"{source['id']}-copy-{uuid.uuid4().hex[:8]}"
-    clone.update(id=node_id, server_id=node_id, name=f"{source.get('name') or source['id']} 副本",
+    used = {str(row.get(key) or "").casefold() for row in nodes for key in ("id", "server_id")}
+    node_id = f"copy-{uuid.uuid4().hex[:16]}"
+    while node_id in used:
+        node_id = f"copy-{uuid.uuid4().hex[:16]}"
+    title = re.sub(r" 副本(?: [0-9]+)?$", "", source.get("name") or source["id"])
+    labels = {row.get("name") for row in nodes}
+    name = f"{title} 副本"
+    index = 1
+    while name in labels:
+        index += 1
+        name = f"{title} 副本 {index}"
+    for key in ("base_url", "ops_base_url", "ops_read_key", "ops_write_key", "ops_actor",
+                "ops_role", "username", "password", "agent_id", "service_id"):
+        clone.pop(key, None)
+    clone.update(id=node_id, server_id=node_id, name=name,
                  daemon_port=0, daemon_start_cmd="", daemon_stop_cmd="")
     left, _, right, bottom = _bounds(source)
     for other in nodes:
