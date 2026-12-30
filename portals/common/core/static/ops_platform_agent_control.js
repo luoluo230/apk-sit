@@ -70,7 +70,7 @@
   }
 
   function toast(message, tone) {
-    const kind = tone === "error" ? "is-error" : "is-success";
+    const kind = tone === "error" ? "is-error" : tone === "warn" ? "is-warn" : "is-success";
     let node = document.getElementById("agentControlToast");
     if (!node) {
       node = document.createElement("div");
@@ -88,7 +88,7 @@
     clearTimeout(node._timer);
     node._timer = setTimeout(function () {
       node.remove();
-    }, 2600);
+    }, tone === "success" ? 2600 : 15000);
   }
 
   function ensureOk(response, fallback) {
@@ -453,7 +453,7 @@
     nodes.selectedCount.textContent = String(count) + " 项";
     document.getElementById("btnBatchBind").disabled = !canModify || count !== 1;
     document.getElementById("btnBatchProbe").disabled = !canModify || !count;
-    document.getElementById("btnBatchRestart").disabled = !canModify || !count;
+    document.getElementById("btnBatchRestart").disabled = restarting || !canModify || !count;
     const pageRows = currentPageRows();
     nodes.selectPage.checked = pageRows.length > 0 && pageRows.every(function (row) {
       return state.selectedIds.has(row.rowId);
@@ -632,23 +632,49 @@
     await probeAgentRow(row);
   }
 
+  let restarting = false;
+
   async function restartAgentRow(row) {
-    if (!window.confirm("确认仅重启当前 Agent 进程，并在远端拉起 Agent 控制台窗口吗？")) return;
-    if (!row || !row.agentId) {
-      toast("当前 Agent 缺少可执行的目标标识", "error");
+    await restartAgents([row]);
+  }
+
+  async function restartAgents(rows) {
+    if (restarting || !canModify || state.refreshInterrupted) return;
+    if (!rows.length || rows.some(row => !row?.agentId)) {
+      toast("请先选择有效的 Agent", "error");
       return;
     }
-    const response = await window.OpsApi.restartAgent({
-      project_id: state.projectId,
-      env_key: state.envKey,
-      agent_id: row.agentId,
-      launch_visible_console: true,
-    });
-    if (!ensureOk(response, "Agent 重启失败")) {
-      return;
+    if (!window.confirm("确认仅重启所选的 " + rows.length + " 个 Agent 进程，并在远端拉起控制台窗口吗？")) return;
+    restarting = true;
+    updateMeta();
+    const held = [];
+    const failed = [];
+    let queued = 0;
+    try {
+      for (const row of rows) {
+        const current = rowById(row.rowId);
+        if (state.refreshInterrupted || current?.deviceId !== row.deviceId || current?.agentId !== row.agentId) {
+          failed.push(row.agentId + " 目标已变化，请重新选择");
+          continue;
+        }
+        const response = await window.OpsApi.restartAgent({
+          project_id: state.projectId, env_key: state.envKey, agent_id: row.agentId,
+          launch_visible_console: true,
+        });
+        if (response?.error === "approval_required") held.push(row.agentId + " " + response.approval_id);
+        else if (response?.ok && response.job_id) queued++;
+        else failed.push(row.agentId + " " + (response?.message || "未确认入队"));
+      }
+      if (queued) await loadAll();
+      const notes = [];
+      if (queued) notes.push("Agent 重启已入队 " + queued + " 项");
+      if (held.length) notes.push("待审批，尚未派发。审批单 " + held.join("、") + "。审批通过后请重新操作");
+      if (failed.length) notes.push(failed.join("、"));
+      toast(notes.join("。"), failed.length ? "error" : held.length ? "warn" : "success");
+    } finally {
+      restarting = false;
+      updateMeta();
     }
-    toast("Agent 重启任务已提交", "success");
-    await loadAll();
   }
 
   function handleMenuAction(rowId, action) {
@@ -744,15 +770,7 @@
   }
 
   async function batchRestart() {
-    const rows = selectedRows();
-    if (!rows.length) {
-      toast("请先选择 Agent", "error");
-      return;
-    }
-    if (!window.confirm("确认批量重启所选 Agent 管理的服务吗？")) return;
-    for (let index = 0; index < rows.length; index += 1) {
-      await restartAgentRow(rows[index]);
-    }
+    await restartAgents(selectedRows());
   }
 
   async function cleanupExpired() {

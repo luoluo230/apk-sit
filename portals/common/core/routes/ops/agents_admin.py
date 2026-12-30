@@ -232,6 +232,10 @@ def ops_platform_agents_restart():
     if not validation.get("ok"):
         return jsonify({"ok": False, "error": "validation_failed", "missing": validation.get("missing") or []}), 400
 
+    from services.ops.runtime_approval import authorize_agent_command
+    validation, held = authorize_agent_command(req, node, validation, "agent-restart")
+    if held:
+        return held
     result = ops_helpers._execute_validated(req, node, validation)
     if not result.get("ok"):
         return jsonify(

@@ -64,24 +64,36 @@ def get_approved_approval(atype, target_id):
     return None
 
 
-def create_approval(atype, applicant, target_type, target_id, reason='', project_id=''):
-    """创建审批单，返回 id。"""
+def build_approval(atype, applicant, target_type, target_id, reason='', project_id=''):
+    """构建记录，供单独创建和需要原子检查的审批共用。"""
     aid = uuid.uuid4().hex[:16]
     resolved_project_id = resolve_project_id(project_id) or str(project_id or '').strip()
-    approvals_db[:] = shared_documents.append(APPROVALS_FILE, {
+    return {
         'id': aid, 'type': atype, 'status': 'pending', 'applicant': applicant,
         'target_type': target_type, 'target_id': target_id, 'reason': reason or '',
         'project_id': resolved_project_id,
         'created_at': datetime.now().isoformat(), 'updated_at': datetime.now().isoformat(),
         'approvers': [],  # 可扩展为配置的审批人列表
-    })
+    }
+
+
+def notify_submitted(row, rows):
+    approvals_db[:] = rows
+    atype, applicant, aid = row["type"], row["applicant"], row["id"]
     try:
         from services.webhook import fire_feishu
 
         fire_feishu("approval_submitted", f"类型={atype} 申请人={applicant} id={aid}")
     except Exception:
         pass
-    return aid
+
+
+def create_approval(atype, applicant, target_type, target_id, reason='', project_id=''):
+    """创建审批单，返回 id。"""
+    row = build_approval(atype, applicant, target_type, target_id, reason, project_id)
+    rows = shared_documents.append(APPROVALS_FILE, row)
+    notify_submitted(row, rows)
+    return row["id"]
 
 
 def _own_rollback(row, username):

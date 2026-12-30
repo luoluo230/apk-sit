@@ -70,16 +70,17 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
                     raise AssertionError(messages)
                 if status["status"] != "success":
                     card = page.locator(f'[data-graph-node="{service_id}"]')
-                    label = card.locator(".node-queue")
-                    if label.count():
-                        values = card.evaluate("""el => {
-                            const chip = el.querySelector(".node-queue");
-                            const line = el.querySelector(".node-status-line");
-                            return [el.querySelector(".node-probe").innerText, chip.innerText,
-                                    line.classList.contains("status-ok"), chip.scrollWidth - chip.clientWidth];
-                        }""")
+                    # A heartbeat can redraw the queue between two browser calls.
+                    values = card.evaluate("""el => {
+                        const chip = el.querySelector(".node-queue");
+                        if (!chip) return null;
+                        const line = el.querySelector(".node-status-line");
+                        return [el.querySelector(".node-probe").innerText, chip.innerText,
+                                line.classList.contains("status-ok"), chip.scrollWidth - chip.clientWidth];
+                    }""")
+                    if values:
                         print("Probe and queue", action, values, flush=True)
-                        assert ("停止" if action == "stop" else "启动") in values[1]
+                        assert values[1] == "待审批" or ("停止" if action == "stop" else "启动") in values[1]
                         assert values[2] == (values[0] == "运行中") and values[3] <= 1
                     continue
                 assert not status["approval_ids"] and not status["execution_failed"]

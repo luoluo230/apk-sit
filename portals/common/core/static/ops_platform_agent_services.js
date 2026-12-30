@@ -12,9 +12,6 @@
     var serviceRows = ctx.serviceRows || function () { return []; };
     var serviceMatchesFocus = ctx.serviceMatchesFocus || function () { return false; };
     var getSelectedServiceIds = ctx.getSelectedServiceIds || function () { return new Set(); };
-    var getDetail = ctx.getDetail || function () { return null; };
-    var patchDetailServices = ctx.patchDetailServices || function () {};
-    var renderAll = ctx.renderAll || function () {};
 
   function tableMarkup(headers, rows, mode) {
     return "" +
@@ -29,18 +26,6 @@
   function serviceIsBusy(service) {
     const runState = String((service && service.run_state) || (service && service.status) || "").trim().toUpperCase();
     return runState === "STARTING" || runState === "STOPPING";
-  }
-
-  function patchServiceRow(serviceId, patch) {
-    var detail = getDetail();
-    if (!detail || !Array.isArray(detail.services) || !serviceId) return;
-    patchDetailServices(detail.services.map(function (row) {
-      if (String(row.service_id || "") !== String(serviceId)) return row;
-      const next = Object.assign({}, row, patch || {});
-      next.updated_at = new Date().toISOString();
-      return next;
-    }));
-    renderAll({ skipFocusScroll: true });
   }
 
   function serviceActionButtons(service) {
@@ -111,7 +96,6 @@
     return {
       tableMarkup: tableMarkup,
       serviceIsBusy: serviceIsBusy,
-      patchServiceRow: patchServiceRow,
       serviceActionButtons: serviceActionButtons,
       serviceTableRows: serviceTableRows,
       serviceToolbar: serviceToolbar,

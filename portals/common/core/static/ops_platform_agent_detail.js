@@ -106,7 +106,7 @@
       nodes.flash.textContent = "";
       return;
     }
-    nodes.flash.className = "agent-inline-note " + (tone === "error" ? "is-error" : "is-success");
+    nodes.flash.className = "agent-inline-note " + (tone === "error" ? "is-error" : tone === "warn" ? "is-warn" : "is-success");
     nodes.flash.textContent = message;
   }
 
@@ -181,17 +181,10 @@
         serviceRows: serviceRows,
         serviceMatchesFocus: serviceMatchesFocus,
         getSelectedServiceIds: function () { return state.selectedServiceIds; },
-        getDetail: function () { return state.detail; },
-        patchDetailServices: function (services) {
-          if (!state.detail) return;
-          state.detail.services = services;
-        },
-        renderAll: function (opts) { renderAll(opts); }
       })
     : null;
   function tableMarkup(headers, rows, mode) { return agentServices.tableMarkup(headers, rows, mode); }
   function serviceIsBusy(service) { return agentServices.serviceIsBusy(service); }
-  function patchServiceRow(serviceId, patch) { return agentServices.patchServiceRow(serviceId, patch); }
   function serviceActionButtons(service) { return agentServices.serviceActionButtons(service); }
   function serviceTableRows() { return agentServices.serviceTableRows(); }
   function serviceToolbar(title) { return agentServices.serviceToolbar(title); }
@@ -373,7 +366,6 @@
         primaryMemberAgentId: primaryMemberAgentId,
         serviceRows: serviceRows,
         selectedServices: selectedServices,
-        patchServiceRow: patchServiceRow,
         serviceIsBusy: serviceIsBusy,
         load: function () { return load.apply(null, arguments); },
         renderAll: function () { return renderAll.apply(null, arguments); },

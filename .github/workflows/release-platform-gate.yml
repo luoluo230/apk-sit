@@ -71,6 +71,8 @@ jobs:
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/manager" --manager
       - name: Check device switching, stale Agent edits and scoped device permissions
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/device" --device
+      - name: Check Agent restart and service approval before job leasing
+        run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/agent-approval" --agent-approval
       - name: Check scoped diagnostics, alert isolation and CSV
         run: python -X utf8 scripts/topology_browser_gate.py "$env:RUNNER_TEMP/portal-tests/diagnostics" --diagnostics
       - name: Check platform account pagination, permissions and scoped imports

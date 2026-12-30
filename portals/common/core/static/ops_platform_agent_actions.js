@@ -15,7 +15,6 @@
     var primaryMemberAgentId = ctx.primaryMemberAgentId;
     var serviceRows = ctx.serviceRows;
     var selectedServices = ctx.selectedServices;
-    var patchServiceRow = ctx.patchServiceRow;
     var serviceIsBusy = ctx.serviceIsBusy;
     function load() { return ctx.load.apply(null, arguments); }
     function renderAll() { return ctx.renderAll.apply(null, arguments); }
@@ -144,10 +143,12 @@
         agent_id: agentId,
         launch_visible_console: true,
       });
+      if (response?.error === "approval_required") return flash(response.message, "warn");
       if (!ensureOk(response, "Agent 重启失败")) {
         return;
       }
-      flash("Agent 重启任务已提交", "success");
+      if (!response.job_id) return flash("未确认 Agent 重启任务入队，请查看作业记录", "warn");
+      flash("Agent 重启任务已入队", "success");
       await load();
     });
   }
@@ -260,49 +261,13 @@
       actionLabel(action) + "服务器",
       "确认" + actionLabel(action) + "服务 " + (service.display_name || service.service_id || "") + " 吗？",
       async function () {
-        const sid = String(service.service_id || "");
-        const pendingState = action === "stop" ? "STOPPING" : "STARTING";
-        patchServiceRow(sid, {
-          status: pendingState,
-          run_state: pendingState,
-          last_action: action,
-          probe_status: "",
-        });
         const response = await runServiceAction(service, action);
-        if (!response) {
-          await load();
-          return;
-        }
-        const data = response.data && typeof response.data === "object" ? response.data : {};
-        const nested = data.state && typeof data.state === "object" ? data.state : {};
-        let st = String(
-          data.status || nested.status || data.run_state || nested.run_state || ""
-        ).toUpperCase();
-        const lastAction = String(data.last_action || action || "").toLowerCase();
-        if (!response.ok) {
-          st = "ERROR";
-          if (/已在运行|already_running/i.test(String(response.message || ""))) {
-            st = "RUNNING";
-          } else if (/启动正在进行中/i.test(String(response.message || ""))) {
-            st = "STARTING";
-          }
-        } else if (!st) {
-          st = action === "stop" ? "STOPPED" : "RUNNING";
-        }
-        const probePass = st === "RUNNING" || (response.ok && st === "STARTING");
-        patchServiceRow(sid, {
-          status: st,
-          run_state: st,
-          last_action: lastAction,
-          probe_status: probePass ? "PASS" : (st === "STOPPED" || st === "ERROR" ? "FAIL" : ""),
-        });
-        flash(
-          String(response.message || (actionLabel(action) + (response.ok ? "完成" : "失败"))),
-          response.ok ? "success" : "error"
-        );
-        if (action === "start" || action === "restart") {
-          await new Promise(function (resolve) { window.setTimeout(resolve, 800); });
-        }
+        if (!response) return;
+        if (response.error === "approval_required") return flash(response.message, "warn");
+        if (!ensureOk(response, "服务操作失败")) return;
+        const message = response.job_id ? actionLabel(action) + "任务已入队，等待 Agent 回报" :
+          (response.message || "操作请求已提交，正在读取服务状态");
+        flash(message, "success");
         await load({ include: "all", live: true });
       }
     );

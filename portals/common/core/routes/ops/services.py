@@ -354,6 +354,7 @@ def ops_platform_services_action():
         "action_type": action_type,
         "target": service_id,
         "ticket_id": ticket_id,
+        "topology_id": topology_id,
         "reason": "服务实例标准运维动作",
         "approver": operator,
         "run_mode": "agent",
@@ -363,6 +364,10 @@ def ops_platform_services_action():
     validation = ops_helpers._validate_ops_request(req, node)
     if not validation.get("ok"):
         return jsonify({"ok": False, "error": "validation_failed", "missing": validation.get("missing") or []}), 400
+    from services.ops.runtime_approval import authorize_agent_command
+    validation, held = authorize_agent_command(req, node, validation, "service-action")
+    if held:
+        return held
     result = ops_helpers._execute_validated(req, node, validation)
     if not result.get("ok"):
         return jsonify({
