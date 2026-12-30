@@ -67,8 +67,7 @@ def import_users_csv(file_storage: Any, min_password_len: int) -> Tuple[Dict[str
     if username_idx is None or password_idx is None:
         return {"error": "CSV 表头须包含用户名和密码（username、password）"}, 400
 
-    users = users_repo.list_users()
-    created = 0
+    candidates = {}
     skipped = 0
     for row in rows[1:]:
         if len(row) <= max(username_idx, password_idx):
@@ -80,10 +79,7 @@ def import_users_csv(file_storage: Any, min_password_len: int) -> Tuple[Dict[str
         if not username:
             skipped += 1
             continue
-        if username in ("admin",) or users.get(username, {}).get("role") == "super_admin":
-            skipped += 1
-            continue
-        if username in users:
+        if username == "admin" or username in candidates:
             skipped += 1
             continue
         if len(password) < int(min_password_len):
@@ -97,9 +93,10 @@ def import_users_csv(file_storage: Any, min_password_len: int) -> Tuple[Dict[str
         }
         if role == "user":
             payload["allowed_modules"] = ["*"]
-        users_repo.upsert_user(username, payload)
-        users[username] = payload
-        created += 1
+        candidates[username] = payload
+
+    created = users_repo.insert_users(candidates)
+    skipped += len(candidates) - created
 
     users_repo.audit("users_import", f"created={created} skipped={skipped}")
     return {"success": True, "created": created, "skipped": skipped}, 200

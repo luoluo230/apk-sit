@@ -404,6 +404,7 @@ def main(out):
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.set_default_timeout(5500)
+        page.set_default_navigation_timeout(30000)
         page.on("pageerror", lambda err: print("PAGE ERROR", str(err)[:160], flush=True))
         try:
             if "--notifications" in sys.argv:

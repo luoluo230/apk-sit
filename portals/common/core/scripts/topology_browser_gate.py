@@ -22,8 +22,8 @@ API = "/api/ops-platform/"
 
 def login(page, base, password, username="林遥"):
     page.goto(base + "/login", wait_until="domcontentloaded", timeout=45000)
-    page.locator('[name="username"]').fill(username)
-    page.locator('[name="password"]').fill(password)
+    page.locator('[name="username"]').fill(username, timeout=30000)
+    page.locator('[name="password"]').fill(password, timeout=30000)
     # A locator action otherwise inherits the shorter control timeout during the redirect.
     # Dashboard callers need the CSRF bootstrap installed before their first same-page POST.
     with page.expect_navigation(wait_until="domcontentloaded", timeout=45000) as destination:

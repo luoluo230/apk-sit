@@ -54,8 +54,6 @@ def create_user(data: Dict[str, Any], min_password_len: int) -> Tuple[Dict[str, 
         return attach_legacy_error(fail("用户名和密码不能为空", code="validation_error", legacy={"error": "用户名和密码不能为空"})), 400
     if len(password) < int(min_password_len):
         return attach_legacy_error(fail(f"密码至少 {min_password_len} 位", code="validation_error", legacy={"error": f"密码至少 {min_password_len} 位"})), 400
-    if users_repo.get_user(username):
-        return attach_legacy_error(fail("用户已存在", code="conflict", legacy={"error": "用户已存在"})), 409
     role = role if role in VALID_ROLES else "user"
     rec = {
         "password": hashlib.sha256(password.encode()).hexdigest(),
@@ -73,7 +71,8 @@ def create_user(data: Dict[str, Any], min_password_len: int) -> Tuple[Dict[str, 
             rec["allowed_scopes"] = scopes
         elif scopes is not None:
             rec["allowed_scopes"] = [s.strip() for s in str(scopes).split(",") if s.strip()]
-    users_repo.upsert_user(username, rec)
+    if not users_repo.insert_users({username: rec}):
+        return attach_legacy_error(fail("用户已存在", code="conflict", legacy={"error": "用户已存在"})), 409
     users_repo.audit("create_user", username)
     payload = ok({"id": username}, legacy={"success": True})
     return payload, 200

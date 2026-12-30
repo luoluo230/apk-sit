@@ -20,6 +20,27 @@ def get_user(username: str) -> Dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def insert_users(records: Dict[str, Dict[str, Any]]) -> int:
+    """Insert new accounts without replacing an existing account from another session."""
+    from data._store import USERS_FILE
+    from repositories.admin import shared_documents
+
+    if not records:
+        return 0
+    created = 0
+    with shared_documents.edit((USERS_FILE, dict)) as (users,):
+        if not users and _repo.data.get("admin"):
+            # A fresh file-backed portal has an initial administrator only in memory.
+            users["admin"] = dict(_repo.data["admin"])
+        for name, record in records.items():
+            if name in users:
+                continue
+            users[name] = dict(record)
+            created += 1
+    _repo.reload()
+    return created
+
+
 def upsert_user(username: str, record: Dict[str, Any]) -> None:
     if _repo.exists(username):
         _repo.update(username, record)

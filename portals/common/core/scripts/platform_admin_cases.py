@@ -280,3 +280,33 @@ def check_directory(page, base, out):
     assert removed.value.ok and not get_user(names[0])
     table.get_by_text("没有匹配", exact=False).wait_for()
     print("Offline write rejected, disable, enable, cancel, delete and readback PASS", flush=True)
+    check_concurrent_account_creation(page)
+
+
+def check_concurrent_account_creation(page):
+    from repositories.admin.users_repo import list_users, verify_password
+
+    name = "same-name-qa"
+    passwords = [secrets.token_urlsafe() for _ in range(2)]
+    result = page.evaluate("""async ([username, first, second]) => {
+      const csv = new FormData();
+      const text = ["username,password,role", username+","+second+",user",
+                    username+","+second+",admin", "other-qa,"+second+",user"].join(String.fromCharCode(10));
+      csv.append("file", new Blob([text], {type:"text/csv"}), "accounts.csv");
+      const [single, batch] = await Promise.all([
+        fetch("/admin/users/create", {method:"POST", headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({username,password:first,role:"admin"})}),
+        fetch("/admin/users/import", {method:"POST", body:csv})
+      ]);
+      const data = await batch.json();
+      return [single.status, batch.status, data.created, data.skipped];
+    }""", [name, *passwords])
+    assert result in ([200, 200, 1, 2], [409, 200, 2, 1]), result
+    winner = int(result[0] == 409)
+    rows = list_users()
+    assert rows[name]["role"] == ("user" if winner else "admin")
+    assert rows["other-qa"]["role"] == "user"
+    assert verify_password(name, passwords[winner]) and not verify_password(name, passwords[1-winner])
+    post(page, "/admin/users/create", {"username": name, "password": passwords[1-winner]}, 409)
+    assert verify_password(name, passwords[winner])
+    print("Concurrent account and CSV, one winner, counts and unchanged role/password PASS", result, flush=True)
