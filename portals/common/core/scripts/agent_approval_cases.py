@@ -63,19 +63,18 @@ def check_commands(page, base):
     page.goto(path + "agents?env_key=development", wait_until="domcontentloaded", timeout=30000)
     selector = page.locator(f'[data-select-row="{aid}"]').first
     selector.click(timeout=15000)
-    dialogs = []
-
-    def confirm(dialog):
-        dialogs.append(dialog.message)
-        dialog.accept() if len(dialogs) > 1 else dialog.dismiss()
-
-    page.on("dialog", confirm)
     button = page.locator("#btnBatchRestart")
+    dialog = page.locator(".p7-confirm")
     button.click()
-    assert not _load_agent_jobs() and "Agent 进程" in dialogs[0]
+    expect(dialog).to_contain_text("Agent 进程")
+    expect(dialog).to_contain_text(aid)
+    dialog.get_by_role("button", name="取消").click()
+    expect(dialog).to_have_count(0)
+    assert not _load_agent_jobs()
+    button.click()
     with page.expect_response(api + restart) as blocked:
-        button.click()
-    assert blocked.value.status == 412 and len(dialogs) == 2
+        dialog.get_by_role("button", name="重启").click()
+    assert blocked.value.status == 412
     expect(page.locator("#agentControlToast.is-warn")).to_contain_text(pending)
     assert not _load_agent_jobs()
     assert approve_or_reject(pending, "command-review", "approve")[0]

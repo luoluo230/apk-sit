@@ -409,3 +409,5 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 | 12 | 两个首次请求可能各建一张审批单 | agentApproval2，并发创建同单，审核后仅消费一次 |
 
 审批记录检查和创建在同一文档事务中完成，通知只在新建提交后触发。approval135 覆盖审批、发布及拓扑等 24 个测试。suite134 有 1 个客户端同步子测在 PowerShell 启动时超时，sync135 独立复测 5 项及 5 个子测通过。真实进程联调另记，不能用隔离作业领取代替进程已重启。
+
+- 复验 agentApproval3 使用平台 PortalUI.confirmAction 列出 Agent ID，取消无任务、确认仅申请，审批通过后领取、服务入队前后均通过。rate10 本机两个独立审批会话已核对启动与停止均先拦截，Gateway PID 20484 → 32316 → 无进程，重启后 WebSocket 握手与任务回读一致。停止审批期间采样曾显示已停止，保留检查该时点探针与进程是否同步。04C.2 整体仍 PARTIAL。

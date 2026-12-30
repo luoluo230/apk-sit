@@ -644,7 +644,13 @@
       toast("请先选择有效的 Agent", "error");
       return;
     }
-    if (!window.confirm("确认仅重启所选的 " + rows.length + " 个 Agent 进程，并在远端拉起控制台窗口吗？")) return;
+    const confirmed = await window.PortalUI.confirmAction({
+      title: "重启 Agent",
+      message: "确认仅重启所选的 " + rows.length + " 个 Agent 进程，并在远端拉起控制台窗口吗？",
+      details: { "目标 Agent": rows.map(row => row.agentId).join("、") },
+      action: "重启",
+    });
+    if (!confirmed || restarting) return;
     restarting = true;
     updateMeta();
     const held = [];
