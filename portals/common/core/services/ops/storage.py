@@ -6,6 +6,7 @@ Uses JSON config by default, SQLite when OPS_USE_SQLITE is enabled.
 from __future__ import annotations
 
 import json
+from threading import Lock
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -96,6 +97,20 @@ def save_agent_changes(changes):
         current = _load_agent_registry_v2()
         current.update(changes)
         _save_agent_registry_v2(current)
+
+
+_agent_create_lock = Lock()
+
+
+def create_agent_once(aid, agent):
+    if _use_sqlite():
+        return _sqlite_save_agent_registry_v2({aid: agent}, create_only=True) == 1
+    with _agent_create_lock:
+        registry = _load_agent_registry_v2()
+        if aid in registry:
+            return False
+        _save_agent_registry_v2({**registry, aid: agent})
+        return True
 
 
 def update_device_agent(record, fields):
@@ -313,7 +328,7 @@ def _sqlite_load_agent_registry_v2() -> Dict[str, Any]:
     return result
 
 
-def _sqlite_save_agent_registry_v2(data: Dict[str, Any]) -> None:
+def _sqlite_save_agent_registry_v2(data: Dict[str, Any], *, create_only=False) -> int:
     from models.db import init_db, get_cursor
     init_db()
     now = _now_iso()
@@ -322,6 +337,7 @@ def _sqlite_save_agent_registry_v2(data: Dict[str, Any]) -> None:
         "host_ip", "port", "status", "capabilities", "desc", "region",
         "last_heartbeat", "probe_status", "probe_ts",
     }
+    changed = 0
     with get_cursor() as cur:
         for aid, a in (data if isinstance(data, dict) else {}).items():
             if not isinstance(a, dict):
@@ -332,14 +348,14 @@ def _sqlite_save_agent_registry_v2(data: Dict[str, Any]) -> None:
                    host_ip, port, status, capabilities, "desc", region,
                    last_heartbeat, probe_status, probe_ts, meta, created_at, updated_at)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                   ON CONFLICT(agent_id) DO UPDATE SET
+                   ON CONFLICT(agent_id) """ + ("DO NOTHING" if create_only else """DO UPDATE SET
                      project_id=excluded.project_id, device_id=excluded.device_id,
                      display_name=excluded.display_name, host_ip=excluded.host_ip,
                      port=excluded.port, status=excluded.status,
                      capabilities=excluded.capabilities, "desc"=excluded."desc",
                      region=excluded.region, last_heartbeat=excluded.last_heartbeat,
                      probe_status=excluded.probe_status, probe_ts=excluded.probe_ts,
-                     meta=excluded.meta, updated_at=excluded.updated_at""",
+                     meta=excluded.meta, updated_at=excluded.updated_at"""),
                 (
                     str(aid),
                     str(a.get("project_id", "")),
@@ -359,6 +375,8 @@ def _sqlite_save_agent_registry_v2(data: Dict[str, Any]) -> None:
                     now,
                 ),
             )
+            changed += cur.rowcount
+    return changed
 
 
 def _agent_job_action_type(job: Dict[str, Any]) -> str:

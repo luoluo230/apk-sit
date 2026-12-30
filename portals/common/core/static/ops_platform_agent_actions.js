@@ -28,7 +28,7 @@
     nodes.editDeviceId.value = String(agent.device_id || "");
     nodes.editHostIp.value = String(agent.host_ip || agent.host_name || "");
     nodes.editDisplayName.value = String(agent.display_name || agent.device_id || "");
-    nodes.editPort.value = String(agent.remote_game_server_port || agent.port || "");
+    nodes.editPort.value = String(agent.port || "");
     nodes.editRunState.value = String(agent.status || "等待心跳");
     nodes.editDesc.value = String(agent.desc || "");
   }
@@ -92,10 +92,17 @@
       host_ip: String(nodes.editHostIp.value || "").trim(),
       display_name: String(nodes.editDisplayName.value || "").trim(),
       port: Number(nodes.editPort.value || 0),
-      remote_game_server_port: Number(nodes.editPort.value || 0),
       desc: String(nodes.editDesc.value || "").trim(),
     };
-    const response = await window.OpsApi.upsertAgent(payload);
+    const save = document.getElementById("detailSaveEdit");
+    if (save.disabled || !nodes.editPort.reportValidity()) return;
+    save.disabled = true;
+    let response;
+    try {
+      response = await window.OpsApi.upsertAgent(payload);
+    } finally {
+      save.disabled = false;
+    }
     if (!ensureOk(response, "保存 Agent 失败")) return;
     closeAgentEdit();
     flash("Agent 信息已保存", "success");

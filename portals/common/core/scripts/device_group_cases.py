@@ -115,3 +115,70 @@ def check_device_groups(page, tabs, base, out):
     expect(group).to_contain_text("row-b")
     assert not other.count()
     print("Reader/outside denied, editor saved, stale data and moved device both 409 PASS", flush=True)
+    check_new_agent(page, editor, base, api, scope, current)
+
+
+def check_new_agent(page, editor, base, api, scope, current):
+    from concurrent.futures import ThreadPoolExecutor
+    import requests
+
+    url = base + "/admin/projects/canvasqa/agents?env_key=development"
+    assert page.goto(url).ok
+    page.click("#btnCreateAgent")
+    page.fill("#editAgentId", "row-b")
+    page.fill("#editDisplayName", "不应覆盖")
+    page.fill("#editDeviceId", "dev-other")
+    page.fill("#editPort", "41365")
+    save = page.locator("#btnSaveAgentEdit")
+    with page.expect_response(api + "upsert") as result:
+        save.click()
+    found = current("row-b")
+    print("Duplicate creation", result.value.status, found["device_id"], flush=True)
+    assert result.value.status == 409 and found["device_id"] == "dev-b"
+    assert found["desc"] == "另一会话修改"
+    assert save.is_visible() and page.input_value("#editDisplayName") == "不应覆盖"
+    page.fill("#editAgentId", "row-fresh")
+    posts = []
+    page.on("request", lambda req: posts.append(req.post_data_json) if req.url == api + "upsert" else None)
+    with page.expect_response(api + "upsert") as created:
+        save.evaluate("el => {el.click();el.click()}")
+    assert created.value.ok and current("row-fresh")["device_id"] == "dev-other"
+    assert len(posts) == 1
+    sessions = [{x["name"]: x["value"] for x in tab.context.cookies(base)} for tab in (page, editor)]
+
+    def attempt(index):
+        body = dict(scope, agent_id="row-race", create_only=True, device_id=f"racer-{index}", port=41366)
+        return requests.post(api + "upsert", json=body, cookies=sessions[index], timeout=10).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(attempt, (0, 1)))
+    assert sorted(statuses) == [200, 409], statuses
+    assert current("row-race")["device_id"] == "racer-" + str(statuses.index(200))
+    print("Duplicate rejected, single retry and concurrent creation PASS", statuses, flush=True)
+
+    assert page.request.post(api + "upsert", data=dict(scope, agent_id="row-fresh",
+                                                       remote_game_server_port=51021)).ok
+    page.reload()
+    page.locator(".agent-card").filter(has_text="dev-other").locator("[data-edit-row]").click()
+    assert page.input_value("#editPort") == "41365"
+    page.fill("#editPort", "41367")
+    with page.expect_response(api + "upsert") as updated:
+        save.click()
+    assert updated.value.ok
+    row = current("row-fresh")
+    assert row["port"] == 41367 and row["remote_game_server_port"] == 51021
+    page.goto(base + "/admin/projects/canvasqa/agent-detail?env_key=development&agent_id=row-fresh")
+    page.locator("#detailMetaLine").get_by_text("开发环境", exact=False).wait_for()
+    page.click("#detailEditBtn")
+    assert page.input_value("#detailEditPort") == "41367"
+    page.fill("#detailEditPort", "65536")
+    posts.clear()
+    page.click("#detailSaveEdit")
+    assert not posts and not page.locator("#detailEditPort").evaluate("el => el.validity.valid")
+    page.fill("#detailEditPort", "41368")
+    with page.expect_response(api + "upsert") as updated:
+        page.locator("#detailSaveEdit").evaluate("el => {el.click();el.click()}")
+    assert updated.value.ok and len(posts) == 1
+    row = current("row-fresh")
+    assert row["port"] == 41368 and row["remote_game_server_port"] == 51021
+    print("Control and detail save Agent ports only, game port 51021 retained PASS", flush=True)

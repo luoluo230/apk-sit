@@ -9,13 +9,17 @@ from datetime import datetime, timezone
 
 from flask import jsonify, request
 from services.authz import admin_required
-from services.ops.storage import delete_agent_snapshots, save_agent_changes, update_device_agent
+from services.ops.storage import create_agent_once, delete_agent_snapshots, save_agent_changes, update_device_agent
 from services.ops.agent_scope import binding_keys, owned_by
 from routes.ops import bp, deps as ops_helpers
 
 
 def _wrong_agent():
     return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 与当前项目或环境不匹配，请重新选择"), 409
+
+
+def _duplicate_agent():
+    return jsonify(ok=False, error="agent_id_in_use", message="Agent ID 已存在，请更换编号或编辑原记录"), 409
 
 
 def _save_device_fields(record, payload, ports):
@@ -52,6 +56,9 @@ def ops_platform_agents_upsert():
     hit = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else {}
     if hit and not owned_by(hit, payload):
         return _wrong_agent()
+    create_only = payload.get("create_only") is True
+    if create_only and hit:
+        return _duplicate_agent()
     ports = {}
     for key in ("port", "remote_game_server_port"):
         if key not in payload:
@@ -67,7 +74,7 @@ def ops_platform_agents_upsert():
         return _save_device_fields(hit, payload, ports)
     create_if_missing = bool(payload.get("create_if_missing"))
     if not hit:
-        if not create_if_missing:
+        if not create_only and not create_if_missing:
             return jsonify({"ok": False, "error": "agent_not_found"}), 404
         now = ops_helpers._now_iso()
         hit = {
@@ -111,7 +118,11 @@ def ops_platform_agents_upsert():
             hit[k] = str(payload.get(k) or "")
     hit["updated_at"] = ops_helpers._now_iso()
     reg[agent_id] = ops_helpers._normalize_agent_descriptor_v2(hit)
-    save_agent_changes({agent_id: reg[agent_id]})
+    if create_only:
+        if not create_agent_once(agent_id, reg[agent_id]):
+            return _duplicate_agent()
+    else:
+        save_agent_changes({agent_id: reg[agent_id]})
     log_audit("ops_platform_agents_upsert", f"agent_id={agent_id}")
     return jsonify({"ok": True, "agent": reg[agent_id]})
 

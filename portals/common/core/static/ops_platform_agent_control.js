@@ -541,7 +541,7 @@
     nodes.editDeviceId.value = String(agent.device_id || "");
     nodes.editHostIp.value = String(agent.host_ip || agent.host_name || "");
     nodes.editDisplayName.value = String(agent.display_name || row && row.title || "");
-    nodes.editPort.value = String(agent.remote_game_server_port || agent.port || "");
+    nodes.editPort.value = String(agent.port || "");
     nodes.editRunState.value = String(agent.status || "等待心跳");
     nodes.editDesc.value = String(agent.desc || "");
   }
@@ -575,15 +575,22 @@
       host_ip: String(nodes.editHostIp.value || "").trim(),
       display_name: String(nodes.editDisplayName.value || "").trim(),
       port: Number(nodes.editPort.value || 0),
-      remote_game_server_port: Number(nodes.editPort.value || 0),
       desc: String(nodes.editDesc.value || "").trim(),
-      create_if_missing: state.createMode,
+      create_only: state.createMode,
     };
     if (!payload.agent_id) {
       toast("请填写 Agent ID", "error");
       return;
     }
-    const response = await window.OpsApi.upsertAgent(payload);
+    const save = document.getElementById("btnSaveAgentEdit");
+    if (save.disabled || !nodes.editPort.reportValidity()) return;
+    save.disabled = true;
+    let response;
+    try {
+      response = await window.OpsApi.upsertAgent(payload);
+    } finally {
+      save.disabled = false;
+    }
     if (!ensureOk(response, "保存 Agent 失败")) return;
     closeEdit();
     toast(state.createMode ? "Agent 已创建" : "Agent 信息已保存", "success");
@@ -795,8 +802,7 @@
           host_ip: String(nodes.editHostIp.value || ""),
           host_name: String(nodes.editHostIp.value || ""),
           port: Number(nodes.editPort.value || 0),
-          remote_game_server_port: Number(nodes.editPort.value || 0),
-        },
+            },
       };
       probeAgentRow(pseudoRow);
     };
