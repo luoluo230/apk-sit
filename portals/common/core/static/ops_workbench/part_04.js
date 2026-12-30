@@ -90,7 +90,9 @@
       const status = String(item.status || "").toUpperCase();
       const action = stopping ? "停止" : "启动";
       const failed = ["FAILED", "TIMEOUT", "CANCELED"].includes(status);
-      if (failed) {
+      if (status === "FAILED" && item.approval_id && !item.job_id) {
+        tasks.set(id, {label: "待审批", tone: "pending"});
+      } else if (failed) {
         const suffix = {FAILED: "失败", TIMEOUT: "超时", CANCELED: "取消"}[status];
         tasks.set(id, {label: action + suffix, tone: "error"});
         statusByNode[id] = status;

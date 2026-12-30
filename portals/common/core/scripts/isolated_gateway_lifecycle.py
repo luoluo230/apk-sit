@@ -1,5 +1,4 @@
 """Verify the canvas controls using a real portal-owned gateway and loopback dependencies."""
-import re
 import time
 import json
 from pathlib import Path
@@ -52,10 +51,21 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
                 print(action, round(when - observed[0][0], 2), status["status"], status["done"], flush=True)
                 if status["status"] == "failed":
                     messages = [row["message"][:180] for row in status["logs"][-5:]]
-                    pending = re.search(r"审批单 ([0-9a-f]+)", " ".join(messages))
-                    if agent and not approved and pending:
+                    if agent and not approved and status["approval_ids"]:
                         from online_agent_gate import approve
-                        approve(page, base, pending[1], action)
+                        pending, = status["approval_ids"]
+                        item, = status["items"]
+                        assert item["approval_id"] == pending and not item.get("job_id")
+                        assert status["execution_failed"] == 0 and status["failed"] == 1
+                        assert not any(row["level"] == "error" for row in status["logs"]), messages
+                        notice = page.locator("#runtimeApprovalNotice").filter(has_text=pending)
+                        notice.wait_for(timeout=8000)
+                        assert "审批通过后请重新" in notice.inner_text()
+                        assert page.locator("#runtimeFailedCount").text_content() == "0"
+                        assert page.locator("#runtimeWarnCount").text_content() == "1"
+                        page.locator(".node-queue").filter(has_text="待审批").first.wait_for(timeout=5000)
+                        print("Approval held before dispatch, UI warning without failure", action, flush=True)
+                        approve(page, base, pending, action)
                         return toggle(action, approved=True)
                     raise AssertionError(messages)
                 if status["status"] != "success":
@@ -72,6 +82,8 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
                         assert ("停止" if action == "stop" else "启动") in values[1]
                         assert values[2] == (values[0] == "运行中") and values[3] <= 1
                     continue
+                assert not status["approval_ids"] and not status["execution_failed"]
+                page.locator("#runtimeApprovalNotice").wait_for(state="hidden", timeout=5000)
                 assert status["done"] == status["success"] == status["total"] == 1
                 assert status["items"][0]["node_id"] == service_id
                 active = page.request.get(endpoint + "active", params=scope).json()

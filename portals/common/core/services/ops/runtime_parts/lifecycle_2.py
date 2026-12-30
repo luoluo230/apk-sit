@@ -192,7 +192,7 @@ def _runtime_orchestrate_start_worker(
         bound_agent_id = str((bindings or {}).get(nid) or CANONICAL_LOCAL_AGENT_ID).strip()
         ok = False
         detail = ""
-        job_id = ""
+        job_id = approval_id = ""
 
         if _is_external_daemon_node(node):
             result = _ops_platform_daemon_action(node, "start", reason, ticket_id, actor)
@@ -209,7 +209,7 @@ def _runtime_orchestrate_start_worker(
                 detail = wait_msg if wait_ok else (detail + "; " + wait_msg)
         elif not _is_local_runtime_agent(bound_agent_id):
             _runtime_orchestrator_log(run_id, "cluster", "info", f"Step {seq}/{total}: 远端 Agent 启动 {nid}")
-            ok, detail, job_id = _orchestrate_remote_node_action(
+            ok, detail, job_id, approval_id = _orchestrate_remote_node_action(
                 pid, env, tid, topo_node, service_bindings, bindings, "start", actor, reason, ticket_id
             )
             if ok:
@@ -247,8 +247,11 @@ def _runtime_orchestrate_start_worker(
             _runtime_orchestrator_log(run_id, nid, "info", f"Step {seq}/{total}: 节点 {nid} 启动成功 — {detail}")
             _refresh_runtime_service_probes_from_topology(pid, env, tid, topo_nodes, service_bindings, bindings)
         else:
-            _runtime_orchestrator_set_item(items, nid, "FAILED", step=seq, step_total=total, detail=detail)
-            _runtime_orchestrator_log(run_id, nid, "error", f"Step {seq}/{total}: 节点 {nid} 启动失败 — {detail}")
+            _runtime_orchestrator_set_item(items, nid, "FAILED", step=seq, step_total=total,
+                                           detail=detail, job_id=job_id, approval_id=approval_id)
+            level = "warn" if approval_id else "error"
+            message = detail if approval_id else f"启动失败 — {detail}"
+            _runtime_orchestrator_log(run_id, nid, level, f"Step {seq}/{total}: 节点 {nid} {message}")
             fail += 1
             for rest in ordered_ids[seq:]:
                 if str(rest) != nid:
@@ -261,14 +264,15 @@ def _runtime_orchestrate_start_worker(
     probe_stat = _refresh_runtime_service_probes_from_topology(pid, env, tid, topo_nodes, service_bindings, bindings)
     gateway_live = bool(probe_stat.get("gateway_live"))
     _consolidate_runtime_agents_to_canonical(pid)
+    pending = sum(1 for item in items if item.get("approval_id"))
     final_status = "success" if fail == 0 and items and all(
         item.get("status") == "SUCCESS" for item in items
     ) else "failed"
     _runtime_orchestrator_log(
         run_id,
         "cluster",
-        "info" if fail == 0 else "error",
-        f"启动编排结束: status={final_status}, gateway_live={gateway_live}, live={probe_stat.get('live_count')}/{probe_stat.get('total')}, failed={fail}",
+        "error" if fail > pending else ("warn" if pending else "info"),
+        f"启动编排结束: 待审批={pending}, gateway_live={gateway_live}, live={probe_stat.get('live_count')}/{probe_stat.get('total')}, failed={fail - pending}",
     )
     _runtime_run_patch(run_id, items=items, status=final_status)
 

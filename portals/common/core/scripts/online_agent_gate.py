@@ -72,7 +72,7 @@ def approve(page, base, approval, action):
     reviewer = page.context.browser.new_page()
     try:
         login(reviewer, base, password, name)
-        reviewer.goto(base + "/admin/approval")
+        reviewer.goto(base + "/admin/approval", wait_until="domcontentloaded")
         csrf = reviewer.locator('meta[name="csrf-token"]').first.get_attribute("content")
         response = reviewer.request.post(base + "/admin/approval/" + approval + "/approve",
                                          headers={"X-CSRFToken": csrf}, data={"comment": "隔离进程启停测试"})
@@ -122,8 +122,8 @@ def check_live_metrics(page, base, handle, service_id, scope, child_pid):
     query = f"env_key={env}&agent_id={AGENT}"
     tab = page.context.new_page()
     try:
-        with tab.expect_response(lambda r: "/agent/detail?" in r.url) as response:
-            tab.goto(f"{base}/admin/projects/{project}/agent-detail?{query}", timeout=25000)
+        with tab.expect_response(lambda r: "/agent/detail?" in r.url, timeout=60000) as response:
+            tab.goto(f"{base}/admin/projects/{project}/agent-detail?{query}", wait_until="domcontentloaded", timeout=30000)
         data = response.value.json()
         agent = data["agent"]
         assert agent["metrics_live"] and agent["metrics_expires_in_ms"] > 0

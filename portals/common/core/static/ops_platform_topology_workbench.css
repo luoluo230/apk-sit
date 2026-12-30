@@ -3192,6 +3192,17 @@
   font-weight: 500;
 }
 
+.ops-topology-app #runtimeApprovalNotice {
+  margin-top: 8px;
+  padding: 8px;
+  color: #874d00;
+  background: #fffbe6;
+  border: 1px solid #ffe58f;
+  border-radius: 6px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .ops-topology-app .topology-runtime-progress {
   margin-bottom: 12px;
 }

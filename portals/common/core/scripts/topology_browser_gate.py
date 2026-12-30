@@ -25,7 +25,8 @@ def login(page, base, password, username="林遥"):
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
     # A locator action otherwise inherits the shorter control timeout during the redirect.
-    with page.expect_navigation(wait_until="domcontentloaded", timeout=20000) as destination:
+    # The test navigates straight to its target after checking the authenticated redirect.
+    with page.expect_navigation(wait_until="commit", timeout=20000) as destination:
         with page.expect_response(lambda r: r.url == base + "/login" and r.request.method == "POST",
                                   timeout=20000) as submitted:
             page.locator('[name="password"]').press("Enter", timeout=20000)
@@ -292,11 +293,11 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-edges-v29")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-approval-v30")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-edges-v29'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-approval-v30'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeLabelSvg .edge-remove").count() == 0

@@ -53,7 +53,7 @@ def _runtime_orchestrate_stop_worker(
         probe_port = _resolve_topology_probe_port(topo_node, contract, None, None)
         probe_host = _resolve_orchestration_probe_host(pid, tid, topo_node, bindings)
         service_id = str((service_bindings or {}).get(nid) or nid).strip()
-        job_id = ""
+        job_id = approval_id = ""
         bound_agent_id = str((bindings or {}).get(nid) or CANONICAL_LOCAL_AGENT_ID).strip()
         ok = False
         detail = ""
@@ -70,7 +70,7 @@ def _runtime_orchestrate_stop_worker(
                 st = "STOPPED" if ok else "FAILED"
                 _update_canonical_service_runtime(service_id, project_id=pid, status=st, run_state=st, probe_status="FAIL")
         elif not _is_local_runtime_agent(bound_agent_id):
-            ok, detail, job_id = _orchestrate_remote_node_action(
+            ok, detail, job_id, approval_id = _orchestrate_remote_node_action(
                 pid, env, tid, topo_node, service_bindings, bindings, "stop", actor, reason, ticket_id
             )
             if ok and probe_port > 0:
@@ -92,8 +92,11 @@ def _runtime_orchestrate_stop_worker(
             _runtime_orchestrator_set_item(items, nid, "SUCCESS", step=seq, step_total=total, job_id=job_id)
             _runtime_orchestrator_log(run_id, nid, "info", f"Step {seq}/{total}: 节点 {nid} 已停止 — {detail}")
         else:
-            _runtime_orchestrator_set_item(items, nid, "FAILED", step=seq, step_total=total, detail=detail, job_id=job_id)
-            _runtime_orchestrator_log(run_id, nid, "error", f"Step {seq}/{total}: 节点 {nid} 停止失败 — {detail}")
+            _runtime_orchestrator_set_item(items, nid, "FAILED", step=seq, step_total=total,
+                                           detail=detail, job_id=job_id, approval_id=approval_id)
+            level = "warn" if approval_id else "error"
+            message = detail if approval_id else f"停止失败 — {detail}"
+            _runtime_orchestrator_log(run_id, nid, level, f"Step {seq}/{total}: 节点 {nid} {message}")
             fail += 1
 
         _runtime_run_patch(run_id, items=items)
@@ -101,12 +104,13 @@ def _runtime_orchestrate_stop_worker(
 
     _invalidate_runtime_probe_state()
     _refresh_runtime_service_probes_from_topology(pid, env, tid, topo_nodes, service_bindings, bindings)
+    pending = sum(1 for item in items if item.get("approval_id"))
     final_status = "success" if fail == 0 else "failed"
     _runtime_orchestrator_log(
         run_id,
         "cluster",
-        "info" if fail == 0 else "warn",
-        f"停止编排结束: status={final_status}, failed={fail}",
+        "error" if fail > pending else ("warn" if pending else "info"),
+        f"停止编排结束: 待审批={pending}, failed={fail - pending}",
     )
     _runtime_run_patch(run_id, items=items, status=final_status)
 

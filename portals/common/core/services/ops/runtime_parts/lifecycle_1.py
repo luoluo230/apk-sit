@@ -324,7 +324,7 @@ def _orchestrate_remote_node_action(
     actor: str,
     reason: str,
     ticket_id: str,
-) -> Tuple[bool, str, str]:
+) -> Tuple[bool, str, str, str]:
     act = str(action or "start").strip().lower()
     nid = str(topo_node.get("id") or "").strip()
     node = _build_runtime_node_from_topology_node(project_id, env_key, topo_node, topology_id)
@@ -352,17 +352,17 @@ def _orchestrate_remote_node_action(
     req["topology_id"] = topology_id
     validation = authorize_run(req, node, actor, _validate_ops_request(req, node))
     if not validation.get("ok"):
-        return False, "validation_failed: " + str(validation.get("missing") or ""), ""
+        return False, "validation_failed: " + str(validation.get("missing") or ""), "", ""
     if validation.get("require_approval") and not validation.get("approved"):
-        return False, f"需审批，未派发。审批单 {validation['approval_id']}", ""
+        return False, f"需审批，未派发。审批单 {validation['approval_id']}", "", validation["approval_id"]
     result = _execute_validated(req, node, validation)
     if not result.get("ok"):
-        return False, str(result.get("message") or result.get("error") or "remote action failed"), ""
+        return False, str(result.get("message") or result.get("error") or "remote action failed"), "", ""
     data = result.get("data") if isinstance(result.get("data"), dict) else {}
     job_id = str(data.get("job_id") or "")
     if job_id:
         ok, job = _wait_agent_job_terminal(job_id, timeout_sec=180.0 if act == "start" else 90.0)
         job_result = job.get("result") if isinstance(job.get("result"), dict) else {}
         msg = str(job_result.get("message") or job.get("status") or result.get("message") or "")
-        return ok, msg, job_id
-    return True, str(result.get("message") or "ok"), job_id
+        return ok, msg, job_id, ""
+    return True, str(result.get("message") or "ok"), job_id, ""

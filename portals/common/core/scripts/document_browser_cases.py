@@ -37,6 +37,7 @@ def check_documents(page, peer, base, out, username):
     pid = "docqa"
     upsert_project(pid, {"created_by": "林遥", "name": "文档项目", "viewers": [username]})
     peer.set_default_timeout(5000)
+    peer.set_default_navigation_timeout(30000)
     path = "/admin/projects/docqa/docs?env_key=development"
     assert page.goto(base + path).ok
     check_contract(page, base)
@@ -186,7 +187,7 @@ def check_documents(page, peer, base, out, username):
     peer.locator("#docError").wait_for()
     peer.screenshot(path=out / "docs-revoked.png")
     assert peer.request.get(doc + "/edit").status == 403
-    peer.goto(base + "/docs?q=QA-public-001")
+    peer.goto(base + "/docs?q=QA-public-001", wait_until="domcontentloaded")
     assert peer.locator(".insight-metrics strong").all_text_contents() == ["0"] * 4
     print("Document favorite retry, reload, account isolation and removal PASS", flush=True)
     page.goto(doc)

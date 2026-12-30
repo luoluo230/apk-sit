@@ -39,13 +39,27 @@ def check_queue(page, base, out):
                        updated_at=_now_iso(), items=[dict(node_id=nid, status=value, seq=1)])
             _upsert_runtime_run(run)
 
+        mixed = [
+            dict(node_id="held", status="FAILED", approval_id="approval-before-dispatch"),
+            dict(node_id="after", status="FAILED", approval_id="used", job_id="sent"),
+            dict(node_id="timeout", status="TIMEOUT"),
+            dict(node_id="skip", status="SKIPPED"),
+        ]
+        _upsert_runtime_run(dict(run, run_id="mixed-failure", status="failed", items=mixed))
+        check = page.request.get(base + API + "runtime/flow-status", params=dict(scope, run_id="mixed-failure"))
+        assert check.ok
+        counts = check.json()
+        assert counts["approval_ids"] == ["approval-before-dispatch"]
+        assert counts["execution_failed"] == 2 and counts["failed"] == 3 and counts["warn"] == 1
+        print("Pre-dispatch approval, sent failure, timeout and skipped counted separately PASS", flush=True)
+
         set_status("PENDING")
         storage_key = "ops_topology_runtime_v1:" + urlencode(scope)
         page.evaluate("([key,runId]) => localStorage.setItem(key, JSON.stringify({runId, requestedOp:'stop'}))",
                       [storage_key, run_id])
         canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?" + urlencode(scope)
         with page.expect_response(lambda r: "/runtime/flow-status?" in r.url, timeout=9000) as first:
-            page.goto(canvas)
+            page.goto(canvas, wait_until="domcontentloaded", timeout=20000)
         assert first.value.ok, first.value.status
         card = page.locator(f'[data-graph-node="{nid}"]')
         for value, label, tone in (("PENDING", "待停止", "pending"), ("RUNNING", "停止中", "busy"),

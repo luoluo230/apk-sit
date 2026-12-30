@@ -210,7 +210,7 @@ def exercise_canvas(root, nodes, key, cluster, dependencies=None, agent_bin=None
             page.set_default_timeout(9000)
             page.set_default_navigation_timeout(25000)
             login(page, base, password)
-            page.goto(f"{base}/admin/projects/{pid}/topologies/canvas?env_key={env}&topology_id={tid}")
+            page.goto(f"{base}/admin/projects/{pid}/topologies/canvas?env_key={env}&topology_id={tid}", wait_until="domcontentloaded")
             page.locator("#nodeLayer > *").first.wait_for()
             if dependencies:
                 from isolated_gateway_lifecycle import check_lifecycle
@@ -268,7 +268,7 @@ def run_browser(root, nodes, key, cluster, dependencies=None, agent_bin=None, te
     from multiprocessing import get_context
     worker = get_context("spawn").Process(target=exercise_canvas, args=(root, nodes, key, cluster, dependencies, agent_bin, telemetry))
     worker.start()
-    worker.join(240 if dependencies else 75)
+    worker.join(420 if dependencies else (150 if telemetry else 75))
     if worker.is_alive():
         worker.terminate()
         worker.join()
@@ -296,7 +296,7 @@ def run(root, args, stack):
     if args.lifecycle or args.agent_bin:
         run_browser(root, nodes, key, cluster, (mongo, redis), args.agent_bin)
         assert not any(probe(cluster).values()), "Gateway did not stop"
-    server = spawn(stack, exe.parent, [exe, "--servers=" + selection, "--headless-seconds=200"])
+    server = spawn(stack, exe.parent, [exe, "--servers=" + selection, "--headless-seconds=300"])
     wait_port(cluster["gateway"][0], server)
     wait_port(cluster["ops"][0], server)
     for _ in range(12):

@@ -280,6 +280,7 @@ def ops_platform_runtime_flow_status():
     changed_logs: List[Dict[str, Any]] = []
     done = 0
     fail = 0
+    approval_ids = []
     histogram = dict.fromkeys(("PENDING", "LEASED", "RUNNING", "SUCCESS", "FAILED", "TIMEOUT", "CANCELED", "SKIPPED"), 0)
     items = run_obj.get("items") if isinstance(run_obj.get("items"), list) else []
     created_at = str(run_obj.get("created_at") or "")
@@ -302,6 +303,8 @@ def ops_platform_runtime_flow_status():
             done += 1
         if cur in ("FAILED", "TIMEOUT", "CANCELED", "SKIPPED"):
             fail += 1
+        if cur == "FAILED" and not job_id and item.get("approval_id"):
+            approval_ids.append(item["approval_id"])
         if cur != prev:
             msg = f"{item.get('node_id')}: {prev} -> {cur}"
             changed_logs.append({"ts": ops_helpers._now_iso(), "level": "error" if cur in ("FAILED", "TIMEOUT", "CANCELED") else "info", "node_id": item.get("node_id"), "job_id": job_id, "message": msg})
@@ -348,7 +351,10 @@ def ops_platform_runtime_flow_status():
         "status": run_obj.get("status"),
         "done": done,
         "total": total,
+        # Preserve the legacy terminal status and count for non-UI clients.
         "failed": fail - histogram["SKIPPED"],
+        "approval_ids": approval_ids,
+        "execution_failed": fail - histogram["SKIPPED"] - len(approval_ids),
         "items": items,
         "logs": run_logs[-120:],
         "debug": debug_obj,

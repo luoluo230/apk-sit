@@ -35,14 +35,25 @@
     });
   }
 
+  function runtimeApprovalMessage(data) {
+    if (!data.approval_ids?.length) return "";
+    const action = data.op === "stop" ? "停止" : "启动";
+    return "待审批节点尚未派发。审批单 " + data.approval_ids.join("、") + "。审批通过后请重新" + action + "。";
+  }
+
   function updateRuntimeSummary(snapshot) {
     const data = snapshot || {};
     const total = Number(data.total || 0);
     const done = Number(data.done || 0);
     const running = Number(data.running || 0);
     const success = Number(data.success || 0);
-    const failed = Number(data.failed || 0);
-    const warn = Number(data.warn || 0);
+    const failed = Number(data.execution_failed ?? data.failed ?? 0);
+    const warn = Number(data.warn || 0) + (data.approval_ids?.length || 0);
+    const notice = $("runtimeApprovalNotice");
+    if (notice) {
+      notice.textContent = runtimeApprovalMessage(data);
+      notice.hidden = !notice.textContent;
+    }
     const pct = Number.isFinite(Number(data.progress_pct))
       ? Math.max(0, Math.min(100, Math.round(Number(data.progress_pct))))
       : (total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0);
@@ -83,6 +94,7 @@
         state.runtimeRunId = "";
         state.runtimeStarting = state.runtimeStopping = false;
         state.runtimePollInterrupted = false;
+        updateRuntimeSummary({});
         clearFlowViz(true, "unavailable-run");
         saveRuntimeState();
         logMode("编排记录已失效或无权访问，请重新选择", "error");
@@ -127,16 +139,16 @@
     const total = Number(d.total || 0);
     const done = Number(d.done || 0);
     if (total > 0) {
-      const sig = done + "/" + total + "/" + Number(d.failed || 0);
+      const sig = done + "/" + total + "/" + Number(d.execution_failed ?? d.failed ?? 0);
       if (sig !== state.runtimeProgressSig) {
         state.runtimeProgressSig = sig;
-        logMode("运行进度: " + done + "/" + total + "，失败 " + Number(d.failed || 0));
+        logMode("运行进度: " + done + "/" + total + "，失败 " + Number(d.execution_failed ?? d.failed ?? 0));
       }
     }
     const st = String(d.status || "").toLowerCase();
     const effectiveOpFinal = effectiveOp;
     if (state.runtimeLastStatus !== st) {
-      dbg("runtime-status-transition", { from: state.runtimeLastStatus || "-", to: st, op, effectiveOp: effectiveOpFinal, done: Number(d.done || 0), total: Number(d.total || 0), failed: Number(d.failed || 0) });
+      dbg("runtime-status-transition", { from: state.runtimeLastStatus || "-", to: st, op, effectiveOp: effectiveOpFinal, done: Number(d.done || 0), total: Number(d.total || 0), failed: Number(d.execution_failed ?? d.failed ?? 0) });
       state.runtimeLastStatus = st;
     }
     if (st === "success" || st === "failed") {
@@ -146,8 +158,14 @@
       if (!ok) {
         state.runtimeStopping = false;
         stopRuntimeLiveWait();
+        if (d.approval_ids?.length && d.execution_failed === 0) {
+          const message = runtimeApprovalMessage(d);
+          toast(message, "warn");
+          logMode(message, "warn");
+          return;
+        }
         const runningNodes = activeNodes.filter((nid) => statusByNode[nid] === "RUNNING");
-        if (runningNodes.length) {
+        if (runningNodes.length && !d.approval_ids?.length) {
           state.runtimePartialRecovery = true;
           syncFlowViz("run", activeNodes, statusByNode, { edgesEnabled: false });
           redrawGraph();

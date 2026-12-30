@@ -241,12 +241,13 @@
       return;
     }
     state.runtimeRunId = String(d.run_id || "");
+    updateRuntimeSummary(d);
     saveRuntimeState();
     dbg("runtime-flow-control-return", { op, runId: state.runtimeRunId, items: (d.items || []).length, status: d.status || "" });
     appendRuntimeLogs(d.logs || []);
     const total = (d.items || []).length;
-    logMode("任务已入队，run_id=" + state.runtimeRunId + "，节点任务数=" + total);
-    logDeployment((start ? "一键启动" : "一键停止") + "全流程已入队 run_id=" + state.runtimeRunId, "info");
+    logMode("已提交编排，run_id=" + state.runtimeRunId + "，节点任务数=" + total);
+    logDeployment((start ? "一键启动" : "一键停止") + "全流程已提交 run_id=" + state.runtimeRunId, "info");
     toast((start ? "启动" : "停止") + "任务已入队，开始实时跟踪", "ok");
     await pollRuntimeRun(state.runtimeRunId);
     const terminal = String(state.runtimeLastStatus || String(d.status || "")).toLowerCase();

@@ -66,7 +66,9 @@ def check_reports(page, peer, base, out, username):
     peer.screenshot(path=out / "reports-page4.png")
     with peer.expect_download():
         peer.locator(f'a[href="{run}"]').click()
-    peer.wait_for_url(lambda url: "exports_page=" not in url and "templates_page=4" in url)
+    # refreshHistory replaces the DOM and calls history.replaceState without a navigation.
+    peer.locator("#reportResult").filter(has_text="已发起 CSV 下载，导出记录已刷新").wait_for()
+    assert "exports_page=" not in peer.url and "templates_page=4" in peer.url, peer.url
     assert nav.locator('[aria-current="page"]').inner_text() == "1"
     assert peer.locator("#exports_page tbody tr").count() == 6
     with peer.expect_navigation(wait_until="domcontentloaded"):
