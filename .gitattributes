@@ -1,0 +1,3 @@
+/Deploy-WebOneClick.command text eol=lf
+/Deploy-WebOneClick.sh text eol=lf
+/Deploy-WebOneClick.bat text eol=crlf

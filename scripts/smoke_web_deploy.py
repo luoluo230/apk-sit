@@ -3,7 +3,10 @@ import argparse
 from contextlib import ExitStack
 from http.cookiejar import CookieJar
 from pathlib import Path
+import os
 import re
+import signal
+import time
 import socket
 import subprocess
 import sys
@@ -12,6 +15,7 @@ from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler
 
 from deploy_web import APPS, HOST, ROOT, active, healthy
+from web_network import http_get
 
 
 def login(port, password):
@@ -34,14 +38,17 @@ def smoke(home, wheels):
         ports = dict(zip(APPS, [s.getsockname()[1] for s in sockets]))
     print("Test ports", ports, flush=True)
 
-    def invoke(action, mode="all", fail=False):
+    def invoke(action, mode="all", fail=False, extra=()):
         args = [sys.executable, "-I", "-X", "utf8", str(ROOT / "scripts/deploy_web.py"), action,
                 "--mode", mode, "--install-dir", str(home)]
         for role, port in ports.items():
             args.extend([f"--{role}-port", str(port)])
         if wheels:
             args.extend(["--wheelhouse", str(wheels)])
-        rc = subprocess.call(args)
+        if os.name != "nt":
+            script = "Deploy-WebOneClick.command" if sys.platform == "darwin" else "Deploy-WebOneClick.sh"
+            args = [str(ROOT / script), *args[5:]]
+        rc = subprocess.call([*args, *extra], timeout=400)
         assert (rc != 0) == fail, (action, rc)
 
     invoke("check", fail=True)
@@ -63,6 +70,8 @@ def smoke(home, wheels):
         assert not (home / ".env").exists()
         assert not (home / "portals/common/core/config/settings.json").exists()
         assert not (home / "data/jenkins_instances/8082").exists()
+        invoke("restart", fail=True, extra=("--access", "remote", "--ip", "0.0.0.0"))
+        assert active(home, "admin") == initial
         key = (home / "data/secret.key").read_bytes()
         note = home / "initial-admin.txt"
         password = note.read_text(encoding="utf8")
@@ -76,11 +85,44 @@ def smoke(home, wheels):
         assert initial["id"] != active(home, "admin")["id"]
         login(ports["admin"], password)
         invoke("status")
+        # Terminate only the worker of this disposable installation. Its supervisor must recover it.
+        pid = active(home, "admin")["pid"]
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(120):
+            time.sleep(.25)
+            info = active(home, "admin")
+            if info and info["pid"] != pid and healthy("admin", ports["admin"]):
+                break
+        else:
+            raise AssertionError("worker was not restarted")
+        login(ports["admin"], password)
+        invoke("logs", "admin")
+        if os.name != "nt":
+            check_tls(home, invoke, ports)
     finally:
         invoke("stop")
     assert not any(active(home, m) for m in APPS)
     invoke("status", fail=True)
     print("PASS: clean install, port conflict, idempotency, 3 portals, login, restart, persistence and stop")
+
+
+def check_tls(home, invoke, ports):
+    cert, key = home / "cert.pem", home / "key.pem"
+    openssl = home / "openssl.cnf"
+    openssl.write_text("[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ext\n"
+                       "[dn]\nCN=localhost\n[ext]\nsubjectAltName=DNS:localhost\n", encoding="ascii")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-config", str(openssl), "-keyout", str(key), "-out", str(cert)], check=True)
+    tls = ("--cert", str(cert), "--key", str(key), "--domain")
+    invoke("update", fail=True, extra=(*tls, "wrong.invalid"))
+    invoke("update", extra=(*tls, "localhost"))
+    invoke("status")
+    config = active(home, "admin")["config"]
+    assert config["domain"] == "localhost" and config["cert"]
+    for role, port in ports.items():
+        assert healthy(role, port, config)
+    status, html = http_get(ports["player"], "/", config)
+    assert status == 200 and b"http://127.0.0.1:" not in html
 
 
 if __name__ == "__main__":

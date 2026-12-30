@@ -1,13 +1,21 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Deploy','Check','Status','Stop','Restart')]
+    [ValidateSet('Deploy','Check','Status','Stop','Restart','Update','Logs','Autostart','Disable-Autostart')]
     [string]$Action = 'Deploy',
     [ValidateSet('admin','player','forum','all')]
-    [string]$Mode = 'admin',
-    [int]$AdminPort = 5003,
-    [int]$PlayerPort = 5004,
-    [int]$ForumPort = 5005,
+    [string]$Mode,
+    [ValidateSet('local','lan','remote')]
+    [string]$Access,
+    [string]$IP,
+    [string]$Domain,
+    [string]$Cert,
+    [string]$Key,
+    [switch]$Http,
+    [switch]$AtBoot,
+    [int]$AdminPort,
+    [int]$PlayerPort,
+    [int]$ForumPort,
     [string]$InstallDir,
     [string]$Wheelhouse
 )
@@ -43,7 +51,7 @@ function Find-PortalPython {
 
 $python = Find-PortalPython
 if (!$python) {
-    if ($Action -notin 'Deploy','Restart' -or $Wheelhouse) {
+    if ($Action -notin 'Deploy','Restart','Update' -or $Wheelhouse) {
         throw 'Python 3.11-3.14 with venv is missing. Install Python 3.11 before continuing.'
     }
     if (!(Get-Command winget.exe -ErrorAction SilentlyContinue)) {
@@ -55,8 +63,20 @@ if (!$python) {
     $python = Find-PortalPython
     if (!$python) { throw 'Python is still unavailable. Reopen the terminal and retry.' }
 }
-$options = @($entry, $Action.ToLowerInvariant(), '--mode', $Mode.ToLowerInvariant(),
-    '--admin-port', $AdminPort, '--player-port', $PlayerPort, '--forum-port', $ForumPort)
+$options = @($entry, $Action.ToLowerInvariant())
+if ($Mode) { $options += @('--mode', $Mode.ToLowerInvariant()) }
+if ($Access) { $options += @('--access', $Access.ToLowerInvariant()) }
+if ($IP) { $options += @('--ip', $IP) }
+if ($Domain) { $options += @('--domain', $Domain) }
+if ($Cert) { $options += @('--cert', $Cert) }
+if ($Key) { $options += @('--key', $Key) }
+if ($Http) { $options += '--http' }
+if ($AtBoot) { $options += '--at-boot' }
+foreach ($role in 'admin','player','forum') {
+    if ($PSBoundParameters.ContainsKey($role + 'Port')) {
+        $options += @("--$role-port", $PSBoundParameters[$role + 'Port'])
+    }
+}
 if ($InstallDir) { $options += @('--install-dir', $InstallDir) }
 if ($Wheelhouse) { $options += @('--wheelhouse', $Wheelhouse) }
 & $python -I -X utf8 @options

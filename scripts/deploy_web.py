@@ -1,8 +1,7 @@
-"""Install a private, local portal instance from this checkout. Standard library only."""
+"""Deploy and manage private portal instances from this checkout. Standard library only."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
-from http.client import HTTPConnection, HTTPException
 import json
 import os
 from pathlib import Path
@@ -14,24 +13,34 @@ import sys
 import tempfile
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+from web_network import APPS, HOST, configure, healthy, origin
+
+ROOT = SCRIPTS.parent
 CORE = ROOT / "portals/common/core"
-APPS = {"admin": ("intranet", "/login"), "player": ("extranet", "/"), "forum": ("forum", "/forum")}
 REQUIREMENTS = [CORE / name for name in ("requirements.txt", "requirements-prod.txt")]
-HOST = "127.0.0.1"
 MARKER = ".apk-site-web-v1"
 
 
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("action", nargs="?", choices=["deploy", "check", "stop", "status", "restart"], default="deploy")
-    cli.add_argument("--mode", choices=[*APPS, "all"], default="admin")
-    for index, mode in enumerate(APPS):
-        cli.add_argument(f"--{mode}-port", type=int, default=5003 + index)
+    cli.add_argument("action", nargs="?", choices=["deploy", "check", "stop", "status", "restart", "update", "logs",
+                        "autostart", "disable-autostart", "resume"], default="deploy")
+    cli.add_argument("--mode", choices=[*APPS, "all"])
+    for mode in APPS:
+        cli.add_argument(f"--{mode}-port", type=int)
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share")
     key = hashlib.sha256(str(ROOT).encode()).hexdigest()[:10]
     cli.add_argument("--install-dir", type=Path, default=base / "ApkSite" / ("Web-" + key))
     cli.add_argument("--wheelhouse", type=Path)
+    cli.add_argument("--access", choices=["local", "lan", "remote"])
+    cli.add_argument("--ip", help="local IPv4 interface (mandatory for remote/VPN)")
+    cli.add_argument("--domain", help="DNS name for all three ports")
+    cli.add_argument("--cert", type=Path, help="TLS certificate chain PEM")
+    cli.add_argument("--key", type=Path, help="TLS private key PEM")
+    cli.add_argument("--http", action="store_true", help="explicitly disable TLS")
+    cli.add_argument("--at-boot", action="store_true", help="use system startup instead of user login")
     return cli
 
 
@@ -81,30 +90,12 @@ def stop(home, mode):
         raise RuntimeError(f"{mode} 停止超时，请检查日志")
 
 
-def http_get(port, path):
-    conn = HTTPConnection(HOST, port, timeout=2)
-    try:
-        conn.request("GET", path)
-        resp = conn.getresponse()
-        return resp.status, resp.read(65536)
-    finally:
-        conn.close()
-
-
-def healthy(mode, port):
-    try:
-        status, data = http_get(port, "/health")
-        if status != 200 or json.loads(data) != {"status": "ok", "service": "apk-site"}:
-            return False
-        status, body = http_get(port, APPS[mode][1])
-        return status == 200 and b"<html" in body.lower()
-    except (OSError, HTTPException, ValueError):
-        return False
-
-
-def preflight(home, ports, modes, running, restart):
-    if not restart and any(info["ports"] != ports for info in running.values()):
-        raise RuntimeError("运行中的端口配置不同，改端口请执行 Restart")
+def preflight(home, config, modes, running, restart):
+    ports = config["ports"]
+    for info in running.values():
+        if not restart and (info["ports"] != ports or info.get("config", config) != config
+                            or ("config" not in info and config["access"] != "local")):
+            raise RuntimeError("运行配置不同，请使用 Restart")
     files = [*REQUIREMENTS, ROOT / "scripts/web_portal_worker.py", CORE / "config.py",
              CORE / "static/project_ui/platform.css", CORE / "templates/ops_shell.html"]
     files.extend(ROOT / "portals" / folder / "wsgi.py" for folder, _ in APPS.values())
@@ -118,15 +109,18 @@ def preflight(home, ports, modes, running, restart):
         raise RuntimeError(f"请检查写权限并至少预留 512 MB 可用空间。{parent}")
     for mode in modes:
         port = ports[mode]
-        if mode in running and running[mode]["port"] == port:
-            if restart or healthy(mode, port):
+        if mode in running and running[mode]["port"] == port and running[mode].get("config", {}).get("host", HOST) == config["host"]:
+            if restart or healthy(mode, port, config):
                 continue
             raise RuntimeError(f"{mode} 已运行但健康检查失败，请查看日志后执行 Restart")
         try:
             with socket.socket() as sock:
                 if os.name == "nt":
                     sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-                sock.bind((HOST, port))
+                else:
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind((config["host"], port))
+                sock.listen(1)
         except OSError as exc:
             raise RuntimeError(f"{mode} 端口 {port} 不可用，请改用其他端口。未终止现有服务。") from exc
     print("[检查] 入口、目录、磁盘、端口正常")
@@ -139,7 +133,7 @@ def environment(home, wheelhouse, check):
     version = hashlib.sha256(b"".join(f.read_bytes() for f in REQUIREMENTS)).hexdigest()
     ready = python.is_file() and stamp.is_file() and stamp.read_text().strip() == version
     verify = [str(python), "-I", "-c", "import flask, flask_wtf, flask_session, redis, PIL, qrcode, "
-              "cryptography, psutil, requests, oss2, mistune, waitress, websocket"]
+              "cryptography, psutil, requests, oss2, mistune, waitress, websocket, cheroot.wsgi, cheroot.ssl.builtin"]
     pip = [str(python), "-I", "-m", "pip"]
     usable = python.is_file() and subprocess.call(
         [str(python), "-I", "-c", "import pip"], stderr=subprocess.DEVNULL) == 0
@@ -166,6 +160,7 @@ def environment(home, wheelhouse, check):
     return python
 
 
+@contextmanager
 def stage(home):
     """Only ship program files. Never import checkout credentials, databases or build instances."""
     with tempfile.TemporaryDirectory(dir=home) as tmp:
@@ -197,19 +192,23 @@ def stage(home):
             live.rename(old)
         try:
             portals.rename(live)
-        except OSError:
+            print("[安装] 已更新站点代码，保留独立数据目录")
+            yield
+        except BaseException:
+            if live.exists():
+                live.rename(portals)
             if old.exists():
                 old.rename(live)
             raise
-    print("[安装] 已更新站点代码，保留独立数据目录")
 
 
-def launch(home, python, mode, ports):
+def launch(home, python, mode, config):
+    ports = config["ports"]
     token = secrets.token_hex(16)
     port = ports[mode]
     log = home / (mode + ".log")
     args = [str(python), "-I", "-u", "-X", "utf8", str(ROOT / "scripts/web_portal_worker.py"),
-            mode, token, json.dumps(ports)]
+            mode, token, json.dumps(config)]
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
     allowed = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",
                "APPDATA", "LOCALAPPDATA", "COMSPEC", "PATHEXT", "LANG", "SYSTEMDRIVE", "PROGRAMDATA"}
@@ -223,7 +222,7 @@ def launch(home, python, mode, ports):
                 break
             state = home / (mode + ".json")
             if state.is_file() and json.loads(state.read_text(encoding="utf8"))["id"] == token:
-                if healthy(mode, port) and process.poll() is None:
+                if healthy(mode, port, config) and process.poll() is None:
                     return
             time.sleep(0.25)
         raise RuntimeError(f"{mode} 启动或页面检查失败，日志 {log}")
@@ -243,22 +242,44 @@ def run(options):
     home = options.install_dir.expanduser().resolve()
     print(f"[环境] Python {sys.version.split()[0]}  {home}")
     action = options.action
-    modes = list(APPS) if options.mode == "all" else [options.mode]
-    ports = {m: getattr(options, m + "_port") for m in APPS}
     marker = home / MARKER
     if home.is_relative_to(ROOT) or ROOT.is_relative_to(home):
         raise RuntimeError("请将安装目录选在源码目录之外")
     if home.exists() and not marker.is_file() and any(home.iterdir()):
         raise RuntimeError("不能在非空、非本工具创建的目录中部署")
-    if action in ("check", "deploy", "restart") and options.wheelhouse and not options.wheelhouse.is_dir():
-        raise RuntimeError(f"找不到离线依赖目录 {options.wheelhouse}")
-    if action == "check":
-        running = {m: info for m in APPS if (info := active(home, m))}
-        preflight(home, ports, modes, running, False)
-        environment(home, None, True)
-        return
-    if action in ("stop", "status") and not marker.is_file():
+    profile = home / "deployment.json"
+    saved = json.loads(profile.read_text(encoding="utf8")) if profile.exists() else {}
+    modes = (list(APPS) if options.mode == "all" else [options.mode]) if options.mode else saved.get("modes", ["admin"])
+    if action in ("stop", "status", "logs", "autostart", "disable-autostart", "resume") and not marker.is_file():
         raise RuntimeError("尚未部署")
+    if action == "logs":
+        for mode in modes:
+            log = home / (mode + ".log")
+            print(f"--- {log} ---")
+            if log.is_file():
+                with log.open("rb") as stream:
+                    stream.seek(max(0, log.stat().st_size - 65536))
+                    print("\n".join(stream.read().decode("utf8", "replace").splitlines()[-50:]))
+        return
+    if action in ("autostart", "disable-autostart"):
+        from web_startup import register
+        if not saved:
+            raise RuntimeError("请先部署")
+        register(home, action == "autostart", options.at_boot)
+        return
+    if action not in ("stop", "status"):
+        if options.wheelhouse and not options.wheelhouse.is_dir():
+            raise RuntimeError(f"找不到离线依赖目录 {options.wheelhouse}")
+        previous = saved.get("config", {})
+        config = configure(options, previous)
+        config["ports"] = {m: getattr(options, m + "_port") if getattr(options, m + "_port") is not None
+                           else previous.get("ports", {}).get(m, 5003+i) for i, m in enumerate(APPS)}
+        print(f"[访问] {config['access']}  {config['host']}")
+        if action == "check":
+            running = {m: info for m in APPS if (info := active(home, m))}
+            preflight(home, config, modes, running, False)
+            environment(home, None, True)
+            return
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not marker.exists():
         marker.touch(exist_ok=False)
@@ -269,42 +290,55 @@ def run(options):
                 stop(home, mode)
             return
         if action == "status":
-            failed = []
             for mode in modes:
-                port = running.get(mode, {}).get("port")
-                if port and healthy(mode, port):
-                    print(f"[正常] {mode} http://{HOST}:{port}{APPS[mode][1]}")
-                else:
-                    failed.append(mode)
-            if failed:
-                raise RuntimeError("未运行或异常 " + ", ".join(failed))
+                info = running.get(mode)
+                if not info or not healthy(mode, info["port"], info.get("config")):
+                    raise RuntimeError(f"{mode} 未运行或健康检查失败")
+                show_address(mode, info.get("config", {"ports": info["ports"]}))
             return
-        restart = action == "restart"
-        if restart and set(running) - set(modes):
-            raise RuntimeError("其他门户正在使用共享代码，请执行 Restart -Mode all")
-        preflight(home, ports, modes, running, restart)
-        if restart:
-            for mode in reversed(modes):
-                stop(home, mode)
-            running.clear()
-        python = environment(home, options.wheelhouse, bool(running))
-        if not running:
-            stage(home)
-        else:
-            print("[复用] 已启动的站点保持运行。更新代码请执行 Restart")
+        deploy(home, modes, config, running, options)
+    if action == "resume":
+        # Stay attached to the OS service until all managed processes have stopped.
+        while any(active(home, mode) for mode in modes):
+            time.sleep(3)
+
+
+def show_address(mode, config):
+    print(f"[正常] {mode} {origin(config, config['ports'][mode])}{APPS[mode][1]}")
+
+
+def deploy(home, modes, config, running, options):
+    profile = home / "deployment.json"
+    restart = options.action in ("restart", "update")
+    resume = options.action == "resume"
+    if restart and set(running) - set(modes):
+        raise RuntimeError("其他门户正在使用共享代码，请执行 Restart -Mode all")
+    preflight(home, config, modes, running, restart)
+    if resume and not (profile.exists() and (home / "portals").is_dir()):
+        raise RuntimeError("没有可恢复的部署")
+    if restart:
+        for mode in reversed(modes):
+            stop(home, mode)
+        running.clear()
+    python = environment(home, options.wheelhouse, bool(running) or resume)
+    with nullcontext() if running or resume else stage(home):
         started = []
         try:
             for mode in modes:
                 if mode not in running:
-                    launch(home, python, mode, ports)
+                    launch(home, python, mode, config)
                     started.append(mode)
-                print(f"[正常] {mode} http://{HOST}:{ports[mode]}{APPS[mode][1]}")
+                show_address(mode, config)
+            selected = [mode for mode in APPS if mode in modes or mode in running]
+            tmp = profile.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(modes=selected, config=config), indent=2), encoding="utf8")
+            tmp.replace(profile)
         except BaseException:
             for mode in reversed(started):
                 stop(home, mode)
             raise
-        if "admin" in modes and (home / "initial-admin.txt").exists():
-            print(f"[登录] admin 初始密码见 {home / 'initial-admin.txt'}，修改密码后请删除该文件。")
+    if "admin" in modes and (home / "initial-admin.txt").exists():
+        print(f"[登录] admin 初始密码见 {home / 'initial-admin.txt'}，修改密码后请删除该文件。")
 
 
 if __name__ == "__main__":
