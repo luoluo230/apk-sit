@@ -64,6 +64,18 @@ def check_lifecycle(page, base, pid, env, tid, node, cluster, agent=None):
                         assert page.locator("#runtimeFailedCount").text_content() == "0"
                         assert page.locator("#runtimeWarnCount").text_content() == "1"
                         page.locator(".node-queue").filter(has_text="待审批").first.wait_for(timeout=5000)
+                        if action == "stop":
+                            from online_agent_gate import verify_result
+                            verify_result(agent, "restart", service_id)
+                            # Require a fresh successful handshake while the stop remains unapproved.
+                            for attempt in range(6):
+                                if probe({"gateway": cluster["gateway"]})["gateway_ws"]:
+                                    break
+                                page.wait_for_timeout(2000)
+                            else:
+                                raise AssertionError("Gateway unreachable before approval")
+                            page.locator(".node-probe").filter(has_text="运行中").first.wait_for(timeout=15000)
+                            print("Live PID and handshake while stop awaits approval PASS", attempt + 1, flush=True)
                         print("Approval held before dispatch, UI warning without failure", action, flush=True)
                         approve(page, base, pending, action)
                         return toggle(action, approved=True)

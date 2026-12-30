@@ -23,7 +23,7 @@ def register(stack, binary, root, base, node, key, project, env, topology):
     payload = dict(Host="127.0.0.1", Port=port, StatusIntervalSeconds=1,
                    Services=[dict(ServerId=service_id, Type="Gateway", StartCommand=str(server),
                                   WorkingDirectory=str(server.parent),
-                                  StartArgs=f"--servers={service_id} --headless-seconds=160",
+                                  StartArgs=f"--servers={service_id} --headless-seconds=420",
                                   PublicEndpoint=f"ws://127.0.0.1:{node['Port']}/ws")],
                    OpsPlatform=dict(Enabled=True, BaseUrl=base, NodeId=service_id, AgentId=AGENT,
                                     ProjectId=project, EnvKey=env, DeviceId="workstation-gate",

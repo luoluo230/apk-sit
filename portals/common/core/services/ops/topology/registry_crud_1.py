@@ -303,6 +303,13 @@ def _refresh_services_live_state(
             probe_timeout=pt,
             fast_probe=fast_probe,
         )
+        # An unreachable endpoint does not prove an Agent-managed process exited.
+        # Keep the original lifecycle evidence separate from endpoint availability.
+        if (agent and agent.get("agent_id") != CANONICAL_LOCAL_AGENT_ID
+                and svc.get("probe_status") == "FAIL" and svc.get("run_state") == "STOPPED"):
+            reported = str(raw.get("run_state") or raw.get("status") or "UNKNOWN").strip().upper()
+            if reported not in ("STOP", "STOPPED"):
+                svc.update(status="OFFLINE", run_state=reported or "UNKNOWN")
         if not fast_probe:
             svc["updated_at"] = str(svc.get("updated_at") or _now_iso())
         return svc

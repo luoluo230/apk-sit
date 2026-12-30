@@ -22,6 +22,19 @@ class TopologyRegistryTests(unittest.TestCase):
             self.assertFalse(read(8101))
         self.assertEqual(handshake.call_count, 3)
 
+    def test_remote_process_state_survives_failed_probe(self):
+        from services.ops.topology_registry import _refresh_services_live_state
+
+        for reported in ("RUNNING", "UNKNOWN", "FAILED", "STOPPED"):
+            with self.subTest(reported=reported):
+                original = dict(service_id="queue-test", service_port=0, run_state=reported)
+                observed, = _refresh_services_live_state([original], agent={"agent_id": "remote"},
+                                                         fast_probe=True)
+                self.assertEqual(observed["probe_status"], "FAIL")
+                self.assertEqual(observed["run_state"], reported)
+                self.assertEqual(observed["status"], "STOPPED" if reported == "STOPPED" else "OFFLINE")
+                self.assertNotIn("probe_status", original)
+
     def test_gateway_and_relay_probe_their_own_endpoints(self):
         from services.ops import runtime_orchestrator as ops
         from services.ops import gateway_samples

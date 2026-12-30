@@ -489,7 +489,8 @@ def check_pipeline(page, base):
                 route.continue_()
 
         page.route("**/version-groups?**", capture_loading, times=1)
-    assert page.goto(endpoint).ok
+    # Navigation includes the intentional loading-state capture above.
+    assert page.goto(endpoint, wait_until="domcontentloaded", timeout=30000).ok
     wait_pipeline(page, '#versionGroups[aria-busy="false"]')
     assert page.locator(".vw-track").count(), page.locator("#versionGroups").inner_text()
     for width in (1920, 1280, 768, 390, 375, 1440):

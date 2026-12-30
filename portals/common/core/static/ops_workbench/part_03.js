@@ -260,9 +260,10 @@
     if (st === "STARTING" || st === "STOPPING" || st === "RESTARTING") {
       return { text: st === "STOPPING" ? "停止中" : "启动中", cls: "warn" };
     }
-    if (probe === "FAIL" || st === "STOPPED" || st === "OFFLINE" || st === "FAILED") {
-      return { text: "已停止", cls: "err" };
-    }
+    if (st === "STOPPED" || st === "STOP") return { text: "已停止", cls: "err" };
+    if (st === "FAILED") return { text: "运行失败", cls: "err" };
+    if (st === "OFFLINE") return { text: "离线", cls: "err" };
+    if (probe === "FAIL") return { text: "探测失败", cls: "err" };
     if (probe === "PASS") {
       return { text: "运行中", cls: "ok" };
     }

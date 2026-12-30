@@ -58,23 +58,43 @@ def check_queue(page, base, out):
         page.evaluate("([key,runId]) => localStorage.setItem(key, JSON.stringify({runId, requestedOp:'stop'}))",
                       [storage_key, run_id])
         canvas = base + f"/admin/projects/{PROJECT}/topologies/canvas?" + urlencode(scope)
-        with page.expect_response(lambda r: "/runtime/flow-status?" in r.url, timeout=9000) as first:
-            page.goto(canvas, wait_until="domcontentloaded", timeout=20000)
+        with page.expect_response(lambda r: "/runtime/flow-status?" in r.url, timeout=35000) as first:
+            page.goto(canvas, wait_until="domcontentloaded", timeout=30000)
         assert first.value.ok, first.value.status
         card = page.locator(f'[data-graph-node="{nid}"]')
         for value, label, tone in (("PENDING", "待停止", "pending"), ("RUNNING", "停止中", "busy"),
                                    ("FAILED", "停止失败", "error")):
             if value != "PENDING":
                 set_status(value)
-            chip = card.locator(".node-queue")
-            expect(chip).to_have_text(label, timeout=7500)
-            expect(chip).to_have_attribute("data-tone", tone)
-            expect(card.locator(".node-probe")).to_have_text("已停止")
-            assert not card.locator(".status-ok").count()
-            assert chip.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-            assert not card.evaluate("el => el.classList.contains('live-running')")
+            # Observe the transient task and the actual probe in the same animation frame.
+            page.wait_for_function("""([nid, label, tone]) => {
+              const card = document.querySelector('[data-graph-node="' + nid + '"]');
+              const chip = card?.querySelector('.node-queue');
+              return chip?.textContent.trim() === label && chip.dataset.tone === tone &&
+                chip.scrollWidth <= chip.clientWidth + 1 &&
+                card.querySelector('.node-probe')?.textContent.trim() === '已停止' &&
+                !card.querySelector('.status-ok') && !card.classList.contains('live-running');
+            }""", arg=[nid, label, tone], timeout=10000)
             print("Offline service stays stopped", value, label, tone, flush=True)
             page.screenshot(path=out / f"queue-{value}.png")
         expect(card.locator(".node-queue")).to_have_count(0, timeout=6000)
         expect(card.locator(".node-probe")).to_have_text("已停止")
         print("Failure replay never turned a closed listener green PASS", flush=True)
+
+        # A failed connection alone does not establish that the service process stopped.
+        for run_state, label in (("RUNNING", "探测失败"), ("STOPPED", "已停止")):
+            agent["services"][0].update(run_state=run_state, status=run_state, probe_status="FAIL")
+            response = requests.post(base + API + "agent/heartbeat", headers={"X-Agent-Token": key},
+                                     json=agent, timeout=10)
+            assert response.ok
+            live = page.request.get(base + API + "agents", params=dict(scope, live=1))
+            assert live.ok
+            row = next(a for a in live.json()["agents"] if a["agent_id"] == agent_id)
+            service = next(s for s in row["services"] if s["service_id"] == nid)
+            print("Live endpoint", service["run_state"], service["probe_status"], flush=True)
+            assert service["run_state"] == run_state and service["probe_status"] == "FAIL"
+            expect(card.locator(".node-probe")).to_have_text(label, timeout=12000)
+            if run_state == "RUNNING":
+                expect(page.locator("#runtimeStatusPill")).not_to_have_text("已停止")
+            assert not card.locator(".status-ok").count()
+            print("Heartbeat", run_state, "probe FAIL", label, flush=True)
