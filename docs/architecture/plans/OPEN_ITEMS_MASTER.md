@@ -33,6 +33,11 @@
 
 ## P7
 
+### 2026-12-30 F06 无账号设备检查（更新下方记录）
+
+- F06-ANDROID-NEG DONE。MAClient codex/sdk-template 基线 8b8c2062，提交 c02e46b2。BillingLab 与 ChannelsLab 通过 Unity 打包、签名、模拟器安装及 1275、1477 个受管文件校验。Android 11 Google APIs 环境，Google Play Billing 9.0.0 两包都返回 3，设备中只有 LicenseChecker。重试时有 SDK 内部解绑警告。PayPal 首测缺运行库，补齐 Gradle 依赖及 Kotlin JSON JVM 后，3.2-lab 的 7 条原生拒绝路径通过。Google、微信、QQ 缺登录配置，PayPal 缺商户配置，MobShare 缺应用参数以及微信和 QQ 未配置均按预期返回。13 条支付流程本地测试通过。见 SDK 分支 docs/sdk/sdk-lab.md、tools/sdk/lab/evidence/channels-32.json。
+- F06-AUTH、F06-PAY、F06-SHARE BLOCKED。用户确认无测试账号，本轮只验收无账号项目。真实登录、沙盒成交和服务端验单、分享发送及回跳均需授权应用与测试账号。F06-OTHER、F06-IOS 仍按下方条件验收。
+
 ### 2026-12-30 F06 SDK 设备复测（优先于下方快照）
 
 - F06-LAB DONE。MAClient codex/sdk-template 基线 3a1c043d，提交 c3a94723。见 docs/sdk/sdk-lab.md、sdk-lab-fields.md 和 tools/sdk/lab/evidence。Android 11 x86_64 模拟器，Unity 6000.3.29f1。36 项渠道配置预检和六类未知厂商拒绝通过。AdMob 与 MAX 实验室分别校验 1730 和 1684 个受管文件。MAX 修复 AppLovinAds 被提前判定未实现，验证了缺 AppKey 时拒绝及本地校验通过，未联网展示 MAX 广告。
