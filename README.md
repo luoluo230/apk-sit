@@ -2,20 +2,17 @@
 
 管理端负责接入、版本交付、构建和运维。玩家站提供产品和下载，论坛可独立部署。休闲游戏可以使用独立 BaaS，也可在管理端中启用。
 
-## Windows 一键部署 Web
+## Web 一键部署
 
-在仓库根目录双击 [Deploy-WebOneClick.bat](Deploy-WebOneClick.bat)，默认启动 [开发者平台](http://127.0.0.1:5003/login)。程序检查并安装 Python 和 Web 依赖，建立独立的 SQLite 数据目录，启动 Waitress 并验证健康接口和实际页面。账号为 `admin`，窗口会显示随机初始密码文件的位置。请在个人资料中改密后删除该文件。
+首次运行默认只在本机启动[开发者平台](http://127.0.0.1:5003/login)。脚本检查 Python、依赖、端口和磁盘，自动安装运行环境并创建独立的 SQLite 数据目录。启动后验证健康接口和实际页面。账号为 `admin`，请按提示读取初始密码，在个人资料中改密后删除密码文件。
 
-以下命令分别用于启动三站、检查、更新重启和停止。首次部署前只做检查会报告缺少的依赖。
+| 系统 | 启动 | 在源码目录切换到局域网 |
+|---|---|---|
+| macOS | 双击 [Deploy-WebOneClick.command](Deploy-WebOneClick.command) | `./Deploy-WebOneClick.sh update --access lan` |
+| Linux | `./Deploy-WebOneClick.sh` | `./Deploy-WebOneClick.sh update --access lan` |
+| Windows | 双击 [Deploy-WebOneClick.bat](Deploy-WebOneClick.bat) | `.\Deploy-WebOneClick.bat -Action Update -Access lan` |
 
-```powershell
-.\Deploy-WebOneClick.bat -Mode all
-.\Deploy-WebOneClick.bat -Action Check -Mode all
-.\Deploy-WebOneClick.bat -Action Restart -Mode all
-.\Deploy-WebOneClick.bat -Action Stop -Mode all
-```
-
-默认仅监听本机，不导入仓库现有数据，也不修改防火墙。自定义端口、离线安装、日志和故障处理见 [Web 一键部署手册](docs/runbooks/web_one_click.md)。
+后续启动沿用上次成功部署的配置。需要异地访问时，请先接入受控 VPN，再显式指定私网 IP。三站启动、HTTPS、开机启动、更新、停止、日志和离线安装详见 [Web 一键部署手册](docs/runbooks/web_one_click.md)。
 
 ## Windows 开发环境
 

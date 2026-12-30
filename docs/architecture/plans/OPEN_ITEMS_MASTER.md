@@ -33,6 +33,12 @@
 
 ## P7
 
+### 2026-12-30 Web 跨平台一键部署与私网访问
+
+**P7-WEB-DEPLOY-XPLAT · DONE**　基线 `77f78a14`，实现 `b5543007`、`e30021e3`。[三系统原生 CI](https://github.com/luoluo230/apk-sit/actions/runs/52710460518) 在 macOS、Ubuntu、Windows 通过隔离安装、端口冲突、三站页面、管理员登录、进程异常重启、保留数据、停止与自启动恢复命令。macOS 和 Ubuntu 实装用户专用 Python 3.12.13，并验证 TLS 证书错配拦截、三站 HTTPS 和恢复本机 HTTP。Windows 本机离线安装、三站 HTTPS、局域网自动选择、指定私网 IP、Host 拒绝、恢复本机及清理监听通过。复测入口 `scripts/smoke_web_deploy.py`，本机日志 `docs/evidence/2026-12-30/web-upgrade/`，详见[运行手册](../../runbooks/web_one_click.md)。
+
+范围为单机部署工具。已检查三平台启动配置和实际恢复命令，未在用户机器上注册任务或重启系统。未实测用户 Mac 跨设备 VPN、外部 DNS、无 Python 的 Windows 安装路径，未开放公网或改动生产服务。
+
 ### 2026-12-30 Web 单机一键部署
 
 **P7-WEB-DEPLOY · DONE**　基线 `2689a2a7`。根目录 `Deploy-WebOneClick.bat` 支持管理端及可选三站，检查端口、Python、磁盘和依赖，独立安装、启动、检查实际页面、复用、停止和重启。Windows Python 3.14 下联网及离线全新安装均通过，Chrome 登录和三站页面回读通过。脚本 `scripts/smoke_web_deploy.py`，本机证据 `docs/evidence/2026-12-30/web-deploy/`，见 [运行手册](../../runbooks/web_one_click.md)。本机已有 Python，未在无 Python 的机器上实装 WinGet 分支。本轮不含生产环境部署。
