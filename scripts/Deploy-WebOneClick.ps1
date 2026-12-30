@@ -9,6 +9,7 @@ param(
     [string]$Access,
     [string]$IP,
     [string]$Domain,
+    [switch]$ClearDomain,
     [string]$Cert,
     [string]$Key,
     [switch]$Http,
@@ -68,6 +69,7 @@ if ($Mode) { $options += @('--mode', $Mode.ToLowerInvariant()) }
 if ($Access) { $options += @('--access', $Access.ToLowerInvariant()) }
 if ($IP) { $options += @('--ip', $IP) }
 if ($Domain) { $options += @('--domain', $Domain) }
+if ($ClearDomain) { $options += '--clear-domain' }
 if ($Cert) { $options += @('--cert', $Cert) }
 if ($Key) { $options += @('--key', $Key) }
 if ($Http) { $options += '--http' }

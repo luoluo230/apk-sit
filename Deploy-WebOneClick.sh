@@ -10,8 +10,16 @@ export UV_PYTHON_INSTALL_DIR="$cache/python"
 usable() {
     "$1" -I -c 'import sys, ensurepip, venv; sys.exit(not (3,11) <= sys.version_info[:2] <= (3,14))' >/dev/null 2>&1
 }
-for exe in python3.11 python3.12 python3.13 python3.14 "$cache"/python/cpython-3.12.*/bin/python3 python3; do
-    if command -v "$exe" >/dev/null 2>&1 && usable "$exe"; then
+candidates=("$cache"/python/cpython-3.12.*/bin/python3)
+if [[ "${APK_SITE_MANAGED_PYTHON:-0}" != 1 ]]; then
+    candidates+=(python3.11 python3.12 python3.13 python3.14 python3)
+fi
+for exe in "${candidates[@]}"; do
+    command -v "$exe" >/dev/null 2>&1 || continue
+    if [[ "$OSTYPE" == darwin* && "$(command -v "$exe")" == /usr/bin/python3 ]] && ! xcode-select -p >/dev/null 2>&1; then
+        continue
+    fi
+    if usable "$exe"; then
         exec "$exe" -I -X utf8 "$entry" "$@"
     fi
 done

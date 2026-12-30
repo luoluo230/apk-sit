@@ -9,6 +9,7 @@ import sys
 from threading import Thread
 import time
 
+import psutil
 from waitress import create_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -17,6 +18,7 @@ from web_network import APPS, origin, private_app
 
 
 def serve(home, mode, token, config):
+    supervisor = psutil.Process(int(os.environ.pop("PORTAL_SUPERVISOR")))
     ports, host = config['ports'], config['host']
     port = ports[mode]
     state = home / (mode + ".json")
@@ -67,7 +69,7 @@ def serve(home, mode, token, config):
     listener = Thread(target=run, daemon=True)
     listener.start()
     try:
-        while listener.is_alive():
+        while listener.is_alive() and supervisor.is_running():
             if request.is_file() and request.read_text(encoding="ascii") == token:
                 break
             time.sleep(0.3)
@@ -86,6 +88,7 @@ def supervise(mode, token):
     def stopping():
         return stop.is_file() and stop.read_text(encoding="ascii") == token
 
+    os.environ["PORTAL_SUPERVISOR"] = str(os.getpid())
     attempts = 0
     try:
         while not stopping():

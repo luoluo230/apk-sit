@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from http.cookiejar import CookieJar
 from pathlib import Path
 import os
+import plistlib
 import re
 import signal
 import time
@@ -16,6 +17,7 @@ from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler
 
 from deploy_web import APPS, HOST, ROOT, active, healthy
 from web_network import http_get
+from web_startup import WINDOWS, command, linux_job, mac_job, task_id
 
 
 def login(port, password):
@@ -39,15 +41,22 @@ def smoke(home, wheels):
     print("Test ports", ports, flush=True)
 
     def invoke(action, mode="all", fail=False, extra=()):
-        args = [sys.executable, "-I", "-X", "utf8", str(ROOT / "scripts/deploy_web.py"), action,
-                "--mode", mode, "--install-dir", str(home)]
-        for role, port in ports.items():
-            args.extend([f"--{role}-port", str(port)])
-        if wheels:
-            args.extend(["--wheelhouse", str(wheels)])
-        if os.name != "nt":
+        if os.name == "nt":
+            args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(ROOT / "scripts/Deploy-WebOneClick.ps1"), "-Action", action, "-Mode", mode,
+                    "-InstallDir", str(home)]
+            for role, port in ports.items():
+                args.extend([f"-{role}Port", str(port)])
+            if wheels:
+                args.extend(["-Wheelhouse", str(wheels)])
+            extra = [arg[1:] if arg.startswith("--") else arg for arg in extra]
+        else:
             script = "Deploy-WebOneClick.command" if sys.platform == "darwin" else "Deploy-WebOneClick.sh"
-            args = [str(ROOT / script), *args[5:]]
+            args = [str(ROOT / script), action, "--mode", mode, "--install-dir", str(home)]
+            for role, port in ports.items():
+                args.extend([f"--{role}-port", str(port)])
+            if wheels:
+                args.extend(["--wheelhouse", str(wheels)])
         rc = subprocess.call([*args, *extra], timeout=400)
         assert (rc != 0) == fail, (action, rc)
 
@@ -103,7 +112,41 @@ def smoke(home, wheels):
         invoke("stop")
     assert not any(active(home, m) for m in APPS)
     invoke("status", fail=True)
-    print("PASS: clean install, port conflict, idempotency, 3 portals, login, restart, persistence and stop")
+    check_startup(home, invoke, ports)
+    print("PASS: install, conflicts, idempotency, 3 portals, login, crash recovery, restart, persistence, stop and resume")
+
+
+def check_startup(home, invoke, ports):
+    for boot in (False, True):
+        plist = mac_job(home, "portal", boot)
+        assert plistlib.loads(plist)["ProgramArguments"] == command(home)
+        assert ("UserName" in plistlib.loads(plist)) == boot
+        unit = linux_job(home, 1000, boot)
+        assert (b"User=1000" in unit) == boot and b"resume" in unit
+        if sys.platform == "darwin":
+            subprocess.run(["plutil", "-lint", "-"], input=plist, check=True)
+        elif sys.platform.startswith("linux") and os.environ.get("GITHUB_ACTIONS"):
+            path = home / (task_id(home, boot) + ".service")
+            path.write_bytes(unit)
+            subprocess.run(["systemd-analyze", "verify", "--man=no", str(path)], check=True)
+    if os.name == "nt":
+        subprocess.run(["powershell.exe", "-NoProfile", "-Command", "[void][scriptblock]::Create($env:JOB)"],
+                       env=dict(os.environ, JOB=WINDOWS), check=True)
+    resume = subprocess.Popen(command(home, windows=os.name == "nt"))
+    try:
+        for _ in range(180):
+            time.sleep(.25)
+            assert resume.poll() is None
+            if all((home / (role + ".json")).exists() for role in ports):
+                break
+        else:
+            raise AssertionError("startup did not restore the saved portals")
+        time.sleep(.75)
+        invoke("status")
+    finally:
+        invoke("stop")
+        assert resume.wait(timeout=20) == 0
+    assert not any(active(home, role) for role in ports)
 
 
 def check_tls(home, invoke, ports):
@@ -123,6 +166,8 @@ def check_tls(home, invoke, ports):
         assert healthy(role, port, config)
     status, html = http_get(ports["player"], "/", config)
     assert status == 200 and b"http://127.0.0.1:" not in html
+    invoke("update", extra=("--access", "local", "--clear-domain", "--http"))
+    assert all(healthy(role, port) for role, port in ports.items())
 
 
 if __name__ == "__main__":

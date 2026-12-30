@@ -30,6 +30,7 @@ jobs:
           sparse-checkout: |
             /Deploy-WebOneClick.*
             /scripts/*web*.py
+            /scripts/Deploy-WebOneClick.ps1
             /portals/*/__init__.py
             /portals/*/wsgi.py
             /portals/common/core/
@@ -39,4 +40,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -X utf8 scripts/smoke_web_deploy.py
+      - name: Install, validate and stop temporary portals
+        env:
+          APK_SITE_MANAGED_PYTHON: "1"
+        run: python -X utf8 scripts/smoke_web_deploy.py
