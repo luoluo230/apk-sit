@@ -416,6 +416,16 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--reports" in sys.argv:
+                from report_browser_cases import check_reports
+                from repositories.admin.users_repo import upsert_user
+                from hashlib import sha256
+                upsert_user(USER, {"role": "user", "password": sha256(password.encode()).hexdigest(),
+                                   "allowed_modules": ["projects", "reports", "dashboard"]})
+                peer = browser.new_page()
+                login(peer, base, password, USER)
+                check_reports(page, peer, base, out, USER)
+                return
             if "--audit-board" in sys.argv:
                 from audit_board_cases import check_audit_board
                 check_audit_board(page, base, out)

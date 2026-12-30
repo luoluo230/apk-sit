@@ -41,7 +41,9 @@ def check_documents(page, peer, base, out, username):
     path = "/admin/projects/docqa/docs?env_key=development"
     assert page.goto(base + path).ok
     check_contract(page, base)
-    page.locator('a[href^="/docs?project_id"]').click()
+    # The URL changes before the destination installs its CSRF-aware fetch wrapper.
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=30000):
+        page.locator('a[href^="/docs?project_id"]').click()
     assert "from_project=docqa" in page.url and "env_key=development" in page.url
     assert peer.request.get(base + "/docs?project_id=teamqa").status == 403
     assert page.request.get(base + "/docs?project_id=missing").status == 404
