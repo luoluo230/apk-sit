@@ -299,6 +299,7 @@ def check_task_controls(page, peer, base, out, pid, username):
         page.locator("dialog.p7-confirm button[data-tone=danger]").click()
     assert batch.value.ok and len(page.request.get(base + route + "/list").json()["tasks"]) == 2
     print("Task due dates, stats, views, bad response, single create, edit, comment, cancel, delete and batch PASS", flush=True)
+    check_task_stats(page, peer, base, out, route, pid)
     foreign = add_notification(username, "project", "其他账号的项目消息")
     add_notification("林遥", "announcement", "非站内地址", link="https://example.invalid/")
     page.goto(base + "/admin/notifications")
@@ -313,3 +314,45 @@ def check_task_controls(page, peer, base, out, pid, username):
     assert all(msg["read_at"] for msg in get_notifications_for_user("林遥"))
     assert not next(n for n in get_notifications_for_user(username) if n["id"] == foreign)["read_at"]
     print("Read all across types, own account only, external target inert and foreign mark rejected PASS", flush=True)
+
+
+def check_task_stats(page, peer, base, out, route, pid):
+    items = page.request.get(base + route + "/list").json()["tasks"]
+    assert len(items) == 2
+    for task, state in zip(items, ("abandoned", "done")):
+        post(page, route + "/" + task["id"] + "/update-status", {"status": state})
+    url = base + route + "?env_key=testing"
+    stats = base + route + "/stats"
+    assert peer.request.get(stats).status == 403
+    for path in (base + route, stats):
+        for query in ("?env_key=invalid", "?env_key=testing&env_key=development", "?project_id=other"):
+            assert page.request.get(path + query).status == 400, (path, query)
+    page.goto(url)
+    page.locator("#taskList .team-task").first.wait_for()
+    page.route(base + route + "/list", lambda r: r.abort(), times=1)
+    page.get_by_text("任务统计", exact=True).click()
+    page.locator("#statsRetry").wait_for()
+    assert not page.is_visible("#statsContent")
+    assert page.url == stats + "?env_key=testing"
+    assert page.locator("#statTotal").is_hidden()
+    page.press("#statsRetry", "Enter")
+    page.locator("#statsContent").wait_for()
+    assert page.get_by_text("全项目任务数", exact=True).is_visible()
+    shell = page.locator(".ops-shell-app")
+    assert shell.get_attribute("data-project-id") == pid
+    assert shell.get_attribute("data-env-key") == "testing"
+    assert shell.get_attribute("data-page") == "project-tasks"
+    for key, value in (("Total", 2), ("Done", 1), ("Overdue", 0), ("SoonOverdue", 0)):
+        assert page.inner_text("#stat" + key) == str(value)
+    assert page.locator("#assigneeTable td").all_inner_texts() == ["林遥", "2", "0", "0", "1", "1"]
+    for name in ("已作废", "已完成"):
+        assert page.locator("#statusBars .studio-bar-row").filter(has_text=name).locator("strong").inner_text() == "1"
+    for width in (1920, 1440, 1280, 768, 390, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        if width in (375, 1440):
+            page.screenshot(path=out / f"task-stats-{width}.png")
+    page.click("#taskListLink")
+    assert page.url == url
+    page.set_viewport_size({"width": 1440, "height": 900})
+    print("Task statistics done vs abandoned, retry, six widths, access and environment roundtrip PASS", flush=True)

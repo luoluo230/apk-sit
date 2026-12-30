@@ -364,21 +364,9 @@ def register_page_routes(bp) -> None:
     @bp.route("/admin/projects/<project_id>/tasks")
     @delivery_page_access
     def project_tasks_page(project_id: str):
-        from routes.admin.views.project_tasks import render_project_tasks_page
-        from routes.delivery.helpers import _render_ops_page, BREADCRUMB_BY_PAGE
+        from routes.admin.views.project_tasks import render_task_screen
 
-        content, title, err = render_project_tasks_page(project_id, _actor())
-        if err:
-            return err, 403
-        return _render_ops_page(
-            content,
-            title,
-            active_page="project-tasks",
-            project_id=project_id,
-            env_key=str(request.args.get("env_key") or ""),
-            breadcrumb_module=BREADCRUMB_BY_PAGE.get("project-tasks", "协作"),
-            extra_css='<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261029-w3">',
-        )
+        return render_task_screen(project_id, _actor())
 
     @bp.route("/admin/projects/<project_id>/docs")
     @delivery_page_access

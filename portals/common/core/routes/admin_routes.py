@@ -82,8 +82,7 @@ from routes.admin.views.rbac import render_rbac_page
 from routes.admin.views.settings import DEFAULT_SYSTEM_KEYS, password_min_length, render_settings_page
 from routes.admin.views.my_tasks import render_my_tasks_page
 from routes.admin.views.project_tasks import (
-    render_project_tasks_page,
-    render_project_tasks_stats_page,
+    render_task_screen,
     role_to_first_assignee,
 )
 from routes.admin.views.common import clean_display_text as _clean_display_text, visible_project_choices as _visible_project_choices
@@ -194,31 +193,13 @@ def my_tasks_page():
 @bp.route('/admin/projects/<project_id>/tasks')
 @delivery_page_access
 def project_tasks_page(project_id):
-    # Keep ops-shell layout even if this blueprint wins route registration over delivery.pages.
-    from routes.delivery.helpers import BREADCRUMB_BY_PAGE, _render_ops_page
-
-    content, title, err = render_project_tasks_page(project_id, _current_username())
-    if err:
-        return title, err
-    return _render_ops_page(
-        content,
-        title,
-        active_page="project-tasks",
-        project_id=project_id,
-        env_key=str(request.args.get("env_key") or ""),
-        breadcrumb_module=BREADCRUMB_BY_PAGE.get("project-tasks", "协作"),
-        extra_css='<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261029-w3">',
-    )
+    return render_task_screen(project_id, _current_username())
 
 
 @bp.route('/admin/projects/<project_id>/tasks/stats')
 @delivery_page_access
 def project_tasks_stats_page(project_id):
-    content, title, err = render_project_tasks_stats_page(project_id, _current_username())
-    if err:
-        return title, err
-    proj = projects_db.get(project_id) or {}
-    return _admin_layout(content, title, back_href='/admin/projects/%s/tasks' % project_id)
+    return render_task_screen(project_id, _current_username(), statistics=True)
 
 
 @bp.route('/admin/audit-log')

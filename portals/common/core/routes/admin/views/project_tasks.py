@@ -3,6 +3,7 @@
 
 import json
 from html import escape
+from urllib.parse import quote, urlencode
 
 from services.admin import task_service
 from services.release.env_registry import get_project_env_defs
@@ -14,22 +15,44 @@ from routes.admin.views.my_tasks import TASK_STATUSES as PERSONAL_TASK_STATUSES
 
 TASK_STATUSES = [(key, "待开始" if key == "not_started" else label) for key, label in PERSONAL_TASK_STATUSES]
 
-def _project_tasks_stats_html(project_id, project_name):
+def render_task_screen(project_id, username, *, statistics=False):
+    from routes.delivery.helpers import BREADCRUMB_BY_PAGE, _render_ops_page
+    from routes.project_scope import page_environment
+
+    env_key = page_environment(project_id)
+    render = render_project_tasks_stats_page if statistics else render_project_tasks_page
+    content, title, error = render(project_id, username, env_key)
+    if error:
+        return title, error
+    return _render_ops_page(
+        content, title, active_page="project-tasks", project_id=project_id, env_key=env_key,
+        breadcrumb_module=BREADCRUMB_BY_PAGE.get("project-tasks", "协作"),
+        extra_css='<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261029-w3">',
+    )
+
+
+def _task_href(project_id, env_key, suffix=""):
+    path = "/admin/projects/" + quote(project_id, safe="") + "/tasks" + suffix
+    return escape(path + "?" + urlencode({"env_key": env_key}))
+
+
+def _project_tasks_stats_html(project_id, project_name, env_key):
     status_list = json.dumps([{'id': k, 'label': v} for k, v in TASK_STATUSES])
     return '''
 <header class="pm-page-head">
   <div class="pm-page-head-copy"><div>
     <h1>任务统计</h1>
-    <p>''' + project_name + ''' · 按状态、负责人和超时风险汇总。</p>
+    <p>''' + project_name + ''' · 全项目任务，按状态、负责人和超时风险汇总。</p>
   </div></div>
   <div class="pm-page-head-actions">
-    <a class="pm-btn pm-btn--primary" href="/admin/projects/''' + project_id + '''/tasks">返回任务列表</a>
+    <a class="pm-btn pm-btn--primary" id="taskListLink" href="''' + _task_href(project_id, env_key) + '''">返回任务列表</a>
   </div>
 </header>
-<div id="statsLoading" class="studio-empty">加载中…</div>
+<div id="statsLoading" class="studio-empty" role="status">加载中…</div>
+<button class="pm-btn" id="statsRetry" type="button" hidden>重新加载</button>
 <div id="statsContent" class="is-hidden studio-section">
-  <div class="pm-kpi-row" style="grid-template-columns:repeat(4,minmax(0,1fr))">
-    <div class="pm-kpi-card"><div class="pm-kpi-body"><span>总任务数</span><div class="pm-kpi-value-row"><strong id="statTotal">0</strong></div></div></div>
+  <div class="pm-kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))">
+    <div class="pm-kpi-card"><div class="pm-kpi-body"><span>全项目任务数</span><div class="pm-kpi-value-row"><strong id="statTotal">0</strong></div></div></div>
     <div class="pm-kpi-card"><div class="pm-kpi-body"><span>已超时</span><div class="pm-kpi-value-row"><strong id="statOverdue">0</strong></div></div></div>
     <div class="pm-kpi-card"><div class="pm-kpi-body"><span>即将超时</span><div class="pm-kpi-value-row"><strong id="statSoonOverdue">0</strong></div></div></div>
     <div class="pm-kpi-card"><div class="pm-kpi-body"><span>已完成</span><div class="pm-kpi-value-row"><strong id="statDone">0</strong></div></div></div>
@@ -52,60 +75,12 @@ def _project_tasks_stats_html(project_id, project_name):
     </div>
   </section>
 </div>
-<script>
-var PROJECT_ID_STATS = ''' + json.dumps(project_id).replace('<', '\\u003c') + ''';
-var STATUS_LIST = ''' + status_list + ''';
-function renderBars(el, items, maxVal){
-  var max = Math.max(1, maxVal || 0);
-  el.innerHTML = items.map(function(it){
-    var pct = Math.round((it.value || 0) * 100 / max);
-    return '<div class="studio-bar-row"><span>'+it.label+'</span><div class="studio-bar-track"><div class="studio-bar-fill" style="width:'+pct+'%"></div></div><strong>'+it.value+'</strong></div>';
-  }).join('') || '<p class="studio-empty">暂无数据</p>';
-}
-fetch("/admin/projects/"+PROJECT_ID_STATS+"/tasks/list", { credentials: "same-origin" }).then(function(r){ return r.json(); }).then(function(d){
-  if(d.error){ document.getElementById("statsLoading").textContent=d.error; return; }
-  document.getElementById("statsLoading").classList.add("is-hidden");
-  document.getElementById("statsContent").classList.remove("is-hidden");
-  var tasks=d.tasks||[];
-  var byStatus=Object.create(null); var byAssignee=Object.create(null); var overdue=0, soonOverdue=0, done=0;
-  STATUS_LIST.forEach(function(s){ byStatus[s.id]=0; });
-  tasks.forEach(function(t){
-    var s=t.status||"not_started"; if(s in byStatus) byStatus[s]++; else byStatus[s]=1;
-    var u=t.current_assignee||"未分配";
-    if(!byAssignee[u]) byAssignee[u]={total:0,in_progress:0,pending_review:0,done:0,other:0};
-    byAssignee[u].total++;
-    if(s==="in_progress") byAssignee[u].in_progress++;
-    else if(s==="pending_review") byAssignee[u].pending_review++;
-    else if(s==="done") byAssignee[u].done++;
-    else byAssignee[u].other++;
-    if(["done","abandoned"].indexOf(s)>=0) done++;
-    else if (t.deadline_state === "overdue") overdue++;
-    else if (t.deadline_state === "soon") soonOverdue++;
-  });
-  document.getElementById("statTotal").textContent=tasks.length;
-  document.getElementById("statOverdue").textContent=overdue;
-  document.getElementById("statSoonOverdue").textContent=soonOverdue;
-  document.getElementById("statDone").textContent=done;
-  var statusItems = STATUS_LIST.map(function(s){ return { label:s.label, value:byStatus[s.id]||0 }; });
-  var statusMax = Math.max.apply(null, statusItems.map(function(x){ return x.value; }).concat([0]));
-  renderBars(document.getElementById("statusBars"), statusItems, statusMax);
-  renderBars(document.getElementById("overdueBars"), [
-    { label:"已超时", value:overdue },
-    { label:"即将超时", value:soonOverdue }
-  ], Math.max(overdue, soonOverdue, 1));
-  var assignees = Object.keys(byAssignee);
-  document.getElementById("assigneeTable").innerHTML = assignees.length ? assignees.map(function(u){
-    var row=byAssignee[u];
-    var name = document.createElement("span");
-    name.textContent = u;
-    return "<tr><td>"+name.innerHTML+"</td><td>"+row.total+"</td><td>"+row.in_progress+"</td><td>"+row.pending_review+"</td><td>"+row.done+"</td><td>"+row.other+"</td></tr>";
-  }).join("") : '<tr><td colspan="6"><div class="pm-placeholder-page"><h2>暂无任务</h2><p>创建任务后这里会显示负责人分布。</p><a class="pm-btn pm-btn--primary" href="/admin/projects/'+PROJECT_ID_STATS+'/tasks">去任务列表</a></div></td></tr>';
-}).catch(function(){ document.getElementById("statsLoading").textContent="统计读取失败，请刷新重试"; });
-</script>
+<script id="taskStatsConfig" type="application/json" data-project="''' + escape(project_id) + '''">''' + status_list + '''</script>
+<script src="/static/admin/project_task_stats.js?v=20261230-1"></script>
 '''
 
 
-def _project_tasks_html(project_id, status_opts, participants_opts):
+def _project_tasks_html(project_id, status_opts, participants_opts, env_key):
     environment_opts = '<option value="">未指定</option>' + "".join(
         '<option value="%s">%s</option>' % (escape(env["env_key"]), escape(env["label"]))
         for env in get_project_env_defs(project_id) if env.get("enabled")
@@ -117,7 +92,7 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
     <div class="record-heading">
         <h1>项目任务</h1>
         <div class="task-tools">
-            <a class="record-btn" href="/admin/projects/''' + project_id + '''/tasks/stats">任务统计</a>
+            <a class="record-btn" href="''' + _task_href(project_id, env_key, "/stats") + '''">任务统计</a>
             <button type="button" id="btnOpenCreateTask" class="record-btn primary" hidden>创建任务</button>
         </div>
     </div>
@@ -430,7 +405,7 @@ loadTasks();
 '''
 
 
-def render_project_tasks_page(project_id, username):
+def render_project_tasks_page(project_id, username, env_key):
     proj = get_project(project_id)
     if not proj or not can_view_project(project_id, username):
         return None, "无权限或项目不存在", 403
@@ -443,15 +418,15 @@ def render_project_tasks_page(project_id, username):
     participants_opts = "".join(
         '<option value="%s">%s (%s)</option>' % (escape(p["user"]), escape(p["user"]), escape(p["role"])) for p in participants
     )
-    content = _project_tasks_html(project_id, status_opts, participants_opts)
+    content = _project_tasks_html(project_id, status_opts, participants_opts, env_key)
     title = "项目任务 - %s" % proj.get("name", project_id)
     return content, title, None
 
 
-def render_project_tasks_stats_page(project_id, username):
+def render_project_tasks_stats_page(project_id, username, env_key):
     proj = get_project(project_id)
     if not proj or not can_view_project(project_id, username):
         return None, "无权限或项目不存在", 403
-    content = _project_tasks_stats_html(project_id, escape(proj.get("name", project_id)))
+    content = _project_tasks_stats_html(project_id, escape(proj.get("name", project_id)), env_key)
     title = "任务统计 - %s" % proj.get("name", project_id)
     return content, title, None
