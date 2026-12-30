@@ -33,6 +33,14 @@
 
 ## P7
 
+### 2026-12-30 客户端与 SDK 第一阶段
+
+- F00–F05 DONE（本地范围）。客户端 codex/framework-phase1 8e6d99e0，见该分支 docs/framework-phase1.md。五种预设分轮编译，最小工程离线进入主场景，Play Mode 战斗 70/70，版本事务 8/8，真实编译失败恢复。F03 Web 5cea5097 隔离部署 BaaS 18/18，Unity 跨进程存档复读通过。Web 该次 macOS 作业未运行，不能据此签收跨平台发布。
+- F06 SDK 文件审计 DONE。codex/sdk-template f6479eb3 的 docs/sdk/incomplete-units.md 记录 31 个允许安装、5 个禁止安装的单元。BaiduAds、GdtAds 需补广告回调和隐私验证，GoogleSignIn 需 iOS 依赖与登录验证，MobShare 需平台连接器，KuaishouAds 需可核验正式包。五者完整交付 BLOCKED，文件校验不代表认证。
+- F07/V6 BLOCKED。Unity 批处理与命令行预览摘要一致。仍需交互式 Unity 实窗进行窄屏、焦点、取消和重试回归。
+- F08/V7 BLOCKED。GooglePlayBilling Android 调试 APK 构建和签名验证通过。Android 无已连接调试设备，iOS 缺 macOS/Xcode、签名和设备。各渠道需对应测试账号、应用及商品或广告位，真实初始化、成功、取消、失败回调均须逐端验收。无生产签字。
+- 通用 SDK 接入见客户端 acfc8cf7 与 SDK c9f09324。GooglePlayBilling 1.2 两个工程通过绑定和错误路由检查，业务示例在 HotUpdate 编译通过。GdtAds 在 JVM 实测同意状态只能首次写入，已拦截写入未生效后的广告请求，仍保留禁用。
+
 ### 2026-12-30 Web 跨平台一键部署与私网访问
 
 **P7-WEB-DEPLOY-XPLAT · DONE**　基线 `77f78a14`，实现 `b5543007`、`e30021e3`。[三系统原生 CI](https://github.com/luoluo230/apk-sit/actions/runs/52710460518) 在 macOS、Ubuntu、Windows 通过隔离安装、端口冲突、三站页面、管理员登录、进程异常重启、保留数据、停止与自启动恢复命令。macOS 和 Ubuntu 实装用户专用 Python 3.12.13，并验证 TLS 证书错配拦截、三站 HTTPS 和恢复本机 HTTP。Windows 本机离线安装、三站 HTTPS、局域网自动选择、指定私网 IP、Host 拒绝、恢复本机及清理监听通过。复测入口 `scripts/smoke_web_deploy.py`，本机日志 `docs/evidence/2026-12-30/web-upgrade/`，详见[运行手册](../../runbooks/web_one_click.md)。
