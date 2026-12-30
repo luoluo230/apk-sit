@@ -6,6 +6,7 @@ import logging
 import math
 import os
 from collections import Counter
+from contextlib import ExitStack
 from pathlib import Path
 import secrets
 from statistics import median
@@ -21,6 +22,7 @@ from werkzeug.serving import make_server
 
 from platform_performance_cases import PAGES, platform_task
 from platform_interactions import INTERACTIONS, check_interaction
+from platform_remaining_routes import REMAINING, exercise, isolated_instance
 from platform_surfaces import focus_task, performance_routes, prepare_pages
 
 DESTINATIONS = {}
@@ -234,9 +236,15 @@ def sample(page, base, name, out, mode, repeat):
             assert record["reused"] == 24, "selection replaced live node cards"
         elif name in ("04-channels", "25-channel-bindings"):
             key = "channels" if name == "04-channels" else "channel_bindings"
+            assert "application/json" in response.headers["content-type"]
             data = response.json()
             assert isinstance(data[key], list)
             record["json_items"] = len(data[key])
+            if name in INTERACTIVE:
+                record["action"] = REMAINING[name]
+        elif name in INTERACTIVE and name in REMAINING:
+            exercise(page, response, name)
+            record.update(action=REMAINING[name], after=urlsplit(page.url).path)
         elif name in INTERACTIVE:
             record["action"] = check_interaction(page, name, DOCUMENT)
             record["after"] = urlsplit(page.url).path
@@ -348,13 +356,21 @@ def main():
     parser.add_argument("--interactions", action="store_true", help="Exercise the remaining 29 browser destinations")
     parser.add_argument("--surfaces", action="store_true", help="Compare all 50 routes including redirects and keyboard focus")
     parser.add_argument("--only", nargs="+", help="Restrict to named surfaces for a focused retest")
+    parser.add_argument("--remaining", action="store_true", help="Check aliases, JSON responses and isolated Jenkins views")
     args = parser.parse_args()
+    if args.remaining and (args.surfaces or args.interactions or args.platform or args.only):
+        parser.error("--remaining runs all seven routes separately")
     if args.interactions and args.surfaces:
         parser.error("choose either --interactions or --surfaces")
-    if args.surfaces or args.interactions:
+    if args.surfaces or args.interactions or args.remaining:
         if args.platform or {"directory", "selection"}.intersection(args.profile):
             parser.error("route profiles accept only normal, slow or zoom")
         pages, destinations = performance_routes("canvasqa")
+        if args.remaining:
+            pages = {k: pages[k] for k in REMAINING}
+            for key, selector in (("46-edit", "#editTaskName"), ("47-instance-log", ".jm-log-body")):
+                pages[key] = (pages[key][0] + "?instance_id=perf-local", selector)
+            INTERACTIVE.update(pages)
         if args.interactions:
             missing = INTERACTIONS.keys() - pages.keys()
             if missing:
@@ -380,7 +396,7 @@ def main():
     sys.path[:1] = [str(core / "scripts"), str(core)]
     from workstation_browser_gate import isolated_site
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
-    with TemporaryDirectory(ignore_cleanup_errors=True) as work, sync_playwright() as pw:
+    with TemporaryDirectory(ignore_cleanup_errors=True) as work, ExitStack() as stack, sync_playwright() as pw:
         root = Path(work)
         password = secrets.token_urlsafe()
         app, db = isolated_site(root, password)
@@ -389,6 +405,8 @@ def main():
         config.Config.DOCS_ATTACHMENTS_DIR = str(root / "attachments")
         config.Config.WORKSPACE_BASE_DIR = str(root / "workspaces")
         nodes = seed()
+        if args.remaining:
+            isolated_instance(root, stack)
         server = make_server("127.0.0.1", 0, app, threaded=True)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

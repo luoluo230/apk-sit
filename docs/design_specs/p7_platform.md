@@ -517,3 +517,8 @@ e3cdda4f 已推送。wsOld1 实测中文账号笔记返回 200 后重载未见�
 
 - 04D/apiLocal2 在隔离后台与 Chrome 复测。阻断 unpkg 后默认页无 CDN 请求，一次 JSON 得到 667 路径、737 操作。按 40 条展开更多、混合筛选、键盘展开、匹配响应与 ApiError、未登录拒绝、六档、调试加载失败返回目录、503→空定义→重试均通过。交互调试仍需外部资源，本轮未复测外部可用时的 Swagger。原脚本保留该检查。
 - GET /api/openapi.json 协商 gzip，Vary 含 Accept-Encoding，identity 与禁用 gzip 两种响应逐对象相同。实际传输体 757,861→25,430 字节。06A/apiReader1、apiReader2 以同一浏览器 160ms、200000 字节每秒各测一次，弱网可操作时间 6,245→2,204ms。压缩后三次常规 418、409、407ms，放大一次 439ms。仅为本机单场景样本，无整站结论。
+
+### 06A.3 补测 7 条入口 · 2026-12-30
+
+已推送基线 1b17b331。portal_performance_gate.py --remaining --samples 1 在临时目录核实 Jenkins 数据路径、保留空闲端口，不启动服务，不访问原有实例。3 条旧链接验证重定向和目标页节点切换、账号搜索、审计筛选。2 个渠道接口验 JSON 类型和列表字段，另 2 页验日志脱敏、跳转编辑、还原草稿，并在销毁临时环境前核对登记和日志原文没有变化。06A/residual1 常规、弱网、200% 放大各 7 次均通过。
+- portal_interaction_audit.py 输出目录 mainActions2 navActions2 extraAction3 --remaining residual1 生成 all-routes.html，保留旧版 interactions.html。两批基线 9437390c 和 1b17b331 分列。residualCheck1 复核 162 张独立截图路径及报告两档宽度，拒绝 4 种篡改的记录。50 路由含 48 条页面路径与 2 条 JSON，另有 4 个独立场景。仅为选定操作和响应验证。
