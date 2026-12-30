@@ -131,18 +131,8 @@ def _render_ops_page(
     )
 
 
-def _render_page(content: str, title: str):
-    """Legacy compat — delegates to _render_ops_page."""
-    return _render_ops_page(content, title)
-
-
 def _render_local_template(template_name: str, **kwargs):
     core_dir = os.path.join(os.path.dirname(__file__), "..", "..")
     path = os.path.join(core_dir, "templates", template_name)
     with open(path, "r", encoding="utf-8") as f:
         return render_template_string(f.read(), **kwargs)
-
-
-def _render_standalone_page(content: str, title: str):
-    """Legacy compat — delegates to _render_ops_page."""
-    return _render_ops_page(content, title)

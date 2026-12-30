@@ -29,12 +29,10 @@ def fail(message: str, *, code: str = "bad_request", meta: Dict[str, Any] | None
     }
     # backward compatible flat error field
     payload["error_message"] = message
-    payload["error"] = payload["error"]
     if legacy:
         payload.update(legacy)
     # keep legacy callers that read data.error as string
     payload["error_text"] = message
-    payload["error_legacy"] = message
     return payload
 
 

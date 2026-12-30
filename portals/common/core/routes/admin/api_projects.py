@@ -212,7 +212,7 @@ def register_routes(bp, current_username_getter, tenant_id_getter):
     @admin_required("projects")
     def _projects_archive(project_id: str):
         if project_id not in projects_db:
-            return jsonify({"ok": False, "error": "项目不存在", "error_text": "项目不存在", "error_legacy": "项目不存在"}), 404
+            return jsonify({"ok": False, "error": "项目不存在", "error_text": "项目不存在"}), 404
         if not can_edit_project(project_id, current_username_getter()):
             return jsonify({"error": "无权限操作"}), 403
         return projects_archive_response(project_id)

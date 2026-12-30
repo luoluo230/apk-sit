@@ -53,15 +53,6 @@ def jenkins_manage_page():
     return _jm_layout(content, 'Jenkins 管理')
 
 
-@bp.route('/admin/unity-versions')
-@admin_required('jenkins')
-def unity_versions_manage_page():
-    """兼容旧链接：跳转到 Jenkins 管理内的 Unity 版本库模块。"""
-    from flask import redirect
-    return redirect('/admin/jenkins#unity-catalog', code=302)
-
-
-
 @bp.route('/api/jenkins-manage/check-port')
 @admin_required('jenkins')
 def api_check_port():

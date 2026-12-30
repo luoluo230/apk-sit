@@ -3,13 +3,13 @@ from services.ui_assets import PLATFORM_ASSET_VERSION as DELIVERY_ASSET_VER
 
 def delivery_js_bundle(*extra: str) -> str:
     parts = [
-        f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>',
+        f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}-errors1"></script>',
         f'<script src="/static/delivery_scope.js?v={DELIVERY_ASSET_VER}"></script>',
     ]
     for name in extra:
-        parts.append(f'<script src="/static/{name}?v={DELIVERY_ASSET_VER}-scope2"></script>')
+        parts.append(f'<script src="/static/{name}?v={DELIVERY_ASSET_VER}-scope3"></script>')
     parts.append(f'<script src="/static/project_delivery_env.js?v={DELIVERY_ASSET_VER}"></script>')
-    parts.append(f'<script src="/static/project_delivery.js?v={DELIVERY_ASSET_VER}-scope2"></script>')
+    parts.append(f'<script src="/static/project_delivery.js?v={DELIVERY_ASSET_VER}-scope3"></script>')
     return "".join(parts)
 
 
@@ -28,7 +28,7 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<link rel="stylesheet" href="/static/project_overview.css?v={DELIVERY_ASSET_VER}">'
         )
         js = (
-            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}-errors1"></script>'
             f'<script src="/static/project_activities.js?v={DELIVERY_ASSET_VER}"></script>'
         )
     elif template_name == "project_environment_runtime.html":
@@ -38,11 +38,11 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<link rel="stylesheet" href="/static/project_ui/pm-kpi.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_ui/pm-table.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_ui/pm-right-rail.css?v={DELIVERY_ASSET_VER}">'
-            f'<link rel="stylesheet" href="/static/project_environment_runtime.css?v={DELIVERY_ASSET_VER}">'
+            f'<link rel="stylesheet" href="/static/project_environment_runtime.css?v={DELIVERY_ASSET_VER}-wrap1">'
         )
         js = (
             f'<script src="/static/project_environment_feed.js?v={DELIVERY_ASSET_VER}-feed1"></script>'
-            f'<script src="/static/project_environment_runtime.js?v={DELIVERY_ASSET_VER}-feed1"></script>'
+            f'<script src="/static/project_environment_runtime.js?v={DELIVERY_ASSET_VER}-feed2"></script>'
         )
     elif template_name == "project_test_devices.html":
         css = (
@@ -50,7 +50,7 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<link rel="stylesheet" href="/static/project_test_devices.css?v={DELIVERY_ASSET_VER}">'
         )
         js = (
-            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}-errors1"></script>'
             f'<script src="/static/project_test_devices.js?v={DELIVERY_ASSET_VER}-list1"></script>'
         )
     elif template_name == "project_docs_embed.html":
@@ -63,21 +63,15 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<link rel="stylesheet" href="/static/release_order_form.css?v={DELIVERY_ASSET_VER}">'
         )
         js = delivery_js_bundle("delivery_order_form.js")
-    elif template_name in ("project_channel_build_journey.html", "project_channel_release_journey.html"):
+    elif template_name == "project_channel_build_journey.html":
         css = (
             f'<link rel="stylesheet" href="/static/project_ui/pm-stepper.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_channel_journey.css?v={DELIVERY_ASSET_VER}">'
         )
-        js_name = (
-            "project_channel_build_journey.js"
-            if template_name == "project_channel_build_journey.html"
-            else "project_channel_release_journey.js"
-        )
-        journey_version = DELIVERY_ASSET_VER + ("-steps3" if js_name == "project_channel_build_journey.js" else "-scope3")
         js = (
             f'<script src="/static/journey_common.js?v={DELIVERY_ASSET_VER}"></script>'
-            f'<script src="/static/{js_name}?v={journey_version}"></script>'
+            f'<script src="/static/project_channel_build_journey.js?v={DELIVERY_ASSET_VER}-steps4"></script>'
         )
     elif template_name == "project_release_console.html":
         css = (
@@ -87,7 +81,7 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<link rel="stylesheet" href="/static/project_release_console.css?v={DELIVERY_ASSET_VER}">'
         )
         js = (
-            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}-errors1"></script>'
             f'<script src="/static/delivery_scope.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/project_release_batch_actions.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/project_release_console.js?v={DELIVERY_ASSET_VER}"></script>'
@@ -122,12 +116,12 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<link rel="stylesheet" href="/static/release_order_form.css?v={DELIVERY_ASSET_VER}">'
         )
         js = (
-            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}-errors1"></script>'
             f'<script src="/static/delivery_scope.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/journey_common.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/delivery_client_health.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/delivery_order_actions.js?v={{DELIVERY_ASSET_VER}}"></script>'
-            f'<script src="/static/delivery_order_detail.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/delivery_order_detail.js?v={DELIVERY_ASSET_VER}-focus1"></script>'
         )
     elif template_name == "casual_services_console.html":
         json_css, json_js = (

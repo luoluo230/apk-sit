@@ -21,7 +21,7 @@ def check_infra(page, base, out):
     page.set_default_timeout(12000)
     page.route(summary, held.append, times=1)
     with page.expect_request(summary):
-        page.goto(base + "/admin/build-nodes", wait_until="domcontentloaded")
+        page.goto(base + "/admin/infra-nodes", wait_until="domcontentloaded")
     assert urlsplit(page.url).path == "/admin/infra-nodes"
     body = page.locator("#bnNodeRows")
     tabs = page.locator("#bnTabs")

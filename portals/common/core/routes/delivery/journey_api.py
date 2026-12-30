@@ -12,7 +12,6 @@ from services.release.release_order_service import (
     quick_build_version,
     quick_publish_delivery,
     resolve_channel_build_journey,
-    resolve_channel_release_journey,
     resolve_delivery_actions,
     sync_building_release_orders,
 )
@@ -33,24 +32,6 @@ def register_journey_routes(bp) -> None:
                 _normalize_channel_route_id(project_id, channel_id),
                 platform=str(request.args.get("platform") or "").strip().lower(),
                 version_id=str(request.args.get("version_id") or "").strip(),
-            )
-            return jsonify({"ok": True, "data": data})
-        except ValueError as exc:
-            return jsonify({"ok": False, "error": str(exc)}), 400
-
-    @bp.route("/api/projects/<project_id>/environments/<env_key>/channels/<channel_id>/release-journey")
-    @delivery_access
-    def channel_release_journey_api(project_id: str, env_key: str, channel_id: str):
-        if project_id not in projects_db:
-            return jsonify({"ok": False, "error": "项目不存在"}), 404
-        try:
-            data = resolve_channel_release_journey(
-                project_id,
-                env_key,
-                _normalize_channel_route_id(project_id, channel_id),
-                platform=str(request.args.get("platform") or "").strip().lower(),
-                version_id=str(request.args.get("version_id") or "").strip(),
-                bundle_id=str(request.args.get("bundle_id") or "").strip(),
             )
             return jsonify({"ok": True, "data": data})
         except ValueError as exc:

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from flask import abort, jsonify, redirect, render_template, request
 
@@ -15,6 +15,43 @@ from models.data import (
 )
 from routes.project_scope import page_environment
 from services.authz import admin_required, admin_required_any, has_scope
+
+
+def _workspace_version(project_id, version_id):
+    from services.release.version_id_utils import resolve_version_row
+
+    if "::" in version_id and not version_id.startswith(project_id + "::"):
+        abort(404)
+    version = resolve_version_row(project_id, version_id=version_id)
+    if not version:
+        abort(404)
+    return version
+
+
+def _version_env(project_id, version):
+    from services.release.env_registry import normalize_release_env_key, stage_to_env_key
+
+    return normalize_release_env_key(
+        version.get("env_key") or stage_to_env_key(version.get("stage") or ""), project_id=project_id,
+    )
+
+
+def _build_focus_url(project_id, version, env_key, filters=None):
+    from services.release.scope_ids import resolve_channel_id
+
+    filters = filters or {}
+    channel = str(filters.get("channel_id") or version.get("channel_id") or version.get("channel") or "1001").strip()
+    params = {
+        "action": "focus_build",
+        "env_key": env_key,
+        "channel_id": resolve_channel_id(project_id, channel) or channel,
+        "platform": str(filters.get("platform") or version.get("platform") or "android").strip().lower(),
+        "version_id": version.get("id"),
+        "version_name": filters.get("version_name"),
+        "version_code": filters.get("version_code"),
+    }
+    query = urlencode({key: value for key, value in params.items() if value})
+    return f"/admin/projects/{quote(project_id, safe='')}/versions?{query}"
 
 
 def register_routes(bp, *, current_username):
@@ -64,7 +101,7 @@ def register_routes(bp, *, current_username):
     @bp.route("/api/admin/unity-versions/detect")
     @admin_required_any("projects", "jenkins")
     def api_admin_detect_unity_versions():
-        """兼容旧接口：返回版本库中有效项（version/path/category/note）。"""
+        """返回版本库中有效项（version/path/category/note）。"""
         from services.unity_version_catalog_service import list_active_for_selectors
 
         versions = list_active_for_selectors()
@@ -184,7 +221,7 @@ def register_routes(bp, *, current_username):
                 return_label = "返回编辑发布单"
             else:
                 return_url = (
-                    f"/admin/projects/{project_id}/release-orders/new?"
+                    f"/admin/projects/{project_id}/versions?hint=pick_vc&"
                     f"{urlencode({k: v for k, v in return_params.items() if v})}"
                 )
                 return_label = "返回新建发布单"
@@ -211,7 +248,7 @@ def register_routes(bp, *, current_username):
             edit_scope_mode="version_group",
             version_name=version_name,
             platform=platform,
-            workflow_url="",
+            build_focus_url="",
             default_resource_server_url=DEFAULT_RESOURCE_SERVER,
         )
         return _render_ops_page(
@@ -227,34 +264,6 @@ def register_routes(bp, *, current_username):
             ),
         )
 
-    @bp.route("/admin/projects/<project_id>/versions/<version_id>/workflow")
-    @admin_required("projects")
-    def project_version_workflow_redirect(project_id, version_id):
-        """Legacy CTA from build-config → channel build journey."""
-        if project_id not in projects_db:
-            abort(404)
-        if not can_view_project(project_id, current_username()):
-            abort(403)
-        from services.release.env_registry import normalize_release_env_key, stage_to_env_key
-        from services.release.version_id_utils import resolve_version_row
-
-        versions = project_versions_db.get(project_id) or []
-        if not isinstance(versions, list):
-            versions = []
-        version = resolve_version_row(project_id, version_id=version_id, rows=versions)
-        if not version:
-            abort(404)
-        env_key = normalize_release_env_key(
-            version.get("env_key") or stage_to_env_key(version.get("stage") or ""),
-            project_id=project_id,
-        )
-        channel_id = str(version.get("channel") or version.get("channel_id") or "1001").strip() or "1001"
-        canon = str(version.get("id") or version_id).strip()
-        qs = urlencode({"version_id": canon, "env_key": env_key})
-        return redirect(
-            f"/admin/projects/{project_id}/environments/{env_key}/channels/{channel_id}/build?{qs}"
-        )
-
     @bp.route("/admin/projects/<project_id>/versions/<version_id>/build-config")
     @admin_required("projects")
     def project_version_build_config_page(project_id, version_id):
@@ -266,21 +275,10 @@ def register_routes(bp, *, current_username):
 
         from services.commercial_release_plan import DEFAULT_RESOURCE_SERVER
         from services.ops.helpers import _render_ops_page
-        from services.release.env_registry import normalize_release_env_key, stage_to_env_key
 
-        from services.release.version_id_utils import resolve_version_row
-
-        versions = project_versions_db.get(project_id) or []
-        if not isinstance(versions, list):
-            versions = []
-        version = resolve_version_row(project_id, version_id=version_id, rows=versions)
-        if not version:
-            abort(404)
-
-        env_key = normalize_release_env_key(
-            version.get("env_key") or stage_to_env_key(version.get("stage") or ""),
-            project_id=project_id,
-        )
+        version = _workspace_version(project_id, version_id)
+        version_id = version["id"]
+        env_key = _version_env(project_id, version)
 
         entry_from = (request.args.get("from") or "").strip().lower()
         # prepare-gate：版本四步「去修正配置」深链，必须放行才能标红必填项
@@ -328,7 +326,7 @@ def register_routes(bp, *, current_username):
                 return_label = "返回编辑发布单"
             else:
                 return_url = (
-                    f"/admin/projects/{project_id}/release-orders/new{f'?{return_qs}' if return_qs else ''}"
+                    f"/admin/projects/{project_id}/release-orders/start{f'?{return_qs}' if return_qs else ''}"
                 )
                 return_label = "返回新建发布单"
             active_page = "versions"
@@ -359,7 +357,7 @@ def register_routes(bp, *, current_username):
             edit_scope_mode="version_group",
             version_name=vn,
             platform=(version.get("platform") or "").strip(),
-            workflow_url=f"/admin/projects/{project_id}/versions/{version_id}/workflow",
+            build_focus_url=_build_focus_url(project_id, version, env_key),
             default_resource_server_url=DEFAULT_RESOURCE_SERVER,
         )
         return _render_ops_page(
@@ -374,13 +372,6 @@ def register_routes(bp, *, current_username):
                 '<link rel="stylesheet" href="/static/project_version_build_config.css?v=20261109-prepare-gate-strong">'
             ),
         )
-
-    @bp.route("/admin/projects/<project_id>/builds")
-    @admin_required_any("projects", "build")
-    def project_builds_legacy_redirect(project_id):
-        qs = request.query_string.decode("utf-8", "ignore")
-        target = f"/admin/projects/{project_id}/build-history"
-        return redirect(f"{target}?{qs}" if qs else target)
 
     @bp.route("/admin/projects/<project_id>/build-history")
     @admin_required_any("projects", "build")
@@ -401,12 +392,17 @@ def register_routes(bp, *, current_username):
         proj = projects_db[project_id]
         from services.ops.helpers import _render_ops_page
 
+        version = _workspace_version(project_id, scope_version_id) if scope_version_id else {}
+        if version:
+            scope_version_id = version["id"]
+        scope_env_key = scope_env_key or _version_env(project_id, version)
         content = render_template(
             "project_build_history_content.html",
+            build_focus_url=_build_focus_url(project_id, version, scope_env_key, request.args),
             project_id=project_id,
             project_name=proj.get("name") or project_id,
             can_edit=can_edit_project(project_id, current_username()),
-            env_key=request.args.get("env_key") or "development",
+            env_key=scope_env_key,
             active_page="builds",
             scope_version_id=scope_version_id,
             scope_env_key=scope_env_key,
@@ -420,7 +416,7 @@ def register_routes(bp, *, current_username):
             "构建与产物",
             active_page="builds",
             project_id=project_id,
-            env_key=request.args.get("env_key") or "development",
+            env_key=scope_env_key,
             breadcrumb_module="交付发版",
             extra_css=(
                 '<link rel="stylesheet" href="/static/project_build_history.css?v=20260708-bh9">'

@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Release journey: build/release split, phases, quick-build, workflow redirect."""
+"""Release journey: build/release split, phases, quick-build, direct build focus."""
 
 from __future__ import annotations
 
+from html import unescape
 import os
+import re
+from urllib.parse import parse_qs, urlsplit
 import sys
 import unittest
 from unittest import mock
@@ -128,32 +131,47 @@ class QuickBuildVersionTests(unittest.TestCase):
         self.assertEqual(out["status"], "building")
 
 
-class WorkflowRedirectTests(unittest.TestCase):
+class BuildFocusTests(unittest.TestCase):
     def setUp(self):
         app.config["TESTING"] = True
         app.config["WTF_CSRF_ENABLED"] = False
         self.client = app.test_client()
 
-    @patch("models.data.can_view_project", return_value=True)
+    @patch("routes.admin.pages_project_workspace.can_view_project", return_value=True)
     @patch.dict("models.data.project_versions_db", {
         "GomeKu": [{
             "id": "vc-test-1",
-            "channel": "wechat",
-            "platform": "android",
-            "env_key": "development",
-            "stage": "development",
+            "channel": "2002",
+            "platform": "ios",
+            "env_key": "production",
+            "version_name": "1 & 2",
+            "version_code": "42",
         }],
     }, clear=False)
     @patch.dict("models.data.projects_db", {"GomeKu": {"name": "GomeKu"}}, clear=False)
-    def test_workflow_redirects_to_release_start_build(self, _mock_view):
+    def test_config_and_history_direct_build_focus(self, _mock_view):
         with self.client.session_transaction() as sess:
             sess["user"] = "admin"
-        resp = self.client.get("/admin/projects/GomeKu/versions/vc-test-1/workflow", follow_redirects=False)
-        self.assertEqual(resp.status_code, 302)
-        loc = resp.headers.get("Location") or ""
-        self.assertIn("/environments/development/channels/", loc)
-        self.assertIn("/build", loc)
-        self.assertIn("version_id=GomeKu%3A%3Avc-test-1", loc)
+        base = "/admin/projects/GomeKu/"
+        for source in ("versions/vc-test-1/build-config?from=version-group",
+                       "build-history?scoped=1&version_id=vc-test-1&version_name=1+%26+2&version_code=42"):
+            response = self.client.get(base + source)
+            self.assertEqual(response.status_code, 200)
+            hrefs = [unescape(link) for link in re.findall('href="([^"]+)"', response.text) if "action=focus_build" in link]
+            self.assertEqual(len(hrefs), 1)
+            url = urlsplit(hrefs[0])
+            self.assertEqual(url.path, base + "versions")
+            args = parse_qs(url.query)
+            for key, value in dict(action="focus_build", version_id="GomeKu::vc-test-1", platform="ios",
+                                   env_key="production", channel_id="2002").items():
+                self.assertEqual(args[key], [value])
+            if source.startswith("build-history"):
+                self.assertEqual(args["version_name"], ["1 & 2"])
+                self.assertEqual(args["version_code"], ["42"])
+            self.assertEqual(self.client.get(hrefs[0]).status_code, 200)
+        for invalid in ("missing", "other::vc-test-1"):
+            self.assertEqual(self.client.get(base + f"versions/{invalid}/build-config?from=version-group").status_code, 404)
+            self.assertEqual(self.client.get(base + "build-history?scoped=1&version_id=" + invalid).status_code, 404)
 
 
 if __name__ == "__main__":

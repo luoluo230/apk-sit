@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from flask import redirect, render_template, url_for
+from flask import render_template
 
 from services.authz import admin_required
 from services.ops.helpers import _render_ops_page
@@ -21,8 +21,3 @@ def register_routes(bp):
     @admin_required("jenkins")
     def infra_nodes_page():
         return _nodes_page("基础设施节点")
-
-    @bp.route("/admin/build-nodes")
-    @admin_required("jenkins")
-    def build_nodes_page_redirect():
-        return redirect(url_for("admin_routes.infra_nodes_page"))

@@ -33,6 +33,14 @@
 
 ## P7
 
+### 2026-12-30 开发者平台旧入口清理
+
+**P7-DEV-ROUTES · DONE**　基线 `21b3dc3c`。仅开发者平台。移除 16 个旧页面地址、19 条旧接口路径（20 个方法），停止无详情参数的渠道构建跳转。已登录管理员逐条验证 404，未发现当前站内调用。保留按项目审计、发布单草稿、构建详情、Jenkins 运维与拓扑绑定 API。历史书签、已存通知和外部脚本不迁移。
+
+- `tests/test_p7_01b_project_routes.py::test_removed_portal_routes_are_absent` 对照实际路由、HTTP 状态和 OpenAPI。隔离回归 340 项与 9 个子测试通过。OpenAPI 剩余 633 条路径、702 个操作。
+- Chrome 本机隔离站点运行 `platform_browser_gate.py --roles / --infra / --notifications / --matrix`、`workstation_browser_gate.py` 与 `topology_browser_gate.py --entries`。验证 5 个角色共 65 个访问场景、50 个入口各 6 档宽度，覆盖版本定位、详情切换与刷新、失效拦截、抽屉重选和写入回读。
+- 本机证据在 `docs/evidence/2026-12-30/portal-cleanup/`，入口表见 [entrypoint_map](../entrypoint_map.md)。未改玩家门户、论坛、公共端、服务器框架、Agent、客户端、Jenkins 实例及跟踪。此前各阶段的独立验收状态不变。
+
 2026-12-28 · 回退点 `4ccbc15b` 与 `aa5ce8f0` 同树，已推送 newVersion。以下是本批索引，复用旧 ID 的证据，不累加旧表数字。历史验收不覆盖当前回归。
 
 2026-12-29 按用户要求，本轮只处理开发者平台。04E 玩家门户、论坛及公共页暂缓，不计入本轮交付。保留原计划编号和待验收条件。04B 已验收，当前先验 04C，再按 04D、05A、05B、06A 的开发者平台范围逐项复查。01C 和 06B 的外部证明单列。

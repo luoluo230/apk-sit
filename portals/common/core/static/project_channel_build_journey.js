@@ -39,7 +39,7 @@
   const dateText = (value) => (value ? String(value).replace("T", " ").slice(0, 19) : "—");
 
   const syncUrl = () => {
-    const qs = new URLSearchParams({ env_key: envKey, channel_id: channelId });
+    const qs = new URLSearchParams({ detail: "1", env_key: envKey, channel_id: channelId });
     if (platform) qs.set("platform", platform);
     if (versionId) qs.set("version_id", versionId);
     const withReturn = JC.preserveReturnTo ? JC.preserveReturnTo(qs) : qs;
@@ -174,7 +174,7 @@
   const ensureDefaultVersionId = (state) => {
     const rows = state.versions || [];
     if (!rows.length) return false;
-    if (versionId && rows.some((row) => row.version_id === versionId)) return false;
+    if (versionId) return false;
     versionId = rows[0].version_id;
     syncUrl();
     return true;
@@ -739,7 +739,10 @@
       platform = data.platform || platform;
       journeyLinks = data.links || {};
       detectionSkeleton = Array.isArray(data.detection_skeleton) ? data.detection_skeleton : [];
-      if (!versionId && data.selected_version_id) versionId = data.selected_version_id;
+      if (data.selected_version_id && versionId !== data.selected_version_id) {
+        versionId = data.selected_version_id;
+        syncUrl();
+      }
       let state = (data.per_platform || {})[platform] || {};
       if (ensureDefaultVersionId(state)) return load(polling);
       state = mergeSelectedVersionState(state);
@@ -776,6 +779,9 @@
       }
     } catch (e) {
       if (signal.aborted) return;
+      document.getElementById("cjBuildActivity").hidden = true;
+      document.getElementById("cjBuildVersionPicker").replaceChildren();
+      document.getElementById("cjBuildContext").replaceChildren();
       if (main) main.innerHTML = `<div class="ui-empty">${esc(e.message)}</div>`;
     }
   };

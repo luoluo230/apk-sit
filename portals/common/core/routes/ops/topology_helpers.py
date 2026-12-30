@@ -22,7 +22,7 @@ def check_topology_access():
     if path in {"/api/ops-platform/control-plane/summary", "/api/ops-platform/deployment-catalog"} and not is_super_admin_or_admin():
         return jsonify(ok=False, error="forbidden", message="仅管理员可查看全局控制面"), 403
     if path in {
-        "/api/ops-platform/events", "/api/ops-platform/diagnostics/summary", "/api/ops-platform/summary",
+        "/api/ops-platform/events", "/api/ops-platform/diagnostics/summary",
         "/api/ops-platform/change-governance/summary", "/api/ops-platform/change-governance/freeze",
         "/api/ops-platform/action-targets", "/api/ops-platform/action", "/api/ops-platform/node/daemon-action",
         "/api/ops-platform/node-onboarding", "/api/ops-platform/topology/node/deployments",

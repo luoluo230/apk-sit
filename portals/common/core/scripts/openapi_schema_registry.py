@@ -117,29 +117,6 @@ COMPONENT_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "data": {"$ref": f"{REF}ReleaseOrder"},
         },
     },
-    "ReleaseJourney": {
-        "type": "object",
-        "properties": {
-            "project_id": {"type": "string"},
-            "env_key": {"type": "string"},
-            "channel_id": {"type": "string"},
-            "platform": {"type": "string"},
-            "current_step": {"type": "integer"},
-            "per_platform": {"$ref": f"{REF}JsonObject"},
-            "release_strategy": {"type": "string"},
-            "gray_ratio": {"type": "string"},
-            "rollout_percentage": {"type": "integer"},
-            "is_gray_active": {"type": "boolean"},
-        },
-    },
-    "ReleaseJourneyResponse": {
-        "type": "object",
-        "required": ["ok", "data"],
-        "properties": {
-            "ok": {"type": "boolean", "enum": [True]},
-            "data": {"$ref": f"{REF}ReleaseJourney"},
-        },
-    },
     "ProjectSummary": {
         "type": "object",
         "properties": {
@@ -272,7 +249,6 @@ EXACT_ROUTE_SCHEMAS: Dict[Tuple[str, str], Dict[str, str]] = {
     ("/api/projects/{project_id}/release-orders/{order_id}/expand-gray", "post"): {"request": "ExpandGrayRequest", "response": "ReleaseOrderResponse"},
     ("/api/projects/{project_id}/release-orders/{order_id}/verify", "post"): {"request": "VerifyReleaseRequest", "response": "ReleaseOrderResponse"},
     ("/api/projects/{project_id}/release-orders/{order_id}/approve", "post"): {"request": "ApproveReleaseRequest", "response": "ReleaseOrderResponse"},
-    ("/api/projects/{project_id}/environments/{env_key}/channels/{channel_id}/release-journey", "get"): {"response": "ReleaseJourneyResponse"},
     ("/api/projects/{project_id}/environments/{env_key}/channels/{channel_id}/build-journey", "get"): {"response": "ApiOkDataObject"},
     ("/api/projects/{project_id}/delivery-attempts/quick-publish", "post"): {"request": "QuickPublishRequest", "response": "ApiOkDataObject"},
     ("/api/public/runtime-bootstrap", "get"): {"response": "BootstrapResponse"},
@@ -282,7 +258,6 @@ EXACT_ROUTE_SCHEMAS: Dict[Tuple[str, str], Dict[str, str]] = {
 COMMON_QUERY_PARAMS: Dict[str, Dict[str, Any]] = {
     "platform": {"name": "platform", "in": "query", "schema": {"type": "string"}},
     "version_id": {"name": "version_id", "in": "query", "schema": {"type": "string"}},
-    "bundle_id": {"name": "bundle_id", "in": "query", "schema": {"type": "string"}},
     "env_key": {"name": "env_key", "in": "query", "schema": {"type": "string"}},
     "channel_id": {"name": "channel_id", "in": "query", "schema": {"type": "string"}},
     "project_id": {"name": "project_id", "in": "query", "schema": {"type": "string"}},
@@ -297,8 +272,8 @@ def _infer_query_params(path: str, endpoint: str) -> List[Dict[str, Any]]:
     if path == "/api/ops-platform/topology/node/deployments":
         return [{"name": key, "in": "query", "required": True, "schema": {"type": "string", "minLength": 1}}
                 for key in ("project_id", "env_key", "topology_id", "node_id")]
-    if "/release-journey" in path or "/build-journey" in path:
-        params.extend([dict(COMMON_QUERY_PARAMS[k]) for k in ("platform", "version_id", "bundle_id")])
+    if "/build-journey" in path:
+        params.extend([dict(COMMON_QUERY_PARAMS[k]) for k in ("platform", "version_id")])
     if "/admin/search" in path:
         params.append(dict(COMMON_QUERY_PARAMS["q"]))
     if endpoint.endswith("_list") or "list_" in endpoint:

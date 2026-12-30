@@ -556,8 +556,10 @@
         buildConfigParams.set("section",section);
         return `${buildConfigBase}?${buildConfigParams.toString()}`;
       };
-      const workflowHref=version.id?`/admin/projects/${projectId}/versions/${encodeURIComponent(version.id)}/workflow?${buildConfigParams.toString()}`:"";
-      const buildHistoryHref=ctx?`/admin/projects/${projectId}/build-history?${ctx}`:`/admin/projects/${projectId}/build-history`;
+      const historyParams=new URLSearchParams(ctx);
+      historyParams.set("scoped","1");
+      if(!historyParams.get("env_key"))historyParams.set("env_key",form.env_key.value);
+      const buildHistoryHref=`/admin/projects/${projectId}/build-history?${historyParams}`;
       const jenkinsInstance=version.jenkins_instance_id||form.jenkins_instance_id.value;
       const jenkinsJob=version.jenkins_job_id||version.jenkins_job||form.jenkins_job.value;
       const jenkinsHref=jenkinsInstance?`/admin/jenkins/edit?instance_id=${encodeURIComponent(jenkinsInstance)}`:"/admin/jenkins";

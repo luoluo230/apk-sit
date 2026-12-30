@@ -47,7 +47,7 @@ class VersionPipelineConfigTests(unittest.TestCase):
         self.assertEqual(merged["apk_build"]["git_branch"], "develop")
 
     def test_plan_defaults_keys_from_pipeline(self):
-        """Mirror commercial_release_routes plan_defaults mapping."""
+        """Check the release plan defaults mapping."""
         pipeline = {
             "config_export": {
                 "enabled": True,

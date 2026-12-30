@@ -91,6 +91,8 @@ def main() -> int:
         "/admin/approval",
         "/admin/jenkins",
         "/admin/users",
+        f"/admin/projects/{PID}/overview?tab=channels&env_key={ENV}",
+        f"/admin/projects/{PID}/settings?tab=members&env_key={ENV}",
     ]
     for path in pages:
         status, _headers, body = get(opener, path)
@@ -104,25 +106,6 @@ def main() -> int:
                 _add(findings, "FAIL", "page", f"{path} empty primary x{len(empties)}")
             else:
                 _add(findings, "PASS", "page", f"{path} ok")
-
-    # legacy redirects
-    for path, expect in (
-        (f"/admin/projects/{PID}/channels", "overview?tab=channels"),
-        (f"/admin/projects/{PID}/members", "settings?tab=members"),
-        ("/admin/members", "/admin/users"),
-    ):
-        # fresh opener hop without auto-follow for Location check
-        try:
-            opener.open(BASE + path)
-            # urllib follows redirects by default — check final URL via history is hard;
-            # instead assert final page not 404 and path marker present after follow.
-            status, _h, body = get(opener, path)
-            if status >= 400:
-                _add(findings, "FAIL", "redirect", f"{path} ended HTTP {status}")
-            else:
-                _add(findings, "PASS", "redirect", f"{path} follows to usable page ({expect})")
-        except URLError as exc:
-            _add(findings, "FAIL", "redirect", f"{path} {exc}")
 
     apis = [
         f"/admin/projects/list?status=active",

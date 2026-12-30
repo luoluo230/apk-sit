@@ -12,7 +12,7 @@ from services.infra.infra_node_registry import (
     list_nodes,
     recommended_build_node_for_platform,
 )
-from services.build.build_grid import list_build_roles, normalize_build_platform
+from services.build.build_grid import normalize_build_platform
 
 
 def register_routes(bp):
@@ -39,30 +39,6 @@ def register_routes(bp):
     @bp.route("/api/admin/infra-nodes/<node_id>", methods=["DELETE"])
     @admin_required("jenkins")
     def api_infra_nodes_delete(node_id):
-        ok = delete_node(node_id)
-        if not ok:
-            return jsonify({"ok": False, "error": "节点不存在"}), 404
-        return jsonify({"ok": True})
-
-    @bp.route("/api/admin/build-nodes", methods=["GET"])
-    @admin_required("jenkins")
-    def api_build_nodes_list_compat():
-        role = str(request.args.get("role") or "").strip()
-        return jsonify({
-            "ok": True,
-            "roles": list_build_roles(),
-            "nodes": list_nodes(role=role, plane="build") if role else list_nodes(plane="build"),
-            "summary": build_grid_summary(),
-        })
-
-    @bp.route("/api/admin/build-nodes/summary", methods=["GET"])
-    @admin_required("jenkins")
-    def api_build_nodes_summary_compat():
-        return jsonify({"ok": True, **build_grid_summary()})
-
-    @bp.route("/api/admin/build-nodes/<node_id>", methods=["DELETE"])
-    @admin_required("jenkins")
-    def api_build_nodes_delete_compat(node_id):
         ok = delete_node(node_id)
         if not ok:
             return jsonify({"ok": False, "error": "节点不存在"}), 404

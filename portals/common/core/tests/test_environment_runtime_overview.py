@@ -168,19 +168,19 @@ class EnvironmentRuntimeOverviewTests(unittest.TestCase):
         self.assertTrue(body.get("ok"))
         self.assertEqual(body["data"]["context"]["env_key"], "production")
 
-    def test_runtime_page_redirect(self):
+    def test_runtime_page_direct(self):
         projects = _mock_projects_db()
-        with patch("routes.delivery.pages.projects_db", projects), patch("routes.delivery.project_access.projects_db", projects):
+        with patch.dict("models.data.projects_db", projects):
             client = app.test_client()
             with client.session_transaction() as sess:
                 sess["user"] = "admin"
             resp = client.get(
-                f"/admin/projects/{_TEST_PROJECT}/overview/runtime?env_key=production&channel_id=1001",
+                f"/admin/projects/{_TEST_PROJECT}/environments/production/runtime?channel_id=1001",
                 follow_redirects=False,
             )
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn("/environments/production/runtime", resp.headers.get("Location", ""))
-        self.assertIn("channel_id=1001", resp.headers.get("Location", ""))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIsNone(resp.location)
+        self.assertIn("p16FilterChannel", resp.text)
 
 
 if __name__ == "__main__":

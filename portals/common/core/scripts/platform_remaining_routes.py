@@ -10,9 +10,9 @@ from platform_performance_cases import platform_task
 from platform_interactions import edit_draft, navigate
 
 REMAINING = {
-    "03-build-nodes": "redirect-node-tab",
+    "03-build-history": "history-build-focus",
     "04-channels": "channels-json",
-    "07-members": "redirect-account-search",
+    "07-runtime": "runtime-service-filter",
     "23-audit-log": "redirect-audit-filter",
     "25-channel-bindings": "bindings-json",
     "46-edit": "isolated-jenkins-draft",
@@ -52,17 +52,19 @@ def isolated_instance(root, stack):
 
 def exercise(page, response, name):
     loc = page.locator
-    if name in ("03-build-nodes", "07-members", "23-audit-log"):
+    if name == "23-audit-log":
         previous = response.request.redirected_from
         assert previous and previous.response().status in (301, 302, 303, 307, 308)
         assert urlsplit(previous.url).path.endswith("/" + name[3:])
-    if name == "03-build-nodes":
-        loc("#bnTabs [data-plane=runtime]").press("Enter")
-        expect(loc("#bnNodeRows")).to_contain_text("暂无运行节点")
-    elif name == "07-members":
-        loc("#userSearch").fill("林遥")
-        expect(loc("#usersTable tr[data-username]")).to_have_count(1)
-        expect(loc("#usersTable tr[data-username]")).to_have_attribute("data-username", "林遥")
+    if name == "03-build-history":
+        assert not response.request.redirected_from
+        params = navigate(page, loc("#buildJourneyEntryLink"), "/admin/projects/canvasqa/versions")
+        assert params["action"] == ["focus_build"] and params["env_key"] == ["development"]
+    elif name == "07-runtime":
+        assert not response.request.redirected_from
+        with page.expect_response(lambda r: "/runtime-overview?" in r.url and "service_q=qa" in r.url) as result:
+            loc("#p16ServiceSearch").fill("qa")
+        assert result.value.ok and "service_q=qa" in page.url
     elif name == "23-audit-log":
         platform_task(page, "audit")
     elif name == "46-edit":

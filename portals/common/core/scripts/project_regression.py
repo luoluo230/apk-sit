@@ -11,6 +11,7 @@ SUITES = (
     "release_policy_service", "scope_resolver", "p7_01b_project_routes",
     "production_startup_gates", "p7_ci_inputs", "p7_brand_profile", "p7_app_factory", "p7_archive",
     "project_registry", "baas_scale_profiles", "project_storage_contract", "version_create", "field_ownership",
+    "release_journey_flow", "channel_journey", "release_publish_integration", "environment_runtime_overview",
     "build_trigger_unified", "deferred_backlog_items", "devstack_client_sync", "verify_hotupdate_config_checksum",
 )
 

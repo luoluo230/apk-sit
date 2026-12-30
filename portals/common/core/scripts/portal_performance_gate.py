@@ -361,7 +361,7 @@ def main():
     parser.add_argument("--interactions", action="store_true", help="Exercise the remaining 29 browser destinations")
     parser.add_argument("--surfaces", action="store_true", help="Compare all 50 routes including redirects and keyboard focus")
     parser.add_argument("--only", nargs="+", help="Restrict to named surfaces for a focused retest")
-    parser.add_argument("--remaining", action="store_true", help="Check aliases, JSON responses and isolated Jenkins views")
+    parser.add_argument("--remaining", action="store_true", help="Check project workflows, JSON responses and isolated Jenkins views")
     args = parser.parse_args()
     if args.remaining and (args.surfaces or args.interactions or args.platform or args.only):
         parser.error("--remaining runs all seven routes separately")

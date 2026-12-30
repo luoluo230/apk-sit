@@ -4,13 +4,21 @@ from urllib.parse import urlsplit
 
 def surface_paths(project, document):
     # Only pages that may run with a disposable local project and no external credentials.
+    base = f"/admin/projects/{project}/"
     return ["/admin/" + part for part in (
-        "api-docs approval audit-log build-nodes channels infra-nodes jenkins members my-tasks "
+        "api-docs approval audit-log"
+    ).split()] + [
+        base + "build-history?scoped=1&env_key=development",
+        "/admin/channels", "/admin/infra-nodes", "/admin/jenkins",
+        base + "environments/development/runtime",
+    ] + ["/admin/" + part for part in (
+        "my-tasks "
         "notifications products products/new rbac reports search server-management settings site-config "
         "site-config/editor/dev users"
-    ).split()] + [f"/admin/projects/{project}/" + part for part in (
-        "actions activities agents audit-log change-governance channel-bindings channels diagnostics docs "
-        "download-center members ops server-management settings tasks tasks/stats test-devices topologies topology-bindings"
+    ).split()] + [base + part for part in (
+        "actions activities agents audit-log change-governance channel-bindings overview?tab=channels&env_key=development diagnostics docs "
+        "download-center settings?tab=members&env_key=development ops server-management settings tasks tasks/stats "
+        "test-devices topologies environments/development?open_topology_drawer=1&env_key=development"
     ).split()] + ["/docs", "/docs/new", document, document + "/edit", document + "/permissions",
                   "/workspace", "/admin/products/qa-product/edit",
                   "/admin/jenkins/edit", "/admin/jenkins/instance-log",
@@ -19,20 +27,18 @@ def surface_paths(project, document):
 
 def performance_routes(project):
     paths = surface_paths(project, "/docs/{document}")
-    base = f"/admin/projects/{project}/"
-    destinations = {3: paths[5], 7: paths[19], 23: paths[2], 26: base + "overview",
-                    30: base + "settings", 38: base + "environments/development"}
+    names = {26: "channels", 30: "members", 38: "binding-drawer"}
     cases, expected = {}, {}
     for i, path in enumerate(paths):
         title = "doc" + path.removeprefix("/docs/{document}") if "{document}" in path else path
-        name = f"{i:02d}-" + title.split("/")[-1]
+        name = f"{i:02d}-" + names.get(i, urlsplit(title).path.split("/")[-1])
         ready = "body :is(h1,h2,main,form,article,section,[role=main]):visible"
         if i == 0:
             ready = "#api-operations summary, #swagger-ui .opblock-tag"
         elif i in (4, 25, 46, 47):
             ready = "body"
         cases[name] = (path, ready)
-        expected[name] = destinations.get(i, path)
+        expected[name] = paths[2] if i == 23 else urlsplit(path).path
     return cases, expected
 
 

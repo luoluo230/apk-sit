@@ -519,7 +519,6 @@
     var opts = (pageInfo && pageInfo.filter_options) || {};
     var clusterSelect = document.getElementById("p16ServiceCluster");
     var categorySelect = document.getElementById("p16ServiceCategory");
-    var searchInput = document.getElementById("p16ServiceSearch");
     var healthSelect = document.getElementById("p16ServiceHealth");
     var statusSelect = document.getElementById("p16ServiceStatus");
     if (clusterSelect) {
@@ -543,7 +542,6 @@
           .join("");
       categorySelect.value = serviceFilters.service_category;
     }
-    if (searchInput) searchInput.value = serviceFilters.service_q;
     if (healthSelect) healthSelect.value = serviceFilters.service_health;
     if (statusSelect) statusSelect.value = serviceFilters.service_status;
     var badge = document.getElementById("p16ServiceLiveBadge");
@@ -581,6 +579,7 @@
       });
     }
     if (searchInput) {
+      searchInput.value = serviceFilters.service_q;
       var searchTimer = null;
       searchInput.oninput = function () {
         window.clearTimeout(searchTimer);

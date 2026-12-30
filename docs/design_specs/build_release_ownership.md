@@ -101,14 +101,11 @@ jenkins_svc.trigger_build(...)
 status: building, payload.pipeline_source = "version_group"
 ```
 
-### 兼容层路由
+### 开发者平台构建入口
 
-| 旧路由 | 新行为 |
-|---|---|
-| `POST /admin/build/trigger` (with `_version_id`) | 内部 `ensure_draft_release_order` → `request_build` |
-| `POST /admin/build/commercial-release/trigger` (with `_version_id`) | 同上 |
-| `POST /admin/build/trigger` (without `_version_id`，stage 构建) | 走旧的直触发流程（不影响） |
-| `GET /admin/projects/{id}/versions/{vid}/workflow` | 仍可访问，但建议从「发布单」按钮进入 |
+- 构建历史与版本配置直达 `versions?action=focus_build`，保留交付线与版本信息。
+- 快速构建使用 `POST /api/projects/{id}/versions/{vid}/quick-build`。已有发布单走发布单构建接口，沿用项目权限、并发保护与防重检查。
+- 进度页带 `detail=1`。显式版本不匹配时终止加载并提示重选，禁止改用其他版本。
 
 ## 6. 用户可见操作路径
 

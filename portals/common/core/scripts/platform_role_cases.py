@@ -60,9 +60,12 @@ def run_role_matrix(browser, base, password, out):
             print("Bootstrap Markdown ops denied 403", flush=True)
         denied = actor in ("outside", "ops")
         for name in ("members", "channels", "audit-log", "activities", "settings", "test-devices",
-                     "tasks", "docs", "overview/runtime", "overview", "download-center", "release-hub",
+                     "tasks", "docs", "overview", "download-center", "release-hub",
                      "environments/testing/runtime", "environments/testing"):
-            path = prefix + name + "?env_key=testing"
+            target = {"members": "settings", "channels": "overview"}.get(name, name)
+            path = prefix + target + "?env_key=testing"
+            if target != name:
+                path += "&tab=" + name
             if name == "audit-log":
                 allow = actor == "林遥"
             else:
@@ -77,7 +80,7 @@ def run_role_matrix(browser, base, password, out):
             if not allow:
                 assert not response.request.redirected_from, row
                 continue
-            assert args.get("env_key") == ["testing"] or name == "overview/runtime", row
+            assert args.get("env_key") == ["testing"], row
             if name in ("audit-log", "members", "docs"):
                 icons = page.locator(".ops-shell-nav-group-body img")
                 assert icons.count() > 0, row
@@ -88,11 +91,9 @@ def run_role_matrix(browser, base, password, out):
                 }"""), row
             if name == "audit-log":
                 assert actual.path == "/admin/audit-log" and args.get("keyword") == ["canvasqa"], row
-            elif name == "overview/runtime":
-                assert actual.path == prefix + "environments/testing/runtime", row
             elif name in ("members", "channels"):
-                expected = "settings" if name == "members" else "overview"
-                assert actual.path == prefix + expected and args.get("tab") == [name], row
+                assert not response.request.redirected_from, row
+                assert actual.path == prefix + target and args.get("tab") == [name], row
                 if name == "members":
                     page.locator("#settingsMemberList").get_by_text("林遥").first.wait_for()
                     writes = actor != "reader"
@@ -139,12 +140,12 @@ def run_role_matrix(browser, base, password, out):
             else:
                 assert actual.path == prefix + name, row
             assert not errors, (row, errors)
-        for path in ("members", "users", "users/list", "users/export"):
+        for path in ("users", "users/list", "users/export"):
             r = page.request.get(base + "/admin/" + path, max_redirects=0)
-            expected = (302 if path == "members" else 200) if actor == "林遥" else 403
+            expected = 200 if actor == "林遥" else 403
             assert r.status == expected, (actor, path, r.status)
         if not denied:
-            for suffix in ("members?env_key=removed", "channels?env_key=testing&env_key=production",
+            for suffix in ("settings?tab=members&env_key=removed", "overview?tab=channels&env_key=testing&env_key=production",
                            "overview?project_id=anotherqa", "environments/testing/runtime?env_key=production"):
                 assert page.request.get(base + prefix + suffix, max_redirects=0).status == 400, suffix
         check_sidebar(page, base, actor, prefix)

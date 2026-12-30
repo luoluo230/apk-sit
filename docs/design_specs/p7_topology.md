@@ -501,3 +501,7 @@ scope-v7 复验见 `docs/evidence/2026-12-29/04C/` 的 `review14/comparison.png`
 | 可见文字 | 真实项目、端口、设备、时间、状态及权限文案与原图不同。 |
 
 视觉仍为 PARTIAL。画布与弹层细节差异阻止 1:1 签署。本机在线编排单独按 transition4 记录。
+
+## 2026-12-30 开发者平台入口清理
+
+项目环境页使用 `open_topology_drawer=1` 打开绑定抽屉，运行详情直达 `environments/<env_key>/runtime`。保留绑定读写、失效提示与重新选择，移除独立绑定页与旧运维摘要。本次只调整路由和链接，沿用现有视觉规范。

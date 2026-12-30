@@ -20,8 +20,6 @@ from config import load_dotenv
 load_dotenv()
 
 from app_new import app  # noqa: F401
-from services.release import channel_journey_bff as cjb
-from services.release import order_build_sync as obs
 from services.release import order_crud as oc
 from services.release import order_publish_flow as opf
 from services.release import release_order_service as ros
@@ -169,34 +167,16 @@ class QuickPublishApiTests(unittest.TestCase):
         qp_mock.assert_called_once()
 
 
-class ReleaseJourneyEnsureOrderTests(unittest.TestCase):
-    def test_missing_order_exposes_ensure_api(self):
-        with mock.patch.object(cjb, "_lines_for_channel", return_value=[{
-            "channel_id": "wechat",
-            "channel_name": "微信",
-            "platform": "android",
-            "platform_label": "Android",
-            "scope_id": "scope-1",
-            "configured": True,
-        }]), mock.patch.object(cjb, "_platform_state_for_journey", return_value={
-            "platform": "android",
-            "scope_id": "scope-1",
-            "versions": [{"version_id": "vc-1", "artifacts_ready": True, "version_name": "1.0.1", "version_code": "1"}],
-        }), mock.patch.object(cjb, "_enrich_state_from_version_id", side_effect=lambda _p, s, vid: {**s, "version_id": vid}), \
-             mock.patch.object(oc, "find_release_order_for_version", return_value=None), \
-             mock.patch.object(obs, "sync_building_release_orders", return_value=[]), \
-             mock.patch.object(oc, "list_release_orders", return_value=[]), \
-             mock.patch("services.release.release_policy_service.get_env_release_policy", return_value={"form_depth": "minimal"}):
-            data = ros.resolve_channel_release_journey(
-                "GomeKu",
-                "development",
-                "wechat",
-                platform="android",
-                version_id="vc-1",
-            )
-        state = data["per_platform"]["android"]
-        self.assertIn("ensure_order_api", state)
-        self.assertIn("ensure-release-order", state["ensure_order_api"])
+    @mock.patch("routes.delivery.journey_api.ensure_draft_release_order")
+    @mock.patch.dict("models.data.projects_db", {"GomeKu": {"name": "GomeKu"}}, clear=False)
+    def test_ensure_order_for_selected_version(self, ensure):
+        ensure.return_value = {"release_order_id": "ro-q1", "status": "draft"}
+        with self.client.session_transaction() as sess:
+            sess["user"] = "admin"
+        resp = self.client.post("/api/projects/GomeKu/versions/vc-1/ensure-release-order", json={})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["data"]["release_order_id"], "ro-q1")
+        ensure.assert_called_once_with("GomeKu", "vc-1", "admin", reason="发版流程创建发布单")
 
 
 if __name__ == "__main__":

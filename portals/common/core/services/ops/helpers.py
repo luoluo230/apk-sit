@@ -11,8 +11,6 @@ from services.ops.page_shell import (
     _ops_csrf_token,
     _render_local_template,
     _render_ops_page,
-    _render_page,
-    _render_standalone_page,
     _session_username,
 )
 from services.ops.runtime_service import _runtime_active_for_scope

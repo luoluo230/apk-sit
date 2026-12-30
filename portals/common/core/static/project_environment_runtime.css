@@ -291,6 +291,10 @@
 }
 
 @media (max-width: 960px) {
+  .p16-filter-strip.pm-filter-bar {
+    flex-wrap: wrap;
+  }
+
   .p16-runtime .p16-layout.pm-page-layout {
     grid-template-columns: 1fr !important;
   }
@@ -1354,5 +1358,11 @@
 
   .p16-dash-trends {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .p16-dash-top {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

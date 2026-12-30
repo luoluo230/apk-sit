@@ -9,7 +9,7 @@ import re
 import uuid
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
-from flask import Blueprint, request, jsonify, render_template, render_template_string, session, abort, redirect
+from flask import Blueprint, request, jsonify, render_template, render_template_string, session, abort
 from services.authz import login_required, admin_required, admin_required_any, get_visible_modules, ADMIN_MODULES, ALL_MODULES_EXCEPT_USER_MANAGEMENT, is_super_admin_or_admin
 from models.data import (
     projects_db, products_db, audit_log_db, project_tasks_db, project_versions_db,
@@ -91,7 +91,7 @@ MODULE_LINKS = {
     'user_management': ('/admin/users', 'fa-users', 'text-blue-500'),
     'projects': ('/admin/projects', 'fa-folder', 'text-green-500'),
     'community': ('/admin/community', 'fa-comments', 'text-pink-500'),
-    'build': ('/admin/build', 'fa-cogs', 'text-orange-500'),
+    'build': ('/admin/projects', 'fa-cogs', 'text-orange-500'),
     'commercial_release': ('/admin/projects', 'fa-rocket', 'text-violet-500'),
     'dashboard': ('/admin/dashboard', 'fa-chart-pie', 'text-purple-500'),
     'versions': ('/admin/projects', 'fa-code-branch', 'text-teal-500'),
@@ -261,13 +261,6 @@ def admin_settings_page():
     return _admin_layout(render_settings_page(), '系统设置')
 
 from routes.admin.views.users import render_users_page
-
-
-
-@bp.route('/admin/members')
-@admin_required('user_management')
-def admin_members_legacy_redirect():
-    return redirect('/admin/users')
 
 
 @bp.route('/admin/users')

@@ -22,7 +22,7 @@ def populate(page):
     previous = yesterday.replace(hour=19, minute=56) - timedelta(days=1)
     dates.extend(previous - timedelta(minutes=i) for i in range(10))
     kinds = ["approval_result", "task_assign", "build_done", "project"]
-    links = ["/admin/approval", "/admin/my-tasks", "/admin/build-nodes", "/admin/projects"]
+    links = ["/admin/approval", "/admin/my-tasks", "/admin/infra-nodes", "/admin/projects"]
     stamps = {}
     for i, stamp in enumerate(dates):
         title = SUBJECTS[i] if i < len(SUBJECTS) else f"历史记录 {i}"

@@ -22,7 +22,7 @@
     if (target.download && pipe.row) return vw.download(pipe.row);
     if (target.action === "edit_release") return vw.edit(pipe);
     if (["open_build","focus_build"].includes(target.action)) {
-      const button = el('[data-step="1"] button');
+      const button = el('button[data-step="1"]');
       button.scrollIntoView({block:"center"});
       if (!button.disabled) button.focus();
       if (target.action === "open_build" && pipe.row) location.assign(pipe.links.journey);

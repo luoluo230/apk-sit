@@ -407,11 +407,10 @@ def test_project_build_history_scope(login, tmp_path, monkeypatch):
     for path in ("log/11", "11/status"):
         assert outside.get(f"/api/build/{path}?instance_id=gate").status_code == 403
     data = {"instance_id": "gate", "build_number": 11, "project_id": "topo"}
-    for path in ("11/stop", "11/finalize-apk", "record/delete", "records/batch-delete"):
+    for path in ("11/stop", "11/finalize-apk", "records/batch-delete"):
         assert outside.post("/api/build/" + path, json={**data, "items": [data]}).status_code == 403
     assert outside.delete("/api/build/11?instance_id=gate").status_code == 403
-    assert outside.post("/admin/build/trigger", json={"_project_id": "topo", "_version_id": "same"}).status_code == 403
-    assert reader.post("/api/build/record/delete", json=data).status_code == 403
+    assert reader.delete("/api/build/11?instance_id=gate&project_id=topo").status_code == 403
     assert not history.delete_build("gate", 11, "same", "private")[0]
     assert (tmp_path / "11" / "log").read_text() == "topo"
 
@@ -560,26 +559,78 @@ def test_gm_targeted_mail_wallet_and_audit_are_service_scoped(login):
 @pytest.mark.parametrize("role", ["outside", "ops"])
 def test_project_delivery_pages_reject_before_redirect(login, role):
     client = login(role)
-    for path in ("members", "channels", "audit-log", "activities", "settings", "test-devices", "tasks",
-                 "docs", "overview/runtime", "overview", "download-center", "release-hub",
+    for path in ("settings?tab=members", "overview?tab=channels", "audit-log", "activities", "settings", "test-devices", "tasks",
+                 "docs", "overview", "download-center", "release-hub",
                  "environments/production/runtime", "environments/production"):
-        response = client.get(f"/admin/projects/topo/{path}?env_key=production")
+        join = "&" if "?" in path else "?"
+        response = client.get(f"/admin/projects/topo/{path}{join}env_key=production")
         assert response.status_code == 403 and not response.location, path
 
 
 def test_project_delivery_links_require_consistent_environment(login):
     client = login("reader")
     base = "/admin/projects/topo/"
-    for suffix in ("members?env_key=testing", "channels?env_key=production&env_key=development",
+    for suffix in ("settings?tab=members&env_key=testing", "overview?tab=channels&env_key=production&env_key=development",
                    "settings?project_id=baas", "environments/production/runtime?env_key=development"):
         assert client.get(base + suffix).status_code == 400, suffix
     assert client.get(base + "audit-log").status_code == 403
-    for link, target in (("members", "settings"), ("channels", "overview")):
-        assert client.get(base + link + "?env_key=production").location == (
-            base + target + "?tab=" + link + "&env_key=production"
-        )
-    response = client.get(base + "overview/runtime?env_key=production&channel_id=a%26b&platform=android")
-    assert response.location == base + "environments/production/runtime?channel_id=a%26b&platform=android"
+    for path in ("settings?tab=members&env_key=production", "overview?tab=channels&env_key=production",
+                 "environments/production/runtime?channel_id=a%26b&platform=android"):
+        response = client.get(base + path)
+        assert response.status_code == 200 and not response.location, path
+
+
+def test_removed_portal_routes_are_absent(portal, login):
+    import json
+    from pathlib import Path
+    from werkzeug.exceptions import NotFound
+
+    client = login("manager")
+    assert client.get("/admin/users").status_code == 200
+    assert client.get("/api/admin/infra-nodes").status_code == 200
+    assert client.get("/api/projects/topo/topology-bindings?env_key=production").status_code == 200
+    paths = json.loads((Path(portal.static_folder) / "openapi.json").read_text(encoding="utf8"))["paths"]
+    assert "/api/admin/infra-nodes" in paths
+    project = "/admin/projects/{project_id}/"
+    channel = "environments/{env_key}/channels/{channel_id}/"
+    pages = ["/admin/build", "/admin/build-nodes", "/admin/build/commercial-release",
+             "/admin/members", "/admin/unity-versions", "/admin/versions"]
+    pages += [project + suffix for suffix in (
+        "members", "channels", "build", "builds", "overview/runtime", "topology-bindings",
+        "versions/{version_id}/workflow", "channels/{channel_id}/stages/{stage_id}/build",
+        channel + "release", "release-orders/new",
+    )]
+    apis = {
+        "GET": ["/api/admin/build-nodes", "/api/admin/build-nodes/summary", "/api/ops-platform/summary",
+                "/api/build/last-successful-params", "/api/build/recent", "/admin/versions/changelog/{filename}",
+                "/api/projects/{project_id}/" + channel + "release-journey"],
+        "DELETE": ["/api/admin/build-nodes/{node_id}"],
+        "POST": ["/admin/build/trigger", "/admin/build/commercial-release/activate",
+                 "/admin/build/commercial-release/plan-preview", "/admin/build/commercial-release/trigger",
+                 "/api/admin/build/commercial-release/trigger", "/admin/versions/changelog/{filename}",
+                 "/admin/versions/delete/{filename}", "/api/build/record/delete",
+                 "/api/gm-ops/release/precheck", "/api/gm-ops/release/publish",
+                 "/api/gm-ops/release/rollback", "/api/gm-ops/release/versions"],
+    }
+    samples = dict(project_id="topo", env_key="production", channel_id="1001", stage_id="dev",
+                   version_id="v1", filename="sample.apk", node_id="missing")
+    router = portal.url_map.bind("localhost")
+    for method, retired in [("GET", pages), *apis.items()]:
+        for pattern in retired:
+            assert pattern not in paths
+            path = pattern.format(**samples)
+            if pattern.endswith("/release-orders/new"):
+                # The generic detail route looks up the order and rejects unknown IDs.
+                assert router.match(path)[1]["order_id"] == "new"
+            else:
+                with pytest.raises(NotFound):
+                    router.match(path, method=method)
+            response = client.open(path, method=method, follow_redirects=False)
+            assert response.status_code == 404 and response.location is None, (method, path)
+    build = (project + channel + "build").format(**samples)
+    assert client.get(build).status_code == 404
+    assert client.get(build + "?detail=1").status_code == 200
+    assert login("outside").get(build + "?detail=1").status_code == 403
 
 
 @pytest.mark.parametrize("role", ["manager", "editor", "reader"])

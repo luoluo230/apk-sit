@@ -34,7 +34,7 @@
     const err = result.error;
     if (typeof err === "string" && err) return err;
     if (err && typeof err === "object") return err.message || err.text || fallback;
-    return result.error_text || result.error_legacy || fallback;
+    return result.error_text || fallback;
   };
 
   const parseJsonResponse = async (response) => {

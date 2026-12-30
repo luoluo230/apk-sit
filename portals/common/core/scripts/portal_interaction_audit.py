@@ -20,7 +20,7 @@ COVERED = {
     "tasks": "34-tasks", "docs": "39-docs",
 }
 OUTSIDE = {"projects", "maintenance", "topology", "analytics"}
-EXCLUDED = {"03-build-nodes", "07-members", "23-audit-log",  # aliases
+EXCLUDED = {"03-build-history", "07-runtime", "23-audit-log",
             "04-channels", "25-channel-bindings",  # JSON
             "46-edit", "47-instance-log"}  # no Jenkins instance in the disposable site
 
@@ -49,8 +49,8 @@ CHECKS = {
     "doc-draft": "改写并还原标题，不提交", "open-doc-edit": "打开编辑并核对文档标题",
     "open-doc": "从权限页返回文档并回读正文", "bookmarks-tab": "切换书签并回读标签状态",
     "reselect-agent": "失效链接返回管理页重选", "clear-device": "清空设备编号并核对刷新提示",
-    "redirect-node-tab": "旧址跳转后切换运行节点", "channels-json": "检查渠道 JSON 响应",
-    "redirect-account-search": "旧址跳转后检索账号", "redirect-audit-filter": "旧址跳转后检索审计记录",
+    "history-build-focus": "从构建历史直达版本工作台构建步骤", "channels-json": "检查渠道 JSON 响应",
+    "runtime-service-filter": "运行详情按服务筛选", "redirect-audit-filter": "按项目检索审计记录",
     "bindings-json": "检查渠道绑定 JSON 响应", "isolated-jenkins-draft": "核对隔离实例，改写并还原名称",
     "isolated-jenkins-log": "检查日志地址脱敏，回到对应实例",
 }
@@ -77,7 +77,8 @@ def read_run(folder, cases, expected):
             if name in ("04-channels", "25-channel-bindings"):
                 require(type(row.get("json_items")) is int and row["json_items"] >= 0, detail)
             else:
-                after = "/admin/jenkins/edit" if name == "47-instance-log" else path
+                after = {"47-instance-log": "/admin/jenkins/edit",
+                         "03-build-history": "/admin/projects/canvasqa/versions"}.get(name, path)
                 require(row.get("after") == after, detail)
         elif name in INTERACTIONS:
             require(row.get("action") == INTERACTIONS[name], detail)
@@ -101,7 +102,7 @@ def read_run(folder, cases, expected):
 
 def audit(root, folders, remaining=None, same_source=False):
     routes, expected = performance_routes("canvasqa")
-    require(set(CASES) | set(PAGES) == set(COVERED) | OUTSIDE, "legacy action list changed")
+    require(set(CASES) | set(PAGES) == set(COVERED) | OUTSIDE, "action list changed")
     mapped = list(COVERED.values()) + list(INTERACTIONS) + list(EXCLUDED)
     require(set(mapped) == routes.keys() and len(mapped) == len(routes), "route gap or overlap")
     rows = {}
@@ -115,7 +116,7 @@ def audit(root, folders, remaining=None, same_source=False):
         rows.update(read_run(data, cases, expected))
     require(len(set(environments)) == 1, "browser or base commit differs")
     names = set(CASES) | set(PAGES) | set(INTERACTIONS)
-    scope = "50 个路由中 43 个进入操作检查，另有 3 个别名、2 个 JSON 和 2 个缺少实例参数的入口。"
+    scope = "50 个路由中 43 个进入操作检查，另有 3 个项目流程、2 个 JSON 和 2 个缺少实例参数的入口。"
     if remaining:
         require(REMAINING.keys() == EXCLUDED, "supplement routes differ")
         folder = root / remaining
@@ -123,7 +124,7 @@ def audit(root, folders, remaining=None, same_source=False):
         require(extra["version"] == info["version"], "browser differs")
         rows.update(read_run(folder, REMAINING, expected))
         names.update(REMAINING)
-        scope = (f"补测基线 {escape(extra['commit'][:8])}，涵盖 3 个旧地址跳转、2 个 JSON 响应和 2 个隔离实例页面。"
+        scope = (f"补测基线 {escape(extra['commit'][:8])}，涵盖构建定位、服务筛选、项目审计、2 个 JSON 响应和 2 个隔离实例页面。"
                  "合计 50 个路由，JSON 仅验响应，不计页面交互。")
         sources.append(extra)
     clean = all(s.get("tracked_changes") == [] and s.get("untracked") == [] for s in sources)

@@ -21,7 +21,6 @@ load_dotenv()
 
 from app_new import app  # noqa: F401
 from services.release import channel_journey_bff as cjb
-from services.release import order_crud as oc
 from services.release import release_order_service as ros
 
 
@@ -47,34 +46,11 @@ class ChannelBuildJourneyTests(unittest.TestCase):
         }):
             data = ros.resolve_channel_build_journey("p1", "development", "wechat", platform="android")
         self.assertEqual(len(data["steps"]), 6)
-        self.assertIn(
-            "/admin/projects/p1/environments/development/channels/wechat/build",
-            data["links"]["build_journey"],
-        )
+        from urllib.parse import parse_qs, urlsplit
 
-
-class ChannelReleaseJourneyTests(unittest.TestCase):
-    def test_resolve_release_journey_has_steps(self):
-        with mock.patch.object(cjb, "_lines_for_channel", return_value=[{
-            "channel_id": "wechat",
-            "channel_name": "微信",
-            "platform": "android",
-            "platform_label": "Android",
-            "scope_id": "scope-1",
-            "configured": True,
-        }]), mock.patch.object(cjb, "_platform_state_for_journey", return_value={
-            "platform": "android",
-            "scope_id": "scope-1",
-            "artifact_ready": True,
-            "publishable_bundles": [{"bundle_id": "b1", "is_active": True}],
-            "order_status": "artifacts_ready",
-            "release_order_id": "ro-1",
-            "versions": [],
-        }), mock.patch.object(oc, "list_release_orders", return_value=[]), \
-             mock.patch("services.release.release_policy_service.get_env_release_policy", return_value={"form_depth": "minimal"}):
-            data = ros.resolve_channel_release_journey("p1", "development", "wechat", platform="android")
-        self.assertEqual(len(data["steps"]), 7)
-        self.assertIn("/admin/projects/p1/release?", data["links"]["release_journey"])
+        target = urlsplit(data["links"]["build_journey"])
+        self.assertEqual(target.path, "/admin/projects/p1/versions")
+        self.assertEqual(parse_qs(target.query)["action"], ["focus_build"])
 
 
 class ChannelJourneyApiTests(unittest.TestCase):

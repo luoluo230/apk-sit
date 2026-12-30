@@ -14,7 +14,7 @@
     const err = result.error;
     if (typeof err === "string" && err) return err;
     if (err && typeof err === "object") return err.message || err.text || fallback;
-    return result.error_text || result.error_legacy || fallback;
+    return result.error_text || fallback;
   });
   const esc = DC.esc || ((value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])));
   const parseJsonResponse = DC.parseJsonResponse || (async (response) => {
@@ -33,7 +33,7 @@
     const result = await parseJsonResponse(response);
     if (!response.ok || result.ok === false) {
       const err = result.error;
-      const message = typeof err === "string" ? err : err?.message || result.error_text || result.error_legacy || "请求失败";
+      const message = typeof err === "string" ? err : err?.message || result.error_text || "请求失败";
       throw new Error(message);
     }
     return result.data;

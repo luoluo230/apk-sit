@@ -5,7 +5,7 @@
   const projectId = root.dataset.projectId;
   const canEdit = root.dataset.canEdit === 'true';
   const pageQuery = new URLSearchParams(location.search);
-  const scopeVersionId = (pageQuery.get('version_id') || root.dataset.scopeVersionId || '').trim();
+  const scopeVersionId = (root.dataset.scopeVersionId || pageQuery.get('version_id') || '').trim();
   const scopeEnvKey = (pageQuery.get('env_key') || root.dataset.scopeEnvKey || '').trim();
   const scopePlatform = (pageQuery.get('platform') || root.dataset.scopePlatform || '').trim().toLowerCase();
   const scopeVersionName = (pageQuery.get('version_name') || root.dataset.scopeVersionName || '').trim();
@@ -13,19 +13,6 @@
   const scopeChannelId = (pageQuery.get('channel_id') || root.dataset.scopeChannelId || '').trim();
   const scopeBuildNumber = (pageQuery.get('build_number') || '').trim();
   const isScoped = pageQuery.get('scoped') === '1' || scopeVersionId || scopeEnvKey;
-
-  (() => {
-    const link = document.getElementById('buildJourneyEntryLink');
-    if (!link) return;
-    const env = scopeEnvKey || 'development';
-    const channel = scopeChannelId || '1001';
-    const qs = new URLSearchParams();
-    if (scopePlatform) qs.set('platform', scopePlatform);
-    if (scopeVersionId) qs.set('version_id', scopeVersionId);
-    qs.set('return_to', `${location.pathname}${location.search || ''}`);
-    const query = qs.toString();
-    link.href = `/admin/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(env)}/channels/${encodeURIComponent(channel)}/build?${query}`;
-  })();
 
   const envLabels = {
     development: '开发环境',

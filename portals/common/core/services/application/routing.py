@@ -40,10 +40,7 @@ def register_routes(app, csrf):
         from routes.download import bp as download_bp
         from routes.home import bp as home_bp
         from routes.jenkins_manage_routes import bp as jenkins_manage_bp
-        from routes.versions_routes import bp as versions_routes_bp
         from routes.workspace_routes import bp as workspace_bp
-        from routes.commercial_release_routes import bp as commercial_release_bp
-        from routes.gm_ops_release import bp as gm_ops_release_bp
         from routes.internal_jenkins import bp as internal_jenkins_bp
         from routes.internal_build_nodes import bp as internal_build_nodes_bp
         from routes.internal_metrics import bp as internal_metrics_bp
@@ -70,10 +67,7 @@ def register_routes(app, csrf):
         app.register_blueprint(admin_products_bp)
         app.register_blueprint(build_routes_bp)
         app.register_blueprint(dashboard_routes_bp)
-        app.register_blueprint(versions_routes_bp)
         app.register_blueprint(jenkins_manage_bp)
-        app.register_blueprint(commercial_release_bp)
-        app.register_blueprint(gm_ops_release_bp)
         app.register_blueprint(internal_jenkins_bp)
         app.register_blueprint(internal_build_nodes_bp)
         app.register_blueprint(internal_metrics_bp)

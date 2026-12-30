@@ -210,7 +210,7 @@ flowchart TB
 | 部署环境 | `POST …/deploy-env`；日志 `GET …/deploy-log` |
 | 编辑实例 | → `/admin/jenkins/edit` |
 | 实例日志 | → `/admin/jenkins/instance-log` |
-| Unity 目录锚点 | Legacy `/admin/unity-versions` → `#unity-catalog` |
+| Unity 目录锚点 | `/admin/jenkins#unity-catalog` |
 
 ### 2.8 基础设施节点 `/admin/infra-nodes`
 
@@ -221,7 +221,6 @@ flowchart TB
 | 构建节点 / 运行节点 / 全部 | 前端筛选 |
 | 刷新 | `GET /api/admin/infra-nodes/summary` + list |
 | 移除 | `DELETE /api/admin/infra-nodes/{id}` |
-| Legacy | `/admin/build-nodes` → 本页 |
 
 ---
 
@@ -258,7 +257,6 @@ flowchart TB
 |-----|------|
 | `…/environments/{env}` | 环境详情页 |
 | `…/environments/{env}/runtime` | 运行概览 |
-| `…/overview/runtime` | **302** → 上者 |
 
 ### 3.4 项目设置 `…/settings`
 
@@ -292,7 +290,7 @@ flowchart TB
 |------|------|
 | 收藏 | 壳层收藏同步 |
 | 导出 | 本地 CSV |
-| 构建流程 | → `…/environments/{env}/channels/{ch}/build` |
+| 构建流程 | → `…/environments/{env}/channels/{ch}/build?detail=1` |
 | 构建与产物 | → `…/build-history` |
 | 新建版本组 | 弹窗 → `POST …/version-groups/create` |
 | 创建版本 | 弹窗 → `POST …/versions/create` |
@@ -359,7 +357,7 @@ flowchart TB
 
 ### 4.3 渠道构建 Journey `…/environments/{env}/channels/{ch}/build`
 
-无 `detail=1` → **302** 到 versions；有则渲染进度页。
+进度页要求 `detail=1`。定位构建直接使用 `versions?action=focus_build`，携带环境、渠道、平台与版本。
 
 | 按钮 | 行为 |
 |------|------|
@@ -371,9 +369,9 @@ flowchart TB
 | 打开控制台 | Jenkins `console_url` |
 | 管理版本 | → versions |
 
-### 4.4 渠道发版 Journey `…/channels/{ch}/release`
+### 4.4 发版操作
 
-默认 **302** → versions（主路径已收敛）；保留 API/详情能力时：
+通过版本工作台与发布单进入。
 
 | 按钮 | API / 跳转 |
 |------|------------|
@@ -422,7 +420,7 @@ flowchart TB
 | 详情 | → `…/release-orders/{oid}` |
 | 编辑 | → `…/edit`（状态受限） |
 | 筛选/搜索 | 重载 GET |
-| `…/start` / `new` | 多分支 **302** 收敛到 versions 或编辑页 |
+| `…/start` | 按版本创建或复用草稿后进入工作台 |
 
 ### 4.8 构建与产物 `…/build-history`
 
@@ -459,7 +457,7 @@ flowchart TB
 | `…/agent-device-local` | 设备 Agent 组 |
 | `…/agent-detail` | Agent 详情 |
 | `…/change-governance` | 变更治理 |
-| `…/topology-bindings` | **302** → 环境抽屉 |
+| `…/environments/{env}?open_topology_drawer=1` | 直接打开环境绑定抽屉 |
 
 ### 5.2 拓扑画布关键按钮（`ops_topology_workbench.html`）
 
@@ -579,23 +577,15 @@ API 前缀：`/api/projects/{id}/baas/services/{sid}/gm`
 | `GET …/build-events/stream` | SSE |
 | `GET /api/internal/metrics/release`、`/metrics` | 监控抓取 |
 
-### 9.3 Legacy 已收敛（不要当主入口）
+### 9.3 项目入口
 
-| Legacy | 替代 |
-|--------|------|
-| channel build/release（无 detail） | versions |
-| `/admin/build`、`…/build` | build-history |
-| `/admin/versions` | projects |
-| `/admin/build/commercial-release` | overview |
-| `POST …/commercial-release/trigger` | quick-build（无 version → 410） |
-| `/runtime/version-resolve` | runtime-bootstrap |
-| `POST /api/gm-ops/release/*` | ReleaseOrder API |
+详见[入口地图](./entrypoint_map.md)。旧版构建、发版和节点入口已移除。公共客户端的版本解析协议保持不变。
 
 ---
 
 ## 10. Blueprint 注册顺序（admin）
 
-`auth` → `home` → `download` → `api` → `workspace` → `docs` → **`admin_routes`**（含子页注册）→ `admin_products` → `build_routes` → `dashboard` → `versions_routes` → `jenkins_manage` → `commercial_release` → `gm_ops_release` → internal\* → **`project_delivery`** → **`register_server_frameworks`(ops/baas)** → `release` scopes → `telemetry`。
+`auth` → `home` → `download` → `api` → `workspace` → `docs` → **`admin_routes`**（含子页注册）→ `admin_products` → `build_routes` → `dashboard` → `jenkins_manage` → internal\* → **`project_delivery`** → **`register_server_frameworks`(ops/baas)** → `release` scopes → `telemetry`。
 
 同路径先注册者优先（例：项目 tasks）。
 

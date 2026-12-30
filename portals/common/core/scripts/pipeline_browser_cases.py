@@ -172,7 +172,18 @@ def check_build_events(page, base, row):
     assert polled.value.ok and "env_key=production" in polled.value.url, polled.value.url
     assert polled.value.json()["data"]["build"]["build_number"] == 8422
     page.get_by_text("#8422", exact=False).first.wait_for()
-    print("Archived build: read-only history, poll, ETag 304, SSE, five foreign selections and Chrome detail verified")
+    page.select_option("#cjVersionCodeSelect", "nightbay::e0240000")
+    page.locator("#cjBuildActivity").get_by_text("#8419", exact=False).first.wait_for()
+    assert "detail=1" in page.url and page.reload().ok
+    page.locator("#cjBuildActivity").get_by_text("#8419", exact=False).first.wait_for()
+    for invalid in ("nightbay::missing", "duskbay::e0240000"):
+        with page.expect_response("**/build-journey?**") as response:
+            assert page.goto(detail.split("&", 1)[0] + "&" + urlencode({**query, "version_id": invalid})).ok
+        assert response.value.status == 400
+        page.locator("#cjBuildMain").get_by_text("重新选择版本", exact=False).wait_for()
+        assert not page.locator("#cjVersionCodeSelect").count()
+        assert page.locator("#cjBuildActivity").is_hidden()
+    print("Archived build: scoped detail, selection, reload, stale links, ETag 304 and SSE verified")
 
 
 def check_history(page):
@@ -186,7 +197,7 @@ def check_history(page):
 
 
 def check_deep_links(page, base, row, path):
-    from urllib.parse import urlencode
+    from urllib.parse import parse_qs, urlencode, urlsplit
 
     endpoint = base + "/admin/projects/nightbay/versions?env_key=production&channel_id=1001&platform=android"
 
@@ -195,6 +206,28 @@ def check_deep_links(page, base, row, path):
         page.locator('#versionGroups[aria-busy="false"]').wait_for(timeout=31000)
 
     vid = row["id"]
+
+    project = base + "/admin/projects/nightbay/"
+    for source, selector in (
+        ("build-history?scoped=1&" + urlencode({"version_id": vid}), "#buildJourneyEntryLink"),
+        (f"versions/{vid}/build-config?from=version-group", ".workflow-heading a.ui-secondary"),
+    ):
+        response = page.goto(project + source)
+        assert response.ok and not response.request.redirected_from
+        link = page.locator(selector).get_attribute("href")
+        assert urlsplit(link).path == "/admin/projects/nightbay/versions"
+        params = parse_qs(urlsplit(link).query)
+        assert params == dict(version_id=[vid], action=["focus_build"], env_key=["production"],
+                              channel_id=["1001"], platform=["android"]), params
+        response = page.goto(base + link)
+        assert response.ok and not response.request.redirected_from
+        page.locator(".vw-track").wait_for(timeout=31000)
+        assert page.evaluate("window.VersionWorkspace.state.current.row.id") == vid
+        assert page.locator('button[data-step="1"]').evaluate("button => document.activeElement === button")
+    visit(action="focus_build", version_id="nightbay::missing")
+    assert "重新选择版本" in page.locator("#versionGroups [role=alert]").inner_text()
+    assert not page.locator(".vw-track").count()
+    print("Build history and config focus the selected version directly, stale version rejected", flush=True)
     visit(vc_drawer=vid.split("::")[-1])
     assert "VersionCode 25001" in page.locator("#vwDialog[open]").inner_text()
     assert page.locator("#vwDialog .vw-tools a").count() == 4

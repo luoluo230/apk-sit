@@ -15,8 +15,6 @@ from services.ops.helpers import (  # noqa: E402
     _ops_csrf_token,
     _render_local_template,
     _render_ops_page,
-    _render_page,
-    _render_standalone_page,
     _session_username,
 )
 

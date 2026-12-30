@@ -12,7 +12,7 @@ def check_entries(page, base, out):
     bad = []
     page.on("request", lambda r: calls.update([urlsplit(r.url).path]) if r.resource_type in ("xhr", "fetch") else None)
     page.on("response", lambda r: bad.append([urlsplit(r.url).path, r.status]) if r.status >= 400 else None)
-    page.goto(project + "channels")
+    page.goto(project + "overview?tab=channels&env_key=development")
     expect(page.locator("#overviewManifestStatus")).to_contain_text("尚未注册")
     expect(page.locator("#project-channels")).to_contain_text("官方渠道")
     assert calls["/admin/channels"] == calls["/admin/projects/get/canvasqa"] == 1, calls
@@ -30,7 +30,7 @@ def check_entries(page, base, out):
     assert urlsplit(page.url).path.endswith("/canvasqa/agents")
     assert calls["/api/ops-platform/agent/detail"] == 0
     print("Missing Agent returns to current project without polling PASS", flush=True)
-    page.goto(project + "topology-bindings")
+    page.goto(project + "environments/development?open_topology_drawer=1&env_key=development")
     expect(page.locator("#topologyDrawerSummary")).to_contain_text("已失效")
     assert page.is_disabled("#topologyDrawerSave") and page.is_disabled("#topologyDrawerClear")
     assert not calls["/api/projects/canvasqa/topology-binding-picker"]

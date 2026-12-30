@@ -25,16 +25,6 @@ from routes.delivery.helpers import (
 
 
 def register_page_routes(bp) -> None:
-    @bp.route("/admin/projects/<project_id>/overview/runtime")
-    @delivery_page_access
-    def project_runtime_overview_redirect(project_id: str):
-        if project_id not in projects_db:
-            return "项目不存在", 404
-        env_key = page_environment(project_id)
-        params = {key: request.args[key] for key in ("channel_id", "platform") if request.args.get(key)}
-        target = f"/admin/projects/{project_id}/environments/{env_key}/runtime"
-        return redirect(target + ("?" + urlencode(params) if params else ""))
-
     @bp.route("/admin/projects/<project_id>/environments/<env_key>/runtime")
     @delivery_page_access
     def environment_runtime_page(project_id: str, env_key: str):
@@ -140,42 +130,17 @@ def register_page_routes(bp) -> None:
             return "项目不存在", 404
         ek = normalize_release_env_key(env_key, project_id=project_id)
         cid = _normalize_channel_route_id(project_id, channel_id)
-        # detail=1：四步轨「打包」节点详情（进度）；默认入口收敛到版本页
-        if str(request.args.get("detail") or "").strip() in ("1", "true", "yes"):
-            return _page(
-                "project_channel_build_journey.html",
-                "构建流程",
-                project_id,
-                "builds",
-                breadcrumb_module="交付管理",
-                page_env_key=ek,
-                channel_id=cid,
-            )
-        qs = urlencode({
-            "env_key": ek,
-            "channel_id": cid,
-            "platform": str(request.args.get("platform") or "android").strip().lower(),
-            "version_id": str(request.args.get("version_id") or "").strip(),
-            "action": str(request.args.get("action") or "focus_build").strip() or "focus_build",
-        })
-        return redirect(f"/admin/projects/{project_id}/versions?{qs}")
-
-    @bp.route("/admin/projects/<project_id>/environments/<env_key>/channels/<channel_id>/release")
-    @delivery_page_access
-    def channel_release_journey_page(project_id: str, env_key: str, channel_id: str):
-
-        if project_id not in projects_db:
-            return "项目不存在", 404
-        ek = normalize_release_env_key(env_key, project_id=project_id)
-        cid = _normalize_channel_route_id(project_id, channel_id)
-        qs = urlencode({
-            "env_key": ek,
-            "channel_id": cid,
-            "platform": str(request.args.get("platform") or "android").strip().lower(),
-            "version_id": str(request.args.get("version_id") or "").strip(),
-            "action": "edit_release",
-        })
-        return redirect(f"/admin/projects/{project_id}/versions?{qs}")
+        if request.args.get("detail") != "1":
+            abort(404)
+        return _page(
+            "project_channel_build_journey.html",
+            "构建流程",
+            project_id,
+            "builds",
+            breadcrumb_module="交付管理",
+            page_env_key=ek,
+            channel_id=cid,
+        )
 
     @bp.route("/admin/projects/<project_id>/activities")
     @delivery_page_access
@@ -288,21 +253,6 @@ def register_page_routes(bp) -> None:
         )
         return redirect(f"/admin/projects/{project_id}/versions?{qs}")
 
-    @bp.route("/admin/projects/<project_id>/release-orders/new")
-    @delivery_page_access
-    def release_order_new_page(project_id: str):
-
-        version_id = str(request.args.get("version_id") or "").strip()
-        if not version_id:
-            params = {"hint": "pick_vc"}
-            env_key = str(request.args.get("env_key") or "").strip()
-            if env_key:
-                params["env_key"] = env_key
-            return redirect(f"/admin/projects/{project_id}/versions?{urlencode(params)}")
-        extra = {key: str(request.args.get(key) or "").strip() for key in ("env_key", "channel_id", "platform") if request.args.get(key)}
-        extra["version_id"] = version_id
-        return redirect(f"/admin/projects/{project_id}/release-orders/start?{urlencode(extra)}")
-
     @bp.route("/admin/projects/<project_id>/release-orders/<order_id>/edit")
     @delivery_page_access
     def release_order_edit_page(project_id: str, order_id: str):
@@ -403,18 +353,6 @@ def register_page_routes(bp) -> None:
             "project-settings",
             can_edit=can_edit_project(project_id, _actor()),
         )
-
-    @bp.route("/admin/projects/<project_id>/channels")
-    @delivery_page_access
-    def project_channels_legacy_redirect(project_id: str):
-        qs = urlencode({"tab": "channels", "env_key": page_environment(project_id)})
-        return redirect(f"/admin/projects/{project_id}/overview?{qs}")
-
-    @bp.route("/admin/projects/<project_id>/members")
-    @delivery_page_access
-    def project_members_legacy_redirect(project_id: str):
-        qs = urlencode({"tab": "members", "env_key": page_environment(project_id)})
-        return redirect(f"/admin/projects/{project_id}/settings?{qs}")
 
     @bp.route("/admin/projects/<project_id>/audit-log")
     @delivery_page_access

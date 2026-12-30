@@ -73,17 +73,6 @@ BUILD_JOURNEY_STEPS = [
     {"id": "verify", "label": "产物验收", "index": 5},
 ]
 
-RELEASE_JOURNEY_STEPS = [
-    {"id": "platform", "label": "选择平台", "index": 0},
-    {"id": "target", "label": "选择目标版本", "index": 1},
-    {"id": "plan", "label": "发版计划", "index": 2},
-    {"id": "precheck", "label": "预检", "index": 3},
-    {"id": "publish", "label": "发布操作", "index": 4},
-    {"id": "verify", "label": "验证", "index": 5},
-    {"id": "ops", "label": "回滚与下线", "index": 6},
-]
-
-
 def _lines_for_channel(project_id: str, env_key: str, channel_id: str) -> List[Dict[str, Any]]:
     cid = str(channel_id or "").strip()
     return [
@@ -138,7 +127,7 @@ def _channel_entry_urls(project_id: str, env_key: str, channel_id: str) -> Dict[
     qs_versions = urlencode({"env_key": ek, "channel_id": cid})
     qs_release = urlencode({"env_key": ek})
     return {
-        "build": f"/admin/projects/{project_id}/environments/{ek}/channels/{cid}/build",
+        "build": f"/admin/projects/{project_id}/versions?{qs_versions}&action=focus_build",
         "versions": f"/admin/projects/{project_id}/versions?{qs_versions}",
         "release": f"/admin/projects/{project_id}/release?{qs_release}",
     }
@@ -262,25 +251,6 @@ def _resolve_build_current_step(platform: str, state: Dict[str, Any]) -> int:
     return 3
 
 
-def _resolve_release_current_step(platform: str, state: Dict[str, Any], *, has_target: bool = False) -> int:
-    if not platform:
-        return 0
-    if not has_target and not state.get("artifact_ready") and not state.get("publishable_bundles"):
-        return 1
-    if not has_target:
-        return 1
-    status = str(state.get("order_status") or "")
-    if status in {"draft", "artifacts_ready", "precheck_failed"}:
-        return 3
-    if status in {"prechecking", "ready", "awaiting_approval", "approved"}:
-        return 4
-    if status == "published":
-        return 5
-    if status in {"verified", "verify_failed"}:
-        return 6
-    return 2
-
-
 def _enrich_state_from_version_id(project_id: str, state: Dict[str, Any], version_id: str) -> Dict[str, Any]:
     vid = str(version_id or "").strip()
     if not vid:
@@ -304,7 +274,7 @@ def _enrich_state_from_version_id(project_id: str, state: Dict[str, Any], versio
         "version_name": str(version.get("version_name") or state.get("version_name") or ""),
         "version_code": str(version.get("version_code") or state.get("version_code") or ""),
         "order_status": order_status,
-        "release_order_id": str(order.get("release_order_id") or "") if order else str(state.get("release_order_id") or ""),
+        "release_order_id": str(order.get("release_order_id") or "") if order else "",
         "artifact_ready": artifact_ready,
     }
 
@@ -354,6 +324,15 @@ def resolve_channel_build_journey(
     }
     state = per_platform.get(plat) or {}
     selected_vid = str(version_id or state.get("version_id") or "").strip()
+    if version_id:
+        from services.release.version_id_utils import version_id_matches
+
+        if "::" in version_id and not version_id.startswith(project_id + "::"):
+            raise ValueError("版本不属于当前项目，请重新选择版本")
+        selected_vid = next((row["version_id"] for row in state.get("versions", [])
+                             if version_id_matches(row.get("version_id"), version_id, project_id)), "")
+        if not selected_vid:
+            raise ValueError("版本已失效或不属于当前交付线，请重新选择版本")
     if selected_vid:
         state = _enrich_state_from_version_id(project_id, state, selected_vid)
         per_platform = dict(per_platform)
@@ -414,109 +393,10 @@ def resolve_channel_build_journey(
         "selected_version_id": str(selected_vid or state.get("version_id") or ""),
         "detection_skeleton": detection_skeleton,
         "links": {
-            "build_journey": urls["build"],
+            "build_journey": f"/admin/projects/{project_id}/versions?{scope_qs}&action=focus_build",
             "release_journey": urls["release"],
             "build_history": f"/admin/projects/{project_id}/build-history?{scope_qs}&scoped=1",
             "versions": f"/admin/projects/{project_id}/versions?{scope_qs}",
-        },
-    }
-
-
-def resolve_channel_release_journey(
-    project_id: str,
-    env_key: str,
-    channel_id: str,
-    *,
-    platform: str = "",
-    version_id: str = "",
-    bundle_id: str = "",
-) -> Dict[str, Any]:
-    from urllib.parse import urlencode
-    from services.release.release_policy_service import get_env_release_policy
-
-    ek = normalize_release_env_key(env_key, project_id=project_id)
-    cid = str(channel_id or "").strip()
-    lines = _lines_for_channel(project_id, ek, cid)
-    if not lines:
-        raise ValueError("该环境下未配置此渠道")
-    channel_name = str(lines[0].get("channel_name") or cid)
-    platforms = [{"value": str(l["platform"]), "label": str(l.get("platform_label") or l["platform"])} for l in lines]
-    plat = str(platform or "").strip().lower()
-    if not plat and platforms:
-        plat = platforms[0]["value"]
-    per_platform = {str(l["platform"]): _platform_state_for_journey(project_id, ek, l) for l in lines}
-    state = per_platform.get(plat) or {}
-    selected_vid = str(version_id or state.get("version_id") or "").strip()
-    selected_bundle = str(bundle_id or "").strip()
-    _core().sync_building_release_orders(project_id)
-    if selected_vid:
-        state = _enrich_state_from_version_id(project_id, state, selected_vid)
-        order = _core().find_release_order_for_version(project_id, selected_vid)
-        if order:
-            enriched = {**state, "order_status": order.get("status"), "release_order_id": order.get("release_order_id")}
-            full = _core().get_release_order(project_id, str(order.get("release_order_id") or ""))
-            if full:
-                enriched.update(_gray_rollout_view(full, find_active_bundle(str(state.get("scope_id") or ""), platform=plat)))
-            if str(order.get("status") or "") == "precheck_failed":
-                if full:
-                    from services.release.order_diagnostics import summarize_order_diagnostic_issues
-
-                    payload = ((full.get("latest_precheck") or {}).get("payload") or {})
-                    enriched["diagnostic_issues"] = summarize_order_diagnostic_issues(full, payload)
-            state = enriched
-        else:
-            start_qs = urlencode(
-                {
-                    "env_key": ek,
-                    "channel_id": cid,
-                    "platform": plat,
-                    "version_id": selected_vid,
-                }
-            )
-            state = {
-                **state,
-                "create_order_href": f"/admin/projects/{project_id}/release-orders/start?{start_qs}",
-                "ensure_order_api": f"/api/projects/{project_id}/versions/{selected_vid}/ensure-release-order",
-            }
-        per_platform = dict(per_platform)
-        per_platform[plat] = state
-    has_target = bool(selected_vid or selected_bundle or state.get("active_bundle_id"))
-    policy = get_env_release_policy(project_id, ek)
-    current_step = _resolve_release_current_step(plat, state, has_target=has_target)
-    urls = _channel_entry_urls(project_id, ek, cid)
-    scope_qs = urlencode({"env_key": ek, "channel_id": cid, "platform": plat})
-    orders = [
-        row for row in _core().list_release_orders(project_id, {"env_key": ek, "channel_id": cid})
-        if str(row.get("platform") or "").strip().lower() == plat
-    ][:20]
-    recommended_build_node = {}
-    if plat:
-        try:
-            from services.infra.infra_node_registry import recommended_build_node_for_platform
-
-            recommended_build_node = recommended_build_node_for_platform(plat)
-        except Exception:
-            recommended_build_node = {}
-    return {
-        "project_id": project_id,
-        "env_key": ek,
-        "env_label": project_env_label(project_id, ek),
-        "channel_id": cid,
-        "channel_name": channel_name,
-        "platform": plat,
-        "platforms": platforms,
-        "steps": RELEASE_JOURNEY_STEPS,
-        "current_step": current_step,
-        "form_depth": str(policy.get("form_depth") or ""),
-        "per_platform": per_platform,
-        "selected_version_id": selected_vid,
-        "selected_bundle_id": selected_bundle,
-        "release_orders": orders,
-        "recommended_build_node": recommended_build_node,
-        "links": {
-            "build_journey": urls["build"],
-            "release_journey": urls["release"],
-            "environment_detail": f"/admin/projects/{project_id}/environments/{ek}",
         },
     }
 

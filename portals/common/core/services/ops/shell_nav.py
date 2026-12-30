@@ -45,7 +45,7 @@ def _path_is_release(path: str, project: str) -> bool:
     base = f"/admin/projects/{pid}"
     if path.startswith(f"{base}/versions"):
         return True
-    if path.startswith(f"{base}/build-history") or path.startswith(f"{base}/builds"):
+    if path.startswith(f"{base}/build-history"):
         return True
     if path.startswith(f"{base}/release"):
         return True
@@ -65,7 +65,7 @@ def _release_only_group(project: str, env: str, page: str, path: str) -> dict:
         "label": "发版工作台",
         "items": [
             _item("versions", "版本与管线", link(f"{base}/versions"), "nav_version_code", page, path, pages=("versions",), prefixes=(f"{base}/versions",)),
-            _item("builds", "构建与产物", link(f"{base}/build-history"), "nav_build_artifact", page, path, pages=("builds",), prefixes=(f"{base}/build-history", f"{base}/builds")),
+            _item("builds", "构建与产物", link(f"{base}/build-history?scoped=1"), "nav_build_artifact", page, path, pages=("builds",), prefixes=(f"{base}/build-history",)),
             _item(
                 "release-console",
                 "发版执行",
@@ -179,12 +179,12 @@ def _project_groups(project: str, env: str, page: str, path: str) -> list[dict]:
                 _item(
                     "builds",
                     "构建与产物",
-                    link(f"{base}/build-history"),
+                    link(f"{base}/build-history?scoped=1"),
                     "nav_build_artifact",
                     page,
                     path,
                     pages=("builds",),
-                    prefixes=(f"{base}/build-history", f"{base}/builds"),
+                    prefixes=(f"{base}/build-history",),
                 ),
                 _item(
                     "release-console",

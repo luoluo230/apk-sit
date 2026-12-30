@@ -234,13 +234,6 @@ class VersionsEnvGateTests(unittest.TestCase):
         self.assertNotIn("返回项目列表".encode("utf-8"), resp.data)
         self.assertNotIn("versionPlatformTabs".encode("utf-8"), resp.data)
 
-    def test_legacy_admin_versions_redirects_to_projects(self):
-        with self.client.session_transaction() as sess:
-            sess["user"] = "admin"
-        resp = self.client.get("/admin/versions", follow_redirects=False)
-        self.assertIn(resp.status_code, (301, 302, 303))
-        self.assertIn("/admin/projects", resp.headers.get("Location") or "")
-
     @patch("services.admin.version_delivery_matrix_service.build_version_delivery_matrix")
     @patch("routes.admin.pages_project_workspace.can_view_project", return_value=True)
     @patch.dict("routes.admin.pages_project_workspace.projects_db", {"demo": {"name": "Demo"}}, clear=False)

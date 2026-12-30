@@ -18,7 +18,7 @@ USER = "platformqa"
 
 
 def check_account(page, base, password, out):
-    page.goto(base + "/admin/members")
+    page.goto(base + "/admin/users")
     assert page.url.endswith("/admin/users")
     page.locator('button[onclick*="addUserForm"]').first.click()
     page.fill("#newUsername", USER)
@@ -80,7 +80,7 @@ def check_members(page, peer, base, password, out):
             assert update.json()["workbench_mode"] == "edit" and not got.json()["topology"]["nodes"]
 
     check_role("outside", 403, 403)
-    page.goto(base + f"/admin/projects/{PID}/members")
+    page.goto(base + f"/admin/projects/{PID}/settings?tab=members")
     assert "settings?tab=members" in page.url
     page.locator("#settingsMemberList").get_by_text("林遥").first.wait_for()
     page.fill("#settingsInviteUsername", USER)
@@ -357,7 +357,7 @@ def check_surfaces(page, base, out, document, app):
     for index, path in enumerate(paths):
         errors.clear()
         page.set_viewport_size({"width": 1440, "height": 900})
-        rule, _ = router.match(path, method="GET", return_rule=True)
+        rule, _ = router.match(urlsplit(path).path, method="GET", return_rule=True)
         row = {"path": path, "overflow": {}, "index": index, "rule": rule.rule,
                "endpoint": rule.endpoint, "widths": [], "expected": destinations[index]}
         try:

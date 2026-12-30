@@ -136,8 +136,9 @@
       buildHistory: scopeHref(`/admin/projects/${projectId}/build-history`, scope, { scoped: "1" }),
       buildConfig: vid ? buildReleaseFocusUrl(`/admin/projects/${projectId}/versions/${vid}/build-config${buildScopeQuery(scope, { from: "release-order", release_order_id: item.release_order_id })}`, { releaseOrderId: item.release_order_id }) : "",
       versions: scopeHref(`/admin/projects/${projectId}/versions`, scope),
+      build: scopeHref(`/admin/projects/${projectId}/versions`, scope, { action: "focus_build" }),
       topology: buildTopologyDrawerHref(scope),
-      runtime: buildReleaseFocusUrl(scopeHref(`/admin/projects/${projectId}/overview/runtime`, { env_key: item.env_key }), { releaseOrderId: item.release_order_id, highlightFields: ["runtime_topology"], focusReason: "请确认并启动目标拓扑的运行态" }),
+      runtime: buildReleaseFocusUrl(scopeHref(`/admin/projects/${projectId}/environments/${encodeURIComponent(scope.env_key || page.dataset.envKey || "development")}/runtime`, scope), { releaseOrderId: item.release_order_id, highlightFields: ["runtime_topology"], focusReason: "请确认并启动目标拓扑的运行态" }),
       network: buildReleaseFocusUrl(`/admin/projects/${projectId}/environments/${encodeURIComponent(item.env_key || "development")}${ctx}`, { releaseOrderId: item.release_order_id, highlightFields: ["gateway_ws", "login_http", "game_ws", "ops_http"], focusReason: "请补充环境网络接入配置" }),
     };
   };
@@ -441,12 +442,8 @@
       } catch (nextError) {
         const status = String(item.status || "");
         const scopeLinks = orderScopeLinks(item);
-        const envKey = encodeURIComponent(item.env_key || "development");
-        const channelId = encodeURIComponent(item.channel_id || "1001");
-        const versionQ = item.version_id ? `version_id=${encodeURIComponent(item.version_id)}` : "";
-        const buildFallback = `/admin/projects/${projectId}/environments/${envKey}/channels/${channelId}/build${versionQ ? `?${versionQ}` : ""}`;
         const fallbackHref = status.includes("failed") || status === "artifacts_ready"
-          ? scopeLinks.build || buildFallback
+          ? scopeLinks.build
           : `/admin/projects/${projectId}/release-orders/${encodeURIComponent(orderId)}`;
         nextAction = {
           primary: {

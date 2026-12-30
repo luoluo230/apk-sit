@@ -51,13 +51,13 @@ def check_pages(c, findings: List[Dict[str, Any]]) -> None:
         f"/admin/projects/{PID}/server-management?env_key={ENV}",
         f"/admin/projects/{PID}/settings",
         f"/admin/projects/{PID}/activities",
-        f"/admin/projects/{PID}/channels",  # legacy → overview?tab=channels
-        f"/admin/projects/{PID}/members",  # legacy → settings?tab=members
+        f"/admin/projects/{PID}/overview?tab=channels&env_key={ENV}",
+        f"/admin/projects/{PID}/settings?tab=members&env_key={ENV}",
         "/admin/approval",
         "/admin/notifications",
         "/admin/my-tasks",
         "/admin/jenkins",
-        "/admin/members",  # legacy → /admin/users
+        "/admin/users",
     ]
     for path in pages:
         resp = c.get(path, follow_redirects=True)

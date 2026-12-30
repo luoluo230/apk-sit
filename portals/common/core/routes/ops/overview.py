@@ -339,56 +339,6 @@ def ops_platform_node_onboarding():
 
 
 
-@bp.route("/api/ops-platform/summary")
-@admin_required("gm_ops")
-def ops_platform_summary():
-    if not ops_helpers._allow_ops_view():
-        return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维查看权限 (ops.platform.view)"}), 403
-    project_id = str(request.args.get("project_id") or "").strip()
-    env_key = ops_helpers._resolve_ops_env_key(request.args.get("env_key") or "")
-    from services.ops.cluster_health_bridge import enrich_overview
-
-    overview = ops_helpers._build_overview(project_id=project_id, env_key=env_key)
-    operator = str(session.get("user") or "intranet-ops")
-    overview = enrich_overview(overview, operator=operator)
-    nodes = overview.get("nodes") if isinstance(overview.get("nodes"), list) else []
-    legacy_rows: List[Dict[str, Any]] = []
-    for n in nodes:
-        status_value = str(n.get("status") or "UNKNOWN")
-        legacy_rows.append(
-            {
-                "id": n.get("id"),
-                "name": n.get("name"),
-                "base_url": n.get("base_url"),
-                "ops_base_url": n.get("ops_base_url"),
-                "server_id": n.get("server_id"),
-                "status": {
-                    "success": status_value in ("ONLINE", "MAINTENANCE", "DEGRADED"),
-                    "data": {
-                        "status": status_value,
-                        "cpu": n.get("cpu"),
-                        "memoryMb": n.get("memory_mb"),
-                        "diskUsagePercent": n.get("disk_percent"),
-                    },
-                    "message": status_value,
-                },
-                "ops_health": {
-                    "success": bool(n.get("health_ok")),
-                    "data": {"ready": n.get("ready_ok")},
-                    "message": "OK" if n.get("health_ok") else "FAIL",
-                },
-            }
-        )
-    return jsonify({
-        "ok": True,
-        "count": len(legacy_rows),
-        "nodes": legacy_rows,
-        "summary": overview.get("summary"),
-        "cluster_health": overview.get("cluster_health"),
-    })
-
-
-
 @bp.route("/api/ops-platform/action", methods=["POST"])
 @admin_required("gm_ops")
 def ops_platform_action():

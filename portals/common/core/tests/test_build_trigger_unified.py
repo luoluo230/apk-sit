@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Verify the 3 historical build entry points converge on release_order_service.request_build."""
+"""Verify release-order build requests use the selected version group."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from services.release import release_order_service as ros
 
 
 class BuildTriggerUnifiedTests(unittest.TestCase):
-    """Both /admin/build/trigger and /commercial-release/trigger route through request_build."""
+    """Validate request_build and release-order state changes."""
 
     def test_request_build_pulls_pipeline_from_group(self):
         """request_build must read the pipeline from version_group, not version row."""

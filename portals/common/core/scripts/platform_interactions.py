@@ -24,7 +24,7 @@ INTERACTIONS = {
     "35-stats": "task-list",
     "36-test-devices": "cancel-device",
     "37-topologies": "cancel-topology",
-    "38-topology-bindings": "close-expired-binding",
+    "38-binding-drawer": "close-expired-binding",
     "40-new": "doc-draft",
     "41-doc": "open-doc-edit",
     "42-edit": "doc-draft",
