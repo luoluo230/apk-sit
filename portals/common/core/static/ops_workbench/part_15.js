@@ -73,6 +73,14 @@
 
   function syncInspectorPermissions(effectiveMode) {
     const lock = effectiveMode !== "edit" || state.readOnly;
+    const inactive = !!getNode(selectedNodeId())?.ui?.disabled;
+    for (const id of ["btnStartRemoteNode", "btnRestartNode"]) {
+      const button = $(id);
+      if (!button) continue;
+      button.dataset.defaultTitle ??= button.title;
+      button.disabled = state.readOnly || inactive;
+      button.title = inactive ? "节点已禁用，请恢复后再启动或重启" : button.dataset.defaultTitle;
+    }
     if (state.readOnly) {
       ["btnCreateTopologyHeader", "btnCreateTopologyFromModal", "btnSubmitCreateTopology", "btnRunStartAll",
         "btnRunStopAll", "btnTestSmoke", "btnTestStress", "modeLockSwitch",

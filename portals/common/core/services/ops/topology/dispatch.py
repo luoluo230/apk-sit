@@ -29,7 +29,9 @@ def _resolve_ops_dispatch_node(project_id: str, node_id: str, env_key: str = "pr
         return None
     built = _build_runtime_node_from_topology_node(pid, env_key, topo_node, tid)
     built["ops_base_url"] = _topology_ops_dispatch_base(pid, env_key, topo)
-    built["enabled"] = True
+    from services.ops.topology_service import node_disabled
+
+    built["enabled"] = not node_disabled(topo_node)
     return {**_normalize_node(built), "topology_id": tid}
 
 

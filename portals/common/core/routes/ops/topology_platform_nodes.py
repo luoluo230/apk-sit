@@ -7,7 +7,7 @@ from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import log_audit
 from services.authz import admin_required
-from services.ops.topology_service import require_edit_mode
+from services.ops.topology_service import node_disabled, require_edit_mode
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
     delete_topology_binding,
@@ -188,6 +188,8 @@ def ops_platform_topology_node_start_remote():
         return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
     tid = str(registry.get("topology_id") or topology_id or "")
     topo_node = next((x for x in (scoped.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
+    if topo_node and node_disabled(topo_node):
+        return jsonify(ok=False, error="node_disabled", message="节点已禁用，请恢复后再启动"), 409
     node = ops_helpers._build_runtime_node_from_topology_node(project_id, str(registry.get("env_key") or env_key or ""), topo_node or {}, tid) if topo_node else None
     if not node:
         return jsonify({"ok": False, "error": "node_not_found"}), 404

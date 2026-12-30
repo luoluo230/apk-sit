@@ -166,6 +166,9 @@ def _action_target_or_400(payload: Dict[str, Any]):
     body = payload.get("payload") if isinstance(payload.get("payload"), dict) else {}
     if node and (not owned_by(node, payload) or not same_scope(node, body)):
         return None, (jsonify(ok=False, error="scope_mismatch", message="操作目标与项目或环境不符"), 409)
+    action = str(payload.get("action_type") or "").strip().lower()
+    if node and node.get("topology_id") and node.get("enabled") is False and action in ("start", "restart"):
+        return None, (jsonify(ok=False, error="node_disabled", message="节点已禁用，请恢复后再启动或重启"), 409)
     if not node:
         msg = {
             "service_not_found": "未找到目标服务",

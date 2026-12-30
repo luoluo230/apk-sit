@@ -105,6 +105,19 @@ def ops_platform_topology_workbench_mode():
 
 
 
+def _preserve_activation(stored, incoming):
+    """Only the dedicated disable/restore action can change an existing node's switch."""
+    previous = stored.get("ui") or {}
+    ui = incoming.get("ui") if isinstance(incoming.get("ui"), dict) else {}
+    if bool(previous.get("disabled")) != bool(ui.get("disabled")):
+        return jsonify(ok=False, error="node_state_changed",
+                       message="节点启用状态已变更，请刷新后重新编辑"), 409
+    ui.pop("status_before_disable", None)
+    if previous.get("disabled"):
+        ui["status_before_disable"] = previous.get("status_before_disable") or "normal"
+        incoming["bizStatus"] = "offline"
+
+
 @bp.route("/api/ops-platform/topology/save", methods=["POST"])
 @admin_required("gm_ops")
 def ops_platform_topology_save():
@@ -121,6 +134,13 @@ def ops_platform_topology_save():
         return jsonify({"ok": False, "error": "topology_contract_invalid", "message": "；".join(errors), "errors": errors}), 400
     ctx = ops_helpers._resolve_topology_context(project_id, env_key, topology_id)
     require_edit_mode(ctx["topology"])
+    existing = {n["id"]: n for n in ctx["topology"].get("nodes") or [] if isinstance(n, dict) and n.get("id")}
+    for item in topo.get("nodes") or []:
+        stored = existing.get(item["id"])
+        if stored:
+            error = _preserve_activation(stored, item)
+            if error is not None:
+                return error
     registry = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
     saved = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
     pid = str(registry.get("project_id") or project_id or "")
@@ -192,6 +212,10 @@ def ops_platform_topology_node_update():
     if not target:
         return jsonify({"ok": False, "error": "node not found"}), 404
 
+    if "ui" in patch:
+        error = _preserve_activation(target, patch)
+        if error is not None:
+            return error
     ui = patch.get("ui")
     remote = ui.get("remote") if isinstance(ui, dict) else None
     for settings, field in ((patch, "daemon_port"), (remote, "port")):

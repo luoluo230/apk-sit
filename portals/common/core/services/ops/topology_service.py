@@ -9,6 +9,11 @@ from services.ops.constants import OPS_TOPOLOGY_CONTENTS_KEY, OPS_TOPOLOGY_REGIS
 from services.ops.storage import _load_json_config, _save_json_config
 
 
+def node_disabled(node: Dict[str, Any]) -> bool:
+    ui = node.get("ui") or {}
+    return bool(ui.get("disabled") or node.get("disabled") or str(node.get("bizStatus")).lower() == "disabled")
+
+
 class TopologyEditConflict(ValueError):
     """The workspace changed mode before an edit reached the server."""
 

@@ -202,6 +202,7 @@ def check_lifecycle(page, base, select, out, target):
             assert all(validation.value.request.post_data_json[k] == v for k, v in target.items())
             assert _load_agent_jobs() == jobs
             if action == "restart":
+                check_disabled_node(page, api, scope, target, validation.value.request.post_data_json, select)
                 with tab.expect_response(api + "actions/approval") as request:
                     tab.click("#btnCreateApproval")
                 approval = request.value.json()["approval_id"]
@@ -282,3 +283,36 @@ def check_network_fields(page, base, scope, update, read, save, select):
         expect(page.locator("#insNodeEndpointsBasic")).to_have_value(endpoint)
         assert page.is_disabled("#btnCopyEndpointBasic") == (not endpoint)
     print("Port validation, two-way network editing, save, reload and clear PASS", flush=True)
+
+def check_disabled_node(page, api, scope, target, request, select):
+    from services.ops.storage import _load_agent_jobs
+    jobs = _load_agent_jobs()
+
+    def toggle(label):
+        select("nodes")
+        expect(page.locator("#btnDisableNode")).to_have_text(label)
+        with page.expect_response(api + "topology/node/disable") as saved:
+            page.click("#btnDisableNode")
+        assert saved.value.ok
+        expect(page.locator("#btnDisableNode")).to_have_text("恢复节点" if label == "禁用节点" else "禁用节点")
+        select("tools")
+
+    toggle("禁用节点")
+    for path, body in [
+        ("topology/node/start-remote", target),
+        ("actions/validate", request), ("actions/approval", request),
+        ("actions/execute", request), ("runtime/flow-control", dict(scope, op="start")),
+    ]:
+        result = page.request.post(api + path, data=body)
+        print("Disabled", path, result.status, result.json().get("error"), flush=True)
+        assert result.status == 409 and result.json()["error"] == "node_disabled"
+    stop = page.request.post(api + "actions/validate", data=dict(request, action_type="stop"))
+    assert stop.ok, stop.text()[:140]
+    for key in ("btnStartRemoteNode", "btnRestartNode"):
+        expect(page.locator("#" + key)).to_be_disabled()
+    expect(page.locator("#btnProbeNode")).to_be_enabled()
+    toggle("恢复节点")
+    for key in ("btnStartRemoteNode", "btnRestartNode"):
+        expect(page.locator("#" + key)).to_be_enabled()
+    assert _load_agent_jobs() == jobs
+    print("Disabled node blocked start and restart, stop preflight available, no jobs, restored PASS", flush=True)

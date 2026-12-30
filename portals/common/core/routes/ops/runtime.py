@@ -7,6 +7,7 @@ from data.projects import can_view_project
 
 from models.data import log_audit
 from services.ops.runtime_approval import authorize_run
+from services.ops.topology_service import node_disabled
 from services.ops.agent_scope import owned_by
 from services.ops.sample_time import age_seconds
 from services.authz import admin_required
@@ -46,6 +47,11 @@ def ops_platform_runtime_flow_control():
         }), 423
 
     topo_nodes = topo.get("nodes") if isinstance(topo.get("nodes"), list) else []
+    if op == "start":
+        disabled = [n["id"] for n in topo_nodes if node_disabled(n)]
+        if disabled:
+            return jsonify(ok=False, error="node_disabled", node_ids=disabled,
+                           message=f"节点 {disabled[0]} 已禁用，请恢复或移除后再启动全流程"), 409
     topo_edges = topo.get("edges") if isinstance(topo.get("edges"), list) else []
     node_ids: List[str] = [str(n.get("id") or "").strip() for n in topo_nodes if isinstance(n, dict) and str(n.get("id") or "").strip()]
     if not node_ids:

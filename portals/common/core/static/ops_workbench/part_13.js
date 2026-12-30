@@ -193,6 +193,13 @@
   }
 
   async function runFullLifecycle(start) {
+    const disabled = start && state.topology.nodes.find(node => node.ui?.disabled);
+    if (disabled) {
+      const message = "节点 " + disabled.id + " 已禁用，请恢复或移除后再启动全流程";
+      toast(message, "warn");
+      logMode(message, "warn");
+      return;
+    }
     const op = start ? "start" : "stop";
     state.runtimeRequestedOp = op;
     state.runtimePartialRecovery = false;

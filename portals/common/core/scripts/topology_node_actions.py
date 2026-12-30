@@ -133,6 +133,8 @@ def check_node_actions(page, base, out):
         page.click("#btnSaveNode")
     assert saved.value.ok
     expect(page.locator("#btnDisableNode")).to_be_enabled()
+    old_graph = snapshot()[0]
+    old_node = next(n for n in old_graph["nodes"] if n["id"] == new_id)
     for disabled in (True, False):
         with page.expect_response("**/node/disable") as updated:
             page.click("#btnDisableNode")
@@ -144,6 +146,26 @@ def check_node_actions(page, base, out):
         expect(page.locator("#insNodeName")).to_have_value("独立副本")
         expect(page.locator("#btnDisableNode")).to_have_text("恢复节点" if disabled else "禁用节点")
         assert next(n for n in graph() if n["id"] == new_id)["ui"]["disabled"] is disabled
+        if disabled:
+            before_attempt = snapshot()
+            replies = [
+                page.request.post(base + API + "topology/node/update",
+                                  data=dict(scope, node_id=new_id, patch=old_node)),
+                page.request.post(base + API + "topology/save", data=dict(scope, topology=old_graph)),
+            ]
+            print("Disabled stale node and graph", [r.status for r in replies], flush=True)
+            assert all(r.status == 409 and r.json()["error"] == "node_state_changed" for r in replies)
+            assert snapshot() == before_attempt
+            mode("run")
+            tab("mode")
+            flows = []
+            page.on("request", lambda r: flows.append(r.url) if r.url.endswith("/runtime/flow-control") else None)
+            page.click("#btnRunStartAll")
+            expect(page.locator("#opsToast")).to_contain_text(new_id)
+            expect(page.locator("#btnRunStopAll")).to_be_enabled()
+            assert not flows
+            mode("edit")
+            copy.click()
     assert next(n for n in graph() if n["id"] == "game-01") == next(n for n in before if n["id"] == "game-01")
     page.screenshot(path=out / "copy.png")
     print("One clone, separate service ID, no overlap, save, disable, restore, reload and source unchanged PASS", flush=True)

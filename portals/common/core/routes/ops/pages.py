@@ -175,8 +175,8 @@ def ops_platform_topology_canvas_page(project_id: str = ""):
         project_id=project_id,
         env_key=env_key,
         topology_id=topology_id,
-        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20261230-inspector-v39"><link rel="stylesheet" href="/static/topology_inspector.css?v=20261230-inspector-v39">',
-        extra_js='<script src="/static/ops_platform_api.js?v=20261230-inspector-v39"></script>\n<script src="/ops-assets/workbench.js?v=20261230-inspector-v39"></script>',
+        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20261230-inspector-v40"><link rel="stylesheet" href="/static/topology_inspector.css?v=20261230-inspector-v40">',
+        extra_js='<script src="/static/ops_platform_api.js?v=20261230-inspector-v40"></script>\n<script src="/ops-assets/workbench.js?v=20261230-inspector-v40"></script>',
     )
 
 
