@@ -32,7 +32,23 @@ def check_members_board(page, base, out):
     page.evaluate("document.fonts.ready")
     assert page.evaluate("""performance.getEntriesByType('resource').some(
         r=>r.name.includes('project_settings.css?v=20261230-members'))""")
+    assert page.evaluate("""performance.getEntriesByType('resource').some(
+        r=>r.name.includes('project_ui/platform.css?v=20261230-p7.22'))""")
+    boxes = page.evaluate("""() => {
+        const search = document.querySelector(".ops-shell-search input");
+        const canvas = document.createElement("canvas").getContext("2d");
+        const style = getComputedStyle(search, "::placeholder");
+        canvas.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+        return [...[".ops-shell-breadcrumb strong", ".ops-context-trigger", ".ops-env-switch",
+                     ".ops-shell-search"].map(sel=>{
+          const box = document.querySelector(sel).getBoundingClientRect();
+          return [box.x,box.width,box.height].map(Math.round);
+        }),[search.clientWidth,Math.ceil(canvas.measureText(search.placeholder).width)]];
+    }""")
+    print("Header controls and placeholder", boxes, flush=True)
     page.screenshot(path=out / "surface-30-1440.png", timeout=15000)
+    assert boxes[2][1:] == [119, 36] and boxes[3][1:] == [255, 36], boxes
+    assert boxes[4][0] >= boxes[4][1] and boxes[0][0] + boxes[0][1] < boxes[1][0], boxes
     print("Members", page.evaluate("""() => Array.from(document.querySelectorAll(
         '.settings-app h1, .settings-card, .settings-tabs, .settings-query input, .settings-invite select, .settings-invite button, .settings-list th, .settings-list tbody tr:first-child, .settings-list select:first-of-type'
     )).slice(0, 12).map(e => {
@@ -46,6 +62,12 @@ def check_members_board(page, base, out):
         search.x === 289 && search.y === 243 && search.height === 40 && search.width === 854;
     }""")
     check_widths(page)
+    for width in (1101, 1201, 1280, 1281, 1366, 1439, 1440, 1541):
+        page.set_viewport_size(dict(width=width, height=900))
+        assert page.locator(".ops-shell-search input").evaluate("e => e.clientWidth") >= boxes[4][1], width
+        assert page.locator(".ops-shell-breadcrumb strong").evaluate("""e =>
+            e.clientWidth >= e.scrollWidth &&
+            e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right + 0.5"""), width
     search = page.locator("#settingsInviteUsername")
     search.fill("许安")
     expect(members).to_have_count(1)

@@ -32,7 +32,7 @@
       <div class="ops-shell-top-actions">
         {% if nav_project and show_projects and active_page not in ('versions', 'baas-gm') %}
         <div class="ops-context-picker" data-shell-picker>
-          <button class="ops-context-trigger" type="button" data-context-trigger aria-expanded="false">
+          <button class="ops-context-trigger" type="button" title="{{ project_name or project_id or '选择项目' }}" data-context-trigger aria-expanded="false">
             <img src="/static/project_ui/svg/nav_project_overview.svg" alt="">
             <span>{{ project_name or project_id or '选择项目' }}</span>
             <img class="ops-context-chevron" src="{{ header_src('global_chevron_down') }}" alt="">
@@ -60,7 +60,7 @@
         </div>
         <button type="button" class="ops-shell-icon-button" data-page-help-open title="本页帮助" aria-label="本页帮助"><img src="{{ header_src('global_help') }}" alt=""></button>
         {% if show_notifications %}<a class="ops-shell-icon-button" href="/admin/notifications" aria-label="消息中心，{{ unread_notification_count }} 条未读"><img src="{{ header_src('global_bell') }}" alt="">{% if unread_notification_count %}<span>{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
-        <a class="ops-shell-profile" href="/profile"><span class="ops-shell-avatar">{{ avatar_text }}</span><span>{{ user_name or '管理员' }}</span><img class="ops-profile-chevron" src="{{ header_src('global_chevron_down') }}" alt=""></a>
+        <a class="ops-shell-profile" href="/profile" title="{{ user_name or '管理员' }}" aria-label="个人资料，{{ user_name or '管理员' }}"><span class="ops-shell-avatar">{{ avatar_text }}</span><span>{{ user_name or '管理员' }}</span><img class="ops-profile-chevron" src="{{ header_src('global_chevron_down') }}" alt=""></a>
       </div>
     </header>
     <section class="ops-shell-content">{{ content|safe }}</section>
