@@ -150,6 +150,21 @@ def check_links(page, base, out):
     assert not errors, errors
 
 
+def check_canvas_grid(page, dots):
+    result = page.locator(".ops-grid-bg").evaluate("""(layer, dots) => {
+      const style = getComputedStyle(layer);
+      const m = new DOMMatrix(document.getElementById('scene').style.transform);
+      const step = parseFloat(style.getPropertyValue('--step'));
+      const dx = (m.e - parseFloat(style.backgroundPositionX)) / step;
+      const dy = (m.f - parseFloat(dots ? style.maskPositionY : style.backgroundPositionY)) / step;
+      const gradients = style.backgroundImage.split("repeating-linear-gradient").length - 1;
+      return [gradients === (dots ? 1 : 2) && style.maskImage.startsWith("repeating-linear-gradient") === dots,
+              step - m.a * 20, dx - Math.round(dx), dy - Math.round(dy), step, m.a];
+    }""", dots)
+    assert result[0] and max(abs(n) for n in result[1:4]) < .001, result
+    print("Grid", "dots" if dots else "lines", result[4:], flush=True)
+
+
 def capture_workspace(page, out, state):
     assert page.locator(".ops-shell-nav-tree [aria-current=page]").inner_text() == "拓扑管理"
     for width in (1440, 1600):
@@ -165,6 +180,23 @@ def capture_workspace(page, out, state):
             assert abs(card["y"] - .073 * 900) <= 1
             assert abs(width - card["x"] - card["width"] - .012 * width) <= 1
             continue
+        check_canvas_grid(page, state == "nodes")
+        if state == "test":
+            panel = page.locator("#runtimeSummaryCard")
+            summary = panel.locator("summary")
+            card = panel.locator(".topology-runtime-summary").bounding_box()
+            box = summary.bounding_box()
+            assert 12 <= box["y"] - card["y"] - card["height"] <= 14
+            summary.press("Enter")
+            info = panel.locator("#runtimeTopologyInfo")
+            assert info.is_visible()
+            details = info.inner_text().split(" · ")
+            print("Runtime topology details", width, details, flush=True)
+            assert len(details) == 3 and details[0] and details[1] == "开发环境" and details[2]
+            assert panel.evaluate("e => e.scrollWidth <= e.clientWidth")
+            summary.press("Space")
+            assert not info.is_visible()
+            page.locator(".topology-runtime-title").click()
         if state in ("tools", "nodes"):
             heading = page.get_by_role("heading", name="节点属性", exact=True)
             assert heading.is_visible() and page.locator("#inspectorTitle").inner_text() != "节点属性"
@@ -214,28 +246,22 @@ def check_node_toolbar(page):
           return [(canvas.clientWidth/2-m.e)/m.a, (canvas.clientHeight/2-m.f)/m.a, m.a];
         }""")
 
-    def check_dots():
-        result = page.locator(".ops-grid-bg").evaluate("""layer => {
-          const style = getComputedStyle(layer);
-          const m = new DOMMatrix(document.getElementById('scene').style.transform);
-          const step = parseFloat(style.getPropertyValue('--step'));
-          const dx = (m.e - parseFloat(style.backgroundPositionX)) / step;
-          const dy = (m.f - parseFloat(style.maskPositionY)) / step;
-          return [style.maskImage.startsWith("repeating-linear-gradient"), step - m.a * 20,
-                  dx - Math.round(dx), dy - Math.round(dy)];
-        }""")
-        assert result[0] and max(abs(n) for n in result[1:]) < .001, result
-
     assert picker.is_visible() and align.is_enabled()
-    check_dots()
+    check_canvas_grid(page, True)
     original = positions()
     x, y, _ = camera()
     picker.select_option("75")
     a, b, zoom = camera()
-    check_dots()
+    check_canvas_grid(page, True)
     assert abs(a-x) < .01 and abs(b-y) < .01 and zoom == .75, (x, y, a, b, zoom)
     page.locator("#zoomLockBtn").click()
     assert picker.is_disabled()
+    for tab in ("tools", "mode", "nodes"):
+        page.locator(f'[data-topology-left-tab="{tab}"]').click()
+        # The tab schedules a fit two animation frames later unless zoom is locked.
+        page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))")
+        check_canvas_grid(page, tab == "nodes")
+        assert camera()[2] == zoom
     page.keyboard.press("Control+0")
     assert camera() == [a, b, zoom]
     page.locator("#zoomLockBtn").click()
@@ -263,7 +289,7 @@ def check_node_toolbar(page):
     assert positions() == original
     align.click()
     aligned = positions()
-    check_dots()
+    check_canvas_grid(page, True)
     assert original != aligned and all(x % 20 == y % 20 == 0 for x, y in aligned), aligned
     align.click()
     page.locator("#opsToast").filter(has_text="节点已在网格上").wait_for()
@@ -308,11 +334,11 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-grid-v33")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-grid-v35")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-grid-v33'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-grid-v35'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeLabelSvg .edge-remove").count() == 0

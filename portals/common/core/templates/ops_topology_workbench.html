@@ -352,27 +352,29 @@
           </div>
 
           <div id="runtimeSummaryCard" class="topology-runtime-card is-hidden">
-            <div class="topology-runtime-head">
-              <div class="topology-runtime-title">运行状态</div>
-              <span class="state-pill state-muted" id="runtimeStatusPill">未知</span>
-            </div>
-            <div id="runtimeApprovalNotice" role="status" hidden></div>
-            <div class="topology-runtime-meta">
-              <div><span>run_id</span><b id="runtimeRunIdValue">-</b></div>
-              <div><span>开始时间</span><b id="runtimeStartedAtValue">-</b></div>
-              <div><span>运行时长</span><b id="runtimeDurationValue">-</b></div>
-            </div>
-            <div class="topology-runtime-progress">
-              <div class="topology-runtime-progress-label"><span>总体进度</span><b id="runtimeProgressValue">0%</b></div>
-              <div class="topology-progress-bar"><i id="runtimeProgressBar"></i></div>
-            </div>
-            <div class="topology-runtime-stats">
-              <div><span class="dot dot-run"></span>运行中<b id="runtimeRunningCount">0</b></div>
-              <div><span class="dot dot-ok"></span>成功<b id="runtimeSuccessCount">0</b></div>
-              <div><span class="dot dot-warn"></span>警告<b id="runtimeWarnCount">0</b></div>
-              <div><span class="dot dot-err"></span>失败<b id="runtimeFailedCount">0</b></div>
-            </div>
-            <a class="topology-runtime-link" href="#" id="btnRuntimeDetails">查看运行详情 &gt;</a>
+            <section class="topology-runtime-summary" aria-label="运行状态">
+              <div class="topology-runtime-head">
+                <div class="topology-runtime-title">运行状态</div>
+                <span class="state-pill state-muted" id="runtimeStatusPill">未知</span>
+              </div>
+              <div id="runtimeApprovalNotice" role="status" hidden></div>
+              <div class="topology-runtime-meta">
+                <div><span>run_id</span><b id="runtimeRunIdValue">-</b></div>
+                <div><span>开始时间</span><b id="runtimeStartedAtValue">-</b></div>
+                <div><span>运行时长</span><b id="runtimeDurationValue">-</b></div>
+              </div>
+              <div class="topology-runtime-progress">
+                <div class="topology-runtime-progress-label"><span>总体进度</span><b id="runtimeProgressValue">0%</b></div>
+                <div class="topology-progress-bar"><i id="runtimeProgressBar"></i></div>
+              </div>
+              <div class="topology-runtime-stats">
+                <div><span class="dot dot-run"></span>运行中<b id="runtimeRunningCount">0</b></div>
+                <div><span class="dot dot-ok"></span>成功<b id="runtimeSuccessCount">0</b></div>
+                <div><span class="dot dot-warn"></span>警告<b id="runtimeWarnCount">0</b></div>
+                <div><span class="dot dot-err"></span>失败<b id="runtimeFailedCount">0</b></div>
+              </div>
+              <a class="topology-runtime-link" href="#" id="btnRuntimeDetails">查看运行详情 &gt;</a>
+            </section>
             <details class="topology-topology-info">
               <summary>拓扑信息</summary>
               <div id="runtimeTopologyInfo" class="topology-topology-info-body">-</div>

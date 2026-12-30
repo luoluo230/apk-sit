@@ -1693,10 +1693,14 @@
   z-index: 0;
   border-radius: inherit;
   background-color: #ffffff !important;
+  /* Both layers follow the scene transform, including fractional steps. */
+  --grid-period: var(--step, 20px);
+  --grid-line: rgba(70, 104, 152, .022);
   background-image:
-    linear-gradient(rgba(70, 104, 152, 0.031) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(70, 104, 152, 0.031) 1px, transparent 1px) !important;
-  background-size: 11px 11px !important;
+    repeating-linear-gradient(to bottom, var(--grid-line) 0 1px, transparent 1px var(--grid-period)),
+    repeating-linear-gradient(to right, var(--grid-line) 0 1px, transparent 1px var(--grid-period)) !important;
+  background-position: var(--grid-x, 0) var(--grid-y, 0);
+  background-size: calc(100% + var(--grid-period)) calc(100% + var(--grid-period)) !important;
   opacity: 1 !important;
   pointer-events: none;
   overflow: hidden;
@@ -1704,8 +1708,6 @@
 
 .ops-topology-app .grid-hidden .ops-grid-bg { display: none; }
 .ops-topology-app[data-left-tab="nodes"] .ops-grid-bg {
-  /* A full-width gradient keeps fractional zoom steps from rounding on every tile. */
-  --grid-period: var(--step, 20px);
   background-image: repeating-linear-gradient(to right,
     rgba(70,104,152,.17) 0 1.5px, transparent 1.5px var(--grid-period)) !important;
   background-position: var(--grid-x, 0) 0;

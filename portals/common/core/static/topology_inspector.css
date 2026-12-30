@@ -450,3 +450,56 @@
   #nodeDeploymentHistory .deploy-row span:nth-child(2)::before { content: "版本 "; }
   #nodeDeploymentHistory .deploy-row span:nth-child(3)::before { content: "发布单 "; }
 }
+
+.ops-topology-app .topology-right-panel:has(#runtimeSummaryCard:not(.is-hidden)) {
+  border-color: transparent;
+  background: transparent;
+}
+.ops-topology-app #runtimeSummaryCard {
+  padding: 0;
+  background: transparent;
+  scrollbar-width: thin;
+}
+.ops-topology-app :is(.topology-runtime-summary, .topology-topology-info) {
+  background: var(--tw-surface);
+  border: 1px solid var(--tw-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.ops-topology-app .topology-runtime-summary { padding: 16px 16px 0; }
+.ops-topology-app .topology-runtime-head { margin-bottom: 18px; }
+.ops-topology-app .topology-runtime-meta { margin-bottom: 18px; gap: 16px; }
+.ops-topology-app .topology-runtime-progress {
+  display: grid;
+  grid-template-columns: auto minmax(20px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.ops-topology-app .topology-runtime-progress-label { display: contents; }
+.ops-topology-app .topology-runtime-progress-label b { grid-area: 1 / 3; color: var(--tw-text); }
+.ops-topology-app .topology-progress-bar { grid-area: 1 / 2; height: 6px; background: #e8eef9; }
+.ops-topology-app .topology-runtime-stats { margin-bottom: 16px; }
+.ops-topology-app .topology-runtime-stats > div { row-gap: 8px; }
+.ops-topology-app .topology-runtime-link { margin: 0; padding-block: 14px; font-size: 13px; }
+.ops-topology-app .topology-topology-info { margin-top: 12px; }
+.ops-topology-app .topology-topology-info summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  color: var(--tw-text);
+  font: 600 14px/20px "Microsoft YaHei", sans-serif;
+}
+.ops-topology-app .topology-topology-info summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.ops-topology-app .topology-topology-info[open] summary::after { transform: rotate(135deg); }
+.ops-topology-app .topology-topology-info summary:hover { color: var(--tw-primary); }
+.ops-topology-app .topology-topology-info summary:focus-visible { outline: 2px solid var(--tw-primary); outline-offset: -3px; }
+.ops-topology-app #runtimeTopologyInfo { margin: 0 16px 16px; padding: 0; border: none; }
