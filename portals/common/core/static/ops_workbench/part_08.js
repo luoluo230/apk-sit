@@ -127,7 +127,7 @@
       source.dataset.pendingId = previous;
     } else {
       delete source.dataset.pendingId;
-      if (previous && env === state.envKey && !rows.some(item => item.topology_id === previous)) {
+      if (previous && (env !== state.envKey || !rows.some(item => item.topology_id === previous))) {
         source.dataset.reselect = "true";
         $("topologyCreateError").textContent = "复制来源已失效，请重新选择";
       }
@@ -137,9 +137,9 @@
       source.options[0].textContent = "来源已失效，请重新选择";
       source.add(new Option("不复制，创建新拓扑", ""));
     }
-    source.disabled = state.readOnly || env !== state.envKey || !state.managerTopologies;
+    source.disabled = state.readOnly || (!source.dataset.reselect && (env !== state.envKey || !rows));
     if (env !== state.envKey) {
-      source.options[0].textContent = "仅支持复制当前环境内的拓扑";
+      source.options[0].textContent = source.dataset.reselect ? "来源不适用于目标环境，请重选" : "仅支持复制当前环境内的拓扑";
     } else if (!rows) {
       source.options[0].textContent = "等待核对复制来源";
     } else {

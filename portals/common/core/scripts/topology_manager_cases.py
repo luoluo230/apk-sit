@@ -102,6 +102,35 @@ def check_manager(page, base, out):
     assert page.input_value("#topologyCopySource") == "default-qa"
     assert page.input_value("#topologyCreateName") == "保留重试草稿"
     print("No stale pagination or implicit create, retry retains source and draft PASS", flush=True)
+    def change_target():
+        before = len(posts)
+        page.select_option("#topologyCreateEnv", "testing")
+        source = page.locator("#topologyCopySource")
+        assert not source.locator('option[value="default-qa"]').count()
+        page.click("#btnSubmitCreateTopology")
+        page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        print("Switched target POSTs", posts[before:], flush=True)
+        assert len(posts) == before
+        assert "明确选择不复制" in page.inner_text("#topologyCreateError")
+        assert source.is_enabled()
+        assert page.input_value("#topologyCreateName") == "保留重试草稿"
+        return source
+
+    change_target()
+    page.select_option("#topologyCreateEnv", "development")
+    assert not page.input_value("#topologyCopySource")
+    page.select_option("#topologyCopySource", "default-qa")
+    page.keyboard.press("Escape")
+    page.route("**/api/ops-platform/topologies?*", lambda route: route.abort(), times=1)
+    page.click("#btnManageTopologyHeader")
+    page.get_by_role("button", name="重新加载列表").wait_for()
+    switch = change_target()
+    switch.select_option(label="不复制，创建新拓扑")
+    assert not page.inner_text("#topologyCreateError")
+    page.select_option("#topologyCreateEnv", "development")
+    page.get_by_role("button", name="重新加载列表").click()
+    page.locator("#topologyRegistryRows [data-topology-open]").first.wait_for()
+    print("Environment switch requires explicit choice, including pending retry PASS", flush=True)
     page.locator("#btnCreateTopologyFromModal").click()
     page.locator("#topologyCopySource").select_option("default-qa")
     page.fill("#topologyCreateName", "保留编辑中的名称")
@@ -266,3 +295,24 @@ def check_manager(page, base, out):
     page.locator("#topologyCreateError").get_by_text("明确选择不复制", exact=False).wait_for()
     assert len(posts) == before and len(rows()) == 11
     print("Reopening after external deletion requires an explicit selection PASS", flush=True)
+
+    page.select_option("#topologyCreateEnv", "testing")
+    page.select_option("#topologyCopySource", label="不复制，创建新拓扑")
+    with page.expect_response(lambda r: r.url == catalog + "create") as fresh:
+        page.click("#btnSubmitCreateTopology")
+    created = fresh.value
+    assert created.ok, created.text()[:160]
+    data = created.request.post_data_json
+    assert data["env_key"] == "testing" and data["project_id"] == "canvasqa"
+    assert not data.get("source_topology_id") and not data["blueprint_id"]
+    assert len(posts) == before + 1 and len(rows()) == 11
+    page.wait_for_url(lambda url: "env_key=testing" in url and "topology_id=topology-" in url)
+    target = parse_qs(urlsplit(page.url).query)["topology_id"][0]
+    result = page.request.get(catalog + "detail", params=dict(scope, env_key="testing", topology_id=target))
+    assert result.ok and result.json()["registry"]["name"] == "关闭后保留草稿"
+    assert not result.json()["topology"]["nodes"] and not result.json()["topology"]["edges"]
+    page.wait_for_function("id => document.querySelector('#topologySelector').value === id", arg=target)
+    assert page.locator(".ops-topology-app").get_attribute("data-env-key") == "testing"
+    assert page.input_value("#topologyCreateEnv") == "testing"
+    assert not page.locator("[data-graph-node]").count()
+    print("Explicit new topology in testing, development unchanged PASS", flush=True)
