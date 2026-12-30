@@ -33,6 +33,12 @@
 
 ## P7
 
+### 2026-12-30 SDK 全目录复查（优先于下方原快照）
+
+- F06 本地校验 DONE。MAClient 客户端 f20becb1，SDK eb2fff8d、7e39113d，见 SDK 分支 docs/sdk/catalog-check.md。原清单 12901 条校验通过。新版框架 local-df7400afd2741bb4 与 36 个单项包、2 个微信组合通过依赖解析及 C# 接口编译，20 个含独立 Java 桥的单项和 2 个组合通过 javac。17 项 XML 中声明的 34 个不同 Android 直接依赖均找到对应版本。未验证所有传递依赖和组合的原生打包。
+- F06 Android 2.2、微信组合 2.5 本地构建 DONE。补入快手 4.4.20.1 和 MobShare 3.10.37 配套 9 个文件，修复微信单装引用、重复 AAR 和分享回跳。两组 APK 均通过签名、DEX 和清单检查。九家组合 Unity 编辑器导入通过。
+- F06 生产验收 BLOCKED。快手归档来源与许可须厂商核验，百度缺独立横幅公开接口。真机需合法应用、签名、后端、测试位及设备。iOS 的 GoogleSignIn 已取回 10 个源码归档，仍需 macOS、SwiftPM、Xcode 和设备验收。未放开跨平台旧清单。
+
 ### 2026-12-30 SDK 分平台补齐（更新下方第一阶段记录）
 
 - Android 组合 2.0 本机验收 DONE。客户端 34578a1b，SDK 18522bce，复测见 SDK 分支 docs/sdk/android-integration.md。GoogleSignIn、GdtAds、BaiduAds 从独立工程编译、配置检查到调试 APK 签名和 DEX 类检查通过。新样例 1177 文件校验通过。跨平台旧清单仍禁止完整投放。
