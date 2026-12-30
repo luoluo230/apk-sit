@@ -1,0 +1,25 @@
+<p>工程声明 Unity <code>6000.3.15f1</code>，Windows 本地验证使用 <code>6000.3.29f1</code>。先按仓库版本打开，升级前在副本中确认包和场景能正常导入。</p>
+<h3>1. 打开工程</h3>
+<ol><li>在 Unity Hub 中选择 <strong>添加 → 从磁盘添加项目</strong>，选择包含 Assets、Packages 和 ProjectSettings 的 <code>Client/</code>。不要选仓库根目录。</li>
+<li>等待包解析和脚本编译。HybridCLR 依赖需要 Git 访问。Android 构建需在 Hub 为同一编辑器安装 Android Build Support、SDK、NDK 和 OpenJDK。</li>
+<li>打开 <code>Assets/Content/Scenes/Main.unity</code>。从 <strong>Tools → MAClient → 项目工具 → 新项目接入向导</strong> 配置工程，先把业务入口绑定到 Main 的 On Local Scene Ready。</li></ol>
+<h3>2. 选择导出预设</h3>
+<table><thead><tr><th>预设</th><th>适用情况</th></tr></thead><tbody>
+<tr><td><code>required</code></td><td>离线最小工程，先验证本地启动。</td></tr>
+<tr><td><code>baas</code></td><td>轻量 REST 服务，接入云存档和排行榜。</td></tr>
+<tr><td><code>networked</code></td><td>独立网关和长连接，保留配套协议与公式依赖。</td></tr>
+<tr><td><code>battle</code></td><td>需要战斗和技能模块的工程。</td></tr>
+<tr><td><code>all</code></td><td>检查完整模块组合，正式导出时再按需裁剪。</td></tr>
+</tbody></table>
+<h3>3. 命令行导出</h3>
+<p>关闭同一路径的 Unity 编辑器，在包含 Client 的目录中运行。将 Unity 编辑器可执行文件的绝对路径放入环境变量 <code>UNITY</code>，输出必须是新目录。</p>
+{% set sample %}&amp; $env:UNITY -batchmode -nographics -quit `
+  -projectPath "$PWD/Client" `
+  -executeMethod FrameworkDistributionCli.ExportFromCommandLine `
+  -frameworkProfile=baas -frameworkExportPath="$PWD/MyGame" `
+  -logFile "$PWD/export.log"{% endset %}
+{{ snippet('PowerShell', sample) }}
+<p>检查 <code>export.log</code> 的退出码和编译错误，再从 Hub 打开 MyGame。新导出的 v2 工程应有 <code>ProjectSettings/MAFramework.lock.json</code>。框架版本管理仅针对这些新工程。</p>
+<h3>4. 验证启动</h3>
+<p>离线测试时，确认 <code>HotUpdateConfig.AllowLocalSceneStartup</code> 已启用且四个更新地址都为空。进入 Play Mode，检查 <code>Main.LocalSceneReady</code>。配置任意更新地址后将进入联网版本检查，网络失败不会自动切换离线模式。</p>
+<p>{{ link(source ~ '/docs/framework-phase1.md', '框架导出与复测说明') }} · {{ link(source ~ '/tools/framework/StartupProbe.cs', '启动检查示例') }}</p>

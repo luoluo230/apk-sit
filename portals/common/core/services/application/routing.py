@@ -11,7 +11,7 @@ def register_routes(app, csrf):
     """Register only required modules for each deployment target."""
     mode = current_portal_mode()
 
-    from services.authz import admin_required, is_admin, login_required
+    from services.authz import admin_required, get_visible_modules, is_admin, login_required
 
     app.login_required = login_required
     app.admin_required = admin_required
@@ -37,6 +37,7 @@ def register_routes(app, csrf):
         from routes.build_routes import bp as build_routes_bp
         from routes.dashboard_routes import bp as dashboard_routes_bp
         from routes.docs_routes import bp as docs_bp
+        from routes.framework_routes import bp as frameworks_bp
         from routes.download import bp as download_bp
         from routes.home import bp as home_bp
         from routes.jenkins_manage_routes import bp as jenkins_manage_bp
@@ -63,6 +64,7 @@ def register_routes(app, csrf):
         app.register_blueprint(api_bp)
         app.register_blueprint(workspace_bp)
         app.register_blueprint(docs_bp)
+        app.register_blueprint(frameworks_bp)
         app.register_blueprint(admin_routes_bp)
         app.register_blueprint(admin_products_bp)
         app.register_blueprint(build_routes_bp)
@@ -104,5 +106,5 @@ def register_routes(app, csrf):
             if current_portal_mode() == "forum":
                 return redirect("/forum")
             if session.get("user"):
-                return redirect("/admin")
+                return redirect("/admin" if get_visible_modules() else "/platform/frameworks")
             return redirect("/login")

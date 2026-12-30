@@ -32,6 +32,14 @@
       </div>
     </div>
     {% endfor %}
+    <div class="ops-shell-nav-group" data-nav-group="平台支持" data-has-active="0">
+      <button type="button" class="ops-shell-nav-group-toggle" data-nav-group-toggle aria-expanded="true">
+        <b>平台支持</b><span class="ops-shell-nav-chevron" aria-hidden="true"></span>
+      </button>
+      <div class="ops-shell-nav-group-body">
+        <a href="/platform/frameworks" title="框架下载与接入"><img src="{{ nav_src('nav_download_center') }}" alt=""><span>框架下载与接入</span></a>
+      </div>
+    </div>
   </nav>
   <button class="workspace-help" type="button" data-page-help-open aria-label="帮助文档"><img src="{{ nav_src('nav_docs') }}" alt=""><span>帮助文档</span><img class="help-next" src="{{ nav_src('action_next') }}" alt=""></button>
 </aside>

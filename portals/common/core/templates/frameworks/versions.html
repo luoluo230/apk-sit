@@ -1,0 +1,19 @@
+<p>新版工程使用本地版本库和工程锁文件。团队应提交 <code>ProjectSettings/MAFramework.json</code> 和 <code>ProjectSettings/MAFramework.lock.json</code>，并保留包库，只有锁文件无法重建二进制依赖。</p>
+<h3>Unity 工作流</h3>
+<ol><li>备份业务修改，打开 <strong>Tools → MAClient → 模块与版本管理</strong>。登记版本包或刷新本地库。默认目录是 <code>~/.maclient/packages</code>，可用 <code>MA_PACKAGES</code> 指向工程外的统一包库。</li>
+<li>选择安装、切换、禁用、启用、卸载或回退。先预览文件和依赖差异。切换选择后需重新预览。</li>
+<li>应用后等待 Unity 重载，检查编译、启动场景及相关 SDK。验收通过再确认当前版本；失败时使用“恢复变更前的文件”。</li></ol>
+<h3>命令行检查</h3>
+<p>关闭目标工程，从新工程根目录执行。最后一行以本地已登记的 PangleAds 4.3 为例，预览不会应用变更。</p>
+{% set cli %}$tool = "Assets/Editor/FrameworkDistribution/mapack.py"
+python $tool list
+python $tool status
+python $tool verify
+python $tool plan --install sdk-PangleAds@4.3{% endset %}
+{{ snippet('PowerShell', cli) }}
+<p>核对文件、依赖和目标版本后才执行 apply。使用当次预览输出的 Preview 摘要和本机 Unity 可执行文件绝对路径。更换参数、包版本或修改文件后要重新生成摘要。</p>
+{% set apply %}python $tool apply --install sdk-PangleAds@4.3 --expected $preview --yes --unity $env:UNITY
+python $tool verify{% endset %}
+{{ snippet('PowerShell · 需先设置 $preview 与 $env:UNITY', apply) }}
+<h3>回滚边界</h3>
+<p>可用 <code>python $tool plan --previous</code> 预览上个回退点。存在待验收事务时，先在编辑器确认或恢复。不要删除 <code>Library/MAFramework</code>，回退只覆盖受管理的文件，不能还原用户配置、数据库或远端发布状态。</p>

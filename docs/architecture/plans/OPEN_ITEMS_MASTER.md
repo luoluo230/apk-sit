@@ -33,6 +33,10 @@
 
 ## P7
 
+### 2026-12-30 开发者平台支持
+
+- P7-FRAMEWORK-GUIDE DONE。独立入口 /platform/frameworks，开发者登录后无需管理模块、工作室或项目。客户端和服务端 Git 目录、获取脚本、整仓 ZIP 链接、11 章文档与 36 项 SDK 配置。framework_browser_gate.py 在 admin、all 两种部署通过。四个脚本用本机 Git 源验证检出。版本与验收边界见 docs/design_specs/framework_guide.md。
+
 ### 2026-12-30 F06–F08 直连与本机回归（优先于下方记录）
 
 - F06-CATALOG DONE。MAClient 的 codex/sdk-template 基线 6533fc2d，提交 11cb2bdc、df5e2844、06a901c1。36 个单包全部通过 Android Player 参数下的 C# 编译，20 个含独立厂商 Java 源码的单包全部通过 javac。Adjust 5.x 在实际包上校验 API，修正 iOS 原生可用性预检。详见 [36 项检查记录](https://github.com/luoluo230/MAClient/blob/06a901c1/docs/sdk/catalog-check.md)。

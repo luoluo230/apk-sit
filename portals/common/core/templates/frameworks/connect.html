@@ -1,0 +1,17 @@
+<p>此流程用于独立游戏服。先用 <code>networked</code> 导出客户端，在开发环境启动配套的 Gateway、业务节点和 Ops。使用托管服务的游戏请直接阅读<a href="#baas">轻量服务配置</a>。</p>
+<h3>1. 对齐协议和网关</h3>
+<p>核对两端的 Git 提交和 {{ link(source ~ '/protocols/generated/protocol-catalog.json', '协议目录') }}。调整消息或字段后，同一轮更新两端生成代码，避免仅更新单端。按 cluster.json 检查网关的 Host、Port 和 Metadata.WebSocketPath。默认开发示例为 <code>ws://127.0.0.1:15050/ws</code>，只能用于同机。</p>
+<h3>2. 绑定环境并发布开发版本</h3>
+<ol><li>在开发项目选择独立拓扑模式。检查目标环境中的节点心跳、端口和拓扑绑定。链接失效时重新选择有效拓扑，不要复用旧标识。</li>
+<li>核对网关在设备网络中可达，配置渠道与版本并激活对应开发发布包。仅启动本地进程不会自动生成平台发布记录。</li>
+<li>客户端访问 <code>GET /api/public/runtime-bootstrap</code>。把以下字段交给运行时配置层，避免在日志中输出完整 URL。</li></ol>
+<table><thead><tr><th>参数</th><th>来源</th></tr></thead><tbody>
+<tr><td>game_id、game_key</td><td>项目接入参数，两者配套使用。</td></tr>
+<tr><td>env_key、channel</td><td>部署环境与已发布的渠道标识。</td></tr>
+<tr><td>platform</td><td>当前构建平台，例如 android 或 ios。</td></tr>
+<tr><td>version_name</td><td>可选，客户端实际版本，用于版本策略判断。</td></tr>
+</tbody></table>
+<h3>3. 逐层验证</h3>
+<p>先检查响应的 <code>ok</code>、<code>project_id</code>、<code>active_bundle_id</code>，再读取 <code>network_profile.gateway_ws</code>。对照 Ops 就绪状态，检查 WebSocket 握手、登录、心跳和断线重连。任何一步失败先记录环境、渠道、时间和脱敏错误码。</p>
+<p class="fg-note">手机测试请使用设备可达的局域网地址。跨网络使用经授权的 HTTPS 和 WSS 入口。数据库、缓存、GM 和 Ops 端口不要直接暴露给客户端。</p>
+{% if has_workspace %}<p><a href="/admin/api-docs">查看平台 API 文档 →</a></p>{% endif %}

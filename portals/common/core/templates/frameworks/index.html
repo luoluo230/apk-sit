@@ -1,0 +1,98 @@
+{% macro icon(name) -%}
+<svg class="fg-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#fg-{{ name }}"/></svg>
+{%- endmacro %}
+{% macro snippet(language, body) -%}
+<div class="fg-code"><div><span>{{ language }}</span><button type="button" data-copy hidden>{{ icon('copy') }}<span>复制</span></button></div><pre tabindex="0"><code>{{ body|trim }}</code></pre></div>
+{%- endmacro %}
+{% macro link(url, text) -%}
+{% if url.endswith(('.md', '.cs', '.json')) %}{% set url = url|replace('/tree/', '/blob/') %}{% endif %}
+<a class="fg-external" href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ text }} {{ icon("external") }}</a>
+{%- endmacro %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>框架下载与接入 · 平台支持 · Dev Portal</title>
+  <link rel="icon" href="/static/project_ui/svg/portal_mark.svg">
+  <link rel="stylesheet" href="/static/frameworks/guide.css?v=20261230.1">
+  <script defer src="/static/frameworks/guide.js?v=20261230.1"></script>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+  <symbol id="fg-client"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3m-2-13-3 3 3 3m4-6 3 3-3 3"/></symbol>
+  <symbol id="fg-server"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.2M7 17.5h.2M13 6.5h4M13 17.5h4"/></symbol>
+  <symbol id="fg-download"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="fg-external"><path d="M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></symbol>
+  <symbol id="fg-copy"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+  <symbol id="fg-search"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="fg-right"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="fg-close"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+</svg>
+<header class="fg-top"><div class="fg-wrap">
+  <a class="fg-brand" href="/"><img src="/static/project_ui/svg/portal_mark.svg" width="31" height="31" alt="">Dev Portal</a>
+  <span>平台支持</span>
+  <nav>{% if has_workspace %}<a href="/admin/api-docs">API 文档</a><a href="/admin">返回工作台 {{ icon('right') }}</a>{% else %}<a href="/logout">退出登录</a>{% endif %}</nav>
+</div></header>
+<main class="fg-wrap">
+  <div class="fg-head"><div><h1>框架下载与接入</h1><p>获取配套源码，按游戏类型选择服务，完成首次联调。</p></div>
+    <a class="fg-archive" href="{{ repo }}/archive/{{ revision }}.zip" target="_blank" rel="noopener noreferrer">{{ icon('download') }} 整仓源码 ZIP</a>
+  </div>
+  <div class="fg-cards">
+    {% for id, part in parts.items() %}
+    <section class="fg-card fg-{{ id }}">
+      <div class="fg-title"><div class="fg-logo">{{ icon(id) }}</div><div><h2>{{ part[0] }}</h2><span>{{ part[3] }}</span></div><code>{{ part[1] }}/</code></div>
+      <p>{{ part[4] }}</p>
+      <div class="fg-actions">
+        <a class="fg-primary" href="#obtain-{{ id }}" data-open="{{ id }}">{{ icon('download') }} 获取{{ '客户端' if id == 'client' else '服务端' }}</a>
+        {{ link(source ~ '/' ~ part[1], 'Git 源码') }}
+        <a href="#{{ id }}">接入指南 {{ icon('right') }}</a>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+  <div class="fg-ref">配套版本 <code>{{ branch }}</code> <span>·</span> {{ link(repo ~ '/commit/' ~ revision, revision[:8]) }} <span>·</span> 访问源码需有 GitHub 仓库权限，含大文件的工程建议用 Git LFS 获取。</div>
+  <div class="fg-reader" id="guide">
+    <aside>
+      <div class="fg-search" hidden>{{ icon('search') }}<input type="search" placeholder="搜索接入文档" aria-label="搜索接入文档" autocomplete="off"></div>
+      <nav aria-label="接入文档目录">
+        {% for key, title in chapters %}<a href="#{{ key }}"><span>{{ '%02d'|format(loop.index) }}</span>{{ title }}</a>{% endfor %}
+      </nav>
+      <p class="fg-empty" hidden role="status">没有匹配章节，试试“存档”或“网关”。</p>
+    </aside>
+    <article>
+    {% for key, title in chapters %}
+      <section class="fg-chapter" id="{{ key }}" tabindex="-1">
+        <div class="fg-chapter-top"><h2>{{ title }}</h2><span>{{ '%02d'|format(loop.index) }} / {{ chapters|length }}</span></div>
+        {% include 'frameworks/' ~ key ~ '.html' %}
+        <nav class="fg-turn" aria-label="章节翻页">
+          {% if not loop.first %}<a href="#{{ chapters[loop.index0 - 1][0] }}">← {{ chapters[loop.index0 - 1][1] }}</a>{% endif %}
+          {% if not loop.last %}<a class="fg-next" href="#{{ chapters[loop.index][0] }}">{{ chapters[loop.index][1] }} {{ icon('right') }}</a>{% endif %}
+        </nav>
+      </section>
+    {% endfor %}
+    </article>
+  </div>
+  {% for id, part in parts.items() %}
+  <section class="fg-obtain" id="obtain-{{ id }}">
+    <h2 id="title-{{ id }}">获取 {{ part[0] }}</h2>
+    <p>脚本通过本机 Git 下载 <code>{{ part[1] }}/</code>、共享协议及配套文档，固定到 <code>{{ revision[:8] }}</code>。不会安装软件、上传凭据或启动服务。</p>
+    <div class="fg-platform" hidden>
+      <button type="button" data-os="ps1">Windows</button>
+      <button type="button" data-os="sh">macOS / Linux</button>
+    </div>
+    {% for system in ('ps1','sh') %}
+    <div data-system="{{ system }}">
+      <p>安装 Git 与 Git LFS 后，在可写的空目录中用{{ ' PowerShell ' if system == 'ps1' else '终端' }}执行命令。也可下载脚本，检查内容后再运行。</p>
+      {{ snippet('PowerShell' if system == 'ps1' else 'Shell', checkout(id, system)) }}
+      <div class="fg-actions"><a class="fg-primary" href="{{ url_for('frameworks.script_response', part=id, system=system) }}" download>{{ icon('download') }} 下载获取脚本 .{{ system }}</a>
+        {{ link(source ~ '/' ~ part[1], '查看源码目录') }}
+      </div>
+    </div>
+    {% endfor %}
+    <p class="fg-note">完成后打开 <code>MA-{{ id }}-{{ revision[:8] }}/{{ part[1] }}{{ '/' if id == 'client' else '/GameServer.sln' }}</code>。整仓 ZIP 包含两端，可能只包含 LFS 指针。</p>
+  </section>
+  {% endfor %}
+</main>
+<dialog id="fg-modal"><form method="dialog"><button aria-label="关闭下载窗口">{{ icon('close') }}</button></form></dialog>
+</body></html>

@@ -1,0 +1,51 @@
+<p>按 <code>{{ sdk_revision[:8] }}</code> 的 {{ link(sdk ~ '/docs/sdk/sdk-lab-fields.md', '本地校验规则') }} 整理。第一列为通用接口使用的 Provider。先选平台，再核对必填参数。未开放表示此版框架未提供对应平台入口。</p>
+<p class="fg-note">这些字段只用于配置预检。AppKey 仅限厂商允许放入客户端的值。订单签名、支付私钥、AppSecret 和服务端令牌不得放进客户端。</p>
+<table>
+<thead><tr><th>Provider / 能力</th><th>Android</th><th>iOS</th></tr></thead>
+<tbody>
+<tr><td><strong>WeChatOpen</strong> · 登录</td><td>AppId</td><td>AppId, UniversalLink</td></tr>
+<tr><td><strong>QQOpen</strong> · 登录</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>TapTap</strong> · 登录</td><td>AppId, AppKey</td><td>AppId, AppKey</td></tr>
+<tr><td><strong>WeChatPay</strong> · 支付</td><td>AppId, MerchantId</td><td>AppId, MerchantId, UniversalLink</td></tr>
+<tr><td><strong>Alipay</strong> · 支付</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>AppleIap</strong> · 支付</td><td>未开放</td><td>AppId</td></tr>
+<tr><td><strong>PangleAds</strong> · 广告</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>GdtAds</strong> · 广告</td><td>AppId</td><td>未开放</td></tr>
+<tr><td><strong>MintegralAds</strong> · 广告</td><td>AppId, AppKey</td><td>AppId, AppKey</td></tr>
+<tr><td><strong>HuaweiAds</strong> · 广告</td><td>AppId</td><td>未开放</td></tr>
+<tr><td><strong>BaiduAds</strong> · 广告</td><td>AppId</td><td>未开放</td></tr>
+<tr><td><strong>KuaishouAds</strong> · 广告</td><td>AppId</td><td>未开放</td></tr>
+<tr><td><strong>GoogleAdMob</strong> · 广告</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>UnityAds</strong> · 广告</td><td>GameId</td><td>GameId</td></tr>
+<tr><td><strong>AppLovinAds</strong> · 广告</td><td>AppKey</td><td>AppKey</td></tr>
+<tr><td><strong>AppLovinMax</strong> · 广告</td><td>AppKey</td><td>AppKey</td></tr>
+<tr><td><strong>UnityLevelPlay</strong> · 广告</td><td>AppKey</td><td>AppKey</td></tr>
+<tr><td><strong>MetaAudienceNetwork</strong> · 广告</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>InMobiAds</strong> · 广告</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>LiftoffAds</strong> · 广告</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>ChartboostAds</strong> · 广告</td><td>AppId, AppKey</td><td>AppId, AppKey</td></tr>
+<tr><td><strong>MolocoAds</strong> · 广告</td><td>AppId</td><td>AppId</td></tr>
+<tr><td><strong>UmengAnalytics</strong> · 统计</td><td>AppKey</td><td>AppKey</td></tr>
+<tr><td><strong>TalkingDataAnalytics</strong> · 统计</td><td>AppKey</td><td>AppKey</td></tr>
+<tr><td><strong>JPush</strong> · 推送</td><td>AppKey</td><td>AppKey</td></tr>
+<tr><td><strong>MobShare</strong> · 分享</td><td>AppKey, ExtraJson</td><td>未开放</td></tr>
+<tr><td><strong>AppleSignIn</strong> · 登录</td><td>未开放</td><td>AppId</td></tr>
+<tr><td><strong>GoogleSignIn</strong> · 登录</td><td>AppId</td><td>未开放</td></tr>
+<tr><td><strong>FacebookLogin</strong> · 登录</td><td>AppId, AppKey</td><td>AppId, AppKey</td></tr>
+<tr><td><strong>UnityAuthentication</strong> · 登录</td><td>AppId, AppKey</td><td>AppId, AppKey</td></tr>
+<tr><td><strong>GooglePlayBilling</strong> · 支付</td><td>无固定字段</td><td>未开放</td></tr>
+<tr><td><strong>HuaweiIap</strong> · 支付</td><td>AppId</td><td>未开放</td></tr>
+<tr><td><strong>PayPalPay</strong> · 支付</td><td>AppId, MerchantId</td><td>AppId, MerchantId</td></tr>
+<tr><td><strong>FirebaseAnalytics</strong> · 统计</td><td>AppKey</td><td>AppKey</td></tr>
+<tr><td><strong>AppsFlyerAnalytics</strong> · 统计</td><td>AppKey</td><td>AppKey, AppId</td></tr>
+<tr><td><strong>AdjustAnalytics</strong> · 统计</td><td>AppKey</td><td>AppKey</td></tr>
+</tbody>
+</table>
+<h3>填写后还要检查什么</h3>
+<ul>
+<li><strong>登录与分享。</strong> 在厂商后台登记包名、签名、Bundle ID 和回跳地址。验证客户端已安装和未安装、同意与取消、回跳和过期凭据。服务端校验登录凭证。</li>
+<li><strong>支付。</strong> 先配置商品 ID、沙盒账号和回调。服务端创建订单、核验交易、去重并记录发货状态。GooglePlayBilling 没有固定字段，仍需商店商品和测试资格。</li>
+<li><strong>广告。</strong> 核对地区、隐私授权、应用与广告位归属。InMobiAds 在 AppId 中填写 Account ID，LiftoffAds 使用 Vungle App ID，ChartboostAds 的 AppKey 为客户端 App Signature。MolocoAds 还要由竞价服务逐次提供回包。参见<a href="#sdk">激励视频示例</a>。</li>
+<li><strong>统计与推送。</strong> 核对渠道和数据区域，确认授权流程、设备标识和调试事件上报。推送另测通知权限、设备注册、前后台接收和点击唤起。</li>
+</ul>
+<p>上线前按<a href="#release">测试与发布检查</a>保存各渠道验收记录。预检通过不能证明已获得厂商授权或交易成功。</p>

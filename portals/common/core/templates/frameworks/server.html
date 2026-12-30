@@ -1,0 +1,29 @@
+<p>需要独立区服、网关或自定义服务逻辑时，获取 <code>Server/</code>。解决方案为 <code>GameServer.sln</code>，启动入口在 <code>game-server/</code>。以下命令在 Server 目录执行。</p>
+<h3>1. 准备依赖</h3>
+<ul><li>Windows 安装 .NET SDK、.NET Framework 4.8 目标包和 NuGet。启动脚本调用 <code>dotnet build</code>，只有运行时无法编译。</li>
+<li>macOS / Linux 准备 Bash、Mono、NuGet、nc 和可构建 .NET Framework 4.8 的 MSBuild 或 .NET SDK。运行依赖 Mono，脚本存在不代表各系统均已通过实机验证。</li>
+<li>使用独立的开发数据库和缓存。脚本会探测本地 MongoDB 27017 和 Redis 6379，请先确认端口与数据目录不会影响其他项目。</li></ul>
+<h3>2. 配置服务</h3>
+<table><thead><tr><th>文件及字段</th><th>检查重点</th></tr></thead><tbody>
+<tr><td>config/cluster.json</td><td>Servers 中的 ServerId 唯一，Type、Role、Host、Port、ProbeHost 和下游节点相匹配。不要把监听地址 0.0.0.0 发给客户端。</td></tr>
+<tr><td>config/appsettings.json · Mongo</td><td>设置 ConnectionString 和独立的 Database。排查持久化时检查 AllowInMemoryFallback。</td></tr>
+<tr><td>Redis</td><td>按环境设置 Enabled、Host、Port、Database 和 KeyPrefix。凭据由部署环境提供。</td></tr>
+<tr><td>Gateway / Ops</td><td>核对 WebSocketPath、端口和访问控制。Ops 读写凭据与游戏登录凭据分离。</td></tr>
+</tbody></table>
+<h3>3. 还原并启动</h3>
+<p class="fg-note">只在隔离开发目录运行。Windows 脚本会停止同路径下已有的游戏服并刷新运行配置；Unix 脚本也会尝试启动本地依赖并重启对应实例。请先检查脚本，不要对在用服务执行。</p>
+{% set win %}.\scripts\restore-packages.ps1
+.\scripts\Start-GameServer.ps1 -SkipInstall{% endset %}
+{{ snippet('Windows · PowerShell', win) }}
+<p>还原脚本找不到 NuGet 时会下载 nuget.exe。<code>-SkipInstall</code> 跳过 MongoDB 和 Redis 自动安装。首次启动不要加 <code>-SkipBuild</code>。</p>
+{% set mac %}nuget restore GameServer.sln -PackagesDirectory packages
+bash scripts/Start-GameServer.sh{% endset %}
+{{ snippet('macOS / Linux · Bash', mac) }}
+<h3>4. 检查服务是否就绪</h3>
+<p>示例按 cluster.json 的 Ops 节点端口 5504 编写。以启动输出和实际绑定为准。启用运维鉴权时使用环境授权的检查工具，禁止将读写密钥放进客户端。</p>
+{% set health %}curl -fsS http://127.0.0.1:5504/ops/health
+curl -fsS http://127.0.0.1:5504/ops/ready
+curl -fsS http://127.0.0.1:5504/ops/metrics{% endset %}
+{{ snippet('Shell · Windows 请使用 curl.exe', health) }}
+<p>health 检查进程，ready 用于判断能否接流量。检查返回状态及响应体，不要仅看进程是否存在。日志在服务输出目录，Unix 启动日志另见 <code>runtime/server-live.err.log</code>。</p>
+<p>{{ link(source ~ '/Server/config', '配置文件') }} · {{ link(source ~ '/Server/scripts', '启动脚本') }} · {{ link(source ~ '/Server/README.md', '服务端说明') }}</p>

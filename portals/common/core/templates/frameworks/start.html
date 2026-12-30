@@ -1,0 +1,20 @@
+<p>消除、跑酷等需要存档和排行榜的小游戏，推荐 <strong>Unity 客户端 + 托管 BaaS</strong>，无需部署独立游戏服。</p>
+<table><thead><tr><th>目标</th><th>所需工程</th><th>接入路径</th></tr></thead>
+<tbody>
+<tr><td>离线原型</td><td>只用客户端</td><td><a href="#client">最小工程 →</a></td></tr>
+<tr><td>云存档、配置、排行</td><td>客户端 + 平台 BaaS</td><td><a href="#baas">轻量服务 →</a></td></tr>
+<tr><td>长连接、独立区服</td><td>客户端 + 游戏服务端</td><td><a href="#server">独立部署 →</a></td></tr>
+</tbody></table>
+<h3>第一次接入</h3>
+<ol>
+<li><strong>准备工具。</strong> 安装 Git、Git LFS、Python 3.10 以上版本。客户端还需要 Unity Hub 和 Unity 6。确保自己的 GitHub 账号可打开 {{ link(source, '指定版本仓库') }}。</li>
+<li><strong>按需取源码。</strong> 在上方选择客户端或服务端，复制命令或下载脚本。两端在同一仓库，脚本只检出所选目录、共用协议和说明。首次下载后保留版本号，联调时两端使用同一提交。</li>
+<li><strong>先验证最短路径。</strong> 客户端运行 Main 场景。托管项目先完成游客登录，再读一次排行榜。独立游戏服先检查就绪状态，再验证客户端连接。</li>
+</ol>
+<p class="fg-note">本页提供平台通用资料，不读取工作室配置。接入线上服务时，再向项目管理员获取对应环境的应用参数。仓库只读权限与开发者平台账号分开管理。</p>
+<h3>工具检查</h3>
+{% set sample %}git --version
+git lfs version
+python --version{% endset %}
+{{ snippet('终端', sample) }}
+<p>macOS 可用 <code>python3 --version</code>。如果要修改框架，在检出目录用 <code>git switch -c game/integration</code> 建立自己的分支。</p>

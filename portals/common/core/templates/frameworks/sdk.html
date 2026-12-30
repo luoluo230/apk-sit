@@ -1,0 +1,41 @@
+<p>SDK 工具与游戏框架分支独立。游戏工程通过 <code>GameSdk.Connect()</code> 访问通用接口。版本包包含桥接代码和依赖，业务参数留在当前游戏工程。</p>
+<h3>1. 获取 SDK 与厂商包</h3>
+<p>{{ link(sdk, 'SDK 工具源码') }} · <a href="#parameters">36 项 SDK 参数表</a> · {{ link(sdk ~ '/docs/sdk/catalog-check.md', '平台验证范围') }}</p>
+{% set get %}git clone --single-branch --branch codex/sdk-template {{ repo }}.git MA-SDK
+git -C MA-SDK checkout --detach {{ sdk_revision }}{% endset %}
+{{ snippet('Git', get) }}
+<p>在单独目录检出 SDK。已有本地版本包时直接登记；需要自行导出时，在 SDK 工程根目录执行以下检查。缺少厂商二进制或授权时先按厂商说明补齐。Git 源码和本地授权包分开提供。</p>
+{% set audit %}python tools/sdk/bootstrap_sdk_vault.py
+python tools/sdk/audit_catalog.py{% endset %}
+{{ snippet('Python', audit) }}
+<p>在 SDK 工具中选择所需厂商，一次导出同一组合。在游戏工程的 <strong>Tools → MAClient → 模块与版本管理</strong> 登记版本包，预览安装变更，编译后确认。</p>
+<h3>2. 填写渠道参数</h3>
+<p>打开 <strong>Tools → MAClient → 平台与SDK → SDK桥接工作台</strong>，按渠道启用厂商，分别配置 Android 和 iOS。在同一能力下使用多家厂商时指定唯一默认项。保存到 <code>Assets/Resources/SdkBridge/SdkIntegrationSettings.asset</code>，等待宏同步和重新编译。</p>
+<p>Pangle、Mintegral、Meta、InMobi、Liftoff、Chartboost、Moloco 可单独接入。对应本地发布版本为 4.3，其他 29 个单包为 4.2。这是框架的打包版本，厂商依赖版本以包内清单为准。</p>
+<h3>3. 激励广告示例</h3>
+<p>以 Pangle 国际版为例，按后台设置 AppId，ExtraJson 中配置 <code>rewardedAdUnitId</code>。在异步方法中使用来自实际授权流程的 userHasConsented。</p>
+{% set placements %}{
+  "rewardedAdUnitId": "替换为激励视频广告位",
+  "interstitialAdUnitId": "替换为插屏广告位",
+  "bannerAdUnitId": "替换为横幅广告位"
+}{% endset %}
+{{ snippet('JSON · ExtraJson，删除未使用的广告位', placements) }}
+{% set ad %}var ads = GameSdk.Connect().Ad;
+var provider = "PangleAds";
+var decision = await ads.SetConsentAsync(new StandardConsentRequest {
+    Provider = provider, ConsentGranted = userHasConsented
+});
+if (!decision.IsSuccess || !userHasConsented) return;
+if (!(await ads.InitializeAsync(provider)).IsSuccess) return;
+if (!(await ads.PreloadRewardedAsync(
+    new AdPlacementRequest { Provider = provider })).IsSuccess) return;
+var result = await ads.ShowRewardedAsync(
+    new AdPlacementRequest { Provider = provider });
+if (result.IsSuccess && result.Payload?.RewardGranted == true)
+{
+    // 将业务奖励申请交给游戏后端校验并去重。
+}{% endset %}
+{{ snippet('C# · 激励视频', ad) }}
+<p>Mintegral 和 Chartboost 还需 AppKey。Moloco 需要竞价服务提供每次请求的 BidResponse。选择聚合时一并安装 UnityLevelPlay、填写 AppKey，并在厂商 ExtraJson 中配置 <code>"adRoute":"levelplay"</code>。</p>
+<p class="fg-note">广告关闭不等于发奖。登录回跳、沙盒支付、分享、正式广告和 iOS 构建均需在对应厂商环境与设备中验收。原生移动端接口不能直接作为微信、抖音或 H5 的接入证明。</p>
+<p>{{ link(sdk ~ '/docs/sdk/direct-ads.md', '广告位与竞价配置') }} · {{ link(sdk ~ '/docs/sdk/game-sdk.md', '其他通用接口') }}</p>

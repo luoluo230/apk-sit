@@ -1,0 +1,48 @@
+<p>以下 C# 示例使用 <code>MAClient.Network.Baas</code>。先按<a href="#baas">轻量服务配置</a>保存设置，启用自动游客登录，并在开发环境开放对应功能。脚本挂载到首个业务场景的 GameObject。</p>
+<h3>初始化、登录与读取</h3>
+{% set sample %}using System.Collections;
+using MAClient.Network.Baas;
+using UnityEngine;
+
+public class GameServices : MonoBehaviour
+{
+    private BaasFeatureHub hub;
+
+    private IEnumerator Start()
+    {
+        var settings = BaasNetworkSettings.LoadOrDefault();
+        var service = new BaasBootstrapService(settings);
+        bool ready = false;
+        yield return service.BootstrapCoroutine((ok, error) => ready = ok);
+        if (!ready || string.IsNullOrEmpty(service.Context.PlayerToken))
+        {
+            Debug.LogError("未取得玩家会话，请检查服务和游客登录配置");
+            yield break;
+        }
+
+        hub = new BaasFeatureHub(service.Context);
+        yield return hub.RemoteConfig.GetAsync(0,
+            r => Debug.Log("配置读取 " + r.ok));
+        yield return hub.Leaderboard.GetTopAsync("default", 5,
+            r => Debug.Log("排行读取 " + r.ok));
+        yield return hub.CloudSave.GetAsync("progress",
+            r => Debug.Log("存档读取 " + r.ok));
+    }
+}{% endset %}
+{{ snippet('C# · GameServices.cs', sample) }}
+<p>示例假设已创建榜单 default。服务端点、功能开关和会话来自 Bootstrap。客户端封装会附带 <code>X-Baas-Service-Id</code> 与 <code>X-Baas-Api-Key</code>，玩家请求还会带 Bearer 令牌和玩家标识。不要把令牌打印到日志。</p>
+<h3>首次存档与冲突处理</h3>
+<p>确认当前账号没有 progress 存档后，在上面的类中加入下面的协程，等 hub 初始化后再调用。首次写入使用版本 0。</p>
+{% set save %}private IEnumerator CreateFirstSave()
+{
+    if (hub == null) yield break;
+    string data = JsonUtility.ToJson(new Progress { level = 1 });
+    yield return hub.CloudSave.PutAsync("progress", data, 0,
+        r => Debug.Log("首次写入 " + r.ok));
+}
+
+[System.Serializable]
+private class Progress { public int level; }{% endset %}
+{{ snippet('C# · 首次写入', save) }}
+<p>更新时先读取最新存档和版本。遇到版本冲突时重新拉取、合并玩家进度并用最新版本提交。不要反复用 0 覆盖。重启后使用相同游客标识复读，再换另一账号确认隔离。</p>
+<p>{{ link(source ~ '/tools/framework/BaasProbe.cs', '完整读写及冲突测试') }}</p>

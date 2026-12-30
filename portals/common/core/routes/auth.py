@@ -287,6 +287,8 @@ def login():
             users_repo.record_last_login(username, datetime.now().isoformat())
             record_login_attempt(client_ip, True)
             logger.info("用户 %s 登录成功 (IP: %s)", username, client_ip)
+            if request.args.get("destination") == "frameworks":
+                return redirect("/platform/frameworks")
             return redirect("/")
 
         record_login_attempt(client_ip, False)
