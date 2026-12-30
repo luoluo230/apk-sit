@@ -20,9 +20,11 @@ from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 from platform_performance_cases import PAGES, platform_task
+from platform_interactions import INTERACTIONS, check_interaction
 from platform_surfaces import focus_task, performance_routes, prepare_pages
 
 DESTINATIONS = {}
+INTERACTIVE = set()
 DOCUMENT = ""
 
 PROJECT = "/admin/projects/canvasqa/"
@@ -119,12 +121,17 @@ def time_selection(page):
 
 def sample(page, base, name, out, mode, repeat):
     errors, calls = [], []
+    navigation = 0
+
     def on_response(resp):
+        nonlocal navigation
+        if resp.request.is_navigation_request() and resp.frame == page.main_frame:
+            navigation += 1
         path = urlsplit(resp.url).path
         if resp.status >= 400:
             errors.append([path, resp.status])
         if resp.request.resource_type in ("fetch", "xhr"):
-            calls.append([resp.request.method, resp.url.removeprefix(base), resp.status])
+            calls.append([navigation, resp.request.method, resp.url.removeprefix(base), resp.status])
     def on_error(exc):
         errors.append(str(exc)[:150])
 
@@ -184,6 +191,9 @@ def sample(page, base, name, out, mode, repeat):
             data = response.json()
             assert isinstance(data[key], list)
             record["json_items"] = len(data[key])
+        elif name in INTERACTIVE:
+            record["action"] = check_interaction(page, name, DOCUMENT)
+            record["after"] = urlsplit(page.url).path
         elif name in DESTINATIONS:
             record["focus"] = focus_task(page, name)
         else:
@@ -217,9 +227,9 @@ def sample(page, base, name, out, mode, repeat):
     finally:
         page.remove_listener("response", on_response)
         page.remove_listener("pageerror", on_error)
-    counts = Counter((method, url) for method, url, status in calls)
-    record.update(api=len(calls), paths=[urlsplit(url).path for _, url, _ in calls],
-                  duplicates=[(urlsplit(url).path, n) for (_, url), n in counts.items() if n > 1])
+    counts = Counter((visit, method, url) for visit, method, url, _ in calls)
+    record.update(api=len(calls), paths=[urlsplit(url).path for _, _, url, _ in calls],
+                  duplicates=[(urlsplit(url).path, n) for (_, _, url), n in counts.items() if n > 1])
     print(name, mode, repeat, record.get("ready"), record.get("interaction"), record.get("api"),
           record.get("failure", ""), errors[:2], flush=True)
     return record
@@ -255,6 +265,9 @@ def measure(browser, base, password, out, samples, profile):
                     storage_state=state, viewport={"width": 1440, "height": 900})
                 page = context.new_page()
                 page.set_default_timeout(5500)
+                if name in INTERACTIVE:
+                    page.set_default_navigation_timeout(40000)
+                    page.set_default_timeout(18000 if mode == "slow" else 10000)
                 if mode == "slow":
                     dev = context.new_cdp_session(page)
                     dev.send("Network.enable")
@@ -276,20 +289,29 @@ def main():
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--profile", nargs="+", choices=["normal", "slow", "zoom", "selection", "directory"], default=["normal", "slow", "zoom"])
     parser.add_argument("--platform", action="store_true", help="Measure the additional 12 platform and operations pages")
+    parser.add_argument("--interactions", action="store_true", help="Exercise the remaining 29 browser destinations")
     parser.add_argument("--surfaces", action="store_true", help="Compare all 50 routes including redirects and keyboard focus")
     parser.add_argument("--only", nargs="+", help="Restrict to named surfaces for a focused retest")
     args = parser.parse_args()
-    if args.surfaces:
+    if args.interactions and args.surfaces:
+        parser.error("choose either --interactions or --surfaces")
+    if args.surfaces or args.interactions:
         if args.platform or {"directory", "selection"}.intersection(args.profile):
-            parser.error("--surfaces accepts only normal, slow or zoom")
+            parser.error("route profiles accept only normal, slow or zoom")
         pages, destinations = performance_routes("canvasqa")
+        if args.interactions:
+            missing = INTERACTIONS.keys() - pages.keys()
+            if missing:
+                parser.error(f"unknown interaction routes: {sorted(missing)}")
+            pages = {k: pages[k] for k in INTERACTIONS}
+            INTERACTIVE.update(pages)
         if args.only and not set(args.only).issubset(pages):
             parser.error("unknown route name")
         CASES.clear()
         CASES.update({k: v for k, v in pages.items() if not args.only or k in args.only})
         DESTINATIONS.update(destinations)
     elif args.only:
-        parser.error("--only requires --surfaces")
+        parser.error("--only requires --surfaces or --interactions")
     if args.platform:
         CASES.clear()
         CASES.update(PAGES)

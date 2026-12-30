@@ -65,8 +65,12 @@
       const drawer = document.getElementById("topologyBindingDrawer");
       if (!drawer || drawer.dataset.bound === "1") return;
       drawer.dataset.bound = "1";
-      drawer.querySelector("[data-drawer-close]")?.addEventListener("click", () => this.close());
-      drawer.querySelector(".topology-drawer-backdrop")?.addEventListener("click", () => this.close());
+      drawer.querySelectorAll("[data-drawer-close]").forEach(control => {
+        control.addEventListener("click", () => this.close());
+      });
+      drawer.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !event.defaultPrevented) this.close();
+      });
       drawer.querySelector("#topologyDrawerSearch")?.addEventListener("input", () => this.renderList());
       drawer.querySelector("#topologyDrawerEnv")?.addEventListener("change", () => this.renderList());
       drawer.querySelector("#topologyDrawerStatus")?.addEventListener("change", () => this.renderList());
@@ -106,9 +110,11 @@
       this.selectedTopologyId = "";
       const drawer = document.getElementById("topologyBindingDrawer");
       if (!drawer) return;
+      if (drawer.classList.contains("is-hidden")) this.origin = document.activeElement;
       drawer.classList.remove("is-hidden");
       drawer.setAttribute("aria-hidden", "false");
       document.body.classList.add("topology-drawer-open");
+      drawer.querySelector("button[data-drawer-close]")?.focus({preventScroll: true});
       this.loadPicker();
     },
 
@@ -119,6 +125,8 @@
       drawer.classList.add("is-hidden");
       drawer.setAttribute("aria-hidden", "true");
       document.body.classList.remove("topology-drawer-open");
+      if (this.origin?.isConnected) this.origin.focus({preventScroll: true});
+      this.origin = null;
     },
 
     async loadPicker() {

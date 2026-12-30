@@ -34,7 +34,8 @@ def check_entries(page, base, out):
     expect(page.locator("#topologyDrawerSummary")).to_contain_text("已失效")
     assert page.is_disabled("#topologyDrawerSave") and page.is_disabled("#topologyDrawerClear")
     assert not calls["/api/projects/canvasqa/topology-binding-picker"]
-    page.click("[data-drawer-close]")
+    page.press("button[data-drawer-close]", "Enter")
+    page.locator("#topologyBindingDrawer").wait_for(state="hidden")
     choose = page.locator("[data-open-topology-drawer]").first
 
     def open_picker():
@@ -44,6 +45,13 @@ def check_entries(page, base, out):
         assert result.value.ok, result.value.status
         expect(page.locator("#topologyDrawerSave")).to_be_enabled()
 
+    open_picker()
+    page.keyboard.press("Escape")
+    expect(page.locator("#topologyBindingDrawer")).to_be_hidden()
+    expect(choose).to_be_focused()
+    open_picker()
+    page.locator(".topology-drawer-backdrop").click(position={"x": 5, "y": 5})
+    expect(page.locator("#topologyBindingDrawer")).to_be_hidden()
     open_picker()
     page.click('[data-select-topology="default-qa"]')
     with page.expect_response(api + "topology-bindings") as result:
