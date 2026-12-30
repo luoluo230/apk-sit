@@ -4,11 +4,14 @@
 import json
 import os
 import uuid
+import re
+from contextlib import contextmanager
 from datetime import datetime
 from urllib.parse import quote
 
-from flask import Blueprint, jsonify, render_template, request, session
-from werkzeug.utils import secure_filename
+from flask import Blueprint, jsonify, render_template, request, session, send_from_directory
+from data.products import PRODUCTS_FILE, PRODUCT_MEDIA_DIR
+from repositories.admin import shared_documents
 
 from models.data import (
     get_project_record,
@@ -16,7 +19,6 @@ from models.data import (
     projects_db,
     resolve_project_id,
     resolve_project_id_for_product,
-    save_products,
 )
 from services.authz import admin_required, is_super_admin_or_admin
 from services.company_profile import get_company_profile
@@ -24,11 +26,15 @@ from services.media_library import normalize_local_media_url
 
 bp = Blueprint("admin_products", __name__)
 
-PRODUCT_MEDIA_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "data",
-    "product_media",
-)
+def _valid_id(value):
+    return bool(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", value))
+
+
+@contextmanager
+def _edit_catalog():
+    with shared_documents.edit((PRODUCTS_FILE, list)) as (rows,):
+        yield rows
+    _products_list()
 
 
 def _current_username():
@@ -36,7 +42,7 @@ def _current_username():
 
 
 def _product_dir(product_id):
-    if not product_id:
+    if not _valid_id(product_id):
         return None
     directory = os.path.join(PRODUCT_MEDIA_DIR, product_id)
     os.makedirs(directory, exist_ok=True)
@@ -48,24 +54,18 @@ def _product_media_url(product_id, filename):
     filename = os.path.basename(str(filename or "").strip())
     if not product_id or not filename:
         return ""
-    return "/product-media/%s/%s" % (quote(product_id), quote(filename))
+    return "/api/admin/products/media/%s/%s" % (quote(product_id), quote(filename))
 
 
 def _can_manage_products():
     return is_super_admin_or_admin()
 
 
-def _get_csrf_token():
-    try:
-        from flask_wtf.csrf import generate_csrf
-
-        return generate_csrf()
-    except ImportError:
-        return ""
-
-
 def _products_list():
-    return products_db if isinstance(products_db, list) else []
+    rows = shared_documents.read(PRODUCTS_FILE, empty_if_absent=True)
+    # Older same-process consumers hold a reference to this list.
+    products_db[:] = rows
+    return rows
 
 
 def _safe_int(value, default=0):
@@ -185,7 +185,6 @@ def _render_edit_page(product=None):
         "admin_product_edit.html",
         company_name=company_name,
         page_title="编辑产品" if product_id else "新增产品",
-        csrf_token_value=_get_csrf_token(),
         product=current,
         product_id=product_id,
         project_choices=_project_choices(resolve_project_id_for_product(current) or current.get("project_id") or ""),
@@ -224,6 +223,7 @@ def list_page():
         rows.append(
             {
                 "id": product.get("id", ""),
+                "version": product.get("updated_at", ""),
                 "name": product.get("name") or "未命名产品",
                 "intro": (product.get("intro") or "")[:50],
                 "project_id": canonical_project_id,
@@ -238,7 +238,6 @@ def list_page():
     content = render_template(
         "admin_products_list.html",
         products=rows,
-        csrf_token_value=_get_csrf_token(),
         company_name=company_name,
     )
     return _render_ops_page(content, "产品管理", active_page="products", breadcrumb_module="工作室")
@@ -269,30 +268,31 @@ def create():
     project_id = _normalize_project_id(request.form.get("project_id"))
     if project_id is None:
         return jsonify({"error": "关联项目不存在，请刷新页面后重试"}), 400
-    products = _products_list()
     product_id = (request.form.get("id") or "").strip() or uuid.uuid4().hex[:12]
-    if any(product.get("id") == product_id for product in products):
-        return jsonify({"error": "产品 ID 已存在"}), 400
-    now = datetime.now().isoformat()
-    products.append(
-        {
-            "id": product_id,
-            "name": name[:100],
-            "slug": product_id,
-            "intro": (request.form.get("intro") or "")[:300],
-            "description": (request.form.get("description") or "")[:5000],
-            "cover_image": os.path.basename(request.form.get("cover_image") or "")[:255],
-            "gallery": _normalize_gallery(request.form.get("gallery")),
-            "video_url": normalize_local_media_url((request.form.get("video_url") or "").strip()[:500], allowed_prefixes=("/product-media/", "/uploaded-media/", "/static/")),
-            "store_links": _store_links_from_form(request.form),
-            "project_id": project_id or None,
-            "order": _safe_int(request.form.get("order"), 0),
-            "created_at": now,
-            "updated_at": now,
-            "updated_by": _current_username(),
-        }
-    )
-    save_products()
+    if not _valid_id(product_id):
+        return jsonify(error="产品编号格式错误"), 400
+    with _edit_catalog() as products:
+        if any(product.get("id") == product_id for product in products):
+            return jsonify({"error": "产品 ID 已存在"}), 400
+        now = datetime.now().isoformat()
+        products.append(
+            {
+                "id": product_id,
+                "name": name[:100],
+                "slug": product_id,
+                "intro": (request.form.get("intro") or "")[:300],
+                "description": (request.form.get("description") or "")[:5000],
+                "cover_image": os.path.basename(request.form.get("cover_image") or "")[:255],
+                "gallery": _normalize_gallery(request.form.get("gallery")),
+                "video_url": normalize_local_media_url((request.form.get("video_url") or "").strip()[:500], allowed_prefixes=("/product-media/", "/uploaded-media/", "/static/")),
+                "store_links": _store_links_from_form(request.form),
+                "project_id": project_id or None,
+                "order": _safe_int(request.form.get("order"), 0),
+                "created_at": now,
+                "updated_at": now,
+                "updated_by": _current_username(),
+            }
+        )
     return jsonify({"ok": True, "id": product_id})
 
 
@@ -301,24 +301,29 @@ def create():
 def update(product_id):
     if not _can_manage_products():
         return jsonify({"error": "无权限"}), 403
-    product = next((item for item in _products_list() if item.get("id") == product_id), None)
-    if not product:
-        return jsonify({"error": "产品不存在"}), 404
-    project_id = _normalize_project_id(request.form.get("project_id"))
-    if project_id is None:
-        return jsonify({"error": "关联项目不存在，请刷新页面后重试"}), 400
-    product["name"] = (request.form.get("name") or product.get("name") or "")[:100]
-    product["intro"] = (request.form.get("intro") or "")[:300]
-    product["description"] = (request.form.get("description") or "")[:5000]
-    product["cover_image"] = os.path.basename(request.form.get("cover_image") or product.get("cover_image") or "")[:255]
-    product["gallery"] = _normalize_gallery(request.form.get("gallery"))
-    product["video_url"] = normalize_local_media_url((request.form.get("video_url") or "").strip()[:500], allowed_prefixes=("/product-media/", "/uploaded-media/", "/static/"))
-    product["store_links"] = _store_links_from_form(request.form)
-    product["project_id"] = project_id or None
-    product["order"] = _safe_int(request.form.get("order"), 0)
-    product["updated_at"] = datetime.now().isoformat()
-    product["updated_by"] = _current_username()
-    save_products()
+    with _edit_catalog() as products:
+        product = next((item for item in products if item.get("id") == product_id), None)
+        if not product:
+            return jsonify({"error": "产品不存在"}), 404
+        project_id = _normalize_project_id(request.form.get("project_id"))
+        if project_id is None:
+            return jsonify({"error": "关联项目不存在，请刷新页面后重试"}), 400
+        name = request.form.get("name", product.get("name") or "").strip()
+        if not name:
+            return jsonify(error="请填写产品名称"), 400
+        if "version" in request.form and request.form["version"] != product.get("updated_at", ""):
+            return jsonify(error="产品已更新，请保留草稿并刷新后重试"), 409
+        product["name"] = name[:100]
+        product["intro"] = (request.form.get("intro") or "")[:300]
+        product["description"] = (request.form.get("description") or "")[:5000]
+        product["cover_image"] = os.path.basename(request.form.get("cover_image") or product.get("cover_image") or "")[:255]
+        product["gallery"] = _normalize_gallery(request.form.get("gallery"))
+        product["video_url"] = normalize_local_media_url((request.form.get("video_url") or "").strip()[:500], allowed_prefixes=("/product-media/", "/uploaded-media/", "/static/"))
+        product["store_links"] = _store_links_from_form(request.form)
+        product["project_id"] = project_id or None
+        product["order"] = _safe_int(request.form.get("order"), 0)
+        product["updated_at"] = datetime.now().isoformat()
+        product["updated_by"] = _current_username()
     return jsonify({"ok": True})
 
 
@@ -327,76 +332,79 @@ def update(product_id):
 def delete(product_id):
     if not _can_manage_products():
         return jsonify({"error": "无权限"}), 403
-    products = _products_list()
-    products[:] = [product for product in products if product.get("id") != product_id]
-    save_products()
-    return jsonify({"ok": True})
+    with _edit_catalog() as products:
+        product = next((row for row in products if row.get("id") == product_id), None)
+        if not product:
+            return jsonify(error="产品不存在"), 404
+        version = request.headers.get("X-Product-Version")
+        if version is not None and version != product.get("updated_at", ""):
+            return jsonify(error="产品已更新，请刷新列表后重试"), 409
+        products.remove(product)
+    return jsonify(ok=True)
 
 
-@bp.route("/admin/products/upload-cover", methods=["POST"])
+@bp.get("/api/admin/products/media/<product_id>/<filename>")
+@admin_required()
+def preview_media(product_id, filename):
+    if not _can_manage_products():
+        return jsonify(error="无权限"), 403
+    if not _valid_id(product_id) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp|mp4|webm|mov)", filename, re.I):
+        return jsonify(error="素材不存在"), 404
+    return send_from_directory(os.path.join(PRODUCT_MEDIA_DIR, product_id), filename)
+
+
+def _upload(kind):
+    if not _can_manage_products():
+        return jsonify(error="无权限"), 403
+    file = request.files.get("file")
+    if not file or not file.filename:
+        return jsonify(error="请选择文件"), 400
+    product_id = (request.form.get("product_id") or "").strip() or uuid.uuid4().hex[:12]
+    if not _valid_id(product_id):
+        return jsonify(error="产品编号格式错误"), 400
+    if kind == "video":
+        ext = os.path.splitext(file.filename)[1].lower()
+        if ext not in {".mp4", ".webm", ".mov"}:
+            return jsonify(error="请选择 MP4、WebM 或 MOV 视频"), 400
+    else:
+        from PIL import Image
+        try:
+            with Image.open(file.stream) as image:
+                ext = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}.get(image.format)
+                image.verify()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            ext = None
+        if not ext:
+            return jsonify(error="请选择有效的 PNG、JPEG、WebP 或 GIF 图片"), 400
+        file.stream.seek(0)
+    # A draft must never overwrite the asset still referenced by the saved product.
+    filename = kind + "_" + uuid.uuid4().hex + ext
+    path = os.path.join(_product_dir(product_id), filename)
+    try:
+        file.save(path)
+    except OSError:
+        if os.path.isfile(path):
+            os.remove(path)
+        return jsonify(error="素材写入失败，请重试"), 503
+    result = dict(ok=True, path=filename, product_id=product_id, preview=_product_media_url(product_id, filename))
+    if kind == "video":
+        result["url"] = f"/product-media/{product_id}/{filename}"
+    return jsonify(result)
+
+
+@bp.post("/admin/products/upload-cover")
 @admin_required()
 def upload_cover():
-    if not _can_manage_products():
-        return jsonify({"error": "无权限"}), 403
-    product_id = (request.form.get("product_id") or "").strip()
-    file = request.files.get("file")
-    if not file or not file.filename:
-        return jsonify({"error": "请选择文件"}), 400
-    ext = os.path.splitext(secure_filename(file.filename))[1].lower() or ".jpg"
-    if product_id:
-        directory = _product_dir(product_id)
-    else:
-        product_id = uuid.uuid4().hex[:12]
-        directory = _product_dir(product_id)
-    if not directory:
-        return jsonify({"error": "无效 product_id"}), 400
-    filename = "cover" + ext
-    file.save(os.path.join(directory, filename))
-    return jsonify({"ok": True, "path": filename, "product_id": product_id})
+    return _upload("cover")
 
 
-@bp.route("/admin/products/upload-gallery", methods=["POST"])
+@bp.post("/admin/products/upload-gallery")
 @admin_required()
 def upload_gallery():
-    if not _can_manage_products():
-        return jsonify({"error": "无权限"}), 403
-    product_id = (request.form.get("product_id") or "").strip()
-    file = request.files.get("file")
-    if not file or not file.filename:
-        return jsonify({"error": "请选择文件"}), 400
-    ext = os.path.splitext(secure_filename(file.filename))[1].lower() or ".jpg"
-    if not product_id:
-        product_id = uuid.uuid4().hex[:12]
-    directory = _product_dir(product_id)
-    if not directory:
-        return jsonify({"error": "无效 product_id"}), 400
-    filename = uuid.uuid4().hex[:8] + ext
-    file.save(os.path.join(directory, filename))
-    return jsonify({"ok": True, "path": filename, "product_id": product_id})
+    return _upload("gallery")
 
 
-@bp.route("/admin/products/upload-video", methods=["POST"])
+@bp.post("/admin/products/upload-video")
 @admin_required()
 def upload_video():
-    if not _can_manage_products():
-        return jsonify({"error": "无权限"}), 403
-    product_id = (request.form.get("product_id") or "").strip()
-    file = request.files.get("file")
-    if not file or not file.filename:
-        return jsonify({"error": "请选择视频文件"}), 400
-    ext = os.path.splitext(secure_filename(file.filename))[1].lower() or ".mp4"
-    if not product_id:
-        product_id = uuid.uuid4().hex[:12]
-    directory = _product_dir(product_id)
-    if not directory:
-        return jsonify({"error": "无效 product_id"}), 400
-    filename = "video" + ext
-    file.save(os.path.join(directory, filename))
-    return jsonify(
-        {
-            "ok": True,
-            "path": filename,
-            "url": _product_media_url(product_id, filename),
-            "product_id": product_id,
-        }
-    )
+    return _upload("video")

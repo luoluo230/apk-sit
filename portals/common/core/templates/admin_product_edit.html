@@ -1,4 +1,3 @@
-<meta name="csrf-token" content="{{ csrf_token_value }}">
 <section class="pm-page product-edit-page">
   <header class="pm-page-head">
     <div class="pm-page-head-main">
@@ -12,7 +11,7 @@
     </div>
   </header>
 
-  <form id="productForm" class="product-edit-form">
+  <form id="productForm" data-version="{{ product.updated_at or '' }}" data-gallery="{{ gallery_files|tojson|forceescape }}" data-cover="{{ product.cover_image or '' }}" class="product-edit-form">
     <input type="hidden" name="id" value="{{ product_id }}">
 
     <section class="pm-list-panel">
@@ -43,7 +42,7 @@
         <input type="hidden" name="video_url" value="{{ product.video_url or '' }}">
         <input type="file" id="videoInput" accept="video/*">
         <p id="videoStatus" class="field-hint">{% if product.video_url %}当前视频：{{ product.video_url }}{% else %}未上传视频{% endif %}</p>
-        <div id="videoPreview" class="media-preview{% if not product.video_url %} is-hidden{% endif %}">{% if product.video_url %}<video src="{{ product.video_url }}" controls></video>{% endif %}</div>
+        <div id="videoPreview" class="media-preview{% if not product.video_url %} is-hidden{% endif %}">{% if product.video_url %}<video src="{{ product.video_url|replace('/product-media/', '/api/admin/products/media/') }}" controls></video>{% endif %}</div>
       </div>
     </section>
 
@@ -86,7 +85,7 @@
     <div class="product-edit-actions">
       <button type="submit" class="pm-btn pm-btn--primary">保存产品</button>
       <a class="pm-btn" href="/admin/products">取消</a>
-      <span id="formResult" class="field-hint"></span>
+      <span id="formResult" role="status" class="field-hint"></span>
     </div>
   </form>
 </section>
@@ -110,175 +109,18 @@
 .product-edit-page .gallery-item div{padding:4px 6px;font-size:11px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .product-edit-page .product-edit-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:4px 0 12px}
 @media (max-width:900px){.product-edit-page .product-edit-grid{grid-template-columns:1fr}}
+#formResult[role=alert]{color:#b42318}
+.product-edit-page .field-hint{overflow-wrap:anywhere}
+.product-edit-page :is(.pm-panel-body,.product-edit-grid>*,input,textarea){min-width:0;max-width:100%}
+.product-edit-page .pm-list-panel{border:1px solid #e5eaf3;border-radius:12px;background:white}
+.product-edit-page :is(.pm-panel-head,.pm-panel-body){padding:16px 18px}
+.product-edit-page .pm-panel-head{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid #edf0f5}
+.product-edit-page .pm-panel-head h2{margin:0;font-size:16px;line-height:24px;font-weight:600}
+.product-edit-page .pm-panel-head p{margin:4px 0 0;color:#667085;font-size:14px;line-height:21px}
+.product-edit-page .pm-panel-body :is(input:not([type=file]),select,textarea){width:100%;padding:8px 10px;border:1px solid #d5ddeb;border-radius:7px;font:inherit;font-size:14px;line-height:20px;background:white}
+.product-edit-page .pm-panel-body :is(input,select,textarea):focus-visible{outline:2px solid #2563eb;outline-offset:1px}
+.product-edit-page .media-preview img{max-width:100%}
+.product-edit-page :disabled{opacity:.6;cursor:wait}
+@media(max-width:640px){.product-edit-page :is(.pm-panel-head,.pm-panel-body){padding:12px}}
 </style>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  var tokenEl = document.querySelector('meta[name="csrf-token"]');
-  var csrfHeaders = {};
-  if (tokenEl && tokenEl.content) csrfHeaders['X-CSRFToken'] = tokenEl.content;
-
-  var form = document.getElementById('productForm');
-  var resultEl = document.getElementById('formResult');
-  var coverInput = document.getElementById('coverInput');
-  var galleryInput = document.getElementById('galleryInput');
-  var videoInput = document.getElementById('videoInput');
-  var coverStatus = document.getElementById('coverStatus');
-  var coverPreview = document.getElementById('coverPreview');
-  var galleryPreviews = document.getElementById('galleryPreviews');
-  var videoStatus = document.getElementById('videoStatus');
-  var videoPreview = document.getElementById('videoPreview');
-  var clearVideoBtn = document.getElementById('clearVideoBtn');
-
-  var productId = {{ (product_id or none)|tojson }};
-  var coverPath = {{ (product.cover_image or '')|tojson }};
-  var galleryPaths = {{ gallery_files|tojson }};
-  var videoUrl = {{ (product.video_url or '')|tojson }};
-
-  async function requestJson(url, options) {
-    var response = await fetch(url, options);
-    var data = {};
-    try { data = await response.json(); } catch (_) { data = {}; }
-    if (!response.ok || data.error) throw new Error(data.error || ('请求失败：' + response.status));
-    return data;
-  }
-
-  function renderGalleryItem(path, imageUrl) {
-    var wrapper = document.createElement('div');
-    wrapper.className = 'gallery-item';
-    if (imageUrl) {
-      var image = document.createElement('img');
-      image.src = imageUrl;
-      image.alt = path;
-      wrapper.appendChild(image);
-    }
-    var label = document.createElement('div');
-    label.textContent = path;
-    wrapper.appendChild(label);
-    galleryPreviews.appendChild(wrapper);
-  }
-
-  function renderVideoPreview(url) {
-    videoPreview.innerHTML = '';
-    videoPreview.classList.toggle('is-hidden', !url);
-    if (!url) {
-      videoStatus.textContent = '未上传视频';
-      return;
-    }
-    videoStatus.textContent = '当前视频：' + url;
-    var video = document.createElement('video');
-    video.src = url;
-    video.controls = true;
-    videoPreview.appendChild(video);
-  }
-
-  form.addEventListener('submit', async function (event) {
-    event.preventDefault();
-    resultEl.textContent = '正在保存...';
-    var fd = new FormData();
-    fd.append('name', form.name.value || '');
-    fd.append('intro', form.intro.value || '');
-    fd.append('description', form.description.value || '');
-    fd.append('project_id', form.project_id.value || '');
-    fd.append('order', form.order.value || '0');
-    fd.append('video_url', videoUrl || form.video_url.value || '');
-    fd.append('android_direct', form.android_direct.value || '');
-    fd.append('ios_store', form.ios_store.value || '');
-    fd.append('cover_image', coverPath || '');
-    fd.append('gallery', JSON.stringify(galleryPaths || []));
-    for (var idx = 1; idx <= 4; idx += 1) {
-      fd.append('android_channel_name_' + idx, form['android_channel_name_' + idx].value || '');
-      fd.append('android_channel_url_' + idx, form['android_channel_url_' + idx].value || '');
-    }
-    if (productId) fd.append('id', productId);
-
-    var url = productId ? '/admin/products/' + encodeURIComponent(productId) : '/admin/products';
-    var method = productId ? 'PUT' : 'POST';
-    try {
-      await requestJson(url, { method: method, body: fd, credentials: 'same-origin', headers: csrfHeaders });
-      resultEl.textContent = '保存成功，正在返回...';
-      window.location.href = '/admin/products';
-    } catch (error) {
-      resultEl.textContent = error.message || '保存失败';
-      window.alert(resultEl.textContent);
-    }
-  });
-
-  coverInput.addEventListener('change', async function () {
-    var file = coverInput.files[0];
-    if (!file) return;
-    var fd = new FormData();
-    fd.append('file', file);
-    fd.append('product_id', productId || '');
-    try {
-      var data = await requestJson('/admin/products/upload-cover', { method: 'POST', body: fd, credentials: 'same-origin', headers: csrfHeaders });
-      coverPath = data.path || '';
-      if (!productId && data.product_id) productId = data.product_id;
-      coverStatus.textContent = '封面已上传：' + (coverPath || '');
-      coverPreview.innerHTML = '';
-      if (coverPath) {
-        var image = document.createElement('img');
-        image.src = '/product-media/' + encodeURIComponent(productId) + '/' + encodeURIComponent(coverPath);
-        image.alt = 'cover';
-        coverPreview.appendChild(image);
-      }
-    } catch (error) {
-      window.alert(error.message || '封面上传失败');
-    } finally {
-      coverInput.value = '';
-    }
-  });
-
-  galleryInput.addEventListener('change', async function () {
-    var files = Array.prototype.slice.call(galleryInput.files || []);
-    if (!files.length) return;
-    for (var index = 0; index < files.length; index += 1) {
-      var fd = new FormData();
-      fd.append('file', files[index]);
-      fd.append('product_id', productId || '');
-      try {
-        var data = await requestJson('/admin/products/upload-gallery', { method: 'POST', body: fd, credentials: 'same-origin', headers: csrfHeaders });
-        if (!productId && data.product_id) productId = data.product_id;
-        if (data.path) {
-          galleryPaths.push(data.path);
-          renderGalleryItem(data.path, '/product-media/' + encodeURIComponent(productId) + '/' + encodeURIComponent(data.path));
-        }
-      } catch (error) {
-        window.alert(error.message || '画廊上传失败');
-      }
-    }
-    galleryInput.value = '';
-  });
-
-  if (clearVideoBtn) {
-    clearVideoBtn.addEventListener('click', function () {
-      videoUrl = '';
-      if (form.video_url) form.video_url.value = '';
-      renderVideoPreview('');
-    });
-  }
-
-  if (videoInput) {
-    videoInput.addEventListener('change', async function () {
-      var file = videoInput.files[0];
-      if (!file) return;
-      var fd = new FormData();
-      fd.append('file', file);
-      fd.append('product_id', productId || '');
-      try {
-        var data = await requestJson('/admin/products/upload-video', { method: 'POST', body: fd, credentials: 'same-origin', headers: csrfHeaders });
-        if (!productId && data.product_id) productId = data.product_id;
-        videoUrl = data.url || '';
-        if (form.video_url) form.video_url.value = videoUrl;
-        renderVideoPreview(videoUrl);
-      } catch (error) {
-        window.alert(error.message || '视频上传失败');
-      } finally {
-        videoInput.value = '';
-      }
-    });
-  }
-
-  renderVideoPreview(videoUrl);
-});
-</script>
+<script defer src="/static/admin_product_form.js?v=20261230.1"></script>

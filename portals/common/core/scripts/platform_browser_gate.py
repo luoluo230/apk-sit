@@ -416,6 +416,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--products" in sys.argv:
+                from product_admin_cases import check_products
+                check_products(browser, page, base, out, Path(root))
+                return
             if "--workspace" in sys.argv:
                 from personal_workspace_cases import check_workspace
                 check_workspace(browser, page, base, password, out)

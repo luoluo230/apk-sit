@@ -1,4 +1,3 @@
-<meta name="csrf-token" content="{{ csrf_token_value }}">
 <section class="pm-page products-admin-page">
   <header class="pm-page-head">
     <div class="pm-page-head-main">
@@ -58,7 +57,7 @@
                 <div class="pm-table-actions">
                   <a class="pm-btn pm-btn--compact" href="/admin/products/{{ product.id }}/edit">编辑</a>
                   <a class="pm-btn pm-btn--compact" href="/product/{{ product.id }}" target="_blank" rel="noopener">预览</a>
-                  <button type="button" class="pm-btn pm-btn--compact pm-btn--danger prod-del" data-id="{{ product.id }}">删除</button>
+                  <button type="button" class="pm-btn pm-btn--compact pm-btn--danger prod-del" data-id="{{ product.id }}" data-version="{{ product.version }}" data-name="{{ product.name }}">删除</button>
                 </div>
               </td>
             </tr>
@@ -87,36 +86,4 @@
 .products-admin-page .table-sub{font-size:12px;color:#98a2b3;margin-top:2px}
 .products-admin-page .table-sub.warn{color:#ad6800}
 </style>
-
-<script>
-(function () {
-  var tokenEl = document.querySelector('meta[name="csrf-token"]');
-  var csrfHeaders = {};
-  if (tokenEl && tokenEl.content) {
-    csrfHeaders['X-CSRFToken'] = tokenEl.content;
-  }
-  document.querySelectorAll('.prod-del').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      if (!confirm('确定删除这个产品吗？删除后官网入口也会一起消失。')) {
-        return;
-      }
-      fetch('/admin/products/' + btn.getAttribute('data-id'), {
-        method: 'DELETE',
-        credentials: 'same-origin',
-        headers: csrfHeaders
-      })
-        .then(function (response) { return response.json(); })
-        .then(function (data) {
-          if (data.error) {
-            alert(data.error);
-            return;
-          }
-          window.location.reload();
-        })
-        .catch(function () {
-          alert('删除失败，请稍后重试');
-        });
-    });
-  });
-})();
-</script>
+<script defer src="/static/admin_product_form.js?v=20261230.1"></script>
