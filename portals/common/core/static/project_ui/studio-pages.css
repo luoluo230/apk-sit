@@ -65,34 +65,7 @@
 .studio-todo span, .studio-empty { color: var(--color-muted); font-size: 13px; }
 .studio-page h1, .studio-page h2, .studio-page h3 { color: var(--color-text); }
 .studio-page a { color: var(--color-primary); }
-/* Primary/solid buttons must keep white label (beats `.studio-page a`). */
-.studio-page a.pm-btn--primary,
-.studio-page a.pm-btn--danger-solid,
-.studio-page a.rh-btn--primary,
-.studio-page a.vgp-primary,
-.studio-page a.ui-primary,
-.studio-page .pm-btn--primary,
-.studio-page .pm-btn--danger-solid,
-.studio-page .rh-btn--primary,
-.studio-page .vgp-primary,
-.studio-page .ui-primary {
-  color: #fff !important;
-}
-.studio-page a.pm-btn--primary:hover,
-.studio-page a.pm-btn--danger-solid:hover,
-.studio-page a.rh-btn--primary:hover,
-.studio-page a.vgp-primary:hover,
-.studio-page a.ui-primary:hover,
-.studio-page .pm-btn--primary:hover,
-.studio-page .pm-btn--danger-solid:hover,
-.studio-page .rh-btn--primary:hover,
-.studio-page .vgp-primary:hover,
-.studio-page .ui-primary:hover {
-  color: #fff !important;
-}
-.studio-page a.pm-btn {
-  text-decoration: none;
-}
+.studio-page :is(.vgp-primary, .rh-btn--primary, .ui-primary) { color: white; }
 .studio-page table { width: 100%; border-collapse: collapse; background: #fff; }
 .studio-page th, .studio-page td {
   padding: 10px 12px;

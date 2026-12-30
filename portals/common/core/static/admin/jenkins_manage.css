@@ -23,10 +23,10 @@
   background: transparent;
   cursor: pointer;
 }
-.jm-page .jm-tab:hover { color: #1677ff; background: #fff; }
+.jm-page .jm-tab:hover { color: var(--color-primary); background: #fff; }
 .jm-page .jm-tab.is-active {
   background: #fff;
-  color: #1677ff;
+  color: var(--color-primary);
   box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
 }
 .jm-page .jm-panel[hidden],
@@ -136,7 +136,7 @@
   cursor: pointer;
 }
 .jm-page .jm-type-toggle button.is-active {
-  background: #1677ff;
+  background: var(--color-primary);
   color: #fff;
   box-shadow: 0 1px 2px rgba(16, 24, 40, .12);
 }
@@ -164,27 +164,12 @@
   color: #667085;
   line-height: 1.45;
 }
-.jm-page a.pm-btn,
-.jm-page button.pm-btn {
-  color: #475467;
-}
-.jm-page a.pm-btn--primary,
-.jm-page button.pm-btn--primary {
-  background: #1677ff !important;
-  border-color: #1677ff !important;
-  color: #fff !important;
-}
-.jm-page a.pm-btn--primary:hover,
-.jm-page button.pm-btn--primary:hover {
-  background: #0958d9 !important;
-  color: #fff !important;
-}
 .jm-page .uv-edit,
 .jm-page .uv-toggle,
 .jm-page .jm-link,
 .jm-page a.jm-link,
 .jm-page button.jm-link {
-  color: #1677ff !important;
+  color: var(--color-primary) !important;
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -215,8 +200,8 @@
 .jm-page .jm-filter-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .jm-page .jm-filter-tabs .pm-btn.is-active,
 .jm-page .jm-filter-tabs .pm-btn--primary {
-  background: #1677ff !important;
-  border-color: #1677ff !important;
+  background: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
   color: #fff !important;
 }
 

@@ -69,11 +69,14 @@
     run("workspace-save", form.querySelector("button[type=submit]"), save).catch(error => show(error.message, true));
   });
 
+  // Enable writes only once the asynchronous submit handler owns the form.
+  if (form) form.querySelector("button[type=submit]").disabled = false;
+
   async function remove(button, type) {
     const key = button.dataset.name || button.dataset.id;
     const accepted = await confirmAction({title: "确认删除", message: "删除后无法恢复。",
       details: {"删除内容": button.dataset.name || button.closest("tr")?.cells[0].textContent ||
-        button.closest(".group")?.querySelector("h3")?.textContent}, action: "删除"});
+        button.closest(".ws-note")?.querySelector("h3")?.textContent}, action: "删除"});
     if (!accepted) return;
     const headers = type === "notes" ? {"X-Note-Version": button.dataset.version} : {};
     await run("delete-" + key, button, async () => {

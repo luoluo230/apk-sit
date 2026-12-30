@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 import re
 
-PLATFORM_ASSET_VERSION = "20261230-p7.22"
+PLATFORM_ASSET_VERSION = "20261230-p7.23"
 
 ICON_COLORS = {"nav": b"#374c6d", "active": b"#2059d3", "text": b"#17243d", "search": b"#637592", "field": b"#324767",
                "success": b"#087157", "warning": b"#915300", "white": b"#ffffff"}

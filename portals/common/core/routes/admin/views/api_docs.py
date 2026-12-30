@@ -2,15 +2,17 @@
 """Local reader and optional Swagger UI for curated OpenAPI spec."""
 
 API_DOCS_PAGE = """
-<div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-  <div class="api-reader-heading border-b border-gray-100 bg-gray-50/50">
-    <h2 class="text-lg font-semibold text-gray-800">API 文档</h2>
+<header class="pm-page-head">
+  <div>
+    <h1>API 文档</h1>
     <p class="text-xs text-gray-500 mt-1">Release、Bootstrap、Ops 与 GM 核心路径（<a href="/api/openapi.json" class="text-blue-600"><code>/api/openapi.json</code></a>）。</p>
   </div>
-  <link rel="stylesheet" href="/static/admin_api_docs.css?v=20261230">
+</header>
+<div class="portal-panel">
+  <link rel="stylesheet" href="/static/admin_api_docs.css?v=20261230.2">
   <section id="api-reader" aria-label="接口目录">
     <div class="api-tools">
-      <input disabled type="search" aria-label="筛选接口" placeholder="搜索路径、方法、标签或摘要">
+      <input class="portal-field" disabled type="search" aria-label="筛选接口" placeholder="搜索路径、方法、标签或摘要">
       <a href="?view=swagger">Swagger 交互调试</a>
     </div>
     <p role="status">正在加载接口定义…</p>

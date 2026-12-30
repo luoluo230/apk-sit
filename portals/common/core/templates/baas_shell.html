@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/static/project_delivery.css?v={{ baas_shell_asset_ver }}">
   <link rel="stylesheet" href="/static/baas_shell.css?v={{ baas_shell_asset_ver }}">
   {% if extra_css %}{{ extra_css|safe }}{% endif %}
+  {% include '_portal_components.html' %}
 </head>
 <body class="p7-shell">
 <div class="ops-shell-app baas-shell-app baas-shell-content-only" data-page="{{ active_page }}" data-project-id="{{ project_id or '' }}" data-service-id="{{ service_id or '' }}" data-env-key="{{ env_key or '' }}">

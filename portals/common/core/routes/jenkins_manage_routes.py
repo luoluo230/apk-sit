@@ -18,7 +18,7 @@ except ImportError:
 
 bp = Blueprint('jenkins_manage_routes', __name__, url_prefix='')
 
-_JM_CSS = '<link rel="stylesheet" href="/static/admin/jenkins_manage.css?v=20261229-jm5">'
+_JM_CSS = '<link rel="stylesheet" href="/static/admin/jenkins_manage.css?v=20261230-jm6">'
 
 
 def _instance_summary(instance):
@@ -38,8 +38,9 @@ def _jm_layout(content: str, title: str):
 
 def _instance_error(title, message):
     return _jm_layout(
-        f'<p role="alert" style="color:#cf1322">{html.escape(message)}</p>'
-        '<a class="pm-btn" href="/admin/jenkins">返回 Jenkins 管理</a>', title)
+        f'<section class="portal-panel portal-stack"><h1>{html.escape(title)}</h1>'
+        f'<p class="portal-error" role="alert">{html.escape(message)}</p>'
+        '<div><a class="pm-btn" href="/admin/jenkins">返回 Jenkins 管理</a></div></section>', title)
 
 
 @bp.route('/admin/jenkins')

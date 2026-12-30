@@ -1,11 +1,17 @@
-/* PM standard data table */
-.pm-table-panel{border:1px solid var(--color-line);border-radius:var(--radius-lg);background:#fff;box-shadow:var(--shadow-sm);overflow:hidden}
-.pm-table{width:100%;border-collapse:collapse;font-size:13px}
-.pm-table thead th{height:40px;padding:0 12px;background:#fafbfc;color:var(--color-muted);font-size:12px;font-weight:600;text-align:left;border-bottom:1px solid var(--color-line);white-space:nowrap}
-.pm-table tbody td{padding:10px 12px;border-top:1px solid #eef1f6;color:#475467;vertical-align:middle}
-.pm-table tbody tr{cursor:pointer;transition:background .12s}
-.pm-table tbody tr:hover,.pm-table tbody tr.is-selected{background:#f5f9ff}
-.pm-table .pm-table-actions{display:flex;gap:6px;flex-wrap:wrap}
+/* Table density, sticky labels and inline actions share one definition. */
+.pm-table-panel { overflow: auto; max-width: 100%; }
+.pm-table { width: 100%; border-collapse: collapse; font: var(--type-data); }
+.pm-table thead th {
+  position: sticky; top: 0; z-index: 1; height: 44px; padding: 0 14px;
+  background: #f8fafc; color: var(--color-muted); font: var(--type-control);
+  text-align: left; box-shadow: inset 0 -1px var(--color-line); white-space: nowrap;
+}
+.pm-table tbody td { padding: 12px 14px; border-top: 1px solid var(--color-line); color: var(--color-text); vertical-align: middle; }
+.pm-table tbody tr { transition: background .12s; }
+.pm-table tbody tr:is(:hover, .is-selected) { background: var(--color-primary-weak); }
+.pm-table .pm-table-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.pm-table .pm-table-actions .pm-btn.pm-btn--danger { border-color: #ffccc7; color: var(--color-danger); background: var(--color-surface); }
+.pm-table .pm-table-actions .pm-btn.pm-btn--danger:hover { background: var(--color-danger-weak); color: var(--color-danger-hover); }
 .pm-tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:4px;font-size:11px;font-weight:600;line-height:1}
 .pm-tag--official{background:#e8f1ff;color:#1677ff}
 .pm-tag--prerelease{background:#fff7e6;color:#d48806}
@@ -17,6 +23,6 @@
 .pm-tag--muted{background:#f2f4f7;color:#667085}
 .pm-table-pagination{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid #eef1f6;font-size:12px;color:var(--color-muted)}
 .pm-table-pagination nav{display:flex;align-items:center;gap:8px}
-.pm-table-pagination button{width:32px;height:32px;border:1px solid var(--color-line);border-radius:var(--radius-sm);background:#fff;display:grid;place-items:center;cursor:pointer}
+.pm-table-pagination button{width:var(--control-compact);height:var(--control-compact);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:#fff;display:grid;place-items:center;cursor:pointer}
 .pm-table-pagination button:disabled{opacity:.4;cursor:not-allowed}
 .pm-table-pagination button img{width:14px;height:14px}

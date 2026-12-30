@@ -5,7 +5,6 @@
 .p02-overview.is-config-mode .p02-config-wrap{display:block}
 .p02-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:16px}
 .p02-head-main{display:flex;align-items:flex-start;gap:12px;min-width:0}
-.p02-head h1{margin:0;font-size:24px;line-height:32px;font-weight:600;color:#1d2939}
 .p02-filter-strip.pm-filter-bar{flex-wrap:nowrap;gap:8px;padding:10px 14px;margin-bottom:16px}
 .p02-filter-meta{margin-left:auto;display:flex;align-items:center;gap:8px;color:#667085;font-size:13px;line-height:20px;flex-shrink:0;white-space:nowrap}
 .p02-filter-meta b{font-weight:600;color:#344054}
@@ -148,8 +147,7 @@
 .p02-empty{padding:32px 16px;text-align:center;color:#98a2b3;font-size:13px}
 .p02-config-wrap{display:none}
 .p02-config-wrap.is-active{display:block}
-.p02-config-head{display:flex;align-items:center;gap:12px;margin:0 16px 12px;padding:8px 10px;border:1px solid #e5eaf3;border-left:3px solid #52c41a;border-radius:8px;background:linear-gradient(180deg,#fff 0%,#fafcff 100%)}
-.p02-config-head h2{margin:0;font-size:16px;font-weight:600;color:#1d2939}
+.p02-config-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
 .p02-back-link{display:inline-flex;align-items:center;gap:6px;color:var(--color-primary);font-size:13px;font-weight:600}
 .p02-back-link img{width:16px;height:16px}
 .p02-overview .pm-kpi-row{gap:12px}

@@ -1,0 +1,35 @@
+.personal-workspace .ws-tab { padding: 8px 14px; border-radius: var(--radius-sm); color: var(--color-muted); font-weight: 600; }
+.ws-tab:is(:hover, [aria-current]) { background: var(--color-primary-weak); color: var(--color-primary); }
+.ws-card { overflow: auto; overflow-wrap: anywhere; }
+.ws-card h2 { margin: 0 0 16px; font-size: 18px; }
+.ws-card h3 { margin: 0; font-size: 16px; }
+.ws-card table { min-width: 560px; }
+.ws-card td:last-child { white-space: nowrap; }
+.ws-card td img { width: 48px; height: 48px; object-fit: cover; border-radius: var(--radius-sm); }
+.ws-card :is(a, button:not(.pm-btn)) { color: var(--color-primary); margin-right: 8px; }
+.ws-card button[class^="ws-del-"], .ws-card [role=alert], #wsFeedback[role=alert] { color: var(--color-danger); }
+.ws-card button:not(.pm-btn):hover, .ws-card a:hover { text-decoration: underline; }
+.ws-card form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0 20px; }
+.ws-card :is(form div, input) { min-width: 0; max-width: 100%; }
+.ws-card label { display: block; margin-bottom: 6px; color: var(--color-muted); }
+.ws-card #wsNoteForm { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+#wsNoteForm :is(div, input, textarea) { width: 100%; }
+.ws-notes { display: grid; gap: 16px; margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.ws-note { padding: 16px; border: 1px solid var(--color-line); border-radius: var(--radius-md); }
+.ws-note-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.ws-note span, .ws-card p { color: var(--color-muted); }
+#wsFeedback { margin: 0; color: var(--color-success); overflow-wrap: anywhere; }
+#wsFeedback:empty { display: none; }
+@media(max-width:600px){
+    .ws-card{padding:12px}
+    #wsUploadForm input{flex:1;min-width:0}
+    #wsUploadForm + table{min-width:0;display:block}
+    #wsUploadForm + table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    #wsUploadForm + table tbody{display:block}
+    #wsUploadForm + table tr{display:grid;grid-template-columns:28px 1fr auto;align-items:center;padding:12px 0}
+    #wsUploadForm + table td{padding:3px 0}
+    #wsUploadForm + table td:first-child img{width:24px;height:24px}
+    #wsUploadForm + table td:nth-child(3){text-align:right}
+    #wsUploadForm + table td:nth-child(4){grid-column:2;font-size:12px}
+    #wsUploadForm + table td[colspan]{grid-column:1/-1}
+}

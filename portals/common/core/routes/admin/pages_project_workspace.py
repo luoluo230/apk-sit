@@ -147,7 +147,7 @@ def register_routes(bp, *, current_username):
             project_id=project_id,
             env_key=env_key or "development",
             breadcrumb_module="交付发版",
-            extra_css='<link rel="stylesheet" href="/static/project_release_hub.css?v=20261110-page-help">',
+            extra_css='<link rel="stylesheet" href="/static/project_release_hub.css?v=20261230-hub">',
         )
 
     @bp.route("/admin/projects/<project_id>/version-groups/build-config")
@@ -419,7 +419,7 @@ def register_routes(bp, *, current_username):
             env_key=scope_env_key,
             breadcrumb_module="交付发版",
             extra_css=(
-                '<link rel="stylesheet" href="/static/project_build_history.css?v=20260708-bh9">'
-                '<link rel="stylesheet" href="/static/project_release_hub.css?v=20261110-page-help">'
+                '<link rel="stylesheet" href="/static/project_build_history.css?v=20261230-bh10">'
+                '<link rel="stylesheet" href="/static/project_release_hub.css?v=20261230-hub">'
             ),
         )

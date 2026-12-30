@@ -12,7 +12,6 @@
 .env-detail-head-copy{flex:1;min-width:0}
 .env-detail-back{display:inline-flex;align-items:center;gap:6px;margin-bottom:8px;color:var(--env-text-secondary);font-size:12px;font-weight:500}
 .env-detail-back img{width:16px;height:16px;opacity:.75}
-.env-detail-head h1{margin:0;font-size:20px;line-height:28px;font-weight:600;color:var(--env-text)}
 .env-detail-head p{margin:4px 0 0;font-size:13px;line-height:20px;color:var(--env-text-secondary);max-width:760px}
 .env-detail-head-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;padding-top:22px}
 .env-detail-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start}

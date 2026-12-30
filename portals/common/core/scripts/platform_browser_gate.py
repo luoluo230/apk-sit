@@ -345,7 +345,7 @@ def check_build_settings(page, base, out):
 
 def check_surfaces(page, base, out, document, app):
     from urllib.parse import urlsplit
-    from platform_surfaces import performance_routes, surface_paths
+    from platform_surfaces import performance_routes, surface_paths, check_portal_components
     router = app.url_map.bind("127.0.0.1")
     destinations = {int(key[:2]): url.format(document=document.split("/")[-1])
                     for key, url in performance_routes(PID)[1].items()}
@@ -368,6 +368,9 @@ def check_surfaces(page, base, out, document, app):
                 assert "缺少实例编号" in page.locator("body").inner_text()
             page.wait_for_timeout(300)
             row["dom_ms"] = page.evaluate("Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)")
+            if response.headers.get("content-type", "").startswith("text/html") and "/site-config/editor/" not in path:
+                row["components"] = check_portal_components(page)
+                assert not row["components"]["violations"], row["components"]
             for width in (1440, 1280, 1920, 768, 375, 390):
                 page.set_viewport_size({"width": width, "height": 900})
                 page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))")
@@ -378,6 +381,12 @@ def check_surfaces(page, base, out, document, app):
                         .filter(el=>el.getBoundingClientRect().right>innerWidth+1)
                         .slice(0,12).map(el=>[el.tagName, el.className?.toString().slice(0,50)])""")
                 row["widths"].append(width)
+                if width == 375:
+                    spacer = page.evaluate("""() => {
+                        const heading = document.querySelector('.ops-page-head-main');
+                        return heading ? heading.offsetHeight - heading.querySelector('h1').offsetHeight : 0;
+                    }""")
+                    assert spacer < 120, f"unexpected mobile header space: {spacer}px"
                 if width in (1440, 375):
                     page.screenshot(path=out / f"surface-{index}-{width}.png")
         except Exception as exc:

@@ -1,6 +1,6 @@
 /* PM KPI row — 5 cards with colored icon circles */
 .pm-kpi-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-.pm-kpi-card{min-height:96px;padding:16px;border:1px solid var(--color-line);border-radius:var(--radius-lg);background:#fff;box-shadow:var(--shadow-sm);display:flex;align-items:center;gap:14px}
+.pm-kpi-card{min-height:96px;padding:16px;border:1px solid var(--color-line);border-radius:var(--radius-md);background:#fff;box-shadow:var(--shadow-sm);display:flex;align-items:center;gap:14px}
 .pm-kpi-icon{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}
 .pm-kpi-icon img{width:22px;height:22px}
 .pm-kpi-icon--blue{background:#e8f1ff}

@@ -1,7 +1,6 @@
-.api-reader-heading { padding: 16px 20px; }
-#api-reader, #api-debug { padding: 20px; color: #253651; font: 14px/1.5 var(--font-family, sans-serif); }
+#api-reader, #api-debug { color: var(--color-text); font: 14px/1.5 var(--font-family, sans-serif); }
 #api-reader .api-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-#api-reader input { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+#api-reader input { flex: 1; }
 #api-reader button, #api-reader a, #api-debug > a { color: #215dc7; font-weight: 600; }
 #api-reader button { padding: 10px 0; }
 #api-reader [role=status], #api-debug > p { margin: 12px 0; color: #53647c; }
@@ -19,6 +18,5 @@
 #api-reader :is(code,pre) { font: 13px/1.55 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 #api-reader pre { margin: 0; padding: 12px; border-top: 1px solid #dfe5ef; }
 @media (max-width: 600px) {
-  .api-reader-heading, #api-reader, #api-debug { padding: 12px; }
-  #api-reader input { flex-basis: 100%; }
+  #api-reader input { flex: 1; }
 }

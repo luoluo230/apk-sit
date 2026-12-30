@@ -146,7 +146,7 @@ def _admin_layout(content, title, back_href='/admin', extra_css: str = ""):
     from services.ops.helpers import _render_ops_page
 
     css = (
-        '<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261110-sys2">'
+        '<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261230-p7">'
         + (extra_css or "")
     )
     return _render_ops_page(
@@ -273,7 +273,7 @@ def admin_users_page():
 @bp.route('/admin/rbac')
 @admin_required('user_management')
 def admin_rbac_page():
-    return render_rbac_page(session.get('user') or 'admin', _get_csrf_token())
+    return render_rbac_page(session.get('user') or 'admin')
 
 
 @bp.route('/admin/api-docs')

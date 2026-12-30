@@ -127,7 +127,7 @@
   <div class="p02-config-wrap{% if request.args.get('tab') %} is-active{% endif %}">
     <div class="p02-config-head">
       <a class="p02-back-link" href="/admin/projects/{{ project_id }}/overview"><img src="/static/project_ui/svg/action_back.svg" alt="">返回项目总览</a>
-      <h2>{% if request.args.get('tab') == 'channels' %}渠道管理{% elif request.args.get('tab') == 'platforms' %}平台管理{% elif request.args.get('tab') == 'environments' %}环境配置{% endif %}</h2>
+      <h1>{% if request.args.get('tab') == 'channels' %}渠道管理{% elif request.args.get('tab') == 'platforms' %}平台管理{% elif request.args.get('tab') == 'environments' %}环境配置{% endif %}</h1>
     </div>
     {% if request.args.get('tab') == 'channels' %}
     <div class="p02-config-panel is-active" data-overview-panel="channels" id="project-channels">

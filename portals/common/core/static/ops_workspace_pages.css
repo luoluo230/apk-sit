@@ -1,10 +1,10 @@
 /* 运行管理 — 对齐版本页 / 环境详情窄小卡片规范 */
 
 .ops-workspace-app {
-  --ops-blue: #1677ff;
-  --ops-line: #e5eaf3;
-  --ops-text: #1d2939;
-  --ops-muted: #667085;
+  --ops-blue: var(--color-primary);
+  --ops-line: var(--color-line);
+  --ops-text: var(--color-text);
+  --ops-muted: var(--color-muted);
   --ops-ready-bg: #f6ffed;
   --ops-ready-border: #b7eb8f;
   --ops-ready-text: #389e0d;
@@ -16,13 +16,12 @@
   --ops-info-text: #0958d9;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 16px;
   width: 100%;
   min-width: 0;
   color: var(--ops-text);
   font-family: var(--font-family, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
-  font-size: 13px;
-  line-height: 1.45;
+  font: var(--type-data);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -30,21 +29,6 @@
 .ops-workspace-app button,
 .ops-workspace-app input,
 .ops-workspace-app select { font: inherit; }
-
-.ops-page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--ops-line);
-  border-left: 3px solid var(--ops-blue);
-  border-radius: 6px;
-  background: linear-gradient(180deg, #fff 0%, #fafcff 100%);
-  width: 100%;
-}
 
 .ops-page-head-main {
   display: flex;
@@ -54,67 +38,11 @@
   min-width: 0;
 }
 
-.ops-page-head-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background: var(--ops-info-bg);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.ops-page-head-icon img {
-  width: 20px;
-  height: 20px;
-}
-
 .ops-page-head-text {
   flex: 1;
   min-width: 0;
 }
 
-.ops-page-head h1 {
-  margin: 0;
-  font-size: 18px;
-  line-height: 24px;
-  font-weight: 600;
-}
-
-.ops-page-head p {
-  margin: 2px 0 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--ops-muted);
-}
-
-.ops-page-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-
-.ops-page-head.pm-page-head {
-  margin-bottom: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--ops-line);
-  border-left: 3px solid var(--ops-blue);
-  border-radius: 6px;
-  background: linear-gradient(180deg, #fff 0%, #fafcff 100%);
-  width: 100%;
-  flex-wrap: wrap;
-}
-
-.ops-panel.env-panel {
-  border: 1px solid var(--ops-line);
-  border-left: 3px solid var(--ops-blue);
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
-  overflow: hidden;
-}
 
 .ops-panel .env-panel-head {
   min-height: 40px;
@@ -173,12 +101,6 @@
   background: #fff;
 }
 
-.ops-filter-bar .pm-filter-search,
-.ops-filter-bar select,
-.ops-filter-bar .pm-btn {
-  height: 30px;
-  font-size: 12px;
-}
 
 .ops-filter-bar .pm-filter-search {
   flex: 1;
@@ -191,11 +113,6 @@
   padding: 0 8px;
 }
 
-.ops-filter-bar .pm-btn--compact {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
-}
 
 .ops-workspace-app .env-line-cards-wrap {
   padding: 10px 12px 12px;
@@ -552,73 +469,7 @@
 }
 
 /* 拓扑创建弹窗 */
-.ops-dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(15, 31, 58, 0.48);
-}
-
 .ops-dialog[hidden] { display: none; }
-
-.ops-dialog-card {
-  width: min(560px, 100%);
-  border: 1px solid var(--ops-line);
-  border-left: 3px solid var(--ops-blue);
-  border-radius: 8px;
-  background: #fff;
-  overflow: hidden;
-}
-
-.ops-dialog-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-bottom: 1px solid #f0f2f6;
-}
-
-.ops-dialog-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
-
-.ops-dialog-body {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 12px 14px;
-}
-
-.ops-dialog-field {
-  display: grid;
-  gap: 4px;
-  font-size: 11px;
-  color: #475467;
-}
-
-.ops-dialog-field.wide { grid-column: 1 / -1; }
-
-.ops-dialog-field input,
-.ops-dialog-field select,
-.ops-dialog-field textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #dce4f2;
-  border-radius: 6px;
-  background: #fff;
-  color: #344054;
-  outline: 0;
-  font-size: 12px;
-}
-
-.ops-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 0 14px 14px;
-}
 
 .ops-dialog-feedback {
   min-height: 18px;
@@ -633,9 +484,7 @@
 }
 
 @media (max-width: 720px) {
-  .ops-page-head { flex-direction: column; }
   .ops-page-head-actions { width: 100%; }
   .ops-binding-form { grid-template-columns: 1fr; }
   .ops-binding-form label.wide { grid-column: auto; }
-  .ops-dialog-body { grid-template-columns: 1fr; }
 }

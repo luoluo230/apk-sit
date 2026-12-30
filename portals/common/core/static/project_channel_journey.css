@@ -26,11 +26,9 @@
   font-size: 13px;
   line-height: 20px;
 }
-.channel-journey-app[data-journey="build"] .cj-header,
 .channel-journey-app[data-journey="build"] .cj-toolbar {
   border-left: 3px solid #1677ff;
 }
-.channel-journey-app[data-journey="release"] .cj-header,
 .channel-journey-app[data-journey="release"] .cj-toolbar {
   border-left: 3px solid #52c41a;
 }
@@ -40,10 +38,6 @@
   gap: 8px 12px;
   align-items: start;
   margin-bottom: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--cj-line);
-  border-radius: 8px;
-  background: linear-gradient(180deg, #fff 0%, #fafcff 100%);
 }
 .cj-back {
   grid-column: 1 / -1;
@@ -56,7 +50,6 @@
 }
 .cj-back img { width: 14px; height: 14px; opacity: 0.75; }
 .cj-header-copy { min-width: 0; }
-.cj-header-copy h1 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
 .cj-header-copy p { margin: 2px 0 0; color: var(--cj-muted); font-size: 12px; }
 .cj-toolbar {
   display: flex;

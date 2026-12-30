@@ -14,19 +14,16 @@
   padding-inline: 24px;
 }
 .p7-shell .ops-shell-brand span { display: none; }
-.p7-shell .ops-shell-brand strong { font-size: 21px; }
+.p7-shell .ops-shell-brand strong { font-size: 23px; }
 .p7-shell .ops-shell-nav-tree { padding: 16px; }
 .p7-shell .ops-shell-nav-group { border: 0; padding: 0 0 12px; }
 .p7-shell .ops-shell-nav-group-toggle { height: 33px; }
 .p7-shell .ops-shell-nav-group-toggle b { color: var(--color-muted); font-weight: 400; font-size: 13px; }
 .p7-shell .ops-shell-nav-group-toggle:not(:hover,:focus-visible,[aria-expanded=false]) .ops-shell-nav-chevron { visibility: hidden; }
-.p7-shell .ops-shell-nav-group a { height: 42px; margin-block: 4px; gap: 12px; border-radius: var(--radius-sm); font-size: 16px; color: #354663; }
+.p7-shell .ops-shell-nav-group a { height: 42px; margin-block: 3px; gap: 12px; border-radius: var(--radius-sm); font-size: 16px; color: #374c6d; }
 .p7-shell .ops-shell-nav-group a.active { background: var(--color-primary-weak); color: var(--color-primary); }
-.p7-shell:not(.p7-platform) .ops-shell-nav-group a:not(.active,:hover,:focus-visible) img {
-  filter: brightness(0) saturate(100%) invert(28%) sepia(13%) saturate(1211%) hue-rotate(178deg) brightness(95%);
-}
 .p7-shell .ops-shell-nav-group a.active span { font-weight: 700; }
-.p7-shell .ops-shell-nav-group a img { width: 23px; height: 23px; }
+.p7-shell .ops-shell-nav-group a img { width: 20px; height: 20px; }
 .p7-shell .ops-shell-nav-group a small { margin-left: auto; min-width: 22px; line-height: 22px; text-align: center; border-radius: 20px; background: var(--color-primary-weak); color: var(--color-primary); }
 .p7-shell .ops-shell-breadcrumb { font-size: 14px; color: var(--color-muted); overflow: hidden; gap: 14px; padding: 4px; min-width: 0; }
 .p7-shell .ops-shell-menu-button { margin-right: 10px; padding: 2px; }
@@ -49,42 +46,38 @@
 .p7-shell .ops-shell-content { padding: var(--page-inset); }
 .p7-shell .ops-shell-profile { font-size: 14px; border-left: 1px solid var(--color-line); padding-inline: 20px 8px; gap: 12px; font-weight: 600; }
 .p7-shell .ops-shell-profile span:nth-child(2), .p7-shell .ops-context-trigger span { max-width: 10em; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.p7-shell .ops-shell-avatar { width: 34px; height: 34px; color: var(--color-primary); background: #dce9ff; }
+.p7-shell .ops-shell-avatar { width: 34px; height: 34px; color: var(--color-primary); background: var(--color-primary-weak); }
 .p7-shell .ops-shell-app.sidebar-collapsed .ops-shell-brand { padding-inline: 16px; }
 .p7-shell .sidebar-collapsed .ops-shell-nav-tree { padding-inline: 8px; }
 .p7-shell .sidebar-collapsed :is(.workspace-switch, .workspace-help span, .ops-shell-nav-group a small) { display: none; }
 .workspace-switch { position: relative; margin: 24px 16px 0; }
 .workspace-switch summary, .workspace-help { display: flex; align-items: center; gap: 12px; font-size: 15px; cursor: pointer; color: var(--color-text); }
-.workspace-switch summary { padding-inline: 11px; gap: 11px; height: 52px; background: #f6f8fc; border: 1px solid var(--color-line); border-radius: 9px; }
+.workspace-switch summary { padding: 0 12px; height: 52px; background: #f5f7fb; border: 1px solid var(--color-line); border-radius: var(--radius-sm); font-size: 16px; }
 .workspace-switch summary::-webkit-details-marker { display: none; }
-.workspace-switch summary b { width: 32px; line-height: 32px; text-align: center; background: #dde9ff; border-radius: 8px; color: var(--color-primary); }
+.workspace-switch summary b { width: 32px; line-height: 32px; text-align: center; background: #e1ebff; border-radius: 8px; color: var(--color-primary); }
 .workspace-switch summary strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-switch summary img { width: 16px; }
+.workspace-switch summary img { width: 20px; }
 .workspace-switch nav { position: absolute; left: 0; right: 0; top: calc(100% + 4px); max-height: calc(100dvh - 172px); overflow: auto; display: grid; z-index: 2; background: white; border: 1px solid var(--color-line); border-radius: 12px; padding: 8px; box-shadow: var(--shadow-md); }
 .workspace-switch a { text-decoration: none; color: var(--color-text); font-size: 14px; padding: 10px; border-radius: 8px; }
 .workspace-switch a:hover, .workspace-help:hover { background: var(--color-primary-weak); color: var(--color-primary); }
 .workspace-help { font-size: 14px; margin: 0 24px; padding: 0 4px; height: 72px; padding-bottom: 8px; border: 0; border-top: 1px solid var(--color-line); background: white; flex: none; }
-.workspace-help img { width: 23px; filter: grayscale(1); }
+.workspace-help img { width: 20px; }
 .workspace-help span { display: flex; flex: 1; justify-content: space-between; }
-.workspace-help span::after { content: "›"; }
 .sidebar-collapsed .workspace-help { padding: 0; justify-content: center; }
 .workspace-backdrop { display: none; }
-.p7-shell .pm-page-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.p7-shell .pm-page-head h1 { margin: 0; font: 700 24px/32px var(--font-family); color: var(--color-text); }
-.p7-shell .pm-page-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .p7-shell .pm-btn, .p7-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: var(--control-height); padding: 8px 18px; box-sizing: border-box;
-  border: 1px solid #c7d3e6; border-radius: var(--radius-sm);
+  border: 1px solid var(--control-border, #c7d3e6); border-radius: var(--radius-sm);
   color: var(--color-text); background: var(--color-surface);
-  font: 600 14px/22px var(--font-family); text-decoration: none; cursor: pointer;
+  font: var(--type-control, 600 14px/22px var(--font-family)); text-decoration: none; cursor: pointer;
 }
-.p7-shell .pm-btn--compact { min-height: 32px; padding: 4px 10px; }
+.p7-shell .pm-btn--compact { min-height: var(--control-compact); padding: 4px 10px; }
 .p7-shell .pm-btn:not(:disabled):hover, .p7-button:not(:disabled):hover { border-color: var(--color-primary); color: var(--color-primary); }
 .p7-shell .pm-btn.pm-btn--primary, .p7-button[data-tone="primary"] { border-color: transparent; background: var(--color-primary); color: white; }
 .p7-shell .pm-btn.pm-btn--primary:not(:disabled):hover, .p7-button[data-tone="primary"]:not(:disabled):hover { background: var(--color-primary-hover); color: white; }
-.p7-shell .pm-btn.pm-btn--danger, .p7-button[data-tone="danger"] { border-color: transparent; background: var(--color-danger); color: white; }
-.p7-shell .pm-btn.pm-btn--danger:not(:disabled):hover, .p7-button[data-tone="danger"]:not(:disabled):hover { background: var(--color-danger-hover); color: white; border-color: transparent; }
+.p7-shell .pm-btn:is(.pm-btn--danger, .pm-btn--danger-solid), .p7-button[data-tone="danger"] { border-color: transparent; background: var(--color-danger); color: white; }
+.p7-shell .pm-btn:is(.pm-btn--danger, .pm-btn--danger-solid):not(:disabled):hover, .p7-button[data-tone="danger"]:not(:disabled):hover { background: var(--color-danger-hover); color: white; border-color: transparent; }
 .p7-shell button:disabled, .p7-button:disabled { opacity: .57; cursor: not-allowed; }
 .p7-shell [aria-busy="true"] { cursor: progress; }
 :is(.p7-shell, .p7-confirm, .p7-notices) :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
@@ -119,7 +112,7 @@
 .p7-confirm dl { margin: 0; padding: 20px; display: grid; grid-template-columns: 28% 1fr; gap: 14px; background: var(--color-bg); border-radius: var(--radius-md); }
 .p7-confirm dt { color: var(--color-muted); }
 .p7-confirm dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.p7-confirm :is(input:not([type]), input[type="text"]) { width: 100%; box-sizing: border-box; border: 1px solid #c7d3e6; padding: 10px; border-radius: var(--radius-sm); margin-top: 8px; }
+.p7-confirm :is(input:not([type]), input[type="text"]) { width: 100%; box-sizing: border-box; border: 1px solid var(--control-border, #c7d3e6); padding: 10px; border-radius: var(--radius-sm); margin-top: 8px; }
 .p7-confirm .p7-ack { display: flex; align-items: start; gap: 8px; }
 .p7-confirm input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--color-primary); }
 .p7-confirm footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
@@ -196,26 +189,14 @@
   }
 }
 
-/* Management and operations workspaces, with the project/environment picker retained. */
+/* Shared developer navigation and project/environment picker. */
 .p7-platform { font-size: 14px; line-height: 22px; color: #17243d; }
-.p7-platform .ops-shell-app { background: #f4f6fa; }
 .p7-platform :is(.ops-shell-nav, .ops-shell-topbar, .workspace-switch summary) { border-color: #dce4f0; }
-.p7-platform .workspace-switch summary { color: #17243d; }
-.p7-platform .workspace-switch summary b { background: #e1ebff; color: #2059d3; }
-.p7-platform .ops-shell-avatar { background: #eaf1ff; color: #2059d3; }
 .p7-platform .workspace-switch summary strong { margin-inline-start: -1px; padding-inline-start: 1px; }
-.p7-platform .workspace-switch summary img { width: 20px; }
-.p7-platform .workspace-help img { width: 20px; filter: none; }
-.p7-platform .workspace-help span::after { content: none; }
 .p7-platform .sidebar-collapsed .workspace-help { margin-inline: 8px; }
 .p7-platform .sidebar-collapsed .help-next { display: none; }
 .p7-platform .ops-shell-brand { border-bottom: 0; color: #17243d; }
-.p7-platform .ops-shell-brand strong { font-size: 23px; }
-.p7-platform .workspace-switch summary { gap: 12px; padding: 0 12px; background: #f5f7fb; border-radius: 8px; font-size: 16px; }
 .p7-platform .ops-shell-nav-group-toggle b { color: #526481; letter-spacing: 0; }
-.p7-platform .ops-shell-nav-group a { color: #374c6d; margin-block: 3px; }
-.p7-platform .ops-shell-nav-group a img { width: 20px; height: 20px; }
-.p7-platform .ops-shell-nav-group a.active { color: #2059d3; background: #eaf1ff; }
 .p7-platform .ops-shell-nav-group a:hover { background: #f1f5ff; color: #2059d3; }
 .p7-platform .ops-shell-app:not(.sidebar-collapsed) .ops-shell-nav-group a { padding-inline: 14px; }
 @media (min-width: 981px) {
@@ -231,7 +212,6 @@
     color: #374c6d;
   }
   .p7-platform .ops-shell-nav-group-toggle { height: 29px; padding-block: 5px 0; }
-  .p7-platform .ops-shell-content { padding-top: 28px; }
 }
 @media (min-width: 1281px) {
   .p7-platform .ops-shell-topbar { padding-inline: 32px; }

@@ -51,8 +51,7 @@ def register_server_management_page_routes(bp) -> None:
     def server_management_global_page():
         ctx = _hub_page_context("")
         content = _render_local_template("server_management_hub.html", **ctx)
-        css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms2">'
+        css = '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms2">'
         js = (
             '<script src="/static/server_management_qualify.js?v=20261229-realms2"></script>'
             '<script src="/static/server_management_hub.js?v=20261229-realms2"></script>'
@@ -76,8 +75,7 @@ def register_server_management_page_routes(bp) -> None:
             abort(403)
         ctx = _hub_page_context(pid)
         content = _render_local_template("server_management_hub.html", **ctx)
-        css = '<link rel="stylesheet" href="/static/project_environment_detail.css?v=20260724-sm2">'
-        css += '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms2">'
+        css = '<link rel="stylesheet" href="/static/server_management_hub.css?v=20261229-realms2">'
         js = (
             '<script src="/static/server_management_qualify.js?v=20261229-realms2"></script>'
             '<script src="/static/server_management_hub.js?v=20261229-realms2"></script>'

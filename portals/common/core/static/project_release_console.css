@@ -3,26 +3,15 @@
   --rc-rail-w: 320px;
   --rc-gap: 12px;
   --rc-border: #e5e7eb;
-  --rc-accent: #2563eb;
+  --rc-accent: var(--color-primary);
   --rc-danger: #dc2626;
   --rc-success: #16a34a;
   --rc-muted: #6b7280;
-  padding: 16px 20px 24px;
+  padding-bottom: 24px;
   min-height: calc(100vh - 56px);
   box-sizing: border-box;
 }
-.rc-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.rc-header h1 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 600;
-}
+.rc-header { margin-bottom: 16px; }
 .rc-subtitle {
   margin: 0;
   color: var(--rc-muted);

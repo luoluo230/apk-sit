@@ -1,8 +1,9 @@
 <link rel="stylesheet" href="/static/ops_platform_agent_console.css?v=20261230-agent-approval-5">
 {% if not agent_id %}
-<section class="agent-empty" role="status">
-  <div><h2>Agent 链接已失效</h2>
-  <a href="/admin/projects/{{ project_id|urlencode }}/agents?env_key={{ env_key|urlencode }}">返回 Agent 管理重新选择</a></div>
+<section class="portal-panel portal-stack" role="status">
+  <h1>Agent 链接已失效</h1>
+  <div>
+  <a class="pm-btn" href="/admin/projects/{{ project_id|urlencode }}/agents?env_key={{ env_key|urlencode }}">返回 Agent 管理重新选择</a></div>
 </section>
 {% else %}
 <div class="agent-screen agent-screen--detail agent-screen--embedded" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-agent-id="{{ agent_id }}">

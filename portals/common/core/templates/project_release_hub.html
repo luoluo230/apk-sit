@@ -1,11 +1,11 @@
 <section class="rh-app" data-release-hub data-project-id="{{ project_id }}" data-env-key="{{ env_key }}">
-  <header class="rh-header">
+  <header class="rh-header pm-page-head">
     <div>
       <p class="rh-eyebrow ui-explain">发版工作台 · 只读快照</p>
       <h1>发版详情</h1>
       <p class="ui-explain">先看本环境线上现状与发布单进度。需要出包或上线时，回到「版本与管线」。</p>
     </div>
-    <div class="rh-header-actions">
+    <div class="rh-header-actions pm-page-head-actions">
       <a class="rh-btn rh-btn--primary" id="rhPrimaryCta" href="/admin/projects/{{ project_id }}/versions?env_key={{ env_key or 'development' }}">去版本与管线</a>
       <button type="button" class="rh-btn rh-btn--ghost" id="rhRefreshBtn">刷新</button>
     </div>

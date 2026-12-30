@@ -12,11 +12,7 @@ from functools import wraps
 from flask import Blueprint, request, jsonify, session, send_file
 from urllib.parse import quote, urlsplit
 
-try:
-    from flask_wtf.csrf import generate_csrf
-except ImportError:
-    generate_csrf = lambda: ''
-
+from services.ops.page_shell import _render_ops_page
 from repositories.admin import personal_workspace as store
 
 bp = Blueprint('workspace', __name__)
@@ -85,92 +81,42 @@ def _storage_failure(_error):
 @login_required
 def workspace_page():
     username = _current_username()
-    csrf = generate_csrf()
-    return _layout(_workspace_content(username), csrf)
-
-
-def _layout(content, csrf_token=''):
-    return '''<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="csrf-token" content="''' + html.escape(csrf_token) + '''">
-    <title>个人工作区 - APK 下载中心</title>
-    <link rel="stylesheet" href="/static/tailwind.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/project_ui/design-tokens.css?v=20261230">
-    <link rel="stylesheet" href="/static/project_ui/platform.css?v=20261230">
-    <script defer src="/static/project_ui/feedback.js?v=20261228-p7.1"></script>
-    <script defer src="/static/personal_workspace.js?v=20261230.2"></script>
-    <style>
-        .ws-card{overflow-x:auto;padding:16px;overflow-wrap:anywhere}
-        .ws-card table{width:100%;min-width:560px}
-        .ws-card td:last-child{white-space:nowrap}
-        .ws-card form{flex-wrap:wrap}
-        .ws-card form div,.ws-card input{min-width:0;max-width:100%}
-        #wsFeedback{margin:0 0 12px;color:#166534;overflow-wrap:anywhere}
-        #wsFeedback[role=alert]{color:#b91c1c}
-        #wsFeedback:empty{display:none}
-        .ws-card button:disabled{opacity:.6;cursor:wait}
-        @media(max-width:600px){
-            .ws-card{padding:12px}.ws-card>.p-6{padding:0}
-            #wsUploadForm input{flex:1;min-width:0}
-            #wsUploadForm + table{min-width:0;display:block}
-            #wsUploadForm + table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-            #wsUploadForm + table tbody{display:block}
-            #wsUploadForm + table tr{display:grid;grid-template-columns:28px 1fr auto;align-items:center;padding:12px 0}
-            #wsUploadForm + table td{padding:3px 0}
-            #wsUploadForm + table td:first-child img{width:24px;height:24px}
-            #wsUploadForm + table td:nth-child(3){text-align:right}
-            #wsUploadForm + table td:nth-child(4){grid-column:2;font-size:12px}
-            #wsUploadForm + table td[colspan]{grid-column:1/-1}
-        }
-
-        .ws-card{ transition: all 0.2s; }
-        .ws-card:hover{ box-shadow: 0 10px 40px -10px rgba(0,0,0,0.12); }
-        .ws-tab-active{ background: linear-gradient(135deg,#4f46e5,#6366f1); color: white; }
-        .ws-tab{ transition: all 0.2s; }
-    </style>
-</head>
-<body class="bg-slate-50 min-h-screen">
-    <div class="max-w-6xl mx-auto px-4 py-6">
-        <div class="flex justify-between items-center mb-6 flex-wrap gap-4">
+    content = f"""
+    <section class="portal-stack personal-workspace">
+        <header class="pm-page-head">
             <div>
-                <h1 class="text-2xl font-bold text-slate-800 tracking-tight">个人工作区</h1>
-                <p class="text-slate-500 text-sm mt-0.5">文件、笔记、书签、凭证 — 仅您可见</p>
+                <h1>个人工作区</h1>
+                <p>文件、笔记、书签、凭证 — 仅您可见</p>
             </div>
-            <a href="/" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-white hover:shadow-sm transition">
-                <i class="fas fa-arrow-left text-sm"></i> 返回首页
-            </a>
-        </div>
+            <a href="/admin" class="pm-btn">返回首页</a>
+        </header>
         <p id="wsFeedback" role="status"></p>
-        ''' + content + '''
-    </div>
-</body>
-</html>'''
+        {_workspace_content(username)}
+    </section>"""
+    return _render_ops_page(
+        content, "个人工作区", active_page="workspace",
+        extra_css='<link rel="stylesheet" href="/static/personal_workspace.css?v=20261230.3">',
+        extra_js='<script src="/static/personal_workspace.js?v=20261230.3"></script>',
+    )
 
 
 def _workspace_content(username):
     tab = request.args.get('tab', 'notes')
     tabs = [
-        ('notes', '工作笔记', 'fa-sticky-note', _notes_section),
-        ('files', '文件与图片', 'fa-folder-open', _files_section),
-        ('bookmarks', '网站书签', 'fa-bookmark', _bookmarks_section),
-        ('credentials', '账号密码', 'fa-key', _credentials_section),
+        ('notes', '工作笔记', _notes_section),
+        ('files', '文件与图片', _files_section),
+        ('bookmarks', '网站书签', _bookmarks_section),
+        ('credentials', '账号密码', _credentials_section),
     ]
     if tab not in {item[0] for item in tabs}:
         tab = "notes"
     nav = ''.join(
-        '<a href="/workspace?tab=%s" class="ws-tab px-4 py-2.5 rounded-xl text-sm font-medium %s">'
-        '<i class="fas %s mr-2"></i>%s</a>' % (
-            k, 'ws-tab-active shadow-md' if tab == k else 'bg-white/80 text-slate-600 hover:bg-white hover:shadow-sm border border-slate-200/80',
-            icon, label
-        )
-        for k, label, icon, _ in tabs
+        f'<a href="/workspace?tab={key}" class="ws-tab"'
+        + (' aria-current="page"' if tab == key else '') + f'>{label}</a>'
+        for key, label, section in tabs
     )
-    body = next(section for tk, _, _, section in tabs if tk == tab)(username)
-    return '<div class="flex gap-2 mb-6 flex-wrap">%s</div><div class="ws-card bg-white rounded-2xl shadow-sm border border-slate-100">%s</div>' % (nav, body)
+    body = next(section for key, _, section in tabs if key == tab)(username)
+    return f'<nav class="portal-toolbar" aria-label="工作区分类">{nav}</nav><div class="ws-card portal-panel">{body}</div>'
 
 
 def _files_section(username):
@@ -190,24 +136,24 @@ def _files_section(username):
     files.sort(key=lambda x: x['mtime'], reverse=True)
 
     rows = ''.join(
-        '<tr class="border-b border-gray-100"><td class="px-4 py-3">'
-        + ('<img src="/workspace/file/%s" class="w-12 h-12 object-cover rounded" alt="">' % quote(f['name']) if f.get('is_image') else '<i class="fas fa-file text-gray-400"></i>')
-        + '</td><td class="px-4 py-3 font-medium">' + html.escape(f['name']) + '</td>'
-        '<td class="px-4 py-3 text-sm text-gray-500">' + _fmt_size(f['size']) + '</td>'
-        '<td class="px-4 py-3 text-sm text-gray-500">' + html.escape(f['mtime']) + '</td>'
-        '<td class="px-4 py-3"><a href="/workspace/file/' + quote(f['name']) + '?download=1" class="text-blue-600 hover:underline mr-2">下载</a>'
-        '<button type="button" class="ws-del-file text-red-600 hover:underline" data-name="' + html.escape(f['name']) + '">删除</button></td></tr>'
+        '<tr><td>'
+        + ('<img src="/workspace/file/%s" alt="">' % quote(f['name']) if f.get('is_image') else '<span aria-label="文件">▤</span>')
+        + '</td><td>' + html.escape(f['name']) + '</td>'
+        '<td>' + _fmt_size(f['size']) + '</td>'
+        '<td>' + html.escape(f['mtime']) + '</td>'
+        '<td><a href="/workspace/file/' + quote(f['name']) + '?download=1">下载</a>'
+        '<button type="button" class="ws-del-file" data-name="' + html.escape(f['name']) + '">删除</button></td></tr>'
         for f in files
-    ) if files else '<tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">暂无文件，可上传</td></tr>'
+    ) if files else '<tr><td colspan="5">暂无文件，可上传</td></tr>'
 
     return '''
-    <h2 class="text-lg font-semibold text-gray-800 mb-4">我的文件</h2>
-    <form id="wsUploadForm" class="mb-4 flex gap-2 items-center">
-        <input type="file" id="wsFileInput" name="file" multiple class="text-sm">
-        <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">上传</button>
+    <h2>我的文件</h2>
+    <form method="post" id="wsUploadForm">
+        <input type="file" id="wsFileInput" name="file" multiple>
+        <button type="submit" disabled class="pm-btn pm-btn--primary">上传</button>
     </form>
-    <table class="min-w-full text-sm">
-        <thead><tr class="border-b border-gray-200 text-left text-gray-600"><th class="px-4 py-2">预览</th><th class="px-4 py-2">文件名</th><th class="px-4 py-2">大小</th><th class="px-4 py-2">修改时间</th><th class="px-4 py-2">操作</th></tr></thead>
+    <table class="pm-table">
+        <thead><tr><th>预览</th><th>文件名</th><th>大小</th><th>修改时间</th><th>操作</th></tr></thead>
         <tbody>%s</tbody>
     </table>
     ''' % rows
@@ -232,42 +178,42 @@ def _notes_section(username):
         preview = html.escape((n.get('content') or '')[:120].replace('\n', ' '))
         updated = (n.get('updated_at') or n.get('created_at') or '')[:16]
         cards.append('''
-        <div class="border border-slate-200 rounded-xl p-4 hover:border-indigo-200 hover:shadow-md transition group">
-            <div class="flex justify-between items-start">
-                <h3 class="font-semibold text-slate-800 truncate flex-1">''' + title + '''</h3>
-                <div class="flex gap-1 shrink-0">
-                    <a href="/workspace?tab=notes&edit=''' + tid + '''" class="px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 rounded">编辑</a>
-                    <button type="button" data-version="''' + html.escape(n.get("updated_at", "")) + '''" class="ws-del-note px-2 py-1 text-xs text-red-600 hover:bg-red-50 rounded" data-id="''' + tid + '''">删除</button>
+        <div class="ws-note">
+            <div class="ws-note-head">
+                <h3>''' + title + '''</h3>
+                <div class="portal-toolbar">
+                    <a href="/workspace?tab=notes&edit=''' + tid + '''">编辑</a>
+                    <button type="button" data-version="''' + html.escape(n.get("updated_at", "")) + '''" class="ws-del-note" data-id="''' + tid + '''">删除</button>
                 </div>
             </div>
-            <p class="text-sm text-slate-500 mt-1 line-clamp-2">''' + preview + '''</p>
-            <span class="text-xs text-slate-400 mt-2 block">''' + html.escape(updated) + '''</span>
+            <p>''' + preview + '''</p>
+            <span>''' + html.escape(updated) + '''</span>
         </div>''')
-    cards_html = '<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">' + ''.join(cards) + '</div>' if cards else '<p class="text-slate-500 py-8 text-center">暂无工作笔记，请在上方创建</p>'
+    cards_html = '<div class="ws-notes">' + ''.join(cards) + '</div>' if cards else '<p>暂无工作笔记，请在上方创建</p>'
     edit_id = request.args.get('edit', '')
     edit_note = next((n for n in items if n.get('id') == edit_id), None) if edit_id else None
     if edit_id and not edit_note:
-        return '<p role="alert" class="text-red-600">笔记已失效，请<a href="/workspace?tab=notes" class="text-blue-600">重新选择</a></p>'
+        return '<p role="alert">笔记已失效，请<a href="/workspace?tab=notes">重新选择</a></p>'
     form_title = html.escape(edit_note.get('title', '') if edit_note else '')
     form_content = html.escape(edit_note.get('content', '') if edit_note else '')
     form_html = '''
-    <div class="mb-6 p-5 bg-slate-50 rounded-xl border border-slate-200">
-        <h3 class="font-medium text-slate-800 mb-3">''' + ('编辑笔记' if edit_note else '新建笔记') + '''</h3>
-        <form data-version="''' + html.escape((edit_note or {}).get("updated_at", "")) + '''" id="wsNoteForm" class="space-y-3">
+    <div class="ws-compose">
+        <h3>''' + ('编辑笔记' if edit_note else '新建笔记') + '''</h3>
+        <form method="post" data-version="''' + html.escape((edit_note or {}).get("updated_at", "")) + '''" id="wsNoteForm">
             <input type="hidden" name="id" value="''' + (html.escape(edit_id) if edit_id else '') + '''">
-            <div><input type="text" name="title" maxlength="200" placeholder="标题" value="''' + form_title + '''" class="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required></div>
-            <div><textarea maxlength="50000" name="content" placeholder="内容（支持多行）" rows="4" class="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">''' + form_content + '''</textarea></div>
-            <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">''' + ('保存' if edit_note else '创建') + '''</button>
+            <div><input type="text" name="title" maxlength="200" placeholder="标题" value="''' + form_title + '''" class="portal-field" required></div>
+            <div><textarea maxlength="50000" name="content" placeholder="内容（支持多行）" rows="4" class="portal-field">''' + form_content + '''</textarea></div>
+            <button type="submit" disabled class="pm-btn pm-btn--primary">''' + ('保存' if edit_note else '创建') + '''</button>
         </form>
     </div>
     '''
     return '''
-    <div class="p-6">
-        <div class="flex justify-between items-center mb-6">
-            <h2 class="text-lg font-semibold text-slate-800">工作笔记</h2>
+    <div>
+        <div>
+            <h2>工作笔记</h2>
         </div>
         ''' + form_html + '''
-        <h3 class="font-medium text-slate-700 mb-3 mt-6">我的笔记</h3>
+        <h3>我的笔记</h3>
         ''' + cards_html + '''
     </div>
     '''
@@ -284,27 +230,27 @@ def _valid_link(url):
 def _bookmarks_section(username):
     items = store.read(username, "bookmarks")
     rows = ''.join(
-        '<tr class="border-b border-gray-100"><td class="px-4 py-3"><a href="%s" target="_blank" class="text-blue-600 hover:underline">%s</a></td>'
-        '<td class="px-4 py-3 text-sm text-gray-500">%s</td>'
-        '<td class="px-4 py-3"><button type="button" class="ws-del-bookmark text-red-600 hover:underline" data-id="%s">删除</button></td></tr>' % (
+        '<tr><td><a href="%s" target="_blank">%s</a></td>'
+        '<td>%s</td>'
+        '<td><button type="button" class="ws-del-bookmark" data-id="%s">删除</button></td></tr>' % (
             html.escape(item["url"]) if _valid_link(item.get("url", "")) else "#",
             html.escape((item.get('title') or item.get('url', ''))[:50]),
             html.escape((item.get('remark') or '')[:30]),
             html.escape(item.get('id', '')),
         )
         for item in items
-    ) if items else '<tr><td colspan="3" class="px-4 py-8 text-center text-gray-500">暂无书签</td></tr>'
+    ) if items else '<tr><td colspan="3">暂无书签</td></tr>'
 
     return '''
-    <h2 class="text-lg font-semibold text-gray-800 mb-4">网站书签</h2>
-    <form id="wsBookmarkForm" class="mb-4 flex flex-wrap gap-2 items-end">
-        <div><label class="block text-xs text-gray-500">标题</label><input type="text" name="title" placeholder="网站名称" class="px-3 py-2 border rounded text-sm w-40"></div>
-        <div><label class="block text-xs text-gray-500">网址</label><input type="url" name="url" placeholder="https://..." class="px-3 py-2 border rounded text-sm w-64" required></div>
-        <div><label class="block text-xs text-gray-500">备注</label><input type="text" name="remark" placeholder="可选" class="px-3 py-2 border rounded text-sm w-32"></div>
-        <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">添加</button>
+    <h2>网站书签</h2>
+    <form method="post" id="wsBookmarkForm">
+        <div><label for="ws-title">标题</label><input id="ws-title" type="text" name="title" placeholder="网站名称" class="portal-field"></div>
+        <div><label for="ws-url">网址</label><input id="ws-url" type="url" name="url" placeholder="https://..." class="portal-field" required></div>
+        <div><label for="ws-remark">备注</label><input id="ws-remark" type="text" name="remark" placeholder="可选" class="portal-field"></div>
+        <button type="submit" disabled class="pm-btn pm-btn--primary">添加</button>
     </form>
-    <table class="min-w-full text-sm">
-        <thead><tr class="border-b border-gray-200 text-left text-gray-600"><th class="px-4 py-2">标题/链接</th><th class="px-4 py-2">备注</th><th class="px-4 py-2">操作</th></tr></thead>
+    <table class="pm-table">
+        <thead><tr><th>标题/链接</th><th>备注</th><th>操作</th></tr></thead>
         <tbody>%s</tbody>
     </table>
     ''' % rows
@@ -313,10 +259,10 @@ def _bookmarks_section(username):
 def _credentials_section(username):
     items = store.read(username, "credentials")
     rows = ''.join(
-        '<tr class="border-b border-gray-100"><td class="px-4 py-3 font-medium">%s</td><td class="px-4 py-3 text-sm">%s</td>'
-        '<td class="px-4 py-3"><span class="text-gray-400">••••••••</span> <button type="button" class="ws-show-pwd text-blue-600 text-xs ml-1" data-id="%s">显示</button></td>'
-        '<td class="px-4 py-3 text-sm text-gray-500">%s</td>'
-        '<td class="px-4 py-3"><button type="button" class="ws-del-cred text-red-600 hover:underline text-xs" data-id="%s">删除</button></td></tr>' % (
+        '<tr><td>%s</td><td>%s</td>'
+        '<td><span>••••••••</span> <button type="button" class="ws-show-pwd" data-id="%s">显示</button></td>'
+        '<td>%s</td>'
+        '<td><button type="button" class="ws-del-cred" data-id="%s">删除</button></td></tr>' % (
             html.escape(item.get('title', '')[:30]),
             html.escape(item.get('username', '')[:20]),
             html.escape(item.get('id', '')),
@@ -324,21 +270,21 @@ def _credentials_section(username):
             html.escape(item.get('id', '')),
         )
         for item in items
-    ) if items else '<tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">暂无记录</td></tr>'
+    ) if items else '<tr><td colspan="5">暂无记录</td></tr>'
 
     return '''
-    <h2 class="text-lg font-semibold text-gray-800 mb-4">账号密码</h2>
-    <p class="text-sm text-gray-500 mb-4">密码加密存储，仅您本人可查看。</p>
-    <form id="wsCredForm" class="mb-4 flex flex-wrap gap-2 items-end">
-        <div><label class="block text-xs text-gray-500">名称</label><input type="text" name="title" placeholder="如：公司邮箱" class="px-3 py-2 border rounded text-sm w-36" required></div>
-        <div><label class="block text-xs text-gray-500">网址</label><input type="url" name="url" placeholder="可选" class="px-3 py-2 border rounded text-sm w-48"></div>
-        <div><label class="block text-xs text-gray-500">账号</label><input type="text" name="username" placeholder="用户名" class="px-3 py-2 border rounded text-sm w-32"></div>
-        <div><label class="block text-xs text-gray-500">密码</label><input type="password" name="password" placeholder="密码" class="px-3 py-2 border rounded text-sm w-32"></div>
-        <div><label class="block text-xs text-gray-500">备注</label><input type="text" name="remark" placeholder="可选" class="px-3 py-2 border rounded text-sm w-24"></div>
-        <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">添加</button>
+    <h2>账号密码</h2>
+    <p>密码加密存储，仅您本人可查看。</p>
+    <form method="post" id="wsCredForm">
+        <div><label for="ws-title">名称</label><input id="ws-title" type="text" name="title" placeholder="如：公司邮箱" class="portal-field" required></div>
+        <div><label for="ws-url">网址</label><input id="ws-url" type="url" name="url" placeholder="可选" class="portal-field"></div>
+        <div><label for="ws-username">账号</label><input id="ws-username" type="text" name="username" placeholder="用户名" class="portal-field"></div>
+        <div><label for="ws-password">密码</label><input id="ws-password" type="password" name="password" placeholder="密码" class="portal-field"></div>
+        <div><label for="ws-remark">备注</label><input id="ws-remark" type="text" name="remark" placeholder="可选" class="portal-field"></div>
+        <button type="submit" disabled class="pm-btn pm-btn--primary">添加</button>
     </form>
-    <table class="min-w-full text-sm">
-        <thead><tr class="border-b border-gray-200 text-left text-gray-600"><th class="px-4 py-2">名称</th><th class="px-4 py-2">账号</th><th class="px-4 py-2">密码</th><th class="px-4 py-2">备注</th><th class="px-4 py-2">操作</th></tr></thead>
+    <table class="pm-table">
+        <thead><tr><th>名称</th><th>账号</th><th>密码</th><th>备注</th><th>操作</th></tr></thead>
         <tbody>%s</tbody>
     </table>
     ''' % rows

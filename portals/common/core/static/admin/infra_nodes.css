@@ -1,8 +1,5 @@
 /* Infra nodes page — replaces Tailwind utilities (P3-01 / OPEN-11 slice) */
-.bn-page{max-width:72rem;margin:0 auto;padding:1.25rem;display:flex;flex-direction:column;gap:1.25rem}
-.bn-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-.bn-head h1{margin:0;font-size:1.5rem;font-weight:700;color:var(--color-text,#0f172a)}
-.bn-head p{margin:.35rem 0 0;font-size:.875rem;color:var(--color-text-secondary,#64748b)}
+.bn-page{display:flex;flex-direction:column;gap:1.25rem}
 .bn-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .bn-tabs{display:inline-flex;border:1px solid var(--color-border,#e2e8f0);border-radius:.5rem;background:#fff;padding:.2rem;font-size:.875rem}
 .bn-tabs button{border:0;background:transparent;padding:.35rem .75rem;border-radius:.375rem;color:#475569;cursor:pointer}
@@ -16,9 +13,6 @@
 .bn-table-wrap{overflow-x:auto}
 .bn-table th,.bn-table td:not(.bn-empty){white-space:nowrap}
 .bn-btn:disabled,.bn-del:disabled{cursor:wait;opacity:.6}
-.bn-table{width:100%;border-collapse:collapse;font-size:.875rem}
-.bn-table th,.bn-table td{padding:.5rem 1rem;text-align:left;border-bottom:1px solid #f1f5f9}
-.bn-table thead{background:#f8fafc;color:#475569}
 .bn-help{background:#f8fafc;border:1px solid var(--color-border,#e2e8f0);border-radius:.75rem;padding:1rem;font-size:.875rem;color:#475569}
 .bn-help strong{display:block;color:#1e293b;margin-bottom:.5rem}
 .bn-help pre{margin:0;white-space:pre-wrap;font-size:.75rem;background:#fff;border:1px solid #e2e8f0;border-radius:.5rem;padding:.75rem}

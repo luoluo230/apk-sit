@@ -17,6 +17,13 @@
   --color-warning-weak: #fff5e4;
   --color-danger-weak: #ffedef;
   --control-height: 40px;
+  --control-compact: 32px;
+  --control-border: #c7d3e6;
+  --overlay-mask: rgba(15, 23, 42, .42);
+  --type-page: 700 24px/32px var(--font-family);
+  --type-section: 600 18px/26px var(--font-family);
+  --type-control: 600 14px/22px var(--font-family);
+  --type-data: 400 14px/22px var(--font-family);
   --shell-top: 64px;
   --page-gap: 24px;
   --page-inset: 32px;

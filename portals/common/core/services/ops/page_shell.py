@@ -12,7 +12,7 @@ from services.authz import can_access_module, has_scope, is_admin
 from services.ops.shared_bootstrap import ACCOUNT_UI_CSS, OPS_COMPACT_CSS, OPS_SHELL_ASSET_VER, PM_UI_CSS
 from services.ops.topology_registry import _resolve_ops_env_key, _resolve_ops_project_id
 from services.ops.topology_service import _env_label
-from services.ops.platform_nav import GLOBAL_PAGES
+from services.ops.platform_nav import STUDIO_PAGES
 from services.ui_assets import platform_icon_src
 from services.ops.workstation_nav import workstation_context
 
@@ -75,7 +75,7 @@ def _render_ops_page(
     extra_js: str = "",
 ):
     """Unified page wrapper — all ops pages use the shared sidebar shell."""
-    if active_page in {"home", "projects"} or active_page in GLOBAL_PAGES:
+    if active_page in STUDIO_PAGES:
         project_id = ""
     elif not project_id:
         project_id = _resolve_ops_project_id(request.args.get("project_id") or "")

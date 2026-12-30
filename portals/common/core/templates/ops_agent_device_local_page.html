@@ -1,18 +1,18 @@
 <link rel="stylesheet" href="/static/ops_platform.css?v=20260609-unified-v1">
 <section class="ops-page" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-modify="{{ 1 if can_modify else 0 }}">
-  <div class="top">
+  <div class="pm-page-head">
     <div>
-      <div class="title title-row"><span class="ops-ico ico-title ico-agent">D</span>设备 Agent 组</div>
-      <div class="sub">{% if can_modify %}编辑设备内的 Agent 名称、端口和描述{% else %}当前项目仅可查看{% endif %}</div>
+      <h1>设备 Agent 组</h1>
+      <p>{% if can_modify %}编辑设备内的 Agent 名称、端口和描述{% else %}当前项目仅可查看{% endif %}</p>
     </div>
     <div class="top-right" style="min-width:0;width:min(580px,100%)">
-      <div class="top-nav-row">
-        <a class="btn" href="/admin/projects/{{ project_id }}/agents?env_key={{ env_key }}">返回 Agent 控制面</a>
-        <a class="btn" href="/admin/projects/{{ project_id }}/topologies?env_key={{ env_key }}">返回拓扑管理</a>
+      <div class="portal-toolbar">
+        <a class="pm-btn" href="/admin/projects/{{ project_id }}/agents?env_key={{ env_key }}">返回 Agent 控制面</a>
+        <a class="pm-btn" href="/admin/projects/{{ project_id }}/topologies?env_key={{ env_key }}">返回拓扑管理</a>
       </div>
-      <div class="top-tool-row">
-        <input id="deviceIdInput" class="inp top-project" value="{{ device_id }}" aria-label="设备编号" placeholder="设备编号">
-        <button id="btnRefreshDevice" class="btn primary">刷新设备组</button>
+      <div class="portal-toolbar">
+        <input id="deviceIdInput" class="portal-field" value="{{ device_id }}" aria-label="设备编号" placeholder="设备编号">
+        <button id="btnRefreshDevice" class="pm-btn pm-btn--primary">刷新设备组</button>
       </div>
     </div>
   </div>

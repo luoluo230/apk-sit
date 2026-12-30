@@ -78,3 +78,33 @@ def focus_task(page, name):
     assert focus(), "No visible reverse keyboard focus"
     assert urlsplit(page.url).hostname == "127.0.0.1"
     return [first, second]
+
+
+def check_portal_components(page):
+    """Exercise the CSS actually served, including page-specific styles loaded after the shell."""
+    return page.evaluate("""() => {
+        const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length);
+        const width = document.querySelector('.ops-shell-nav')?.offsetWidth;
+        const height = document.querySelector('.ops-shell-topbar')?.offsetHeight;
+        const current = visible('.ops-shell-nav-tree a[aria-current=page]').length;
+        const styles = [...document.styleSheets].filter(s => s.href).map(s => new URL(s.href).pathname);
+        const violations = [];
+        if (width !== 232 || height !== 64) violations.push('shell');
+        if (current !== 1) violations.push('current page');
+        if (!styles.includes('/static/project_ui/components.css')) violations.push('components.css');
+        if (new Set(styles).size !== styles.length) violations.push('duplicate CSS');
+        if (visible('.ops-shell-nav img, .ops-shell-topbar img').some(img => img.complete && !img.naturalWidth))
+            violations.push('missing navigation icon');
+        const headings = visible('.ops-shell-content h1');
+        if (headings.length !== 1) violations.push('heading count');
+        for (const heading of headings) {
+            const s = getComputedStyle(heading);
+            if (s.fontSize !== '24px' || s.lineHeight !== '32px' || s.fontWeight !== '700'
+                || s.color !== 'rgb(23, 36, 61)') violations.push('heading typography');
+        }
+        for (const button of visible(':is(.pm-page-head, .ops-page-head, .portal-toolbar) .pm-btn')) {
+            if (button.offsetHeight < 40 || getComputedStyle(button).borderRadius !== '8px')
+                violations.push('toolbar button');
+        }
+        return {width, height, current, violations};
+    }""")

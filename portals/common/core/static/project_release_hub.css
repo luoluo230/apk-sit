@@ -8,14 +8,12 @@
   --rh-success:var(--color-success,#027a48);
   --rh-success-bg:var(--color-success-weak,#ecfdf3);
   --rh-surface:var(--color-surface,#fff);
-  padding:20px 24px 32px;max-width:1280px;margin:0 auto
+  padding-bottom:32px
 }
 .rh-app [hidden]{display:none !important}
-.rh-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px}
+.rh-header{margin-bottom:16px}
 .rh-eyebrow{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;color:#6941c6;text-transform:none}
-.rh-header h1{margin:0 0 6px;font-size:22px;font-weight:600;color:var(--rh-text)}
 .rh-header p{margin:0;font-size:14px;line-height:1.5;color:var(--rh-muted);max-width:52ch}
-.rh-header-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
 .rh-env-select{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#667085}
 .rh-env-select select{min-width:140px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff}
 .rh-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.9fr);gap:16px;align-items:start}

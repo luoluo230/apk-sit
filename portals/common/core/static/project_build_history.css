@@ -1,7 +1,7 @@
 /* Build center — 构建与产物（对齐 P18 交付线紧凑卡片语义色） */
 
 .build-center {
-  --build-blue: #1677ff;
+  --build-blue: var(--color-primary);
   --build-line: var(--color-line, #e5eaf3);
   --build-text: var(--color-text, #1d2939);
   --build-muted: var(--color-muted, #667085);
@@ -24,23 +24,6 @@
   flex-direction: column;
   gap: 12px;
   color: var(--build-text);
-}
-
-/* Page header (extends pm-page-head) */
-.build-page-head {
-  gap: 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--build-line);
-  border-left: 3px solid var(--build-blue);
-  border-radius: 8px;
-  background: linear-gradient(180deg, #fff 0%, #fafcff 100%);
-}
-
-.build-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 /* Scoped range banner */
@@ -212,18 +195,6 @@
   min-width: 0;
 }
 
-.build-panel {
-  border: 1px solid var(--build-line);
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: none;
-  overflow: hidden;
-}
-
-.build-table-panel {
-  border-left: 3px solid var(--build-blue);
-}
-
 .build-filter-panel {
   padding: 14px 16px;
 }
@@ -273,8 +244,9 @@
 .build-filters select,
 .build-filters input[type="date"],
 .build-search {
-  height: 36px;
-  border: 1px solid #dce4f2;
+  height: var(--control-height);
+  font: var(--type-data);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm, 8px);
   background: #fff;
 }
@@ -411,30 +383,7 @@
   overflow: hidden;
 }
 
-.build-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.build-table th {
-  height: 40px;
-  padding: 0 12px;
-  background: #fafbfc;
-  color: #667085;
-  text-align: left;
-  font-weight: 600;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--build-line);
-}
-
-.build-table td {
-  height: 54px;
-  padding: 8px 12px;
-  border-top: 1px solid #eef1f6;
-  color: #475467;
-  vertical-align: middle;
-}
+.build-table td { height: 54px; }
 
 .build-table tbody tr {
   cursor: pointer;
@@ -1150,11 +1099,6 @@
 }
 
 @media (max-width: 760px) {
-  .build-page-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
   .build-page-actions {
     width: 100%;
     flex-wrap: wrap;

@@ -9,28 +9,28 @@
   {% include '_platform_assets.html' %}
   <link rel="stylesheet" href="/static/artifact_download.css?v={{ ops_shell_asset_ver }}">
   {% if extra_css %}{{ extra_css|safe }}{% endif %}
+  {% include '_portal_components.html' %}
 </head>
-<body{% if workstation %} class="p7-shell{% if platform_nav %} p7-platform{% endif %}"{% endif %}>
-{% set nav_project = project_id if platform_nav else (request.view_args.get('project_id') if request.view_args else '') or request.args.get('project_id') or '' %}
+<body class="p7-shell p7-platform">
 <div class="ops-shell-app" data-page="{{ active_page }}" data-project-id="{{ project_id }}" data-env-key="{{ env_key or 'development' }}" {% if topology_id %}data-topology-id="{{ topology_id }}"{% endif %}>
   {% include '_ops_sidebar.html' %}
   <main class="ops-shell-main">
     <header class="ops-shell-topbar">
       {% macro header_src(icon, tone='text') -%}
-        {{ (nav_icon_src(icon, tone) if platform_nav else '') or '/static/project_ui/svg/' ~ icon ~ '.svg' }}
+        {{ nav_icon_src(icon, tone) or '/static/project_ui/svg/' ~ icon ~ '.svg' }}
       {%- endmacro %}
       <nav class="ops-shell-breadcrumb" aria-label="当前位置">
         <button class="ops-shell-menu-button" type="button" aria-label="收起或展开导航"><img src="{{ header_src('global_menu') }}" alt=""></button>
         {% set wizard = request.path == '/admin/projects/new/wizard' %}
-        {% for crumb in platform_crumbs or shell_breadcrumb(project_id if workstation else nav_project, project_name, active_page, env_key) %}
-        {% if not loop.first %}<b aria-hidden="true">{{ '/' if platform_nav and not loop.last else '›' }}</b>{% endif %}
-        {% set label = {'发版工作台': '项目交付', 'GM': 'GM 管理', '功能配置': '休闲服务'}.get(crumb.label, crumb.label) if workstation else crumb.label %}
+        {% for crumb in platform_crumbs or shell_breadcrumb(project_id, project_name, active_page, env_key) %}
+        {% if not loop.first %}<b aria-hidden="true">{{ '/' if not loop.last else '›' }}</b>{% endif %}
+        {% set label = {'发版工作台': '项目交付', 'GM': 'GM 管理', '功能配置': '休闲服务'}.get(crumb.label, crumb.label) %}
         {% if crumb.href and not loop.last %}<a href="{{ crumb.href }}">{{ label }}</a>{% elif loop.last and wizard %}<a href="/admin/projects">{{ label }}</a><b>›</b><strong>新建项目</strong>{% elif loop.last %}<strong>{{ label }}</strong>{% else %}<span>{{ label }}</span>{% endif %}
         {% endfor %}
         {% if active_page == "baas-gm" %}<b aria-hidden="true">›</b><strong data-gm-breadcrumb>服务维护 · 所有玩家</strong>{% endif %}
       </nav>
       <div class="ops-shell-top-actions">
-        {% if nav_project and show_projects and active_page not in ('versions', 'baas-gm') %}
+        {% if project_id and show_projects and active_page not in ('versions', 'baas-gm') %}
         <div class="ops-context-picker" data-shell-picker>
           <button class="ops-context-trigger" type="button" title="{{ project_name or project_id or '选择项目' }}" data-context-trigger aria-expanded="false">
             <img src="/static/project_ui/svg/nav_project_overview.svg" alt="">
@@ -43,10 +43,10 @@
           </div>
         </div>
         {% endif %}
-        {% if nav_project and show_projects and (platform_nav or not workstation) %}
+        {% if project_id and show_projects and show_environment %}
         <label class="ops-env-switch">
           <span>环境</span>
-          <select data-env-switch data-env-project="{{ nav_project }}" aria-label="环境">
+          <select data-env-switch data-env-project="{{ project_id }}" aria-label="环境">
             <option value="{{ env_key or 'development' }}">{{ env_key or 'development' }}</option>
           </select>
         </label>

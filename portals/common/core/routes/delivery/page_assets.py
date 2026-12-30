@@ -17,14 +17,11 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
     js = delivery_js_bundle("project_overview.js")
     if template_name == "project_overview.html":
         css = (
-            f'<link rel="stylesheet" href="/static/project_ui/pm-filter-bar.css?v={DELIVERY_ASSET_VER}">'
-            f'<link rel="stylesheet" href="/static/project_ui/pm-kpi.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_ui/pm-right-rail.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_overview.css?v={DELIVERY_ASSET_VER}">'
         )
     elif template_name == "project_activities.html":
         css = (
-            f'<link rel="stylesheet" href="/static/project_ui/pm-filter-bar.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_overview.css?v={DELIVERY_ASSET_VER}">'
         )
         js = (
@@ -33,10 +30,6 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
         )
     elif template_name == "project_environment_runtime.html":
         css = (
-            f'<link rel="stylesheet" href="/static/project_ui/pm-shell.css?v={DELIVERY_ASSET_VER}">'
-            f'<link rel="stylesheet" href="/static/project_ui/pm-filter-bar.css?v={DELIVERY_ASSET_VER}">'
-            f'<link rel="stylesheet" href="/static/project_ui/pm-kpi.css?v={DELIVERY_ASSET_VER}">'
-            f'<link rel="stylesheet" href="/static/project_ui/pm-table.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_ui/pm-right-rail.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_environment_runtime.css?v={DELIVERY_ASSET_VER}-wrap1">'
         )
@@ -58,14 +51,12 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
         js = delivery_js_bundle()
     elif template_name == "release_order_form.html":
         css = (
-            f'<link rel="stylesheet" href="/static/project_ui/pm-stepper.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/release_order_form.css?v={DELIVERY_ASSET_VER}">'
         )
         js = delivery_js_bundle("delivery_order_form.js")
     elif template_name == "project_channel_build_journey.html":
         css = (
-            f'<link rel="stylesheet" href="/static/project_ui/pm-stepper.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_channel_journey.css?v={DELIVERY_ASSET_VER}">'
         )
@@ -75,7 +66,6 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
         )
     elif template_name == "project_release_console.html":
         css = (
-            f'<link rel="stylesheet" href="/static/project_ui/pm-shell.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_release_hub.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_release_console.css?v={DELIVERY_ASSET_VER}">'
@@ -88,7 +78,6 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
         )
     elif template_name == "project_release_hub.html":
         css = (
-            f'<link rel="stylesheet" href="/static/project_ui/pm-shell.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/project_release_hub.css?v={DELIVERY_ASSET_VER}">'
         )
@@ -105,7 +94,6 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
     elif template_name == "project_environment_detail.html":
         css = (
             f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
-            f'<link rel="stylesheet" href="/static/project_environment_detail.css?v={DELIVERY_ASSET_VER}">'
             f'<link rel="stylesheet" href="/static/release_focus.css?v={DELIVERY_ASSET_VER}">'
         )
         js = delivery_js_bundle("topology_binding_drawer.js")

@@ -8,7 +8,17 @@ GLOBAL_PAGES = {
     "my-tasks", "docs", "dashboard", "reports",
 }
 PROJECT_PAGES = {"project-settings", "project-tasks", "topology", "overview", "actions", "diagnostics", "change-governance"}
+STUDIO_TOOLS = {
+    "rbac": ("权限配置", "/admin/rbac", "nav_roles_member"),
+    "api-docs": ("API 文档", "/admin/api-docs", "nav_doc"),
+    "search": ("全局搜索", "/admin/search", "global_search"),
+    "workspace": ("个人工作区", "/workspace", "nav_doc"),
+    "products": ("产品管理", "/admin/products", "nav_project_overview"),
+    "infra-nodes": ("基础设施节点", "/admin/infra-nodes", "nav_agent_server"),
+}
+STUDIO_PAGES = {"home", "projects", "jenkins", "site-config", *STUDIO_TOOLS} | GLOBAL_PAGES
 STUDIO_ROUTES = {
+    "/admin/api-docs": "api-docs", "/admin/search": "search",
     "/admin/approval": "approval-center", "/admin/audit-log": "audit-log",
     "/admin/settings": "system-settings", "/admin/reports": "reports", "/admin/my-tasks": "my-tasks",
 }

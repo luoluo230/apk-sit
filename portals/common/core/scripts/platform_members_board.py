@@ -33,7 +33,7 @@ def check_members_board(page, base, out):
     assert page.evaluate("""performance.getEntriesByType('resource').some(
         r=>r.name.includes('project_settings.css?v=20261230-members'))""")
     assert page.evaluate("""performance.getEntriesByType('resource').some(
-        r=>r.name.includes('project_ui/platform.css?v=20261230-p7.22'))""")
+        r=>r.name.includes('project_ui/platform.css?v=20261230-p7.23'))""")
     boxes = page.evaluate("""() => {
         const search = document.querySelector(".ops-shell-search input");
         const canvas = document.createElement("canvas").getContext("2d");

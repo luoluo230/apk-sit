@@ -8,7 +8,7 @@ from flask import render_template
 from services.authz import admin_required
 from services.ops.helpers import _render_ops_page
 
-_NODES_CSS = '<link rel="stylesheet" href="/static/admin/infra_nodes.css?v=20261230-1">'
+_NODES_CSS = '<link rel="stylesheet" href="/static/admin/infra_nodes.css?v=20261230-2">'
 
 
 def _nodes_page(title: str):

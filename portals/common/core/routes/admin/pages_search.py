@@ -56,13 +56,14 @@ def register_routes(bp, *, admin_layout, current_username):
         escaped_q = html.escape(q)
         content = (
             f"""
-    <div class="admin-search bg-white rounded-xl shadow-sm border border-gray-100">
-        <form method="get" action="/admin/search" class="p-4 border-b flex gap-2">
-            <input type="search" aria-label="搜索内容" maxlength="80" name="q" value="{escaped_q}" placeholder="搜索项目、文档、任务、版本、发布单、用户…" class="flex-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm">
-            <button type="submit" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-sm font-medium">搜索</button>
+    <header class="pm-page-head"><h1>全局搜索</h1></header>
+    <div class="admin-search portal-panel">
+        <form method="get" action="/admin/search" class="portal-toolbar">
+            <input type="search" aria-label="搜索内容" maxlength="80" name="q" value="{escaped_q}" placeholder="搜索项目、文档、任务、版本、发布单、用户…" class="portal-field">
+            <button type="submit" class="pm-btn pm-btn--primary">搜索</button>
         </form>"""
         )
-        css = '<link rel="stylesheet" href="/static/admin/global_search.css?v=20261230-1">'
+        css = '<link rel="stylesheet" href="/static/admin/global_search.css?v=20261230-2">'
         if results is None:
             content += '<p role="alert">搜索失败，请重新搜索。</p></div>'
             return admin_layout(content, "全局搜索", extra_css=css), 503

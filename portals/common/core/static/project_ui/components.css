@@ -1,0 +1,96 @@
+/* Portal content. Canvas nodes, code editors and inline matrix actions keep their own scale. */
+.p7-shell .portal-stack { display: grid; gap: var(--page-gap); grid-template-columns: minmax(0, 1fr); }
+.p7-shell :is(.pm-page-head, .ops-page-head) {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; min-width: 0;
+}
+.p7-shell :is(.portal-toolbar, .pm-page-head-actions, .ops-page-head-actions) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%;
+}
+.p7-shell .ops-shell-content h1 {
+  margin: 0; font: var(--type-page); letter-spacing: normal; color: var(--color-text); overflow-wrap: anywhere;
+}
+.p7-shell :is(.ops-page-head, .pm-page-head) p {
+  margin: 4px 0 0; color: var(--color-muted); font: var(--type-data);
+}
+.p7-shell :is(.pm-page-head-copy, .ops-page-head-main, .p16-head-main, .p02-head-main) { align-items: center; }
+.p7-shell :is(.pm-page-head-icon, .ops-page-head-icon) {
+  display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--color-primary-weak);
+}
+.p7-shell :is(.pm-page-head-icon, .ops-page-head-icon) img { width: 22px; height: 22px; }
+.p7-shell :is(.portal-panel, .pm-table-panel, .studio-config-panel, .ops-panel.env-panel, .ops-agent-panel.env-panel, .bn-panel, .build-panel, .rh-panel) {
+  min-width: 0; background: var(--color-surface); border: 1px solid var(--color-line);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-sm);
+}
+.p7-shell :is(.ops-panel.env-panel, .ops-agent-panel.env-panel, .build-panel) { overflow: hidden; }
+.p7-shell .portal-error { margin: 0; color: var(--color-danger); }
+.p7-shell :is(.pm-btn, .p7-button)[hidden] { display: none; }
+.portal-panel { padding: var(--page-gap); font: var(--type-data); }
+.studio-page > .pm-page-head + .portal-panel { margin-top: var(--page-gap); }
+.p7-shell :is(.pm-panel-head, .bn-panel-head, .record-header, .portal-panel, .p02-panel-head, .p16-panel-head, .build-panel-title, .rh-panel, .rc-panel-head, .cj-panel-head) h2,
+.p7-shell .env-panel .env-panel-head h2 {
+  font: var(--type-section); color: var(--color-text);
+}
+
+/* Toolbars have a single action size even when the same button is compact in a row. */
+.p7-shell :is(.pm-page-head, .ops-page-head, .pm-filter-bar, .ops-filter-bar, .pm-modal-foot, .agent-modal-actions, .ops-dialog-actions) .pm-btn,
+.p7-shell :is(.rc-btn, .build-btn, .rh-btn, .cj-btn, .ui-primary, .ui-secondary, .bn-btn, .record-btn):not(.rh-btn--sm):not(td *) {
+  min-height: var(--control-height); height: auto; padding: 8px 14px; border-radius: var(--radius-sm);
+  font: var(--type-control); box-sizing: border-box;
+}
+.p7-shell :is(.rc-btn--primary, .rh-btn--primary, .ui-primary, .record-btn.primary):not(:disabled) {
+  background: var(--color-primary); color: white; border-color: transparent;
+}
+.p7-shell :is(.rc-btn--primary, .rh-btn--primary, .ui-primary, .record-btn.primary):enabled:hover { background: var(--color-primary-hover); }
+.p7-shell :is(.pm-btn, .p7-button):not(:disabled):active { box-shadow: inset 0 2px 4px rgba(15, 23, 42, .16); }
+.p7-shell :is(.portal-field, .pm-filter-search, .pm-filter-bar select, .ops-filter-bar select, .agent-field, .rc-field select, .rh-env-select select),
+.p7-shell :is(.agent-form-grid, .ops-dialog-field, .pm-modal-body) :is(input:not([type=checkbox], [type=radio], [type=file], [type=color], [type=range]), select, textarea) {
+  min-width: 0; max-width: 100%; min-height: var(--control-height); box-sizing: border-box;
+  padding: 8px 12px; color: var(--color-text); background-color: var(--color-surface);
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm); font: var(--type-data);
+}
+.p7-shell :is(.portal-field, .agent-field, .pm-filter-search, .pm-filter-bar select):focus-within {
+  border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-weak);
+}
+.p7-shell :is(.pm-table-pagination, .agent-pagination) :is(button, select) {
+  min-height: var(--control-compact); border-radius: var(--radius-sm); font: var(--type-data);
+}
+
+/* Agent and topology forms use the same overlay, header, fields and action area as PM forms. */
+.p7-shell :is(.ops-dialog, .agent-modal) {
+  position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center;
+  padding: 16px; background: var(--overlay-mask); backdrop-filter: blur(2px);
+}
+.p7-shell :is(.ops-dialog[hidden], .agent-modal.is-hidden) { display: none; }
+.p7-shell :is(.ops-dialog-card, .agent-modal-card) {
+  width: min(560px, 100%); max-height: calc(100dvh - 32px); min-width: 0; overflow: auto;
+  border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-lg);
+}
+.p7-shell :is(.ops-dialog-head, .agent-modal-head, .pm-modal-head) {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 20px; border-bottom: 1px solid var(--color-line);
+}
+.p7-shell :is(.ops-dialog-head, .agent-modal-head, .pm-modal-head, .pm-drawer-head) :is(h2,h3) {
+  margin: 0; color: var(--color-text); font: var(--type-section);
+}
+.p7-shell :is(.ops-dialog-body, .agent-form-grid) {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 20px; gap: 12px;
+}
+.p7-shell :is(.ops-dialog-field, .agent-form-grid label) {
+  display: flex; flex-direction: column; min-width: 0; gap: 4px; color: var(--color-muted); font: var(--type-data);
+}
+.ops-dialog-field.wide, .agent-form-grid-wide { grid-column: 1 / -1; }
+.agent-modal-card .agent-modal-sub { padding-inline: 20px; }
+.p7-shell :is(.ops-dialog-actions, .agent-modal-actions, .pm-modal-foot) {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end;
+  gap: 8px; border-top: 1px solid var(--color-line); padding: 12px 20px;
+}
+.rbac-page .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; margin: 24px 0; }
+.rbac-page .module-opt { accent-color: var(--color-primary); }
+.rbac-page #output { margin: 0; overflow-wrap: anywhere; padding: 12px; background: var(--color-bg); border-radius: var(--radius-sm); }
+.rbac-page #output[data-state=error] { color: var(--color-danger); background: var(--color-danger-weak); }
+.rbac-page #output[data-state=success] { color: var(--color-success); background: var(--color-success-weak); }
+@media (max-width: 767px) {
+  .p7-shell { --page-gap: 16px; }
+  .p7-shell :is(.agent-form-grid, .ops-dialog-body) { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+}

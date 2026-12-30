@@ -56,7 +56,7 @@ def _page(view, title, args, doc=None, **values):
         **values)
     return _render_ops_page(
         html, title, active_page="docs", breadcrumb_module="文档",
-        extra_css='<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261029-w3">'
+        extra_css='<link rel="stylesheet" href="/static/project_ui/studio-pages.css?v=20261230-p7">'
                   '<link rel="stylesheet" href="/static/admin/knowledge.css?v=20261229-1">',
         extra_js='<script src="/static/admin/knowledge.js?v=20261230-2"></script>')
 
