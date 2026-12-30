@@ -5,6 +5,7 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 from typing import Any, Dict, Iterable, Tuple
 
+from config import Config
 from repositories.admin import settings_repo
 from services.admin.envelope import ok
 
@@ -12,6 +13,8 @@ from services.admin.envelope import ok
 def save_settings(data: Dict[str, Any], setting_keys: Iterable[tuple], username: str) -> Tuple[Dict[str, Any], int]:
     if not isinstance(data, dict):
         return {"error": "配置格式不正确"}, 400
+    if "USE_SQLITE" in data and Config.USE_SQLITE:
+        return {"error": "部署环境已固定启用审计双写，未保存本次修改。请刷新后重试。"}, 409
     changes = {}
     for key, label, vtype, _, description in setting_keys:
         if key not in data:

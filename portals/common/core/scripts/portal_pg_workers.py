@@ -160,7 +160,15 @@ def check_settings(sessions):
     for client, url in sites:
         result = client.get(url + "/admin/settings", timeout=15)
         assert result.ok and all(f'name="{key}" required value="{value}"' in result.text for key, value in changes)
-    print("Two workers saved separate settings, both see both values PASS")
+        backend = "SQLite" if "--sqlite" in sys.argv else "PostgreSQL"
+        assert f"主库　{backend}（部署时指定）" in result.text
+        if backend == "SQLite":
+            rejected = client.post(url + "/admin/settings/save", timeout=15,
+                                   json={"USE_SQLITE": False, "LOGIN_ATTEMPTS_LIMIT": 99})
+            assert rejected.status_code == 409
+            after = client.get(url + "/admin/settings", timeout=15)
+            assert 'name="LOGIN_ATTEMPTS_LIMIT" required value="7"' in after.text
+    print("Two workers saved separate settings, both see both values PASS", backend)
 
 
 def check(workers, project, password, order):

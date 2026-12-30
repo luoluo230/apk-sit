@@ -32,6 +32,14 @@
     for (const input of [...fields, clear]) input.disabled = true;
     sync();
     try {
+      if ("USE_SQLITE" in data) {
+        const confirmed = await PortalUI.confirmAction({
+          title:"确认更改存储设置", action:"确认保存", danger:true,
+          message:"此设置影响审计双写。未指定运维专用配置时，Agent、任务和运行记录也会切换存储位置。历史记录不会自动迁移，请先核对备份和迁移情况。",
+          details:{"审计双写": data.USE_SQLITE === "true" ? "启用" : "停用", "主库":"沿用部署配置"}
+        });
+        if (!confirmed) return;
+      }
       const response = await PortalUI.request("/admin/settings/save", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
       });
@@ -44,7 +52,7 @@
       }
       for (const input of fields) original.set(input, value(input));
       PortalUI.notify("已保存");
-      if ("AUDIT_LOG_RETENTION_DAYS" in data) location.reload();
+      if ("AUDIT_LOG_RETENTION_DAYS" in data || "USE_SQLITE" in data) location.reload();
     } catch (exception) {
       error.textContent = exception.message;
     } finally {

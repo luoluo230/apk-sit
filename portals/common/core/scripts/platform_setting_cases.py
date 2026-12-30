@@ -5,6 +5,52 @@ import secrets
 from platform_admin_cases import post
 
 
+def check_storage_choice(page, form, submit, storage, endpoint, out):
+    from unittest.mock import patch
+    from config import Config
+    from services.ops.storage import _use_sqlite
+
+    for width in (1920, 1280, 1024, 961, 960, 768, 390, 375, 1440):
+        page.set_viewport_size(dict(width=width, height=900))
+        summary = form.locator("summary")
+        summary.press("Enter")
+        assert "主库　SQLite" in form.locator("details").inner_text()
+        assert "部署环境已固定启用数据库存储" in form.locator("details").inner_text()
+        size = form.locator(".record-scroll").evaluate("el=>[el.scrollWidth,el.clientWidth]")
+        assert size[0] <= size[1], (width, size)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        if width in (375, 1440):
+            form.locator("details").screenshot(path=out / f"environment-{width}.png")
+        summary.press("Enter")
+    writes = []
+    page.on("request", lambda req: writes.append(req.url) if req.url.endswith("/admin/settings/save") else None)
+    with patch.object(Config, "USE_SQLITE", False):
+        page.reload()
+        assert storage.is_enabled() and not storage.is_checked() and not _use_sqlite()
+        storage.check()
+        submit.click()
+        page.locator("dialog[open]").screenshot(path=out / "storage-change.png")
+        page.get_by_role("button", name="取消", exact=True).click()
+        page.wait_for_function("!document.querySelector('[name=USE_SQLITE]').disabled")
+        result = (storage.is_checked(), submit.is_enabled(), len(writes), _use_sqlite())
+        assert result == (True, True, 0, False), result
+        for state in (True, False):
+            storage.set_checked(state)
+            submit.click()
+            with page.expect_navigation(wait_until="domcontentloaded"), page.expect_response(endpoint) as res:
+                page.get_by_role("button", name="确认保存", exact=True).click()
+            assert res.value.ok and res.value.request.post_data_json == {"USE_SQLITE": str(state).lower()}
+            assert storage.is_checked() == state and _use_sqlite() == state
+            page.locator("summary").filter(has_text="环境信息").click()
+            assert "此开关不迁移历史记录" in form.locator("details").inner_text()
+            expected = "SQLite" if state else "配置文档"
+            assert "运维记录　" + expected in form.locator("details").inner_text()
+        assert len(writes) == 2
+    page.reload()
+    assert storage.is_disabled() and storage.is_checked()
+    print("Storage scope, confirmation, cancel, two effective readbacks, deployment override PASS", flush=True)
+
+
 def check_settings(page, base, out):
     from repositories.admin import settings_repo
     from data.notifications import get_notifications_for_user
@@ -18,19 +64,26 @@ def check_settings(page, base, out):
     limit = form.locator("[name=LOGIN_ATTEMPTS_LIMIT]")
     hook = form.locator("[name=webhook_url]")
     assert enabled.is_checked() and submit.is_disabled()
+    storage = form.locator("[name=USE_SQLITE]")
+    assert storage.is_checked() and storage.is_disabled()
+    before = [settings_repo.get(k) for k in ("USE_SQLITE", "LOGIN_ATTEMPTS_LIMIT")]
+    post(page, "/admin/settings/save", {"USE_SQLITE": False, "LOGIN_ATTEMPTS_LIMIT": 17}, 409)
+    assert before == [settings_repo.get(k) for k in ("USE_SQLITE", "LOGIN_ATTEMPTS_LIMIT")]
+    print("Deployment-locked switch rejected with no sibling writes PASS", flush=True)
     page.locator(".system-config details summary").click()
     assert page.locator(".system-config details p").first.is_visible()
     page.locator(".system-config details summary").click()
     assert not page.locator(".system-config details p").first.is_visible()
+    page.evaluate("window.scrollTo(0, 0)")
     page.mouse.move(1, 1)
     assert page.evaluate("""performance.getEntriesByType("resource").some(r =>
-        r.name.includes("settings.css?v=20261230-2"))""")
-    for width in (1920, 1440, 1280, 1024, 768, 390, 375):
+        r.name.includes("settings.css?v=20261230-4"))""")
+    for width in (1920, 1440, 1280, 1024, 961, 960, 768, 390, 375):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
-        if width <= 960:
-            assert form.locator(".record-scroll").evaluate("el => el.scrollWidth <= el.clientWidth"), width
-        if width in (1440, 375):
+        size = form.locator(".record-scroll").evaluate("el=>[el.scrollWidth,el.clientWidth]")
+        assert size[0] <= size[1], (width, size)
+        if width in (1440, 1024, 961, 375):
             capture = page.screenshot(path=out / f"settings-{width}.png", full_page=width == 375, timeout=15000)
             if width == 1440:
                 (out / "surface-16-1440.png").write_bytes(capture)
@@ -38,6 +91,7 @@ def check_settings(page, base, out):
                   '.system-config h1,#settingsForm,.system-config h2,#settingsForm th,#settingsForm tbody tr:first-child,#cfg-LOGIN_ATTEMPTS_LIMIT,#cfg-NOTIFICATION_SITE_ENABLED,.settings-footer'
                 )).map(e=>{const r=e.getBoundingClientRect();return [e.tagName,r.x,r.y,r.width,r.height]})"""), flush=True)
     page.set_viewport_size({"width": 1440, "height": 900})
+    check_storage_choice(page, form, submit, storage, endpoint, out)
     initial = settings_repo.get("LOGIN_ATTEMPTS_LIMIT")
     for invalid in ({"PASSWORD_MIN_LENGTH": 3}, {"NOTIFICATION_SITE_ENABLED": "other"},
                     {"webhook_url": "invalid"}, {"unknown": True}):
@@ -74,7 +128,7 @@ def check_settings(page, base, out):
     assert settings_repo.get("webhook_url") == secret and not hook.input_value()
     assert secret not in page.reload().text()
     assert secret.encode() not in page.request.get(base + "/admin/audit-log/export").body()
-    for width in (1440, 1024, 768, 375):
+    for width in (1440, 1024, 961, 960, 768, 375):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.locator(".clear-hook").is_visible()
         assert hook.bounding_box()["y"] + hook.bounding_box()["height"] <= page.locator(".clear-hook").bounding_box()["y"]

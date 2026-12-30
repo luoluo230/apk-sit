@@ -29,6 +29,11 @@ def password_min_length():
 
 
 def render_settings_page():
+    from models import db
+    from services.ops.storage import _use_sqlite
+
+    backend = "PostgreSQL" if db.__name__.endswith("db_postgres") else "SQLite"
+    ops_storage = backend if _use_sqlite() else "配置文档"
     rows = []
     for key, label, kind, default, description in DEFAULT_SYSTEM_KEYS:
         value = get_system_config(key, getattr(Config, key, default))
@@ -43,8 +48,19 @@ def render_settings_page():
         elif kind == "boolean":
             forced = key == "USE_SQLITE" and getattr(Config, "USE_SQLITE", False)
             checked = forced or str(value).lower() in ("true", "1", "yes")
-            if forced:
-                hint = "部署环境已启用审计双写，主库由环境指定"
+            if key == "USE_SQLITE":
+                caption = "部署环境已启用审计双写" if forced else "审计双写与运维存储"
+                policy = "部署环境已固定启用数据库存储。" if forced else "运维专用配置优先。此开关不迁移历史记录。"
+                hint = f"""
+                  <details>
+                    <summary>{caption} · 环境信息</summary>
+                    <p>主库　{backend}（部署时指定）</p>
+                    <p>运维记录　{ops_storage}</p>
+                    <p>{policy}</p>
+                    <p>Python {sys.version.split()[0]}</p>
+                    <p>数据目录　{html.escape(str(DATA_DIR))}</p>
+                    <p>APK 目录　{html.escape(str(Config.APK_DIR))}</p>
+                  </details>"""
             control = (
                 f'<input id="cfg-{key}" type="checkbox" role="switch" name="{key}"'
                 f'{" checked" if checked else ""}{" disabled" if forced else ""}>'
@@ -65,7 +81,7 @@ def render_settings_page():
                     f'<td>{hint}</td></tr>')
     return f"""
     <link rel="stylesheet" href="/static/admin/records.css?v=20261230-2">
-    <link rel="stylesheet" href="/static/admin/settings.css?v=20261230-2">
+    <link rel="stylesheet" href="/static/admin/settings.css?v=20261230-4">
     <section class="record-page system-config">
       <div class="record-heading"><h1>系统设置</h1></div>
       <form id="settingsForm" class="record-card">
@@ -81,12 +97,6 @@ def render_settings_page():
           <button type="submit" class="record-btn primary" disabled>保存设置</button>
         </div>
       </form>
-      <details class="record-card">
-        <summary>环境信息</summary>
-        <p>Python {sys.version.split()[0]}</p>
-        <p>数据目录　{html.escape(str(DATA_DIR))}</p>
-        <p>APK 目录　{html.escape(str(Config.APK_DIR))}</p>
-      </details>
     </section>
-    <script src="/static/admin/settings.js?v=20261230-1"></script>
+    <script src="/static/admin/settings.js?v=20261230-3"></script>
     """
