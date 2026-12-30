@@ -264,6 +264,14 @@ def api_retention():
     )
 
 
+def _inventory_size(size):
+    for exponent, unit in ((3, "GB"), (2, "MB"), (1, "KB")):
+        factor = 1024 ** exponent
+        if size >= factor:
+            return f"{size / factor:.1f} {unit}"
+    return f"{size} B"
+
+
 @bp.route("/dashboard")
 @bp.route("/admin/dashboard")
 @admin_required("dashboard")
@@ -346,7 +354,7 @@ def dashboard_page():
         total_downloads=total_downloads,
         total_packages=total_packages,
         total_builds=total_builds,
-        total_size_mb=total_size / 1024 / 1024,
+        total_size=_inventory_size(total_size),
     )
     return _render_ops_page(content, "数据分析", active_page="dashboard", breadcrumb_module="工作室")
 

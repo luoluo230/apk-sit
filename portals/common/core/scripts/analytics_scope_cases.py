@@ -103,5 +103,53 @@ def check_analytics_board(page, base, out):
       return loaded.length === 4 && loaded.every(Boolean);
     }""")
     page.screenshot(path=out / "analytics-populated.png")
+    ranking = page.get_by_role("region", name="滚动查看累计排行")
+    ranking.press("End")
+    page.wait_for_function("""() => {
+        const list = document.querySelector(".ranking .record-scroll");
+        return list.scrollTop > 0 && list.scrollHeight - list.clientHeight - list.scrollTop < 1;
+    }""")
+    assert ranking.locator("thead th").first.bounding_box()["y"] >= ranking.bounding_box()["y"] - 1
+    expect(ranking.locator("tbody tr").last).to_be_in_viewport()
+    page.screenshot(path=out / "analytics-ranking.png")
     check_widths(page)
+    page.set_viewport_size(dict(width=375, height=900))
+    for selector in (".ranking .record-scroll", "#trendsChart"):
+        dimensions = page.locator(selector).evaluate("el => [el.scrollWidth, el.clientWidth]")
+        assert dimensions[0] == dimensions[1], (selector, dimensions)
+    expect(page.locator("#trendsChart b")).to_have_count(8)
+    ranking.evaluate("el => {el.blur(); el.scrollTop = 0}")
+    page.screenshot(path=out / "analytics-375.png", full_page=True)
+    check_chart_targets(page, base, out, start, yesterday)
     print("Three real project scopes, 1248 interval downloads and eight cumulative file totals PASS", flush=True)
+
+
+def check_chart_targets(page, base, out, start, end):
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    from urllib.parse import parse_qs, urlsplit
+    from config import Config
+
+    overview = f"{base}/dashboard?from={start}&to={end}"
+    original = page.locator(".distribution-legend a").evaluate_all("links => links.map(a => a.href)")
+    page.set_viewport_size(dict(width=1440, height=900))
+    with TemporaryDirectory() as folder, patch.object(Config, "APK_DIR", folder):
+        for key, size in zip("abc", (21, 2048, 1048576)):
+            (Path(folder) / f"report{key}_android_1.0.apk").write_bytes(b"x" * size)
+        for n, (x, y, count, size) in enumerate(((202, 107, 649, "21 B"), (30, 162, 374, "2.0 KB"),
+                                                 (45, 36, 225, "1.0 MB"))):
+            assert page.goto(overview).ok
+            expect(page.locator(".insight-metrics strong").nth(2)).to_have_text("1.0 MB")
+            with page.expect_navigation():
+                page.locator("#projectChart").click(position=dict(x=x, y=y))
+            assert page.url == original[n], (page.url, original[n])
+            assert page.input_value(".analytics-filter select") == "report" + "abc"[n]
+            expect(page.locator(".distribution-ring strong")).to_have_text(str(count))
+            export = page.locator(".record-heading .export").get_attribute("href")
+            assert parse_qs(urlsplit(export).query) == dict(project=["report" + "abc"[n]],
+                                                          **{"from": [str(start)], "to": [str(end)]})
+            print("Segment", n, count, page.locator(".insight-metrics strong").nth(2).inner_text(), flush=True)
+            assert page.locator(".insight-metrics strong").nth(2).inner_text() == size
+        page.screenshot(path=out / "analytics-filtered.png")
+    print("All three ring segments preserve filters, counts, inventory sizes and export targets PASS", flush=True)

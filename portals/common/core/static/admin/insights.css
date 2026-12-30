@@ -77,13 +77,26 @@
 .analytics-page #dashboardTip {color:#b72837}
 .analytics-page .analytics-history-note {color:#915300;background:#fff4dc;padding:10px 14px;border-radius:8px}
 .analytics-filter label {display:flex;align-items:center;gap:12px}
-.analytics-filter input[type=date] {width:145px}
+.analytics-page .analytics-filter input[type=date] {width:132px;padding-inline:9px}
+@media (forced-colors:none) and (min-width:761px) {
+  .analytics-page .analytics-filter select {
+    appearance:none;padding-right:35px;
+    background:#fff url(../project_ui/svg/global_chevron_down.svg) right 14px center/17px no-repeat;
+  }
+}
 .analytics-filter select {flex:1 1 120px}
 .analytics-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 .analytics-page .ranking {min-height:414px}
-.analytics-page .ranking table {min-width:380px}
+.analytics-page .ranking table {min-width:0}
+.analytics-page .ranking {container-type:inline-size}
+@container (max-width:420px) {
+  .analytics-page .ranking :is(td,th) {padding-inline:6px;font-size:13px}
+  .analytics-page .ranking :is(td,th):first-child {padding-left:12px;width:50px}
+  .analytics-page .ranking :is(td,th):last-child {padding-right:12px;width:78px;max-width:96px;white-space:normal;overflow-wrap:anywhere}
+}
 .analytics-page .ranking td:nth-child(2) {white-space:normal;overflow-wrap:anywhere;color:#2059d3;font-weight:bold}
-.analytics-page .ranking .record-scroll {max-height:348px}
+.analytics-page .ranking .record-scroll {max-height:346px}
+.analytics-page .ranking .record-scroll:focus-visible {outline:2px solid #2059d3;outline-offset:-2px}
 .analytics-page .ranking th {position:sticky;top:0}
 .analytics-page .distribution {padding:24px;container-type:inline-size}
 .analytics-page .distribution h2 {padding:0}
@@ -96,14 +109,24 @@
 .distribution-legend {max-height:230px;max-width:100%;overflow-y:auto;margin-inline:auto;min-width:0}
 .distribution-legend>* {display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;padding:9px 2px}
 .distribution-legend>a:hover,.distribution-legend>a:focus-visible {background:#f5f7fb}
-.distribution-legend i {background:color-mix(in srgb,currentColor 10%,white);font:12px/30px sans-serif;text-align:center;width:30px;flex:none;border-radius:50%}
+.distribution-legend i {color:var(--segment);background:color-mix(in srgb,currentColor 10%,white);font:bold 13px/30px "Microsoft YaHei",sans-serif;text-align:center;width:30px;flex:none;border-radius:50%}
+.distribution-legend :nth-child(1) i {background:#eaf1ff}
+.distribution-legend :nth-child(2) i {color:#087157;background:#e3f6ef}
+.distribution-legend :nth-child(3) i {color:#915300;background:#fff4dc}
 .distribution-legend span {overflow-wrap:anywhere}
 .distribution-legend span:last-child {margin-left:auto}
-.analytics-block,.analytics-more .record-card {padding:0 24px 16px;overflow-wrap:anywhere}
+.analytics-page .analytics-block {margin-bottom:22px;overflow-wrap:anywhere;container-type:inline-size}
+.analytics-page .analytics-block h2 {margin:0;padding:20px 0;font:bold 18px/26px "Microsoft YaHei",sans-serif}
+.analytics-page .analytics-block p {margin:12px 0;color:#526481}
+.analytics-more .record-card {padding:0 24px 16px;overflow-wrap:anywhere}
 .analytics-page :is(.analytics-block,.analytics-more) h2 {padding-inline:0}
 .analytics-page #trendsChart:not([hidden]) {display:flex;align-items:flex-end;overflow:auto}
 .analytics-page #trendsChart div {flex:1 0 66px;text-align:center;display:grid;gap:8px;justify-items:center}
 .analytics-page #trendsChart b {width:50%;background:#2059d3;border-radius:5px 5px 0 0}
+@container (max-width:540px) {
+  .analytics-page #trendsChart:not([hidden]) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:20px}
+  .analytics-page #trendsChart div {min-width:0}
+}
 .analytics-more summary {cursor:pointer;font-weight:bold;margin-bottom:16px}
 @container (max-width:400px) {
   .distribution-body {margin-top:20px;flex-direction:column}
@@ -114,7 +137,7 @@
 }
 @media(max-width:620px) {
   .analytics-filter label {width:100%}
-  .analytics-filter input[type=date] {flex:1}
+  .analytics-page .analytics-filter input[type=date] {flex:1}
   .analytics-page h1 {width:100%}
   .analytics-page .distribution {padding:16px}
 }

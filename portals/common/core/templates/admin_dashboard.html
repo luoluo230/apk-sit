@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-analytics5">
+<link rel="stylesheet" href="/static/admin/insights.css?v=20261230-analytics6">
 <section class="record-page analytics-page" data-server-today="{{ server_today }}">
   <div class="record-heading">
     <h1>数据分析</h1>
@@ -21,7 +21,6 @@
   {% if from_date < oldest_event_date %}
   <p class="analytics-history-note" role="status">仅保留 {{ oldest_event_date }} 起的下载明细。区间统计和导出仅包含保留的记录。</p>
   {% endif %}
-  {% set total_size = ("%.1f GB"|format(total_size_mb/1024)) if total_size_mb >= 1024 else ("%.1f MB"|format(total_size_mb)) %}
   <div class="insight-metrics">
     {% for label, value in [('历史构建数', '{:,}'.format(total_builds)), ('区间下载量','{:,}'.format(total_downloads)), ('总大小',total_size), ('项目数',project_count)] %}
     <div class="record-card"{% if loop.first %} title="按当前项目范围内保留的构建记录去重，包含停止和失败的构建"{% endif %}><i aria-hidden="true"></i><div>{{ label }}<strong>{{ value }}</strong></div></div>
@@ -52,7 +51,7 @@
         <div class="distribution-legend">
           {% for pid, item in project_data.items() %}
           {% if pid %}<a href="{{ target(pid) }}">{% else %}<div>{% endif %}
-            <i style="color:{{ colors[loop.index0 % colors|length] }}" aria-hidden="true">●</i>
+            <i style="--segment:{{ colors[loop.index0 % colors|length] }}" aria-hidden="true">●</i>
             <span>{{ item.name }}</span><span>{{ '{:,}'.format(item.count) }}</span>
           {% if pid %}</a>{% else %}</div>{% endif %}
           {% endfor %}
@@ -62,7 +61,7 @@
     </section>
     <section class="record-card ranking">
       <h2>累计下载排行</h2>
-      <div class="record-scroll">
+      <div class="record-scroll" tabindex="0" role="region" aria-label="滚动查看累计排行">
         <table aria-label="累计下载排行前十名">
           <thead><tr><th>排名</th><th>文件名</th><th>下载次数</th></tr></thead>
           <tbody>
@@ -76,7 +75,7 @@
       </div>
     </section>
   </div>
-  <section class="record-card analytics-block">
+  <section class="analytics-block">
     <h2>趋势（近 8 周下载量）</h2>
     <div id="trendsChart" hidden></div>
     <p id="trendsSummary" role="status">加载中…</p>
@@ -93,4 +92,4 @@
   </details>
 </section>
 
-<script src="/static/admin/analytics.js?v=20261230-analytics5"></script>
+<script src="/static/admin/analytics.js?v=20261230-analytics6"></script>
