@@ -8,6 +8,17 @@
   const comment = byId("approveComment");
   let trigger;
   let committed = false;
+  // Retain the same key when the server accepted a POST but its reply was lost.
+  const submissions = new Map();
+
+  function submissionId(payload) {
+    const key = JSON.stringify(payload);
+    if (!submissions.has(key)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      submissions.set(key, Array.from(bytes, value => value.toString(16).padStart(2, "0")).join(""));
+    }
+    return submissions.get(key);
+  }
 
   function feedback(message, ok = false) {
     const box = byId("approvalFeedback");
@@ -65,11 +76,12 @@
       byId("approvalTargetId").focus();
       return;
     }
-    const reason = byId("approvalReason").value;
+    const reason = byId("approvalReason").value.trim();
+    const payload = { type, target_type: type, target_id: target, reason, project_id: project };
     lockApplication(true);
     try {
       const result = await post("/admin/approval/create", {
-        type, target_type: type, target_id: target, reason, project_id: project
+        ...payload, submission_id: submissionId(payload)
       });
       committed = true;
       const url = new URL(location.href);

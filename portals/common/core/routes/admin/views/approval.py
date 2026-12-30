@@ -208,5 +208,5 @@ def render_approval_page(username, selected_project_id, get_csrf_token, detail=N
       </div>
     </div>
     <meta name="csrf-token" content="{html.escape(get_csrf_token())}">
-    <script src="/static/admin/approval.js?v=20261230-3"></script>
+    <script src="/static/admin/approval.js?v=20261230-4"></script>
     '''

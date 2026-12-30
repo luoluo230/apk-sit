@@ -26,6 +26,11 @@ def create(atype: str, username: str, target_type: str, target_id: str, reason: 
     return create_approval(atype, username, target_type, target_id, reason, project_id=project_id)
 
 
+def create_once(atype, username, target_id, reason, project_id, submission_id):
+    from data.approvals import submit_once
+    return submit_once(atype, username, target_id, reason, project_id, submission_id)
+
+
 def decide(aid: str, username: str, action: str, comment: str) -> Tuple[bool, str | None]:
     return approve_or_reject(aid, username, action, comment)
 

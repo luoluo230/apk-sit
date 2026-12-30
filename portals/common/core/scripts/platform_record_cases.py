@@ -80,10 +80,36 @@ def check_records(page, base, out):
     page.click("#approvalCreate button")
     page.locator("#approvalFeedback.is-error").wait_for()
     assert page.input_value("#approvalReason") == "保留说明"
+
+    def lose_receipt(route):
+        saved = route.fetch()
+        assert saved.ok and saved.json().get("id")
+        route.abort()
+
+    page.route("**/admin/approval/create", lose_receipt, times=1)
+    page.locator("#approvalCreate button").click()
+    page.locator("#approvalCreate button:enabled").wait_for()
+    created = [r["id"] for r in list_approvals() if r["target_id"] == "重复操作检查"]
+    assert len(created) == 1
     with page.expect_navigation():
         page.locator("#approvalCreate button").evaluate("el => {el.click();el.click()}")
     assert "重复操作检查" in detail.inner_text()
-    assert sum(r["target_id"] == "重复操作检查" for r in list_approvals()) == 1
+    found = [r["id"] for r in list_approvals() if r["target_id"] == "重复操作检查"]
+    print("After lost HTTP receipt, approval count", len(found), flush=True)
+    assert found == created and "approval_id=" + created[0] in page.url
+    from data.notifications import get_notifications_for_user
+    from data._store import AUDIT_LOG_FILE
+    from repositories.admin.shared_documents import read
+    notices = get_notifications_for_user("林遥", type_filter="approval_result")
+    assert sum(n["related_id"] == created[0] for n in notices) == 1
+    logs = [r for r in read(AUDIT_LOG_FILE) if r["action"] == "approval_create"]
+    assert sum("重复操作检查" in r["details"] for r in logs) == 1
+    request_key = next(r["submission_id"] for r in list_approvals() if r["id"] == created[0])
+    conflict = dict(type="version_publish", target_id="不同申请", submission_id=request_key)
+    post(page, "/admin/approval/create", conflict, 409)
+    post(page, "/admin/approval/create", dict(conflict, submission_id="bad"), 400)
+    assert not any(r["target_id"] == "不同申请" for r in list_approvals())
+    print("One notification and audit after lost receipt, key collision and invalid key rejected PASS", flush=True)
     print("Independent page 2/7, filtered return, urgency, expired, reject, failed create and one retry PASS", flush=True)
 
     for url in ("/admin/audit-log?keyword=发起审批&page=bad&page_size=0", "/admin/approval"):

@@ -96,6 +96,23 @@ def create_approval(atype, applicant, target_type, target_id, reason='', project
     return row["id"]
 
 
+def submit_once(atype, applicant, target_id, reason, project_id, submission_id):
+    """Return (id, inserted). A conflicting reuse has no matching approval ID."""
+    row = build_approval(atype, applicant, atype, target_id, reason, project_id)
+    row["submission_id"] = submission_id
+    with shared_documents.edit((APPROVALS_FILE, list)) as (rows,):
+        for existing in rows:
+            if existing.get("applicant") != applicant or existing.get("submission_id") != submission_id:
+                continue
+            fields = ("type", "target_id", "project_id", "reason")
+            if any(existing.get(field) != row[field] for field in fields):
+                return None, False
+            return existing["id"], False
+        rows.append(row)
+    notify_submitted(row, rows)
+    return row["id"], True
+
+
 def _own_rollback(row, username):
     return row.get("type") == "version_rollback" and row.get("applicant") == username
 
