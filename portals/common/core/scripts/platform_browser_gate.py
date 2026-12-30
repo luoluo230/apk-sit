@@ -416,6 +416,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--workspace" in sys.argv:
+                from personal_workspace_cases import check_workspace
+                check_workspace(browser, page, base, password, out)
+                return
             if "--infra" in sys.argv:
                 from infra_browser_cases import check_infra
                 check_infra(page, base, out)
