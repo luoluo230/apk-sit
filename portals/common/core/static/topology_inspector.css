@@ -361,16 +361,46 @@
   .ops-topology-app ~ #topologyManagerModal .topology-manager-table th { height: 45px; }
   .ops-topology-app ~ #topologyManagerModal .topology-manager-table td { height: 49px; }
   .ops-topology-app ~ #topologyManagerModal .topology-form-grid {
-    padding: 10px 18px;
-    gap: 7px 60px;
+    padding: 15px 18px 0;
+    gap: 9px 60px;
+    border: 0;
+    background-size: 1px calc(100% - 16px);
+    background-position-y: 16px;
     grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
     background-position-x: 48%;
   }
-  .ops-topology-app ~ #topologyManagerModal .topology-field > span:first-child { line-height: 18px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-field > span:first-child {
+    line-height: 18px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .ops-topology-app ~ #topologyManagerModal .topology-field small {
+    font-size: 11px;
+    color: #697586;
+  }
+  #topologyManagerCreatePane .topology-create-details {
+    border: 1px solid #edf0f5;
+    border-radius: 6px;
+    padding-bottom: 15px;
+  }
+  .ops-topology-app ~ #topologyManagerModal #topologyCopySource { width: calc(100% - 80px); }
+  .ops-topology-app ~ #topologyManagerModal #btnManageBlueprints { width: 72px; padding-inline: 0; font-size: 12px; }
+  #btnManageBlueprints::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-right: 1px solid;
+    border-bottom: 1px solid;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  #btnManageBlueprints[aria-expanded="true"]::after { transform: translateY(1px) rotate(225deg); }
+  .ops-topology-app ~ #topologyManagerModal #topologyManagerPageSize { font-size: 12px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-field :is(.inp,.sel,.txt) { font-size: 12px; }
   .ops-topology-app ~ #topologyManagerModal .topology-modal-header { padding-bottom: 6px; }
   .ops-topology-app ~ #topologyManagerModal #topologyCreateDesc { flex: none; height: 72px; min-height: 72px; }
-  .ops-topology-app ~ #topologyManagerModal .topology-modal-card { padding: 16px 20px 36px; }
-  .ops-topology-app ~ #topologyManagerModal .topology-modal-footer { padding-right: 18px; margin-top: 8px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-modal-card { padding: 16px 20px 19px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-modal-footer { padding-right: 18px; margin-top: 12px; }
   .ops-topology-app ~ #topologyManagerModal .btn.primary { background: #075dec; border-color: #075dec; }
   .ops-topology-app ~ #topologyManagerModal .btn.primary:hover:not(:disabled) {
     background: #084bc4;

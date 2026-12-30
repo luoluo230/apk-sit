@@ -214,11 +214,25 @@ def check_node_toolbar(page):
           return [(canvas.clientWidth/2-m.e)/m.a, (canvas.clientHeight/2-m.f)/m.a, m.a];
         }""")
 
+    def check_dots():
+        result = page.locator(".ops-grid-bg").evaluate("""layer => {
+          const style = getComputedStyle(layer);
+          const m = new DOMMatrix(document.getElementById('scene').style.transform);
+          const step = parseFloat(style.getPropertyValue('--step'));
+          const dx = (m.e - parseFloat(style.backgroundPositionX)) / step;
+          const dy = (m.f - parseFloat(style.maskPositionY)) / step;
+          return [style.maskImage.startsWith("repeating-linear-gradient"), step - m.a * 20,
+                  dx - Math.round(dx), dy - Math.round(dy)];
+        }""")
+        assert result[0] and max(abs(n) for n in result[1:]) < .001, result
+
     assert picker.is_visible() and align.is_enabled()
+    check_dots()
     original = positions()
     x, y, _ = camera()
     picker.select_option("75")
     a, b, zoom = camera()
+    check_dots()
     assert abs(a-x) < .01 and abs(b-y) < .01 and zoom == .75, (x, y, a, b, zoom)
     page.locator("#zoomLockBtn").click()
     assert picker.is_disabled()
@@ -249,6 +263,7 @@ def check_node_toolbar(page):
     assert positions() == original
     align.click()
     aligned = positions()
+    check_dots()
     assert original != aligned and all(x % 20 == y % 20 == 0 for x, y in aligned), aligned
     align.click()
     page.locator("#opsToast").filter(has_text="节点已在网格上").wait_for()
@@ -293,11 +308,11 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-probe-v31")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-grid-v33")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-probe-v31'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-grid-v33'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeLabelSvg .edge-remove").count() == 0

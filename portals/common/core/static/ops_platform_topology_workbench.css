@@ -1704,12 +1704,16 @@
 
 .ops-topology-app .grid-hidden .ops-grid-bg { display: none; }
 .ops-topology-app[data-left-tab="nodes"] .ops-grid-bg {
-  --grid-line: rgba(70,104,152,.048);
-  background-image:
-    repeating-linear-gradient(to right, var(--grid-line) 0 1px, transparent 1px var(--step, 20px)),
-    repeating-linear-gradient(to bottom, var(--grid-line) 0 1px, transparent 1px var(--step, 20px)) !important;
-  background-position: var(--grid-x, 0) 0, 0 var(--grid-y, 0);
-  background-size: calc(100% + var(--step, 20px)) calc(100% + var(--step, 20px)) !important;
+  /* A full-width gradient keeps fractional zoom steps from rounding on every tile. */
+  --grid-period: var(--step, 20px);
+  background-image: repeating-linear-gradient(to right,
+    rgba(70,104,152,.17) 0 1.5px, transparent 1.5px var(--grid-period)) !important;
+  background-position: var(--grid-x, 0) 0;
+  background-size: calc(100% + var(--grid-period)) 100% !important;
+  mask-image: repeating-linear-gradient(to bottom,
+    black 0 1.5px, transparent 1.5px var(--grid-period));
+  mask-position: 0 var(--grid-y, 0);
+  mask-size: 100% calc(100% + var(--grid-period));
 }
 
 .ops-topology-app:not([data-left-tab="nodes"]) :is(.topology-zoom-select,.canvas-grid-controls) { display: none; }
@@ -2026,6 +2030,15 @@
   color: #65738b;
   font-size: 14px;
   line-height: 20px;
+}
+
+.ops-topology-app[data-left-tab="nodes"] .tw-node .node-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ops-topology-app[data-left-tab="nodes"] .tw-node :is(.node-desc,.node-id-line,.node-status-line) {
+  font-size: 15px;
 }
 
 .ops-topology-app .tw-node .node-id-line {

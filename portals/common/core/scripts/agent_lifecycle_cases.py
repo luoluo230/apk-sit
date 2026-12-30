@@ -1,21 +1,31 @@
 """Exercise detail reads and lifecycle transitions against the scoped HTTP site."""
 
 
+from pathlib import Path
 from time import monotonic
+from urllib.parse import urljoin
 
 
-def check_lifecycle(tab, out):
+def check_lifecycle(tab, out, assets):
     tab.bring_to_front()
     calls = []
     tab.on("request", lambda req: calls.append(req.url) if "/services/logs?" in req.url or
            "/agent/detail?" in req.url else None)
-    for resource in ("api", "agent_tables", "agent_panels", "agent_actions", "agent_detail", "agent_boot", "agent_logs"):
-        url = tab.locator(f'script[src*="ops_platform_{resource}.js"]').get_attribute("src")
-        expected = "20261230-agent-bind-3" if resource in ("agent_detail", "agent_actions") else "20261230-agent-create-2"
-        assert expected in url, url
-    for resource in ("services", "metrics", "charts"):
-        url = tab.locator(f'script[src*="ops_platform_agent_{resource}.js"]').get_attribute("src")
-        assert "20261230-agent-create-2" in url, url
+    for resource in ("api", "agent_tables", "agent_panels", "agent_actions", "agent_detail",
+                     "agent_boot", "agent_logs", "agent_services", "agent_metrics", "agent_charts"):
+        name = f"ops_platform_{resource}.js"
+        version = ("20261230-agent-approval-5" if resource in ("agent_detail", "agent_actions", "agent_services")
+                   else "20261230-agent-create-2")
+        src = tab.locator(f'script[src*="{name}"]').get_attribute("src")
+        assert src == f"/static/{name}?v={version}", src
+        url = urljoin(tab.url, src)
+        # A cached resource may have zero Resource Timing bytes. Inspect the browser response itself.
+        assert url in assets, src
+        response = assets[url]
+        actual = response.body()
+        expected = (Path(__file__).resolve().parents[1] / "static" / name).read_bytes()
+        assert response.ok and actual == expected, (src, response.status, len(actual), len(expected))
+    print("Agent detail loaded 10 matching scripts", flush=True)
     tab.locator("#detailMetaLine").get_by_text("开发环境", exact=False).wait_for(timeout=5500)
     assert "初始化失败" not in tab.inner_text("#detailFlash")
     assert tab.locator("#detailEditBtn").is_enabled()

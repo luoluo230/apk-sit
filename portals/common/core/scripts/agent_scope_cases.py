@@ -99,13 +99,26 @@ def check_agent_scope(admin, tabs, base, out):
             tab.on("console", lambda msg: errors.append(msg.text)
                    if msg.type == "error" and "[agent-detail]" in msg.text else None)
             tab.on("pageerror", lambda exc: errors.append(exc.stack))
+            assets = {}
+
+            def capture_scripts(response):
+                if response.request.resource_type == "script":
+                    assets[response.url] = response
+
+            # Fetch this one document cold so validators cannot replace script bodies with 304s.
+            dev = tab.context.new_cdp_session(tab)
+            dev.send("Network.enable")
+            dev.send("Network.setCacheDisabled", {"cacheDisabled": True})
+            tab.on("response", capture_scripts)
             with tab.expect_response(lambda r: "/agent/detail?" in r.url) as result:
                 tab.goto(base + "/admin/projects/canvasqa/agent-detail?agent_id=scope-0&env_key=development", wait_until="domcontentloaded", timeout=20000)
             assert "env_key=development" in result.value.url and result.value.ok
             from agent_lifecycle_cases import check_lifecycle
             assert result.value.json()["actions"]["can_edit"]
             assert "same-service" in [s["service_id"] for s in result.value.json()["services"]]
-            check_lifecycle(tab, out)
+            tab.remove_listener("response", capture_scripts)
+            dev.detach()
+            check_lifecycle(tab, out, assets)
             assert not errors, errors
             assert post(tab, "services/delete", data)["removed_binding_nodes"] == ["default-qa::same-node"]
             post(tab, "services/upsert", data)
