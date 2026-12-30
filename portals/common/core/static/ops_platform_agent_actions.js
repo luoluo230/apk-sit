@@ -44,6 +44,7 @@
 
   function openServiceModal(mode, service) {
     state.serviceFormMode = mode;
+    state.serviceDeviceId = state.detail?.agent?.device_id;
     state.serviceFormAgentId = service && service.agent_id ? String(service.agent_id) : primaryMemberAgentId();
     nodes.serviceTitle.textContent = mode === "edit" ? "编辑服务器" : "新增服务器";
     nodes.serviceSub.textContent = mode === "edit" ? "保存后会更新当前服务实例配置。" : "新增服务会写入当前 Agent 的 services[] 配置。";
@@ -158,6 +159,8 @@
       project_id: state.projectId,
       env_key: state.envKey,
       agent_id: state.serviceFormAgentId || primaryMemberAgentId(),
+      mode: state.serviceFormMode,
+      expected_device_id: state.serviceDeviceId,
       service_id: String(nodes.serviceId.value || "").trim(),
       display_name: String(nodes.serviceDisplayName.value || "").trim(),
       service_type: String(nodes.serviceType.value || "").trim(),
@@ -174,7 +177,16 @@
       flash("请填写服务 ID", "error");
       return;
     }
-    const response = await window.OpsApi.upsertService(payload);
+    const save = document.getElementById("serviceSaveEdit");
+    if (save.disabled || !nodes.servicePort.reportValidity() ||
+        (nodes.serviceAdvancedPortToggle.checked && !nodes.serviceRemotePort.reportValidity())) return;
+    save.disabled = true;
+    let response;
+    try {
+      response = await window.OpsApi.upsertService(payload);
+    } finally {
+      save.disabled = false;
+    }
     if (!ensureOk(response, state.serviceFormMode === "edit" ? "保存服务失败" : "新增服务失败")) return;
     closeServiceModal();
     flash(state.serviceFormMode === "edit" ? "服务已更新" : "服务已新增", "success");

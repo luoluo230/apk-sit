@@ -6,6 +6,27 @@ from services.ops.topology_service import _normalize_env_key
 
 
 _queue_lock = RLock()
+_service_lock = RLock()
+
+
+@contextmanager
+def service_transaction(agent_id):
+    """Serialize service edits for this Agent before reading its registered services."""
+    from models import db
+    from services.ops.storage import _use_sqlite
+
+    if not _use_sqlite():
+        with _service_lock:
+            yield
+        return
+    db.init_db()
+    with db.get_cursor() as cur:
+        if db.__name__.endswith("db_postgres"):
+            cur.execute("SELECT agent_id FROM ops_agents WHERE agent_id=? FOR UPDATE", (agent_id,))
+            cur.fetchone()
+        else:
+            cur.execute("UPDATE ops_agents SET agent_id=agent_id WHERE 0")
+        yield
 
 
 @contextmanager

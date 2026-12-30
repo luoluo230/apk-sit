@@ -11,7 +11,8 @@ def check_lifecycle(tab, out):
            "/agent/detail?" in req.url else None)
     for resource in ("api", "agent_tables", "agent_panels", "agent_actions", "agent_detail", "agent_boot", "agent_logs"):
         url = tab.locator(f'script[src*="ops_platform_{resource}.js"]').get_attribute("src")
-        assert "20261230-agent-create-2" in url, url
+        expected = "20261230-agent-bind-3" if resource in ("agent_detail", "agent_actions") else "20261230-agent-create-2"
+        assert expected in url, url
     for resource in ("services", "metrics", "charts"):
         url = tab.locator(f'script[src*="ops_platform_agent_{resource}.js"]').get_attribute("src")
         assert "20261230-agent-create-2" in url, url

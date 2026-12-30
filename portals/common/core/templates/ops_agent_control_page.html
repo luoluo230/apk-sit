@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="/static/ops_agent_workspace.css?v=20261229-scope-2">
-<div class="ops-agent-app" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-page="agent-control">
+<div class="ops-agent-app" data-project-id="{{ project_id }}" data-env-key="{{ env_key }}" data-page="agent-control" data-modify="{{ 1 if can_modify else 0 }}">
   <header class="ops-page-head">
     <div class="ops-page-head-main">
       <span class="ops-page-head-icon"><img src="/static/project_ui/svg/nav_agent_server.svg" alt=""></span>
@@ -119,4 +119,4 @@
   </div>
 </div>
 <script src="/static/ops_platform_api.js?v=20261229-scope-1"></script>
-<script src="/static/ops_platform_agent_control.js?v=20261230-agent-create-2"></script>
+<script src="/static/ops_platform_agent_control.js?v=20261230-agent-bind-3"></script>

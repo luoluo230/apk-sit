@@ -473,7 +473,21 @@
       fetchServiceLogs(false);
     }
   });
-  load({ include: "all", live: true }).catch(function (error) {
+  load({ include: "all", live: true }).then(function () {
+    if (urlParams.get("action") !== "bind-service") return;
+    const url = new URL(location.href);
+    url.searchParams.delete("action");
+    history.replaceState(history.state, "", url);
+    const agent = state.detail?.agent;
+    if (!agent || !state.detail.actions?.can_edit || urlParams.getAll("agent_id").length !== 1 ||
+        agent.agent_id !== state.agentId || agent.device_id !== urlParams.get("preview")) {
+      flash("绑定目标已变更或不可编辑，请返回 Agent 控制面重新选择", "error");
+      return;
+    }
+    openServiceModal("create", null);
+    state.serviceFormAgentId = state.agentId;
+    nodes.serviceSub.textContent = "新增服务将绑定到 Agent " + state.agentId;
+  }).catch(function (error) {
     console.error("[agent-detail] init failed", error);
     flash("Agent 详情初始化失败", "error");
     nodes.loading.classList.add("is-hidden");

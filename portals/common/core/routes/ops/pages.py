@@ -196,7 +196,10 @@ def ops_platform_agent_control_page(project_id: str = ""):
     blocked = _guard_topology_page(project_id, "agent-control", env_key)
     if blocked is not None:
         return blocked
-    content = ops_helpers._render_local_template("ops_agent_control_page.html", project_id=project_id, env_key=env_key)
+    content = ops_helpers._render_local_template(
+        "ops_agent_control_page.html", project_id=project_id, env_key=env_key,
+        can_modify=can_edit_project(project_id, session["user"]) and ops_helpers._allow_ops_execute(),
+    )
     return ops_helpers._render_ops_page(content, "Agent 控制面", active_page="agent-control", project_id=project_id, env_key=env_key, breadcrumb_module="运行管理")
 
 

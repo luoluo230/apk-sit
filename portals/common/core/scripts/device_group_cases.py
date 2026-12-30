@@ -115,6 +115,7 @@ def check_device_groups(page, tabs, base, out):
     expect(group).to_contain_text("row-b")
     assert not other.count()
     print("Reader/outside denied, editor saved, stale data and moved device both 409 PASS", flush=True)
+    check_read_only_control(reader, base)
     check_new_agent(page, editor, base, api, scope, current)
 
 
@@ -182,3 +183,86 @@ def check_new_agent(page, editor, base, api, scope, current):
     row = current("row-fresh")
     assert row["port"] == 41368 and row["remote_game_server_port"] == 51021
     print("Control and detail save Agent ports only, game port 51021 retained PASS", flush=True)
+
+    check_control_binding(page, base, current, sessions)
+
+
+def check_control_binding(page, base, current, sessions):
+    from concurrent.futures import ThreadPoolExecutor
+    import requests
+    path = base + "/admin/projects/canvasqa/agents?env_key=development"
+    page.goto(path)
+    cards = page.locator(".agent-card")
+    target = cards.filter(has_text="dev-other")
+    target.locator("[data-select-row]").click()
+    page.click("#btnBatchBind")
+    page.wait_for_url("**/agent-detail?**")
+    print("Binding destination", urlsplit(page.url).path, flush=True)
+    assert urlsplit(page.url).path.endswith("/agent-detail")
+    page.locator("#serviceFormServiceId").wait_for()
+    page.fill("#serviceFormServiceId", "service-jump")
+    page.fill("#serviceFormDisplayName", "目标服务")
+    page.fill("#serviceFormPort", "41117")
+    with page.expect_response("**/api/ops-platform/services/upsert") as result:
+        page.click("#serviceSaveEdit")
+    assert result.value.ok, result.value.text()[:170]
+    body = result.value.request.post_data_json
+    assert body["agent_id"] == "row-fresh"
+    write_url = result.value.url
+    for change, expected in ((dict(display_name="不应覆盖"), 409),
+                             (dict(mode="edit", service_id="missing"), 409),
+                             (dict(mode="edit", expected_device_id="dev-a"), 409),
+                             (dict(mode="edit", service_port=-1), 400),
+                             (dict(mode="edit", remote_game_server_port=65536), 400)):
+        error = page.request.post(write_url, data=dict(body, **change))
+        assert error.status == expected, (error.status, change)
+    print("Duplicate, missing, wrong device and invalid service ports rejected PASS", flush=True)
+
+    def create(index):
+        data = dict(body, service_id="race-service", display_name=f"worker-{index}")
+        return requests.post(write_url, json=data, cookies=sessions[index], timeout=10).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(create, (0, 1)))
+    assert sorted(statuses) == [200, 409], statuses
+    winners = [s["display_name"] for s in current("row-fresh")["services"] if s["service_id"] == "race-service"]
+    assert winners == ["worker-" + str(statuses.index(200))], winners
+    print("Concurrent service creation", statuses, "exact winner readback PASS", flush=True)
+    page.reload()
+    page.locator("#tab-services").get_by_text("目标服务", exact=False).first.wait_for()
+    assert page.is_hidden("#serviceFormServiceId")
+    assert any(s["service_id"] == "service-jump" for s in current("row-fresh")["services"])
+    assert not any(s.get("service_id") == "service-jump" for s in current("row-b")["services"])
+    page.goto(path)
+    target.locator("[data-select-row]").click()
+    cards.filter(has_text="dev-b").locator("[data-select-row]").click()
+    assert page.is_disabled("#btnBatchBind")
+    page.fill("#filterQuery", "dev-other")
+    page.click("#btnApplyFilter")
+    expect(page.locator("#selectedCountLabel")).to_have_text("1 项")
+    page.fill("#filterQuery", "没有这台设备")
+    page.click("#btnApplyFilter")
+    expect(page.locator("#selectedCountLabel")).to_have_text("0 项")
+    assert page.is_disabled("#btnBatchRestart") and page.is_disabled("#btnBatchBind")
+    print("Single target binding, reload, filter and empty selection PASS", flush=True)
+
+
+def check_read_only_control(page, base):
+    path = base + "/admin/projects/canvasqa/"
+    page.goto(path + "agents?env_key=development")
+    page.locator(".agent-card").first.wait_for()
+    for selector in ("#btnCreateAgent", "#btnProbeAllAgent", "#btnProbeRepairAllAgent",
+                     "#btnBatchProbe", "#btnBatchRestart", "#btnBatchBind", "#btnCleanupExpired",
+                     "#selectPage", "[data-select-row]", "[data-edit-row]", "[data-probe-row]",
+                     '[data-menu-action="restart"]'):
+        assert page.locator(selector).first.is_disabled(), selector
+    assert page.locator('[data-menu-action="logs"]').first.is_enabled()
+    page.click("#btnListView")
+    assert page.locator("#agentList [data-edit-row]").first.is_disabled()
+    page.fill("#filterQuery", "没有这台设备")
+    page.click("#btnApplyFilter")
+    assert page.locator("#agentList [data-agent-empty-create]").is_disabled()
+    page.goto(path + "agent-detail?env_key=development&agent_id=row-b&preview=dev-b&action=bind-service&tab=services")
+    page.get_by_text("绑定目标已变更或不可编辑", exact=False).first.wait_for()
+    assert page.is_hidden("#serviceFormServiceId")
+    print("Reader cards, list, empty state, actions and direct binding denied PASS", flush=True)

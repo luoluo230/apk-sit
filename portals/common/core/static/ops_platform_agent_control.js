@@ -10,6 +10,7 @@
     queryEnv = String(q.get("env_key") || "");
   } catch (_) {}
 
+  const canModify = root.dataset.modify === "1";
   const POLL_MS = 2000;
   const state = {
     projectId: String(root.dataset.projectId || queryProject || ""),
@@ -17,7 +18,7 @@
     agents: [],
     rows: [],
     filteredRows: [],
-    selectedIds: new Set(),
+    selectedIds: new Map(),
     page: 1,
     pageSize: 6,
     view: "card",
@@ -272,7 +273,7 @@
 
   function cardHref(row, extra) {
     let href = "/admin/projects/" + encodeURIComponent(state.projectId) + "/agent-detail?" +
-      "&env_key=" + encodeURIComponent(state.envKey) +
+      "env_key=" + encodeURIComponent(state.envKey) +
       "&agent_id=" + encodeURIComponent(row.agentId || row.rowId);
     if (row.deviceId) href += "&preview=" + encodeURIComponent(row.deviceId);
     if (extra) href += "&tab=" + encodeURIComponent(extra);
@@ -444,6 +445,12 @@
     state.filteredRows = state.rows.filter(matchesFilters);
     const totalPages = Math.max(1, Math.ceil(state.filteredRows.length / state.pageSize));
     if (state.page > totalPages) state.page = totalPages;
+    const visible = new Map(currentPageRows().map(row => [row.rowId, row.deviceId]));
+    for (const [id, device] of state.selectedIds) {
+      if (!canModify || state.refreshInterrupted || !visible.has(id) || visible.get(id) !== device) {
+        state.selectedIds.delete(id);
+      }
+    }
   }
 
   function updateMeta() {
@@ -451,7 +458,11 @@
     if (nodes.meta) nodes.meta.textContent = "";
     nodes.paginationMeta.textContent = "共 " + state.filteredRows.length + " 条";
     nodes.pageIndicator.textContent = String(state.page);
-    nodes.selectedCount.textContent = String(state.selectedIds.size) + " 项";
+    const count = state.selectedIds.size;
+    nodes.selectedCount.textContent = String(count) + " 项";
+    document.getElementById("btnBatchBind").disabled = !canModify || count !== 1;
+    document.getElementById("btnBatchProbe").disabled = !canModify || !count;
+    document.getElementById("btnBatchRestart").disabled = !canModify || !count;
     const pageRows = currentPageRows();
     nodes.selectPage.checked = pageRows.length > 0 && pageRows.every(function (row) {
       return state.selectedIds.has(row.rowId);
@@ -471,6 +482,13 @@
     bindSummaryCards();
     bindRows(nodes.cards);
     bindRows(nodes.list);
+    if (!canModify) {
+      root.querySelectorAll('[data-select-row],[data-edit-row],[data-probe-row],[data-agent-empty-create],' +
+        '[data-menu-action="edit"],[data-menu-action="probe"],[data-menu-action="restart"]').forEach(control => {
+        control.disabled = true;
+        control.title = "当前项目仅可查看";
+      });
+    }
     document.querySelectorAll("[data-agent-empty-create]").forEach(function (btn) {
       btn.onclick = openCreate;
     });
@@ -490,7 +508,7 @@
       node.onchange = function () {
         const rowId = String(node.getAttribute("data-select-row") || "");
         if (!rowId) return;
-        if (node.checked) state.selectedIds.add(rowId);
+        if (node.checked) state.selectedIds.set(rowId, rowById(rowId)?.deviceId);
         else state.selectedIds.delete(rowId);
         updateMeta();
       };
@@ -728,7 +746,7 @@
   }
 
   function selectedRows() {
-    return state.rows.filter(function (row) { return state.selectedIds.has(row.rowId); });
+    return currentPageRows().filter(row => state.selectedIds.get(row.rowId) === row.deviceId);
   }
 
   async function batchProbe() {
@@ -791,6 +809,14 @@
   }
 
   function bindStatic() {
+    updateMeta();
+    if (!canModify) {
+      for (const id of ["btnCreateAgent","btnProbeAllAgent","btnProbeRepairAllAgent","btnCleanupExpired","selectPage"]) {
+        const control = document.getElementById(id);
+        control.disabled = true;
+        control.title = "当前项目仅可查看";
+      }
+    }
     document.getElementById("btnCreateAgent").onclick = openCreate;
     document.getElementById("btnCloseAgentEdit").onclick = closeEdit;
     document.getElementById("btnCancelAgentEdit").onclick = closeEdit;
@@ -826,7 +852,7 @@
     };
     nodes.selectPage.onchange = function () {
       currentPageRows().forEach(function (row) {
-        if (nodes.selectPage.checked) state.selectedIds.add(row.rowId);
+        if (nodes.selectPage.checked) state.selectedIds.set(row.rowId, row.deviceId);
         else state.selectedIds.delete(row.rowId);
       });
       render();
@@ -862,17 +888,12 @@
     document.getElementById("btnBatchProbe").onclick = batchProbe;
     document.getElementById("btnBatchRestart").onclick = batchRestart;
     document.getElementById("btnBatchBind").onclick = function () {
-      const row = state.rows.find(function (r) { return state.selectedIds.has(r.rowId); });
-      if (!row) {
-        toast("请先勾选需要绑定的 Agent", "error");
+      const selected = selectedRows();
+      if (!canModify || selected.length !== 1 || !selected[0].agentId) {
+        toast("请只选择一个有效的 Agent", "error");
         return;
       }
-      const agentId = String(row.agent_id || row.id || "").trim();
-      if (!agentId) {
-        toast("所选 Agent 缺少 agent_id", "error");
-        return;
-      }
-      window.location.href = "/admin/projects/" + encodeURIComponent(state.projectId) + "/agents/" + encodeURIComponent(agentId) + "?env_key=" + encodeURIComponent(state.envKey) + "&action=bind-service";
+      window.location.href = cardHref(selected[0], "services") + "&action=bind-service";
     };
     document.getElementById("btnCleanupExpired").onclick = cleanupExpired;
 

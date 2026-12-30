@@ -10,7 +10,7 @@ from routes.ops import deps as ops_helpers
 from routes.ops import bp
 from routes.ops.topology_helpers import require_scoped_topology
 from services.ops.storage import save_agent_changes
-from services.ops.agent_scope import binding_keys, owned_by
+from services.ops.agent_scope import binding_keys, owned_by, service_transaction
 from services.ops.constants import CANONICAL_LOCAL_AGENT_ID
 
 
@@ -32,7 +32,6 @@ def ops_platform_services_upsert():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
     payload = request.get_json(silent=True) or {}
-    project_id = str(payload.get("project_id") or "").strip()
     agent_id = str(payload.get("agent_id") or "").strip()
     service_id = str(payload.get("service_id") or "").strip()
     if not agent_id:
@@ -40,19 +39,29 @@ def ops_platform_services_upsert():
     if not service_id:
         return jsonify({"ok": False, "error": "missing_service_id"}), 400
 
+    with service_transaction(agent_id):
+        return _save_agent_service(agent_id, service_id, payload)
+
+
+def _save_agent_service(agent_id, service_id, payload):
     reg = ops_helpers._load_agent_registry_v2()
-    hit = reg.get(agent_id) if isinstance(reg.get(agent_id), dict) else None
-    if not hit:
-        return jsonify({"ok": False, "error": "agent_not_found"}), 404
+    hit = reg.get(agent_id)
+    if not isinstance(hit, dict):
+        return jsonify(ok=False, error="agent_not_found", message="Agent 已失效，请重新选择"), 404
     if not owned_by(hit, payload):
         return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 不在当前项目或环境中"), 409
-
+    if "expected_device_id" in payload and payload["expected_device_id"] != hit.get("device_id"):
+        return jsonify(ok=False, error="device_changed", message="设备归属已变更，请重新选择 Agent"), 409
     services = hit.get("services") if isinstance(hit.get("services"), list) else []
     idx = -1
     for i, svc in enumerate(services):
         if isinstance(svc, dict) and str(svc.get("service_id") or "").strip() == service_id:
             idx = i
             break
+    if payload.get("mode") == "create" and idx >= 0:
+        return jsonify(ok=False, error="service_exists", message="服务 ID 已存在，请更换编号或编辑原服务"), 409
+    if payload.get("mode") == "edit" and idx < 0:
+        return jsonify(ok=False, error="service_missing", message="原服务已失效，请重新选择"), 409
     now = ops_helpers._now_iso()
     svc_obj = dict(services[idx]) if idx >= 0 and isinstance(services[idx], dict) else {}
     svc_obj["service_id"] = service_id
@@ -61,16 +70,16 @@ def ops_platform_services_upsert():
     svc_obj["node_id"] = str(payload.get("node_id") or svc_obj.get("node_id") or "")
     svc_obj["display_name"] = str(payload.get("display_name") or svc_obj.get("display_name") or service_id)
     svc_obj["service_type"] = str(payload.get("service_type") or svc_obj.get("service_type") or "standard")
-    if "service_port" in payload:
+    for field in ("service_port", "remote_game_server_port"):
+        if field not in payload:
+            continue
         try:
-            svc_obj["service_port"] = int(payload.get("service_port") or 0)
-        except Exception:
-            svc_obj["service_port"] = 0
-    if "remote_game_server_port" in payload:
-        try:
-            svc_obj["remote_game_server_port"] = int(payload.get("remote_game_server_port") or 0)
-        except Exception:
-            svc_obj["remote_game_server_port"] = 0
+            port = int(str(payload[field]))
+            if not 0 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            return jsonify(ok=False, error="invalid_service_port", message="服务端口应为 0 到 65535 的整数"), 400
+        svc_obj[field] = port
     if "run_state" in payload:
         svc_obj["run_state"] = str(payload.get("run_state") or "")
     if "status" in payload:
