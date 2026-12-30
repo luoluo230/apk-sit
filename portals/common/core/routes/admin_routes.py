@@ -299,7 +299,7 @@ def admin_users_page():
 @bp.route('/admin/rbac')
 @admin_required('user_management')
 def admin_rbac_page():
-    return render_rbac_page(session.get('user') or 'admin')
+    return render_rbac_page(session.get('user') or 'admin', _get_csrf_token())
 
 
 @bp.route('/admin/api-docs')

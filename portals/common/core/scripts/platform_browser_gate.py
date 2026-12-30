@@ -450,9 +450,12 @@ def main(out):
                 from platform_record_cases import check_records
                 check_records(page, base, out)
                 return
-            if "--accounts" in sys.argv:
+            if "--accounts" in sys.argv or "--rbac" in sys.argv:
                 from platform_admin_cases import check_directory
-                check_directory(page, base, out)
+                from platform_rbac_cases import check_rbac
+                if "--accounts" in sys.argv:
+                    check_directory(page, base, out)
+                check_rbac(browser, page, base, password, out)
                 return
             if "--favorites" in sys.argv:
                 from favorite_browser_cases import check_favorites
