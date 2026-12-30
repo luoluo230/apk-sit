@@ -22,12 +22,15 @@ def check_devices(browser, page, base, password, out):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("request", lambda req: writes.append(req.method) if req.url.startswith(url) and req.method != "GET" else None)
     page.set_viewport_size({"width": 1440, "height": 900})
+    reads = []
+    page.on("request", lambda req: reads.append(req.url) if req.url == url and req.method == "GET" else None)
     page.goto(base + path)
     row = page.locator("[data-td-rows]")
     form = page.locator("[data-td-modal]")
     add = page.locator("[data-td-add]")
     save = page.locator("[data-td-save]")
     expect(row).to_contain_text("暂无测试设备")
+    assert not reads, reads
     for control in ("button", "icon", "escape"):
         add.press("Enter")
         expect(form).to_be_visible()
@@ -65,7 +68,12 @@ def check_devices(browser, page, base, password, out):
 
     peer = browser.new_page()
     login(peer, base, password, "qa-modifier")
+    peer.on("request", lambda req: reads.append(req.url) if req.url == url and req.method == "GET" else None)
+    reads.clear()
     peer.goto(base + path)
+    expect(peer.locator("[data-td-rows]")).to_contain_text("本机验证")
+    assert not reads, reads
+    print("Device empty and populated initial lists require zero GETs", flush=True)
     page.locator("[data-td-edit]").click()
     peer.locator("[data-td-edit]").click()
     peer.fill("[data-td-label]", "第二会话")
@@ -97,7 +105,8 @@ def check_devices(browser, page, base, password, out):
     peer.close()
     viewer = browser.new_page()
     login(viewer, base, password, "qa-viewer")
-    assert viewer.goto(base + path).ok
+    response = viewer.goto(base + path)
+    assert response.ok and "qa-local" not in response.text() and "data-td-initial" not in response.text()
     expect(viewer.locator("body")).to_contain_text("仅项目负责人和编辑者")
     assert not viewer.locator("[data-td-add]").count()
     assert viewer.request.get(url).status == 403

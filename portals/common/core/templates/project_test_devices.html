@@ -10,6 +10,7 @@
   {% if not can_edit %}
   <p class="pm-filter-meta">仅项目负责人和编辑者可查看或管理测试设备。</p>
   {% else %}
+  <script type="application/json" data-td-initial>{{ initial_devices | tojson }}</script>
   <div class="pm-filter-bar">
     <span data-td-count class="pm-filter-meta">加载中…</span>
     <div class="pm-filter-actions">

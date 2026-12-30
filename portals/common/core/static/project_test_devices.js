@@ -99,7 +99,7 @@
   async function loadDevices() {
     if (reading) return;
     reading = true;
-    refresh.disabled = true;
+    add.disabled = refresh.disabled = true;
     count.textContent = "加载中…";
     table.innerHTML = '<tr><td colspan="6">加载中…</td></tr>';
     try {
@@ -113,7 +113,7 @@
       table.rows[0].cells[0].textContent = "读取失败，请刷新重试。" + error.message;
     } finally {
       reading = false;
-      refresh.disabled = writing;
+      add.disabled = refresh.disabled = writing;
     }
   }
 
@@ -210,5 +210,13 @@
   modal.addEventListener("keydown", event => {
     if (event.key === "Escape" && !writing) closeModal();
   });
-  loadDevices();
+  const initial = root.querySelector("[data-td-initial]");
+  devices = JSON.parse(initial.textContent);
+  initial.remove();
+  if (Array.isArray(devices)) {
+    renderRows();
+  } else {
+    devices = [];
+    loadDevices();
+  }
 })();

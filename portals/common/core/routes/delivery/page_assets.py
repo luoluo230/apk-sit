@@ -51,7 +51,7 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
         )
         js = (
             f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>'
-            f'<script src="/static/project_test_devices.js?v={DELIVERY_ASSET_VER}"></script>'
+            f'<script src="/static/project_test_devices.js?v={DELIVERY_ASSET_VER}-list1"></script>'
         )
     elif template_name == "project_docs_embed.html":
         css = f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'

@@ -351,14 +351,23 @@ def register_page_routes(bp) -> None:
     @delivery_page_access
     def project_test_devices_page(project_id: str):
         from models.data import can_edit_project
+        from services.test_device_service import list_devices
+        from flask import current_app
 
         can_edit = can_edit_project(project_id, _actor())
+        initial_devices = None
+        if can_edit:
+            try:
+                initial_devices = list_devices(project_id)
+            except Exception:
+                current_app.logger.exception("测试设备首屏读取失败")
         return _page(
             "project_test_devices.html",
             "测试设备",
             project_id,
             "test-devices",
             can_edit=can_edit,
+            initial_devices=initial_devices,
         )
 
     @bp.route("/admin/projects/<project_id>/tasks")

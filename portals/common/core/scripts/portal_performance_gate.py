@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import os
+import re
 from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
@@ -200,6 +201,10 @@ def sample(page, base, name, out, mode, repeat):
             page.locator('tr[data-username="林遥"]').wait_for()
         record["ready"] = round(page.evaluate("performance.now()"))
         record["dom"] = round(page.evaluate("performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd"))
+        if name == "36-test-devices":
+            page.locator("[data-td-count]").filter(has_text=re.compile(r"共\s*\d+\s*台")).wait_for(timeout=15000)
+            page.locator("[data-td-rows] tr").first.wait_for()
+            record["device_ready"] = round(page.evaluate("performance.now()"))
         if name == "19-users":
             page.locator('#usersTable tr[data-username="林遥"]').wait_for(timeout=25000)
             record["account_ready"] = round(page.evaluate("performance.now()"))
