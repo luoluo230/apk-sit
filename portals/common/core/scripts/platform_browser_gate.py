@@ -416,6 +416,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--devices" in sys.argv:
+                from platform_device_cases import check_devices
+                check_devices(browser, page, base, password, out)
+                return
             if "--search" in sys.argv:
                 from platform_search_cases import check_search
                 check_search(browser, page, base, password, out)

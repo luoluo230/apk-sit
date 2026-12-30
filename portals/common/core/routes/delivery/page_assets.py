@@ -45,7 +45,10 @@ def delivery_page_assets(template_name: str) -> tuple[str, str]:
             f'<script src="/static/project_environment_runtime.js?v={DELIVERY_ASSET_VER}-feed1"></script>'
         )
     elif template_name == "project_test_devices.html":
-        css = f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
+        css = (
+            f'<link rel="stylesheet" href="/static/project_delivery.css?v={DELIVERY_ASSET_VER}">'
+            f'<link rel="stylesheet" href="/static/project_test_devices.css?v={DELIVERY_ASSET_VER}">'
+        )
         js = (
             f'<script src="/static/delivery_common.js?v={DELIVERY_ASSET_VER}"></script>'
             f'<script src="/static/project_test_devices.js?v={DELIVERY_ASSET_VER}"></script>'

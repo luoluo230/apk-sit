@@ -25,14 +25,14 @@ def register_routes(bp, *, current_username):
             return jsonify({"error": "项目不存在"}), 404
         if not can_edit_project(project_id, current_username()):
             return jsonify({"error": "无权限"}), 403
-        from services.test_device_service import list_devices, save_device
+        from services.test_device_service import STALE, list_devices, save_device
 
         if request.method == "GET":
             return jsonify({"devices": list_devices(project_id)})
         data = request.get_json(silent=True) or {}
         row, err = save_device(project_id, data)
         if err:
-            return jsonify({"error": err}), 400
+            return jsonify({"error": err}), 409 if err == STALE else 400
         return jsonify({"device": row})
 
     @bp.route("/api/admin/projects/<project_id>/test-devices/<record_id>", methods=["DELETE"])
@@ -42,11 +42,11 @@ def register_routes(bp, *, current_username):
             return jsonify({"error": "项目不存在"}), 404
         if not can_edit_project(project_id, current_username()):
             return jsonify({"error": "无权限"}), 403
-        from services.test_device_service import delete_device
+        from services.test_device_service import STALE, delete_device
 
-        err = delete_device(project_id, record_id)
+        err = delete_device(project_id, record_id, request.args.get("expected_updated_at"))
         if err:
-            return jsonify({"error": err}), 400
+            return jsonify({"error": err}), 409 if err == STALE else 400
         return jsonify({"success": True})
 
     @bp.route("/admin/projects/<project_id>")

@@ -7,40 +7,46 @@
     <button class="pm-page-star" type="button" aria-label="收藏页面"><img src="/static/project_ui/svg/action_favorite.svg" alt=""></button>
   </div>
 
+  {% if not can_edit %}
+  <p class="pm-filter-meta">仅项目负责人和编辑者可查看或管理测试设备。</p>
+  {% else %}
   <div class="pm-filter-bar">
-    <span data-td-count class="pm-filter-meta">共 0 台</span>
+    <span data-td-count class="pm-filter-meta">加载中…</span>
     <div class="pm-filter-actions">
-      {% if can_edit %}<button type="button" class="pm-btn pm-btn--primary" data-td-add><img src="/static/project_ui/svg/action_add.svg" alt="">添加设备</button>{% endif %}
+      <button type="button" class="pm-btn pm-btn--primary" data-td-add><img src="/static/project_ui/svg/action_add.svg" alt="">添加设备</button>
       <button type="button" class="pm-btn" data-td-refresh><img src="/static/project_ui/svg/action_refresh.svg" alt="">刷新</button>
     </div>
   </div>
 
-  <div class="pm-table-panel">
+  <p class="td-feedback" data-td-feedback role="status" hidden></p>
+  <div class="pm-table-panel" style="overflow-x:auto">
     <table class="pm-table">
       <thead>
-        <tr><th>Device ID</th><th>备注名</th><th>平台</th><th>环境</th><th>说明</th><th>操作</th></tr>
+        <tr><th>设备 ID</th><th>备注名</th><th>平台</th><th>环境</th><th>说明</th><th>操作</th></tr>
       </thead>
       <tbody data-td-rows><tr><td colspan="6">加载中…</td></tr></tbody>
     </table>
   </div>
 
   <div class="pm-modal-root is-hidden" data-td-modal>
-    <div class="pm-modal pm-modal--480">
+    <div class="pm-modal pm-modal--480" role="dialog" aria-labelledby="deviceTitle">
       <div class="pm-modal-head">
-        <h3 data-td-modal-title>添加测试设备</h3>
+        <h2 id="deviceTitle" data-td-modal-title>添加测试设备</h2>
         <button type="button" class="pm-modal-close" data-td-cancel aria-label="关闭"><img src="/static/project_ui/svg/action_close.svg" alt=""></button>
       </div>
       <div class="pm-modal-body pm-form-grid">
-        <label><span>Device ID</span><input type="text" data-td-device-id placeholder="客户端上报的设备标识"></label>
+        <label><span>设备 ID</span><input type="text" data-td-device-id placeholder="客户端上报的设备标识"></label>
         <label><span>备注名</span><input type="text" data-td-label placeholder="如：QA-张三-小米12"></label>
         <label><span>平台</span><select data-td-platform><option value="android">Android</option><option value="ios">iOS</option></select></label>
         <label><span>绑定环境</span><select data-td-stage><option value="dev">开发</option><option value="test">测试</option><option value="production">线上</option></select></label>
         <label class="pm-form-span-2"><span>说明</span><textarea data-td-notes rows="2" placeholder="可选：用途、负责人"></textarea></label>
       </div>
+      <p class="td-feedback" data-td-error role="alert" hidden></p>
       <div class="pm-modal-foot">
         <button type="button" class="pm-btn" data-td-cancel>取消</button>
         <button type="button" class="pm-btn pm-btn--primary" data-td-save>保存</button>
       </div>
     </div>
   </div>
+  {% endif %}
 </section>
