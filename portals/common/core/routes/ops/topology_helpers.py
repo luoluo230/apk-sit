@@ -9,7 +9,7 @@ from flask import jsonify, request, session
 from data.projects import can_edit_project, can_view_project
 from services.authz import is_super_admin_or_admin
 from routes.ops import bp
-from services.ops.topology_service import TopologyMismatch
+from services.ops.topology_service import TopologyEditConflict, TopologyMismatch
 
 
 @bp.before_request
@@ -74,6 +74,11 @@ def check_topology_access():
     check = can_view_project if request.method in ("GET", "HEAD") else can_edit_project
     if not isinstance(project_id, str) or not project_id.strip() or not check(project_id, user):
         return jsonify(ok=False, error="forbidden", message="没有该项目的操作权限"), 403
+
+
+@bp.errorhandler(TopologyEditConflict)
+def topology_edit_conflict(error):
+    return jsonify(ok=False, error="not_edit_mode", message=str(error)), 409
 
 
 @bp.errorhandler(TopologyMismatch)

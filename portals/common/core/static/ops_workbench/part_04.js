@@ -221,7 +221,9 @@
 
   async function persistWorkbenchMode(opts) {
     if (state.readOnly) return false;
+    const scope = queryStringForScope();
     const payload = Object.assign(currentScope(), {
+      expected_locked_mode: state.topology.meta?.workbench_locked_mode || "",
       workbench_mode: state.mode,
       workbench_locked_mode: opts && Object.prototype.hasOwnProperty.call(opts, "lockedMode")
         ? (opts.lockedMode || "")
@@ -229,6 +231,14 @@
     });
     try {
       const r = await OpsApi.saveWorkbenchMode(payload);
+      if (scope !== queryStringForScope()) return false;
+      if (r?.error === "mode_lock_conflict") {
+        Object.assign(state.topology.meta, {
+          workbench_mode: r.workbench_mode,
+          workbench_locked_mode: r.workbench_locked_mode,
+          workbench_mode_updated_at: r.workbench_mode_updated_at,
+        });
+      }
       if (r && r.ok !== false && state.topology.meta) {
         state.topology.meta.workbench_mode = r.workbench_mode || state.mode;
         state.topology.meta.workbench_locked_mode = r.workbench_locked_mode != null ? r.workbench_locked_mode : (state.lockedMode || "");
@@ -238,10 +248,12 @@
       }
       toast(r?.message || "模式保存失败，请重试", "error");
     } catch (_) {
+      if (scope !== queryStringForScope()) return false;
       toast("模式保存失败，请重试", "error");
     }
     state.mode = state.topology.meta.workbench_mode || "edit";
     state.lockedMode = state.topology.meta.workbench_locked_mode || "";
+    saveModeState();
     applyModeUI();
     return false;
   }

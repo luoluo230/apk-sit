@@ -7,6 +7,7 @@ from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import create_approval, get_channels_for_project, log_audit, project_versions_db
 from services.authz import admin_required
+from services.ops.topology_service import require_edit_mode
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
     delete_topology_binding,
@@ -67,6 +68,21 @@ def ops_platform_topology_workbench_mode():
     if not tid or not isinstance(contents.get(tid), dict):
         return jsonify(ok=False, error="topology_mismatch", topology_id=tid, message="该拓扑已失效，请重新选择"), 409
     meta = contents[tid].setdefault("meta", {})
+    current_lock = meta.get("workbench_locked_mode") or ""
+    expected_lock = payload.get("expected_locked_mode")
+    stale_lock = expected_lock is not None and expected_lock != current_lock
+    changing_locked_mode = current_lock and (
+        (workbench_mode and workbench_mode != current_lock)
+        or ("workbench_locked_mode" in payload and locked_mode != current_lock
+            and (locked_mode or expected_lock != current_lock))
+    )
+    if stale_lock or changing_locked_mode:
+        return jsonify(
+            ok=False, error="mode_lock_conflict", message="模式锁已变更，请核对当前模式后再操作",
+            workbench_mode=current_lock or meta.get("workbench_mode") or "edit",
+            workbench_locked_mode=current_lock,
+            workbench_mode_updated_at=meta.get("workbench_mode_updated_at") or "",
+        ), 409
     if workbench_mode in ("edit", "run", "test"):
         meta["workbench_mode"] = workbench_mode
     if "workbench_locked_mode" in payload:
@@ -104,6 +120,7 @@ def ops_platform_topology_save():
     if not valid:
         return jsonify({"ok": False, "error": "topology_contract_invalid", "message": "；".join(errors), "errors": errors}), 400
     ctx = ops_helpers._resolve_topology_context(project_id, env_key, topology_id)
+    require_edit_mode(ctx["topology"])
     registry = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
     saved = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
     pid = str(registry.get("project_id") or project_id or "")
@@ -165,6 +182,7 @@ def ops_platform_topology_node_update():
         return jsonify({"ok": False, "error": "missing node_id"}), 400
 
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(topo)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     target = None
     for item in topo.get("nodes") or []:
@@ -235,12 +253,6 @@ def ops_platform_topology_node_update():
 
 
 
-def _node_edit_error(topo):
-    meta = topo.get("meta") or {}
-    if (meta.get("workbench_locked_mode") or meta.get("workbench_mode") or "edit") != "edit":
-        return jsonify(ok=False, error="not_edit_mode", message="当前拓扑不在编辑模式，请刷新后切换到编辑模式"), 409
-
-
 @bp.route("/api/ops-platform/topology/node/clone", methods=["POST"])
 @admin_required("gm_ops")
 def ops_platform_topology_node_clone():
@@ -254,9 +266,7 @@ def ops_platform_topology_node_clone():
     if not node_id:
         return jsonify({"ok": False, "error": "missing_node_id"}), 400
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    error = _node_edit_error(topo)
-    if error is not None:
-        return error
+    require_edit_mode(topo)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     nodes = topo.get("nodes") if isinstance(topo.get("nodes"), list) else []
     src = next((x for x in nodes if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
@@ -287,9 +297,7 @@ def ops_platform_topology_node_disable():
     if not isinstance(disabled, bool):
         return jsonify(ok=False, error="invalid_disabled", message="节点禁用状态无效"), 400
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    error = _node_edit_error(topo)
-    if error is not None:
-        return error
+    require_edit_mode(topo)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     target = next((x for x in (topo.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     if not target:

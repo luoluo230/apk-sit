@@ -24,14 +24,71 @@ def check_node_actions(page, base, out):
         return page.request.post(base + API + "topology/node/" + action, data=dict(scope, node_id="game-01", **kwargs))
 
     controls = "#btnAddNodeTag,.topology-tag-remove,#btnCopyNode,#btnDisableNode,#btnDeleteNodeNodes,#btnSaveNode"
+    def snapshot():
+        data = page.request.get(base + API + "topologies/detail", params=scope).json()["topology"]
+        links = page.request.get(base + API + "topology/node/bindings", params=scope).json()
+        return data, links["bindings"], links["service_bindings"]
+
+    stale = snapshot()[0]
+    stale["nodes"][0]["name"] = "过期窗口"
+    stale["meta"]["workbench_mode"] = "edit"
+    node = {"node_id": "game-01"}
+    edge = {"from": "game-01", "to": "auth-01"}
+    preset = {"preset_id": "gateway_http"}
+    writes = {
+        "node/clone": node, "node/disable": node,
+        "node/update": dict(node, patch={"name": "错误修改"}),
+        "save": {"topology": stale}, "node/delete": node,
+        "node/bind-agent": node, "node/bind-service": dict(node, service_id="svc-01"), "auto-bind-agents": {},
+        "edge/upsert": edge, "edge/delete": {"edge_id": "old-edge"},
+        "structured/delete-node": node, "structured/delete-edge": {"edge_id": "old-edge"},
+        "structured/add-existing-target": edge, "structured/add-new-target": dict(edge, **preset),
+        "apply-blueprint": {"blueprint_id": "old-blueprint"},
+    }
+    paths = {"topology/" + key: data for key, data in writes.items()}
+    paths["node/add-from-preset"] = preset
     for value in ("test", "run"):
         mode(value)
-        before = graph()
+        before = snapshot()
         enabled = page.locator(controls).evaluate_all("els=>els.filter(e=>!e.disabled).map(e=>e.id||e.className)")
-        responses = [change(action).status for action in ("clone", "disable")]
-        print(value, "enabled", enabled, "HTTP", responses, "graph changed", graph() != before, flush=True)
-        assert not enabled and responses == [409, 409] and graph() == before
+        assert not enabled, enabled
+        for path, data in paths.items():
+            response = page.request.post(base + API + path, data=dict(scope, **data))
+            assert response.status == 409 and response.json()["error"] == "not_edit_mode", (
+                value, path, response.status, response.text()[:150])
+        assert snapshot() == before
+        print(value, len(paths), "stale writes rejected, graph and bindings unchanged PASS", flush=True)
     mode("edit")
+    other = page.context.browser.new_page(storage_state=page.context.storage_state(), viewport={"width": 1440, "height": 900})
+    other.set_default_timeout(6500)
+    other.goto(page.url)
+    other.locator('[data-topology-left-tab="nodes"]').click()
+    other.locator('[data-graph-node="game-01"]').click()
+    other.fill("#insNodeName", "另一个窗口的草稿")
+    mode("test")
+    tab("mode")
+    with page.expect_response("**/workbench-mode") as locked:
+        page.click(".mode-lock-switch")
+    assert locked.value.ok
+    before = snapshot()
+    with other.expect_response("**/node/update*") as rejected:
+        other.click("#btnSaveNode")
+    assert rejected.value.status == 409 and snapshot() == before
+    expect(other.locator("#opsToast")).to_contain_text("编辑模式")
+    expect(other.locator("#insNodeName")).to_have_value("另一个窗口的草稿")
+    other.locator('[data-topology-left-tab="mode"]').click()
+    with other.expect_response("**/workbench-mode") as stale_mode:
+        other.locator('[data-mode-value="run"]').click()
+    print("Stale tab mode change", stale_mode.value.status, "graph changed", snapshot() != before, flush=True)
+    assert stale_mode.value.status == 409 and snapshot() == before
+    expect(other.locator("#modeLockSwitch")).to_be_checked()
+    expect(other.locator('[data-mode-value="edit"]')).to_be_disabled()
+    other.close()
+    with page.expect_response("**/workbench-mode") as unlocked:
+        page.click(".mode-lock-switch")
+    assert unlocked.value.ok
+    mode("edit")
+    print("Two tabs: rejected save kept draft, stale switch preserved lock and explicit unlock PASS", flush=True)
     assert page.locator(controls).evaluate_all("els=>els.length>=5 && els.every(e=>!e.disabled)")
     long_tag = "测试标签" * 24
     page.once("dialog", lambda dialog: dialog.accept(long_tag))

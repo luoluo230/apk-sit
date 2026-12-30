@@ -7,6 +7,7 @@ from typing import Any, Dict, Tuple
 
 from models.data import log_audit
 from services.ops import topology_registry as topo
+from services.ops.topology_service import require_edit_mode
 from services.ops.topology_graph import _topology_view
 
 
@@ -19,6 +20,7 @@ def delete_edge(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
         return {"ok": False, "error": "missing edge_id"}, 400
 
     graph = topo._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(graph)
     registry = graph.get("registry") if isinstance(graph.get("registry"), dict) else {}
     if topo._is_critical_topology_edge(graph, edge_id):
         return {
@@ -56,6 +58,7 @@ def delete_node(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
         return {"ok": False, "error": "missing node_id"}, 400
 
     graph = topo._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(graph)
     registry = graph.get("registry") if isinstance(graph.get("registry"), dict) else {}
     tid = str(registry.get("topology_id") or topology_id or "")
     node_ids = {str(x.get("id") or "") for x in (graph.get("nodes") or []) if isinstance(x, dict)}

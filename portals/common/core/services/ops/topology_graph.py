@@ -13,6 +13,7 @@ from typing import Any, Dict, Tuple
 from models.data import log_audit
 from services.ops import runtime_orchestrator as runtime
 from services.ops import topology_registry as topo
+from services.ops.topology_service import require_edit_mode
 
 
 def _topology_view(saved: Dict[str, Any], registry: Dict[str, Any]) -> Dict[str, Any]:
@@ -90,6 +91,7 @@ def add_node_from_preset(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     if not project_id:
         return {"ok": False, "error": "project_required", "message": "请先选择项目"}, 400
     graph = topo._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(graph)
     registry = graph["registry"]
     topology_id = registry["topology_id"]
     topo_nodes = graph.get("nodes") or []
@@ -194,6 +196,7 @@ def upsert_edge(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
         return {"ok": False, "error": "invalid edge endpoints"}, 400
 
     graph = topo._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(graph)
     registry = graph.get("registry") if isinstance(graph.get("registry"), dict) else {}
     edges = graph.get("edges") if isinstance(graph.get("edges"), list) else []
     graph["edges"] = edges

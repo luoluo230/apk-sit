@@ -7,6 +7,7 @@ from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import create_approval, get_channels_for_project, log_audit, project_versions_db
 from services.authz import admin_required
+from services.ops.topology_service import require_edit_mode
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
     delete_topology_binding,
@@ -34,6 +35,7 @@ def ops_platform_structured_add_existing_target():
     env_key = ops_helpers._normalize_env_key(payload.get("env_key") or "")
     topology_id = str(payload.get("topology_id") or "").strip()
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(topo)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     ok, result, status = ops_helpers._ops_structured_append_edge(topo, frm, to)
     if not ok:
@@ -67,6 +69,7 @@ def ops_platform_structured_add_new_target():
         return jsonify({"ok": False, "error": "preset_not_found", "message": "节点模板不存在"}), 404
 
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(topo)
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     src_node = next((x for x in (topo.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == frm), None)
     if not src_node:
@@ -206,6 +209,7 @@ def ops_platform_apply_blueprint():
         return jsonify(ok=False, error="missing_topology_id"), 400
     require_scoped_topology(project_id, payload.get("env_key"), topology_id)
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
+    require_edit_mode(topo)
     registry = topo["registry"]
     if replace_existing:
         topo = empty_diagram()

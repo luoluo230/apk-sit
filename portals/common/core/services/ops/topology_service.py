@@ -9,6 +9,17 @@ from services.ops.constants import OPS_TOPOLOGY_CONTENTS_KEY, OPS_TOPOLOGY_REGIS
 from services.ops.storage import _load_json_config, _save_json_config
 
 
+class TopologyEditConflict(ValueError):
+    """The workspace changed mode before an edit reached the server."""
+
+
+def require_edit_mode(graph: Dict[str, Any]) -> None:
+    meta = graph.get("meta") or {}
+    mode = meta.get("workbench_locked_mode") or meta.get("workbench_mode") or "edit"
+    if mode != "edit":
+        raise TopologyEditConflict("当前拓扑不在编辑模式，请刷新后切换到编辑模式")
+
+
 class TopologyMismatch(ValueError):
     """An explicitly requested topology is no longer available in this scope."""
 
