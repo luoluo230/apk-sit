@@ -14,6 +14,8 @@
 .bn-panel{background:#fff;border:1px solid var(--color-border,#e2e8f0);border-radius:.75rem;box-shadow:0 1px 2px rgba(15,23,42,.04);overflow:hidden}
 .bn-panel-head{padding:.75rem 1rem;border-bottom:1px solid #f1f5f9;font-weight:600;color:#1e293b}
 .bn-table-wrap{overflow-x:auto}
+.bn-table th,.bn-table td:not(.bn-empty){white-space:nowrap}
+.bn-btn:disabled,.bn-del:disabled{cursor:wait;opacity:.6}
 .bn-table{width:100%;border-collapse:collapse;font-size:.875rem}
 .bn-table th,.bn-table td{padding:.5rem 1rem;text-align:left;border-bottom:1px solid #f1f5f9}
 .bn-table thead{background:#f8fafc;color:#475569}

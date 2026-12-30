@@ -83,7 +83,7 @@ def check_interaction(page, name, document):
         loc(selector).press("Enter")
         loc(selector + ".is-active").wait_for()
         if action == "runtime-tab":
-            expect(loc("#bnNodeRows")).to_contain_text("暂无 Runtime 节点")
+            expect(loc("#bnNodeRows")).to_contain_text("暂无运行节点")
     elif action == "status-filter":
         field = loc("form.pm-filter-bar select[name=status]")
         value = field.locator("option").nth(1).get_attribute("value")

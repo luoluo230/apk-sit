@@ -85,6 +85,10 @@ jobs:
         run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/records" --records
       - name: Check five roles, navigation and permission revocation
         run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/roles" --roles
+      - name: Check node switching, registration removal and refresh recovery
+        run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/infra" --infra
+      - name: Check device cancellation, concurrent edits and deletion recovery
+        run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/bind-devices" --devices
       - name: Check task retry, attachment access, bulk actions and messages
         run: python -X utf8 scripts/platform_browser_gate.py "$env:RUNNER_TEMP/portal-tests/tasks" --task-controls
       - name: Check message paging, interrupted writes, duplicate retries and long labels

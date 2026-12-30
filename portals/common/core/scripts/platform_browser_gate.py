@@ -416,6 +416,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--infra" in sys.argv:
+                from infra_browser_cases import check_infra
+                check_infra(page, base, out)
+                return
             if "--devices" in sys.argv:
                 from platform_device_cases import check_devices
                 check_devices(browser, page, base, password, out)
