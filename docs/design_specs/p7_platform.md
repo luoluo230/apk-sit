@@ -570,3 +570,9 @@ e3cdda4f 已推送。wsOld1 实测中文账号笔记返回 200 后重载未见�
 - deviceStrict3、taskStrict2、controlStrict2 通过。浏览器正常登录及校验请求下，七种遗漏版本的写入均为 409。批量删除还覆盖空版本表和错误任务编号。删除确认期间有新评论会取消整批删除；刷新后可继续。临时项目经外部编辑、撤权、断网重试、任务状态和跨页流转、四任务十评论及设备六档宽度验证。版本要求取代 deviceDB1 和 taskDB1 的无版本分支。
 - deviceStrictDB、taskStrictDB 在 SQLite、PostgreSQL 17 验同一设备 4 次并发编辑成功 1 次，同任务 10 次并发编辑成功 1 次；缺版本更新及删除均拒绝。strictSQLite、strictPG 两进程实测每次仅 1 条移交和审计记录。matrixStrict1 复验管理业务和隔离 Jenkins，suite151 为 310 项与 9 子测通过。
 - 更新任务、设备和拓扑 OpenAPI 声明。generate_openapi.py --check 与 apiStrict1 验证 668 路径、738 操作，/admin/api-docs 从 /api/openapi.json 取同一份定义，六档布局、撤权、断网和空定义恢复正常。
+
+### 04D.3、04D.5 提交标识必填
+已推送基线 e73d70dc。沿用审批和产品编辑器的十一项清单，保留当前表单的提交标识、草稿编号与版本协议。手动审批申请须带同一表单生成的提交标识。产品创建要求表单的 id、draft_id 一致，修改和删除要求携带版本。正常操作、响应中断重试、内容冲突、未提供标识、无权限分别验证。
+
+- recordStrict1 验证未传标识不创建申请，写入后丢失回执再提交只保留一张申请、一条通知和一条审计。approvalStrict1 验四会话、回退审批隔离及断网重试，settingsStrict1 验通知开关和撤权。strictPG2、strictSQLite2 验双进程审批和移交各仅一次生效。
+- prodStrict1 验缺失或不匹配的产品草稿 ID 返回 400，漏传编辑或删除版本返回 409。六并发同稿只创建一条，同名不同稿分别保留。实测 PNG、WebM 预览、分段响应、编辑重试、取消、删除与六档宽度。editorStrict1 验开发者首页图文、布局和链接。apiStrict2 验真实接口声明，668 路径、738 操作、267 个请求体。suite152 为 310 项及 9 子测通过。替代 lostReceipt3、productReceipt4 中未提供标识时仍可提交的路径。

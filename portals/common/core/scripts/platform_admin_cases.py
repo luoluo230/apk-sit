@@ -50,7 +50,7 @@ def check_expiry_and_audit(page, peer, base, out, pid):
 
     def create(target):
         return post(page, "/admin/approval/create", {
-            "type": "version_publish", "target_id": target, "project_id": pid})["id"]
+            "submission_id": secrets.token_hex(16), "type": "version_publish", "target_id": target, "project_id": pid})["id"]
 
     expired = create("expired-qa")
     expire(expired)
@@ -132,7 +132,7 @@ def check_admin_cases(page, peer, base, out, pid, username):
     product = page.evaluate("""async data => {
         const res = await fetch('/admin/products', {method: 'POST', body: new URLSearchParams(data)});
         return res.ok ? await res.json() : {status: res.status};
-    }""", {"name": "隔离验收产品", "project_id": pid, "id": "qa-product"})
+    }""", {"name": "隔离验收产品", "project_id": pid, "id": "qa-product", "draft_id": "qa-product"})
     assert product.get("id") == "qa-product", product.get("status")
     for path in ("project", "projects/list", "projects/get/" + pid, "projects/user-options",
                  "projects/validate-username?username=" + username, "users/list", "users/get/" + username,

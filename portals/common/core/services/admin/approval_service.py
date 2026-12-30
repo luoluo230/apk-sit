@@ -23,16 +23,12 @@ def create_approval_request(data: Dict[str, Any], username: str, project_id: str
     if atype == "version_rollback" and not project_id:
         return {"error": "版本回退申请需要选择所属项目"}, 400
     reason = data.get("reason", "").strip()
-    if "submission_id" in data:
-        key = data["submission_id"]
-        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key):
-            return {"error": "提交标识无效，请刷新后重试"}, 400
-        aid, inserted = approvals_repo.create_once(atype, username, target_id, reason, project_id, key)
-        if not aid:
-            return {"error": "提交内容已变更，请核对原申请后重新提交"}, 409
-    else:
-        aid = approvals_repo.create(atype, username, atype, target_id, reason, project_id=project_id)
-        inserted = True
+    key = data.get("submission_id")
+    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key):
+        return {"error": "提交标识无效，请刷新后重试"}, 400
+    aid, inserted = approvals_repo.create_once(atype, username, target_id, reason, project_id, key)
+    if not aid:
+        return {"error": "提交内容已变更，请核对原申请后重新提交"}, 409
     if inserted:
         approvals_repo.audit("approval_create", f"{atype} {target_id}")
         approvals_repo.notify(username, "approval_result", "审批已提交", f"类型：{atype}，对象：{target_id}",

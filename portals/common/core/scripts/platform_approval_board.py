@@ -13,7 +13,7 @@ def check_approval_board(browser, page, base, out):
 
     def submit(actor, index, subject, kind="version_publish"):
         return post(actor, "/admin/approval/create", {
-            "type": kind, "target_id": subject, "project_id": f"review{index}",
+            "submission_id": secrets.token_hex(16), "type": kind, "target_id": subject, "project_id": f"review{index}",
             "reason": "测试环境" if index == 2 else "生产环境"})["id"]
 
     pending = page.locator("#apPendingTable")

@@ -114,13 +114,13 @@ def check_settings(page, base, out):
     assert not enabled.is_checked()
     save({"LOGIN_ATTEMPTS_LIMIT": "18", "NOTIFICATION_SITE_ENABLED": "false"})
     history = get_notifications_for_user("林遥")
-    post(page, "/admin/approval/create", {"type": "version_publish", "target_id": "关闭期间申请"})
+    post(page, "/admin/approval/create", {"submission_id": secrets.token_hex(16), "type": "version_publish", "target_id": "关闭期间申请"})
     assert get_notifications_for_user("林遥") == history
     page.reload()
     assert not enabled.is_checked() and limit.input_value() == "18"
     enabled.check()
     save({"NOTIFICATION_SITE_ENABLED": "true"})
-    post(page, "/admin/approval/create", {"type": "version_publish", "target_id": "恢复后申请"})
+    post(page, "/admin/approval/create", {"submission_id": secrets.token_hex(16), "type": "version_publish", "target_id": "恢复后申请"})
     assert len(get_notifications_for_user("林遥")) == len(history) + 1
     secret = "https://example.invalid/" + secrets.token_hex(16)
     hook.fill(secret)

@@ -45,7 +45,7 @@ def prepare_pages(page, base, project):
     product = page.evaluate("""async data => {
         const response = await fetch('/admin/products', {method:'POST', body:new URLSearchParams(data)});
         return response.ok ? response.json() : null;
-    }""", {"name": "隔离验收产品", "project_id": project, "id": "qa-product"})
+    }""", {"name": "隔离验收产品", "project_id": project, "id": "qa-product", "draft_id": "qa-product"})
     assert product and product.get("id") == "qa-product"
     return doc["id"]
 

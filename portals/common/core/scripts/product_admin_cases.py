@@ -125,6 +125,11 @@ def check_products(browser, page, base, out, root):
     stale.close()
     page.goto(edit)
     expect(video).to_have_count(0)
+    headers = {"X-CSRFToken": page.locator("meta[name=csrf-token]").get_attribute("content")}
+    assert page.request.put(home + "/" + pid, form={"name": "缺少版本"}, headers=headers).status == 409
+    assert page.request.delete(home + "/" + pid, headers=headers).status == 409
+    assert saved_version(page, edit) == version
+    print("Unversioned product edit and delete refused PASS", flush=True)
     payload = {"name": "新窗口提交", "version": form.get_attribute("data-version")}
     reply = page.request.put(home + "/" + pid, form=payload,
                              headers={"X-CSRFToken": page.locator("meta[name=csrf-token]").get_attribute("content")})
@@ -168,6 +173,11 @@ def lose_response(page, url):
 
 def check_lost_creation(page, home):
     page.goto(home + "/new")
+    headers = {"X-CSRFToken": page.locator("meta[name=csrf-token]").get_attribute("content")}
+    for body in ({}, {"id": "test"}, {"id": "test", "draft_id": "other"}):
+        result = page.request.post(home, form=dict(body, name="错误草稿"), headers=headers)
+        assert result.status == 400 and "草稿编号" in result.json()["error"]
+    print("Missing or mismatched product draft rejected PASS", flush=True)
     name = page.locator('#productForm [name="name"]')
     name.fill("重试产品")
     first = lose_response(page, home)

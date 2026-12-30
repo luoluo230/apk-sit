@@ -6,7 +6,6 @@ from typing import Tuple, Any
 
 from models.data import (
     APPROVAL_TYPES,
-    create_approval,
     approve_or_reject,
     add_notification,
     log_audit,
@@ -20,10 +19,6 @@ from services.player_content import (
 
 def list_approval_types():
     return APPROVAL_TYPES
-
-
-def create(atype: str, username: str, target_type: str, target_id: str, reason: str, project_id: str = "") -> str:
-    return create_approval(atype, username, target_type, target_id, reason, project_id=project_id)
 
 
 def create_once(atype, username, target_id, reason, project_id, submission_id):

@@ -294,15 +294,15 @@ def create():
     project_id = _normalize_project_id(request.form.get("project_id"))
     if project_id is None:
         return jsonify({"error": "关联项目不存在，请刷新页面后重试"}), 400
-    product_id = (request.form.get("id") or "").strip() or uuid.uuid4().hex[:12]
+    product_id = (request.form.get("id") or "").strip()
+    if not product_id or request.form.get("draft_id") != product_id:
+        return jsonify(error="产品草稿编号无效，请重新打开创建页"), 400
     if not _valid_id(product_id):
         return jsonify(error="产品编号格式错误"), 400
     fields = _product_fields(name, project_id)
     with _edit_catalog() as products:
         product = next((row for row in products if row.get("id") == product_id), None)
         if product:
-            if request.form.get("draft_id") != product_id:
-                return jsonify(error="产品 ID 已存在"), 400
             if product.get("created_at") == product.get("updated_at") and _same_submission(product, fields):
                 return jsonify(ok=True, id=product_id)
             return jsonify(error="此草稿已提交，请保留当前内容并在列表核对原产品"), 409
@@ -328,7 +328,9 @@ def update(product_id):
         if not name:
             return jsonify(error="请填写产品名称"), 400
         fields = _product_fields(name, project_id, product.get("cover_image"))
-        if "version" in request.form and request.form["version"] != product.get("updated_at", ""):
+        if "version" not in request.form:
+            return jsonify(error="缺少产品版本，请保留草稿并刷新后重试"), 409
+        if request.form["version"] != product.get("updated_at", ""):
             if _same_submission(product, fields):
                 return jsonify(ok=True)
             return jsonify(error="产品已更新，请保留草稿并刷新后重试"), 409
@@ -348,7 +350,7 @@ def delete(product_id):
         if not product:
             return jsonify(error="产品不存在"), 404
         version = request.headers.get("X-Product-Version")
-        if version is not None and version != product.get("updated_at", ""):
+        if version != product.get("updated_at", ""):
             return jsonify(error="产品已更新，请刷新列表后重试"), 409
         products.remove(product)
     return jsonify(ok=True)

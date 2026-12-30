@@ -1010,7 +1010,11 @@
                     "description": "Reuse only when retrying the same submission."
                   }
                 },
-                "additionalProperties": true
+                "additionalProperties": true,
+                "required": [
+                  "submission_id",
+                  "target_id"
+                ]
               }
             }
           }
@@ -4013,19 +4017,9 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/html": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HtmlPageResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "$ref": "#/components/schemas/HtmlPageResponse"
+                  "$ref": "#/components/schemas/JsonObject"
                 }
               }
             }
@@ -4066,6 +4060,83 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Draft conflict or stale product version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "draft_id",
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "intro": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "project_id": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "draft_id": {
+                    "type": "string",
+                    "description": "Must match id. Reuse the pair only for a retry of the same draft."
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "draft_id",
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "intro": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "project_id": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "draft_id": {
+                    "type": "string",
+                    "description": "Must match id. Reuse the pair only for a retry of the same draft."
+                  }
                 }
               }
             }
@@ -4094,19 +4165,9 @@
           "200": {
             "description": "OK",
             "content": {
-              "text/html": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HtmlPageResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "$ref": "#/components/schemas/HtmlPageResponse"
+                  "$ref": "#/components/schemas/JsonObject"
                 }
               }
             }
@@ -4147,6 +4208,73 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Draft conflict or stale product version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "intro": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "project_id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "data-version from the product form."
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "intro": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "project_id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "data-version from the product form."
+                  }
                 }
               }
             }
@@ -4167,25 +4295,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Product-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Version from the displayed product."
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "text/html": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HtmlPageResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "$ref": "#/components/schemas/HtmlPageResponse"
+                  "$ref": "#/components/schemas/JsonObject"
                 }
               }
             }
@@ -4222,6 +4349,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Draft conflict or stale product version",
             "content": {
               "application/json": {
                 "schema": {

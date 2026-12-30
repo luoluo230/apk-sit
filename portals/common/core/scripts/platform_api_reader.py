@@ -30,6 +30,13 @@ def check_reader(browser, page, base, out):
     def schema(path, method="post"):
         return spec["paths"][path][method]["requestBody"]["content"]["application/json"]["schema"]
 
+    assert "submission_id" in schema("/admin/approval/create")["required"]
+    products = spec["paths"]["/admin/products"]["post"]["requestBody"]["content"]
+    assert "draft_id" in products["multipart/form-data"]["schema"]["required"]
+    item = spec["paths"]["/admin/products/{product_id}"]
+    assert "version" in item["put"]["requestBody"]["content"]["multipart/form-data"]["schema"]["required"]
+    assert any(p["name"] == "X-Product-Version" and p["required"] for p in item["delete"]["parameters"])
+    print("Live approval and product retry contracts PASS", flush=True)
     tasks = "/admin/projects/{project_id}/tasks"
     assert "expected_revision" in schema(tasks + "/{task_id}", "put")["required"]
     assert "expected_revisions" in schema(tasks + "/batch-delete")["required"]

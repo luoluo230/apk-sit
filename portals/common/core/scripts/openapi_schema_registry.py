@@ -414,8 +414,30 @@ def _admin_submission(op, path, method):
             properties["status"] = {"type": "string"}
     op["requestBody"] = {"required": True, "content": {"application/json": {
         "schema": {"type": "object", "properties": properties, "additionalProperties": True}}}}
-    if path != "/admin/approval/create":
-        op["requestBody"]["content"]["application/json"]["schema"]["required"] = list(properties)
+    required = ["submission_id", "target_id"] if path == "/admin/approval/create" else list(properties)
+    op["requestBody"]["content"]["application/json"]["schema"]["required"] = required
+
+
+def _product_submission(op, method):
+    op["responses"].pop("201", None)
+    op["responses"]["200"] = _json_response("JsonObject")
+    op["responses"]["409"] = _json_response("ApiError", "Draft conflict or stale product version")
+    if method == "DELETE":
+        op.setdefault("parameters", []).append({
+            "name": "X-Product-Version", "in": "header", "required": True,
+            "schema": {"type": "string"}, "description": "Version from the displayed product.",
+        })
+        return
+    schema = {"type": "object", "required": ["id", "draft_id", "name"] if method == "POST" else ["version"],
+              "properties": {key: {"type": "string"} for key in ("name", "intro", "description", "project_id")}}
+    if method == "POST":
+        schema["properties"].update(id={"type": "string"}, draft_id={
+            "type": "string", "description": "Must match id. Reuse the pair only for a retry of the same draft."})
+    else:
+        schema["properties"]["version"] = {"type": "string", "description": "data-version from the product form."}
+    op["requestBody"] = {"required": True, "content": {
+        media: {"schema": schema} for media in ("multipart/form-data", "application/x-www-form-urlencoded")
+    }}
 
 
 _TOPOLOGY_EDITS = {"/api/ops-platform/node/add-from-preset"} | {
@@ -490,6 +512,9 @@ def enrich_operation(method: str, endpoint: str, rule: str, op: Dict[str, Any]) 
     task_item = "/admin/projects/{project_id}/tasks/{task_id}"
     if path == "/api/admin/products/media/{product_id}/{filename}" and method == "GET":
         _preview_media(op)
+    elif ((method == "POST" and path == "/admin/products") or
+          (method in ("PUT", "DELETE") and path == "/admin/products/{product_id}")):
+        _product_submission(op, method)
     elif ((path == task_item and method in ("PUT", "DELETE")) or
           (method == "POST" and path in ("/admin/approval/create", task_item + "/handoff",
                                          task_item + "/update-status", "/admin/projects/{project_id}/tasks/batch-delete"))):

@@ -164,7 +164,7 @@ def check_admin_flows(page, base):
     assert page.request.get(base + devices).json()["devices"][0]["device_id"] == "qa"
     print("channel, device readback", flush=True)
     for action in ("approve", "reject"):
-        aid = post("/admin/approval/create", {"type": "version_publish", "target_id": "qa-" + action,
+        aid = post("/admin/approval/create", {"submission_id": secrets.token_hex(16), "type": "version_publish", "target_id": "qa-" + action,
                                               "project_id": PID})["id"]
         url = "/admin/approval/" + aid + "/" + action
         post(url, {"comment": "隔离验收"})

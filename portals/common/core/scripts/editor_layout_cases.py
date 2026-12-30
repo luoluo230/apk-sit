@@ -247,7 +247,7 @@ def check_product_entry(page, base, url, out):
         upsert_project(pid, dict(name=pid, game_id=pid, server_mode="topology",
                                 created_by="林遥", status="active"))
         created = page.request.post(base + "/admin/products", headers=headers,
-                                    form=dict(id=pid, project_id=pid, name="验收产品" + suffix, intro="简介" + suffix))
+                                    form=dict(id=pid, draft_id=pid, project_id=pid, name="验收产品" + suffix, intro="简介" + suffix))
         assert created.ok, created.status
     for visible, expected in ((["editora", "editorb"], "B"), (["editora"], "A")):
         page.goto(url)

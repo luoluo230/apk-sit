@@ -2,6 +2,7 @@
 import csv
 from datetime import datetime, timedelta, timezone
 import io
+import secrets
 
 from platform_admin_cases import post
 
@@ -13,7 +14,7 @@ def check_records(page, base, out):
 
     def create(index, kind="version_publish"):
         return post(page, "/admin/approval/create", {
-            "type": kind, "target_id": f"版本-{index:02}", "project_id": "canvasqa",
+            "submission_id": secrets.token_hex(16), "type": kind, "target_id": f"版本-{index:02}", "project_id": "canvasqa",
             "reason": "测试环境" if index % 2 else "开发环境"})["id"]
 
     from repositories.admin.projects_repo import upsert_project
@@ -23,6 +24,9 @@ def check_records(page, base, out):
         post(page, "/admin/approval/create", {"type": "version_publish", "project_id": invalid,
                                              "target_id": "失效项目"}, 404)
     assert not any(r["target_id"] == "失效项目" for r in list_approvals())
+    post(page, "/admin/approval/create", {"type": "version_publish", "target_id": "缺少标识"}, 400)
+    assert not any(r["target_id"] == "缺少标识" for r in list_approvals())
+    print("Missing submission ID refused before creating approval PASS", flush=True)
     ids = [create(i) for i in range(55)]
     create(55, "delete_version")
     with edit((APPROVALS_FILE, list)) as (rows,):

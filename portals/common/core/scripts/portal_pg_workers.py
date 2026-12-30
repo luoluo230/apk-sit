@@ -88,7 +88,7 @@ def check_approvals(sessions, workers, project):
     writer, base = sites[0]
     target = "approval-" + project
     response = writer.post(base + "/admin/approval/create", timeout=15, json={
-        "type": "version_publish", "project_id": project, "target_id": target})
+        "submission_id": secrets.token_hex(16), "type": "version_publish", "project_id": project, "target_id": target})
     assert response.status_code == 200, response.status_code
     aid = response.json()["id"]
     reader, other = sites[1]
