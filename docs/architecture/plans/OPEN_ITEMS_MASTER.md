@@ -33,6 +33,13 @@
 
 ## P7
 
+### 2026-12-30 通用客户端框架
+
+- P7-CLIENT-DISCOVERY DONE。MAClient 474f1661 与本机隔离站点两轮 Unity HTTP 联调通过。指定服务与 API 路径一致，跨环境请求被拒绝。主程序入口读取项目配置副本，实测选服、留服、无效区服提示与维护拦截。Web 的 public_api、auth、remote_config、maintenance、pve_arena 共 21 项 unittest 通过，平台分发的 BaaS 与桥接代码用 Unity Roslyn 单独编译通过。
+- P7-CLIENT-NETWORK DONE。删除三种旧网络类型，主场景由 NetworkBootstrap 持有网关。五个预设的 StartupProbe 均验证默认单实例与额外两个独立实例，未使用外部游戏服。
+- P7-CLIENT-LOCK DONE。Unity 6000.3.29f1，check_packages.py 验证源工程与五个导出工程的依赖锁。平台支持页 /platform/frameworks 已更新下载版本与接入说明，framework_browser_gate.py 在 admin、all 两种模式下验证七个宽度、17 章、九张图、搜索、复制与下载。
+- P7-CLIENT-PROFILES DONE。required、baas 的依赖总数从 44 降至 30，保留 networked、battle、all。五份 mapack verify、11 项包管理测试、190 组本地 SDK 包依赖解析通过。Windows x64 开发包体积、启动与内存对照见 [客户端复测记录](https://github.com/luoluo230/MAClient/blob/474f1661a46d16980480d5691d301ffce10570a1/docs/framework-phase1.md)。不覆盖移动设备性能和真实厂商服务。
+
 ### 2026-12-30 开发者平台支持
 
 - P7-FRAMEWORK-ARCH DONE。平台支持页增至 17 章，涵盖整体选型、Web、Unity、游戏服、SDK 和交付运行全流程。9 张可下载 SVG，含 5 张架构图和 4 张时序图。framework_browser_gate.py 在 admin 与 all 模式通过，核对 23 个托管开关、7 个宽度、原图访问与下载。详见 docs/design_specs/framework_guide.md。

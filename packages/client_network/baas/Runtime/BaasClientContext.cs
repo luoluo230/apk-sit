@@ -8,6 +8,7 @@ namespace MAClient.Network.Baas
     {
         public string PortalBaseUrl { get; internal set; }
         public string ServiceId { get; internal set; }
+        public string RealmId { get; internal set; }
         public string ApiKey { get; internal set; }
         public string PublicApiBase { get; internal set; }
         public string PlayerId { get; internal set; }
@@ -20,11 +21,13 @@ namespace MAClient.Network.Baas
 
         public Dictionary<string, string> ServiceHeaders()
         {
-            return new Dictionary<string, string>
+            var headers = new Dictionary<string, string>
             {
                 ["X-Baas-Api-Key"] = ApiKey ?? string.Empty,
                 ["X-Baas-Service-Id"] = ServiceId ?? string.Empty,
             };
+            if (!string.IsNullOrEmpty(RealmId)) headers["X-Baas-Realm-Id"] = RealmId;
+            return headers;
         }
 
         public Dictionary<string, string> PlayerHeaders()
@@ -85,7 +88,8 @@ namespace MAClient.Network.Baas
             if (_paths.TryGetValue(key, out var path) && !string.IsNullOrEmpty(path))
                 return (portalBase ?? string.Empty).TrimEnd('/') + path;
             var rel = fallbackRelative ?? string.Empty;
-            if (!rel.StartsWith("/")) rel = "/api/baas/v1/" + serviceId + rel;
+            if (!rel.StartsWith("/api/", StringComparison.Ordinal))
+                rel = "/api/baas/v1/" + Uri.EscapeDataString(serviceId ?? "") + "/" + rel.TrimStart('/');
             return (portalBase ?? string.Empty).TrimEnd('/') + rel;
         }
     }

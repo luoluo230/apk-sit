@@ -38,10 +38,15 @@ namespace MAClient.Network.Baas
         public string ApiKey = "";
 
         [Header("可选覆盖")]
+        [Tooltip("指定当前环境内的服务，留空使用平台选择的服务。")]
         public string ServiceIdOverride = "";
+        [Tooltip("指定登录区服。留空沿用玩家原区服，新玩家使用默认区服。")]
+        public string RealmId = "";
         [Tooltip("Bootstrap 成功后是否自动游客登录")]
         public bool AutoGuestLoginAfterBootstrap = true;
         public string GuestDisplayName = "Player";
+        [Tooltip("仅供多客户端联调或自动化测试覆盖默认安装标识；正式游戏保持为空。")]
+        public string GuestInstallationId = "";
 
         public static BaasNetworkSettings LoadOrDefault()
         {

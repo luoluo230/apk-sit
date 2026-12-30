@@ -2,16 +2,19 @@
 <h3>1. 获取开发环境参数</h3>
 <p>在{% if has_projects %}<a href="/admin/projects">项目列表</a>{% else %}项目列表{% endif %}选择启用了轻量服务的项目，确认当前环境为开发环境，并开通需要的服务。只有平台支持页权限时，请项目负责人提供客户端可用参数。</p>
 <h3>2. 创建 Unity 配置</h3>
-<p>通过 <strong>Assets → Create → MAClient → BaaS Network Settings</strong> 创建配置，保存为 <code>Assets/Resources/Protocol/BaasNetworkSettings.asset</code>。</p>
+<p>优先打开已有配置。若工程中缺少该文件，通过 <strong>Assets → Create → MAClient → BaaS Network Settings</strong> 创建配置，保存为 <code>Assets/Resources/Protocol/BaasNetworkSettings.asset</code>。</p>
 <table><thead><tr><th>字段</th><th>填写规则</th></tr></thead><tbody>
 <tr><td>PortalBaseUrl</td><td>设备可访问的平台根地址，不拼接口路径。手机上的 127.0.0.1 指手机自身。</td></tr>
 <tr><td>GameId / GameKey</td><td>同一项目的游戏标识及客户端接入参数，不能跨项目或环境混用。</td></tr>
 <tr><td>EnvKey</td><td>与环境标识完全一致，本地开发通常为 development。</td></tr>
 <tr><td>ApiKey</td><td>由服务配置提供的客户端 API 凭据，Bootstrap 不会代发。不要填写管理员令牌。</td></tr>
-<tr><td>ServiceIdOverride</td><td>通常留空，使用服务发现结果。</td></tr>
+<tr><td>ServiceIdOverride</td><td>留空由平台选择，指定时必须属于当前项目和环境，且 ApiKey 要与该服务配套。</td></tr>
+<tr><td>RealmId</td><td>留空沿用已有玩家区服，新玩家使用默认区服。选服时填写 Discovery.realms 中可选的 realm_id。满服能否进入由服务端按玩家身份判定。</td></tr>
 <tr><td>AutoGuestLoginAfterBootstrap</td><td>首次联调启用。GuestInstallationId 仅在隔离测试时指定，正式版本留空。</td></tr>
 </tbody></table>
 <h3>3. 核对请求</h3>
-<p>客户端向 <code>GET /api/public/client-bootstrap</code> 发送 game_id、game_key、env_key。平台按项目服务模式分流。轻量服务专用入口是 <code>/api/public/baas-bootstrap</code>。检查响应的服务标识、API 基址和可用功能，再执行玩家登录。</p>
+<p>客户端向 <code>GET /api/public/client-bootstrap</code> 发送 game_id、game_key、env_key，指定服务时附加 service_id。平台按项目服务模式分流。轻量服务专用入口是 <code>/api/public/baas-bootstrap</code>。检查响应的服务标识、API 基址和可用功能，再执行玩家登录。</p>
+<p>主场景使用 <code>HotUpdateConfig</code> 的平台地址、项目凭据和环境。将 ServerMode 设为 CasualBaas，BaasApiKey 有值时优先使用它。服务和区服选择沿用项目配置。自行创建 <code>BaasBootstrapService</code> 时使用传入的完整设置。</p>
+<p>发现维护时显示 <code>Discovery.maintenance.message</code>，待维护结束后重新请求。区服无效时提示重新选择，用新的 RealmId 重新启动服务。登录成功后读取 <code>Context.RealmId</code>，后续请求由上下文附加 <code>X-Baas-Realm-Id</code>。</p>
 <p class="fg-note">不要把含密钥的请求地址粘贴到工单、日志或截图。配置文件只放可分发的客户端参数，商户密钥和签名私钥留在服务端。</p>
 <p>{{ link(source ~ '/Client/Assets/Modules/BaasNetwork/Runtime', '网络模块源码') }} · {{ link(source ~ '/tools/framework/BaasProbe.cs', '联调示例') }}</p>

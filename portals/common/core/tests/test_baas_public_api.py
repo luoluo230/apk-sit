@@ -89,6 +89,37 @@ class BaasPublicApiTests(unittest.TestCase):
         self.assertEqual(payload.get("service_id"), self.service_id)
         self.assertIn("endpoints", payload)
 
+    def test_bootstrap_rejects_service_from_another_environment(self):
+        from services.baas.service_crud import ensure_service
+
+        service, _ = ensure_service(_TEST_PROJECT, "testing", actor="admin")
+        resp = self.client.get(
+            "/api/public/client-bootstrap",
+            query_string=dict(game_id=_GAME_ID, game_key=_GAME_KEY, env_key="development",
+                              service_id=service["service_id"]),
+        )
+        self.assertFalse(resp.get_json().get("ok"))
+        self.assertNotIn("public_api_base", resp.get_json())
+
+    def test_password_realm_selection_and_resume(self):
+        from services.baas import realm_service
+
+        realm_service.ensure_default_realm(self.service_id)
+        realm = realm_service.open_realm(self.service_id, name="Test Realm")["realm_id"]
+        base = f"/api/baas/v1/{self.service_id}/auth"
+        account = dict(username="user" + uuid.uuid4().hex[:8], password="Local-test-2026")
+        headers = self._headers()
+        headers["X-Baas-Realm-Id"] = "unknown-realm"
+        invalid = self.client.post(base + "/register", headers=headers, json=account)
+        self.assertFalse(invalid.get_json()["ok"])
+        headers["X-Baas-Realm-Id"] = realm
+        result = self.client.post(base + "/register", headers=headers, json=account).get_json()
+        self.assertTrue(result["ok"], result.get("error"))
+        self.assertEqual(result["data"]["realm_id"], realm)
+        login = self.client.post(base + "/login", headers=self._headers(), json=account).get_json()
+        self.assertTrue(login["ok"], login.get("error"))
+        self.assertEqual(login["data"]["realm_id"], realm)
+
     def test_password_auth_is_rate_limited_with_retry_header(self):
         from services import rate_limit
 

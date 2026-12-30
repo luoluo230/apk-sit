@@ -31,7 +31,7 @@ namespace MAClient.Network.Abstractions
             return true;
         }
 
-        static IEnumerator RunCoroutine(
+        public static IEnumerator RunCoroutine(
             string portalBaseUrl,
             string gameId,
             string gameKey,
@@ -46,39 +46,21 @@ namespace MAClient.Network.Abstractions
                 yield break;
             }
             var svcType = baasAsm.GetType("MAClient.Network.Baas.BaasBootstrapService");
-            var settingsType = baasAsm.GetType("MAClient.Network.Baas.BaasNetworkSettings");
-            if (svcType == null || settingsType == null)
+            var start = svcType?.GetMethod("RunFromHotUpdateConfig", BindingFlags.Public | BindingFlags.Static);
+            if (start == null)
             {
-                onComplete?.Invoke(false, "BaasBootstrapService types missing");
+                onComplete?.Invoke(false, "BaaS bootstrap entrypoint missing");
                 yield break;
             }
-            var settings = ScriptableObject.CreateInstance(settingsType);
-            settingsType.GetField("PortalBaseUrl")?.SetValue(settings, portalBaseUrl ?? string.Empty);
-            settingsType.GetField("GameId")?.SetValue(settings, gameId ?? string.Empty);
-            settingsType.GetField("GameKey")?.SetValue(settings, gameKey ?? string.Empty);
-            settingsType.GetField("EnvKey")?.SetValue(settings, envKey ?? "development");
-            settingsType.GetField("ApiKey")?.SetValue(settings, apiKey ?? string.Empty);
-            var svc = Activator.CreateInstance(svcType, settings);
-            var method = svcType.GetMethod("BootstrapCoroutine");
-            if (method == null)
-            {
-                onComplete?.Invoke(false, "BootstrapCoroutine missing");
-                yield break;
-            }
-            bool done = false;
-            bool ok = false;
-            string err = null;
-            var enumerator = method.Invoke(svc, new object[]
-            {
-                (Action<bool, string>)((success, error) => { ok = success; err = error; done = true; })
+            var routine = start.Invoke(null, new object[] {
+                portalBaseUrl, gameId, gameKey, envKey, apiKey, onComplete
             }) as IEnumerator;
-            if (enumerator == null)
+            if (routine == null)
             {
-                onComplete?.Invoke(false, "BootstrapCoroutine returned null");
+                onComplete?.Invoke(false, "BaaS bootstrap coroutine missing");
                 yield break;
             }
-            while (!done && enumerator.MoveNext()) yield return enumerator.Current;
-            onComplete?.Invoke(ok, err);
+            yield return routine;
         }
 
         static Assembly FindAssembly(string name)

@@ -30,7 +30,7 @@ def build_baas_bootstrap(
     sid = str(service_id or "").strip()
     if sid:
         svc = get_service(sid)
-        if not svc or svc.get("project_id") != pid:
+        if not svc or svc.get("project_id") != pid or svc.get("env_key") != ek:
             raise ValueError("休闲服务不存在")
     else:
         services = list_services(pid, ek)

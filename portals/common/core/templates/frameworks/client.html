@@ -1,4 +1,4 @@
-<p>工程声明 Unity <code>6000.3.15f1</code>，Windows 本地验证使用 <code>6000.3.29f1</code>。先按仓库版本打开，升级前在副本中确认包和场景能正常导入。</p>
+<p>客户端工程和本机验证统一使用 Unity <code>6000.3.29f1</code>。保留 <code>Packages/manifest.json</code> 和 <code>Packages/packages-lock.json</code>，HybridCLR 已锁定到指定 Git 提交。每个预设只导出所选模块需要的包及其依赖。</p>
 <h3>1. 打开工程</h3>
 <ol><li>在 Unity Hub 中选择 <strong>添加 → 从磁盘添加项目</strong>，选择包含 Assets、Packages 和 ProjectSettings 的 <code>Client/</code>。不要选仓库根目录。</li>
 <li>等待包解析和脚本编译。HybridCLR 依赖需要 Git 访问。Android 构建需在 Hub 为同一编辑器安装 Android Build Support、SDK、NDK 和 OpenJDK。</li>
@@ -21,5 +21,6 @@
 {{ snippet('PowerShell', sample) }}
 <p>检查 <code>export.log</code> 的退出码和编译错误，再从 Hub 打开 MyGame。新导出的 v2 工程应有 <code>ProjectSettings/MAFramework.lock.json</code>。框架版本管理仅针对这些新工程。</p>
 <h3>4. 验证启动</h3>
+<p>协议网络由 <code>NetworkBootstrap</code> 管理。使用场景已有的引导组件，通过 <code>bootstrap.Gateway</code> 调用业务接口。每个引导组件管理自己的 <code>ProtocolNetworkBridge</code> 和 <code>NetworkRuntimeCore</code>。只有需要多条独立连接时才新增引导组件。</p>
 <p>离线测试时，确认 <code>HotUpdateConfig.AllowLocalSceneStartup</code> 已启用且四个更新地址都为空。进入 Play Mode，检查 <code>Main.LocalSceneReady</code>。配置任意更新地址后将进入联网版本检查，网络失败不会自动切换离线模式。</p>
 <p>{{ link(source ~ '/docs/framework-phase1.md', '框架导出与复测说明') }} · {{ link(source ~ '/tools/framework/StartupProbe.cs', '启动检查示例') }}</p>
