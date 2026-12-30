@@ -5,6 +5,11 @@ from urllib.parse import parse_qs, urlsplit
 
 
 def check_manager(page, base, out):
+    from repositories.admin.projects_repo import upsert_project
+    from models.data import projects_db
+
+    project_name = '画布联调 "甲" & 乙'
+    upsert_project("canvasqa", dict(projects_db["canvasqa"], name=project_name))
     scope = dict(project_id="canvasqa", env_key="development")
     api = base + "/api/ops-platform/"
     catalog = api + "topologies/"
@@ -41,6 +46,7 @@ def check_manager(page, base, out):
         with page.expect_response(lambda r: r.url == catalog + action) as created:
             page.locator("#btnSubmitCreateTopology").evaluate("btn => {btn.click(); btn.click()}")
         assert created.value.ok, created.value.text()[:200]
+        assert all(created.value.request.post_data_json[k] == v for k, v in scope.items())
         page.wait_for_url(lambda url: url != previous and "topology_id=topology-" in url)
         tid = parse_qs(urlsplit(page.url).query)["topology_id"][0]
         assert posts[before:] == [catalog + action]
@@ -57,6 +63,7 @@ def check_manager(page, base, out):
     page.locator("#btnManageTopologyHeader").click()
     dialog = page.get_by_role("dialog", name="拓扑图管理")
     assert dialog.is_visible()
+    assert page.input_value("#topologyCreateProjectName") == project_name
     assert page.evaluate("document.activeElement.id") == "btnCloseTopologyManager"
     page.keyboard.press("Shift+Tab")
     assert page.evaluate("document.activeElement.id") == "btnSubmitCreateTopology"
@@ -72,6 +79,29 @@ def check_manager(page, base, out):
     page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     assert page.locator("#topologyRegistryRows [data-topology-open]").count() == 2
     print("Manager keyboard focus, Escape, reopen and stale list response PASS", flush=True)
+    page.select_option("#topologyCopySource", "default-qa")
+    page.fill("#topologyCreateName", "保留重试草稿")
+    page.keyboard.press("Escape")
+    page.route("**/api/ops-platform/topologies?*", lambda route: route.abort(), times=1)
+    page.click("#btnManageTopologyHeader")
+    page.locator("#topologyRegistryRows").get_by_text("列表加载失败", exact=False).first.wait_for()
+    print("Failure pager state", page.inner_text("#topologyManagerPageInfo"),
+          page.is_disabled("#topologyManagerPageSize"), flush=True)
+    assert page.is_disabled("#topologyManagerPageSize")
+    assert page.is_disabled("#topologyManagerPrev") and page.is_disabled("#topologyManagerNext")
+    assert "共" not in page.inner_text("#topologyManagerPageInfo")
+    assert not page.locator("#topologyRegistryRows [data-topology-open]").count()
+    assert page.is_disabled("#topologyCopySource")
+    before = len(posts)
+    page.click("#btnSubmitCreateTopology")
+    assert len(posts) == before
+    page.screenshot(path=out / "list-unavailable.png")
+    page.get_by_role("button", name="重新加载列表").click()
+    page.locator("#topologyRegistryRows [data-topology-open]").first.wait_for()
+    assert page.is_enabled("#topologyManagerPageSize")
+    assert page.input_value("#topologyCopySource") == "default-qa"
+    assert page.input_value("#topologyCreateName") == "保留重试草稿"
+    print("No stale pagination or implicit create, retry retains source and draft PASS", flush=True)
     page.locator("#btnCreateTopologyFromModal").click()
     page.locator("#topologyCopySource").select_option("default-qa")
     page.fill("#topologyCreateName", "保留编辑中的名称")
@@ -121,7 +151,13 @@ def check_manager(page, base, out):
         return [Math.round(y),Math.round(height),Math.round(bottom)];
     })""")
     print("Manager panel, table, form and action bounds", boxes, flush=True)
+    columns = page.locator(".topology-manager-table th").evaluate_all(
+        "cells => cells.map(cell => Math.round(cell.getBoundingClientRect().width))")
+    print("Manager column widths", columns, flush=True)
+    assert all(len(value) == 19 for value in page.locator("#topologyRegistryRows td:nth-child(5)").all_inner_texts())
     page.screenshot(path=out / "manager-four-wide.png")
+    assert all(abs(actual - target) <= 2 for actual, target in
+               zip(columns, [154, 94, 89, 67, 155, 87, 63, 63, 194], strict=True)), columns
     assert [box[1] for box in boxes[1:6]] == [45, 49, 49, 49, 49], boxes
     assert boxes[0][2] - boxes[-1][2] >= 32, boxes
     assert page.locator("#topologyCreateNameCount").evaluate("""el => {
@@ -129,13 +165,17 @@ def check_manager(page, base, out):
         const count = el.getBoundingClientRect();
         return Math.abs(input.top + input.height / 2 - count.top - count.height / 2) <= 1;
     }""")
-    for width in (375, 390, 768, 1024, 1280, 1440, 1920):
+    for width in (375, 390, 768, 1024, 1280, 1440, 1535, 1536, 1600, 1920):
         page.set_viewport_size({"width": width, "height": 900})
         card = page.locator("#topologyManagerModal .topology-modal-card")
         assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), width
         assert card.evaluate("el => el.getBoundingClientRect().right <= innerWidth"), width
+        if width >= 1536:
+            assert page.locator(".topology-manager-table-wrap").evaluate("el=>el.scrollWidth<=el.clientWidth+1"), width
+            assert page.locator("#topologyRegistryRows td").evaluate_all(
+                "cells => cells.every(el=>el.scrollWidth<=el.clientWidth+1)"), width
     page.set_viewport_size({"width": 1440, "height": 900})
-    print("Manager seven widths PASS", flush=True)
+    print("Manager ten widths and desktop column fit PASS", flush=True)
     page.locator("#btnCloseTopologyManager").click()
     print("Manager blueprint, copy, reload, owner, graph, single POST per double-click PASS", flush=True)
 
@@ -210,3 +250,19 @@ def check_manager(page, base, out):
     assert detail(recovered, 6, 6) == detail("default-qa", 6, 6)
     assert len(rows()) == 12
     print("Stale source removed, no implicit create, input retained and explicit copy retry PASS", flush=True)
+
+    open_list()
+    page.select_option("#topologyCopySource", copy)
+    page.fill("#topologyCreateName", "关闭后保留草稿")
+    page.keyboard.press("Escape")
+    assert page.request.post(catalog + "delete", data=dict(scope, topology_id=copy)).ok
+    open_list()
+    page.locator("#topologyCreateError").get_by_text("重新选择", exact=False).wait_for()
+    assert page.input_value("#topologyCreateName") == "关闭后保留草稿"
+    assert not page.input_value("#topologyCopySource")
+    assert not page.locator(f'#topologySelector option[value="{copy}"]').count()
+    before = len(posts)
+    page.click("#btnSubmitCreateTopology")
+    page.locator("#topologyCreateError").get_by_text("明确选择不复制", exact=False).wait_for()
+    assert len(posts) == before and len(rows()) == 11
+    print("Reopening after external deletion requires an explicit selection PASS", flush=True)

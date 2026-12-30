@@ -132,7 +132,42 @@
   font-size: 12px;
 }
 .ops-topology-app ~ #topologyManagerModal .topology-manager-table th { font-weight: 600; color: #344054; }
-.ops-topology-app ~ #topologyManagerModal .topology-manager-pagination { font-size: 12px; margin-top: 10px; }
+.ops-topology-app ~ #topologyManagerModal .topology-manager-table-wrap {
+  border-radius: 6px 6px 0 0;
+  border-bottom: none;
+}
+.ops-topology-app ~ #topologyManagerModal .topology-manager-pagination {
+  font-size: 12px;
+  margin-top: 0;
+  padding: 10px 8px;
+  border: 1px solid #e8e8e8;
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+}
+#topologyManagerModal .manager-load-error { color: #b42318; }
+#topologyManagerModal .manager-load-error button { margin-left: 10px; }
+#topologyManagerModal .topology-manager-table td:not([colspan]):is(:first-child,:nth-child(4),:nth-child(6)) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 18em;
+}
+#topologyManagerModal .topology-manager-table td:not([colspan]):first-child { font-weight: 600; }
+#topologyManagerModal .topology-manager-table :is(th,td):is(:nth-child(7),:nth-child(8)) { text-align: center; }
+@media (min-width: 1536px) {
+  #topologyManagerModal .topology-manager-table { table-layout: fixed; }
+  #topologyManagerModal .topology-manager-table th:first-child { width: 16%; }
+  #topologyManagerModal .topology-manager-table th:nth-child(2) { width: 9.7%; }
+  #topologyManagerModal .topology-manager-table th:nth-child(3) { width: 9.2%; }
+  #topologyManagerModal .topology-manager-table th:nth-child(4) { width: 6.9%; }
+  #topologyManagerModal .topology-manager-table th:nth-child(5) { width: 16.1%; }
+  #topologyManagerModal .topology-manager-table th:nth-child(6) { width: 9%; }
+  #topologyManagerModal .topology-manager-table th:is(:nth-child(7),:nth-child(8)) { width: 6.5%; }
+  .ops-topology-app ~ #topologyManagerModal .topology-manager-table :is(td,th) { padding-inline: 8px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-manager-table :is(td,th):first-child { padding-left: 16px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-manager-actions-cell .btn { margin-inline: 4px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-manager-actions-cell .btn:first-child { margin-left: 0; }
+  .ops-topology-app ~ #topologyManagerModal .topology-manager-actions-cell .btn:last-child { margin-right: 0; }
+}
 .ops-topology-app ~ #topologyManagerModal .topology-modal-footer { margin-top: 10px; padding-top: 0; border: 0; }
 .ops-topology-app ~ #topologyManagerModal .topology-field.required > span:first-child::before { content: none; }
 .ops-topology-app ~ #topologyManagerModal .topology-field.required > span:first-child::after { content: " *"; color: #ff4d4f; }
@@ -325,7 +360,12 @@
   .ops-topology-app ~ #topologyManagerModal #topologyManagerListPane { flex-grow: 1; }
   .ops-topology-app ~ #topologyManagerModal .topology-manager-table th { height: 45px; }
   .ops-topology-app ~ #topologyManagerModal .topology-manager-table td { height: 49px; }
-  .ops-topology-app ~ #topologyManagerModal .topology-form-grid { padding: 10px 18px; gap: 7px 54px; }
+  .ops-topology-app ~ #topologyManagerModal .topology-form-grid {
+    padding: 10px 18px;
+    gap: 7px 60px;
+    grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+    background-position-x: 48%;
+  }
   .ops-topology-app ~ #topologyManagerModal .topology-field > span:first-child { line-height: 18px; }
   .ops-topology-app ~ #topologyManagerModal .topology-modal-header { padding-bottom: 6px; }
   .ops-topology-app ~ #topologyManagerModal #topologyCreateDesc { flex: none; height: 72px; min-height: 72px; }

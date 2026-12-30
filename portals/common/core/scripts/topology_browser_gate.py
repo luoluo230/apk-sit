@@ -292,11 +292,11 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-roles-v26")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-manager-v27")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-roles-v26'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-manager-v27'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeLabelSvg .edge-remove").count() == 0

@@ -86,51 +86,7 @@
     el.style.display = text ? "" : "none";
   }
 
-  function projectDisplayName(item) {
-    const id = String((item && item.id) || "");
-    const name = String((item && item.name) || id || "-");
-    if (id === "RecycleTycoon" || name === "垃圾回收站") return "MMORPG";
-    return name;
-  }
-
-  async function loadProjectOptions() {
-    const projectSel = $("projectSelector");
-    if (!projectSel) return;
-    const resp = await OpsApi.loadProjects("active");
-    let rows = (resp && Array.isArray(resp.projects)) ? resp.projects.slice() : [];
-    if (resp && resp.ok === false && !rows.length) return;
-    if (state.projectId && !rows.some((item) => String(item.id) === String(state.projectId))) {
-      rows.unshift({ id: state.projectId, name: state.projectId });
-    }
-    if (!rows.length) {
-      projectSel.innerHTML = '<option value="' + esc(state.projectId) + '">' + esc(projectDisplayName({ id: state.projectId, name: state.projectId })) + "</option>";
-      projectSel.value = state.projectId;
-      return;
-    }
-    projectSel.innerHTML = rows.map((item) => (
-      '<option value="' + esc(item.id) + '">' + esc(projectDisplayName(item)) + "</option>"
-    )).join("");
-    if (state.projectId && rows.some((item) => String(item.id) === String(state.projectId))) {
-      projectSel.value = state.projectId;
-    } else if (rows.length) {
-      const prefer = rows.find((item) => String(item.id) === "GomeKu") || rows[0];
-      state.projectId = String((prefer && prefer.id) || state.projectId || "GomeKu");
-      projectSel.value = state.projectId;
-    }
-  }
-
   function renderScopeSelectors() {
-    const projectSel = $("projectSelector");
-    if (projectSel && !projectSel.options.length) {
-      projectSel.innerHTML = '<option value="' + esc(state.projectId) + '">' + esc(projectDisplayName({ id: state.projectId, name: state.projectId })) + "</option>";
-      projectSel.value = state.projectId;
-    } else if (projectSel && state.projectId) {
-      projectSel.value = state.projectId;
-    }
-    const createProjectName = $("topologyCreateProjectName");
-    if (createProjectName) {
-      createProjectName.value = projectDisplayName({ id: state.projectId, name: state.projectId });
-    }
     const envSel = $("envSelector");
     const createEnvSel = $("topologyCreateEnv");
     const envOptions = (((state.topologyRegistry || {}).env_options || []).length ? (state.topologyRegistry || {}).env_options : [
@@ -148,8 +104,9 @@
       envSel.value = state.envKey;
     }
     if (createEnvSel) {
+      const selected = createEnvSel.value || state.envKey;
       createEnvSel.innerHTML = envHtml;
-      createEnvSel.value = state.envKey || "production";
+      createEnvSel.value = selected;
     }
     const topoSel = $("topologySelector");
     if (topoSel) {
@@ -164,6 +121,17 @@
   function refreshCopySources() {
     const source = $("topologyCopySource");
     const env = $("topologyCreateEnv").value;
+    const previous = source.value || source.dataset.pendingId;
+    const rows = state.managerTopologies;
+    if (previous && env === state.envKey && !rows) {
+      source.dataset.pendingId = previous;
+    } else {
+      delete source.dataset.pendingId;
+      if (previous && env === state.envKey && !rows.some(item => item.topology_id === previous)) {
+        source.dataset.reselect = "true";
+        $("topologyCreateError").textContent = "复制来源已失效，请重新选择";
+      }
+    }
     source.replaceChildren(new Option("请选择要复制的拓扑（可选）", ""));
     if (source.dataset.reselect) {
       source.options[0].textContent = "来源已失效，请重新选择";
@@ -172,10 +140,13 @@
     source.disabled = state.readOnly || env !== state.envKey || !state.managerTopologies;
     if (env !== state.envKey) {
       source.options[0].textContent = "仅支持复制当前环境内的拓扑";
+    } else if (!rows) {
+      source.options[0].textContent = "等待核对复制来源";
     } else {
-      for (const item of state.managerTopologies || []) {
+      for (const item of rows) {
         source.add(new Option(item.name || item.topology_id, item.topology_id));
       }
+      if (previous && !source.dataset.reselect) source.value = previous;
     }
   }
 
@@ -246,7 +217,7 @@
         + bp.edges.length + " 条连线规则\n" + (bp.desc || "");
       btn.onclick = () => {
         $("topologyCreateBlueprint").value = bp.blueprint_id;
-        $("topologyCopySource").value = "";
+        clearManagerCopy();
         toggleBlueprintOptions();
         $("topologyCreateBlueprint").focus();
       };
@@ -257,8 +228,9 @@
 
   function renderTopologyManagerList() {
     const body = $("topologyRegistryRows");
-    if (!body) return;
-    const rows = state.managerTopologies || state.topologies || [];
+    const rows = state.managerTopologies;
+    if (!body || !rows) return;
+    $("topologyManagerPageSize").disabled = false;
     const pageSize = state.topologyManagerPageSize || 10;
     const page = Math.max(1, state.topologyManagerPage || 1);
     const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -288,7 +260,7 @@
         + '<td><span class="env-tag ' + envCls + '">' + esc(envLabel(item.env_key)) + '</span></td>'
         + '<td><span class="status-dot-line"><span class="status-dot ' + tone + '"></span>' + esc(label) + '</span></td>'
         + '<td>' + esc(item.version_label || "-") + '</td>'
-        + '<td>' + esc(formatTime(item.updated_at)) + '</td>'
+        + '<td>' + esc(formatTime(item.updated_at, true)) + '</td>'
         + '<td>' + esc(item.owner || "-") + '</td>'
         + '<td>' + nodeCount + '</td>'
         + '<td>' + edgeCount + '</td>'
@@ -325,29 +297,14 @@
   let managerOpener;
   let managerRequest = 0;
   function openTopologyManager() {
-    const request = ++managerRequest;
     managerOpener = document.activeElement;
     const modal = $("topologyManagerModal");
     modal.classList.remove("hidden");
     setModalOpen(true);
     $("btnCloseTopologyManager").focus();
-    const body = $("topologyRegistryRows");
     $("topologyCreateError").textContent = "";
-    state.managerTopologies = null;
     renderScopeSelectors();
-    refreshCopySources();
-    if (body) body.innerHTML = '<tr><td colspan="9">正在加载拓扑列表...</td></tr>';
-    OpsApi.loadTopologies({ project_id: state.projectId, env_key: state.envKey }).then((resp) => {
-      if (request !== managerRequest) return;
-      if (resp && resp.ok !== false && Array.isArray(resp.topologies)) {
-        state.managerTopologies = resp.topologies.filter(item => item.env_key === state.envKey);
-        refreshCopySources();
-      } else {
-        if (body) body.textContent = "拓扑列表加载失败，请重新打开";
-        return;
-      }
-      renderTopologyManagerList();
-    });
+    loadManagerRows();
   }
 
   function closeTopologyManager() {
@@ -416,6 +373,15 @@
       description: $("topologyCreateDesc").value.trim() };
     const copySource = $("topologyCopySource").value;
     const blueprintId = $("topologyCreateBlueprint").value;
+    if (!envKey) {
+      hint.textContent = "请选择有效的目标环境";
+      $("topologyCreateEnv").focus();
+      return;
+    }
+    if (!blueprintId && $("topologyCopySource").dataset.pendingId) {
+      hint.textContent = "请先重新加载列表，核对复制来源";
+      return;
+    }
     if (!copySource && !blueprintId && $("topologyCopySource").dataset.reselect) {
       hint.textContent = "复制来源已失效，请重新选择拓扑、蓝图或明确选择不复制";
       $("topologyCopySource").focus();
@@ -459,6 +425,7 @@
     state.managerTopologies = state.topologies;
     renderTopologyManagerList();
     renderScopeSelectors();
+    refreshCopySources();
     toast("默认拓扑已更新", "ok");
   }
 
@@ -480,6 +447,7 @@
     } else {
       renderTopologyManagerList();
       renderScopeSelectors();
+      refreshCopySources();
     }
     toast("拓扑已删除", "ok");
   }

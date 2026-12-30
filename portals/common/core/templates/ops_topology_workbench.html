@@ -440,14 +440,14 @@
           <button id="topologyManagerPrev" class="btn btn-ghost" type="button" aria-label="上一页" disabled><svg width="14" height="14" viewBox="0 0 16 16"><path d="m10 3-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
           <span id="topologyManagerPageNum" aria-current="page">1</span>
           <button id="topologyManagerNext" class="btn btn-ghost" type="button" aria-label="下一页" disabled><svg width="14" height="14" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
-          <select id="topologyManagerPageSize" class="sel"><option value="10">10 条/页</option><option value="20">20 条/页</option></select>
+          <select id="topologyManagerPageSize" aria-label="每页条数" class="sel"><option value="10">10 条/页</option><option value="20">20 条/页</option></select>
         </div>
       </div>
     </div>
     <div id="topologyManagerCreatePane" class="topology-manager-pane">
       <div class="topology-modal-section-title">创建拓扑图</div>
       <div class="topology-form-grid">
-        <label class="topology-field"><span>项目名称</span><input id="topologyCreateProjectName" class="inp" value="{{ project_id }}" readonly></label>
+        <label class="topology-field"><span>项目名称</span><input id="topologyCreateProjectName" class="inp" value="{{ project_name }}" readonly></label>
         <label class="topology-field required"><span>拓扑名称</span><input id="topologyCreateName" class="inp" aria-required="true" maxlength="50" placeholder="请输入拓扑名称"><span id="topologyCreateNameCount" class="topology-char-count">0/50</span><small>建议使用清晰的名称，便于识别和管理</small></label>
         <label class="topology-field required"><span>环境类型</span><select id="topologyCreateEnv" class="sel"></select><small>选择该拓扑所属的环境</small></label>
         <label class="topology-field"><span>从蓝图创建</span><div class="topology-field-inline"><select id="topologyCreateBlueprint" class="sel"><option value="">请选择蓝图（可选）</option></select><button id="btnManageBlueprints" aria-expanded="false" aria-controls="topologyBlueprintOptions" class="btn btn-link" type="button">管理蓝图</button></div><small>基于蓝图快速创建拓扑结构</small></label>

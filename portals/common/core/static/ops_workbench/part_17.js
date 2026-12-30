@@ -12,7 +12,7 @@
       }
     };
     $("topologyCreateBlueprint").onchange = (event) => {
-      if (event.target.value) $("topologyCopySource").value = "";
+      if (event.target.value) clearManagerCopy();
     };
     $("topologyManagerPageSize").onchange = (event) => {
       state.topologyManagerPageSize = Number(event.target.value);
@@ -260,6 +260,7 @@
           refreshCopySources();
           $("topologyCreateBlueprint").value = "";
           $("topologyCopySource").value = String(copyId);
+          $("topologyCopySource").dispatchEvent(new Event("change"));
           document.querySelectorAll("[data-topology-manager-tab]").forEach((tab) => {
             if (tab.getAttribute("data-topology-manager-tab") === "topologyManagerCreatePane") tab.click();
           });

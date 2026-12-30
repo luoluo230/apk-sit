@@ -2,21 +2,17 @@
     const page = document.querySelector(".ops-topology-app");
     const ds = (page && page.dataset) ? page.dataset : {};
     state.readOnly = ds.readonly === "true";
-    let queryProject = "";
-    let queryEnv = "";
-    let queryTopology = "";
-    try {
-      const q = new URLSearchParams(location.search);
-      queryProject = String(q.get("project_id") || "");
-      queryEnv = String(q.get("env_key") || "");
-      queryTopology = String(q.get("topology_id") || "");
-      state.acceptanceStructuredAddFrom = q.get("structured_add_from") || "";
-    } catch (_) {
-      state.acceptanceStructuredAddFrom = "";
+    if (!ds.projectId || !ds.envKey || !ds.topologyId) {
+      if (page) {
+        page.setAttribute("role", "alert");
+        page.textContent = "拓扑链接已失效，请返回拓扑管理重新选择。";
+      }
+      return;
     }
-    state.projectId = String(ds.projectId || queryProject || "GomeKu");
-    state.envKey = String(ds.envKey || queryEnv || "production");
-    state.topologyId = String(ds.topologyId || queryTopology || "");
+    state.acceptanceStructuredAddFrom = new URLSearchParams(location.search).get("structured_add_from") || "";
+    state.projectId = ds.projectId;
+    state.envKey = ds.envKey;
+    state.topologyId = ds.topologyId;
     window.addEventListener("ops:topology-unavailable", ({detail}) => {
       if (detail === state.topologyId) switchScope(currentScope());
     });

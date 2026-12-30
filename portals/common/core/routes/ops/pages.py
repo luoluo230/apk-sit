@@ -156,6 +156,7 @@ def ops_platform_topology_canvas_page(project_id: str = ""):
         )
     content = ops_helpers._render_local_template(
         "ops_topology_workbench.html",
+        project_name=projects_db[project_id].get("name") or project_id,
         can_edit_topology=can_edit_project(project_id, session["user"]) and ops_helpers._allow_ops_execute(),
         project_id=project_id,
         env_key=env_key,
@@ -167,8 +168,8 @@ def ops_platform_topology_canvas_page(project_id: str = ""):
         project_id=project_id,
         env_key=env_key,
         topology_id=topology_id,
-        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20261230-roles-v26"><link rel="stylesheet" href="/static/topology_inspector.css?v=20261230-roles-v26">',
-        extra_js='<script src="/static/ops_platform_api.js?v=20261230-roles-v26"></script>\n<script src="/ops-assets/workbench.js?v=20261230-roles-v26"></script>',
+        extra_css='<link rel="stylesheet" href="/static/ops_platform_topology_workbench.css?v=20261230-manager-v27"><link rel="stylesheet" href="/static/topology_inspector.css?v=20261230-manager-v27">',
+        extra_js='<script src="/static/ops_platform_api.js?v=20261230-manager-v27"></script>\n<script src="/ops-assets/workbench.js?v=20261230-manager-v27"></script>',
     )
 
 
