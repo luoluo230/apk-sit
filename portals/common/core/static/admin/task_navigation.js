@@ -24,8 +24,8 @@ window.TaskNavigation = (() => {
       const field = byId(id);
       if (params.has(key)) field.value = params.get(key);
       if (field.selectedIndex === -1) field.selectedIndex = 0;
-      field.oninput = reset;
-      field.onchange = reset;
+      if (field.tagName === "SELECT") field.onchange = reset;
+      else field.oninput = reset;
     }
     byId("btnMyTasks").onclick = () => { window._showOnlyMine = true; reset(); };
     byId("btnAllTasks").onclick = () => { window._showOnlyMine = false; reset(); };
@@ -34,7 +34,17 @@ window.TaskNavigation = (() => {
     byId("taskPrevious").onclick = () => turn(page - 1);
     byId("taskNext").onclick = () => turn(page + 1);
     byId("taskRetry").onclick = () => loadTasks();
+    byId("taskList").addEventListener("change", event => {
+      if (event.target.matches(".task-check")) syncSelection();
+    });
     syncButtons();
+  }
+
+  function syncSelection() {
+    const count = byId("taskList").querySelectorAll(".task-check:checked").length;
+    const button = byId("btnBatchDelete");
+    button.hidden = !loaded || !count;
+    button.textContent = count ? "批量删除（" + count + "）" : "批量删除";
   }
 
   function syncButtons() {
@@ -73,7 +83,7 @@ window.TaskNavigation = (() => {
     byId("taskList").setAttribute("aria-busy", "true");
     byId("taskList").inert = true;
     byId("taskPage").hidden = true;
-    byId("btnBatchDelete").classList.add("hidden");
+    byId("btnBatchDelete").hidden = true;
     byId("taskStats").textContent = "";
   }
 
@@ -91,7 +101,7 @@ window.TaskNavigation = (() => {
     byId("taskRetry").disabled = false;
     window._allTasks = [];
     byId("btnOpenCreateTask").hidden = true;
-    byId("btnBatchDelete").classList.add("hidden");
+    byId("btnBatchDelete").hidden = true;
     byId("taskList").replaceChildren();
     byId("taskStats").textContent = "";
     byId("taskPage").hidden = true;
@@ -105,8 +115,12 @@ window.TaskNavigation = (() => {
     if (index >= 0) page = 1 + Math.floor(index / size);
     page = Math.max(1, Math.min(page, pages));
     byId("taskNotice").textContent = target && index < 0 ? "未找到对应任务，请检查筛选条件或重新选择" : "";
-    byId("taskPage").hidden = rows.length === 0;
-    byId("taskPageLabel").textContent = "第 " + page + " / " + pages + " 页，共 " + rows.length + " 条";
+    const multiple = pages > 1;
+    const filtered = rows.length !== window._allTasks.length;
+    byId("taskPage").hidden = !rows.length || (!multiple && !filtered);
+    byId("taskPrevious").hidden = byId("taskNext").hidden = !multiple;
+    const prefix = multiple ? "第 " + page + " / " + pages + " 页，" : "筛选结果";
+    byId("taskPageLabel").textContent = prefix + "共 " + rows.length + " 条";
     byId("taskPrevious").disabled = page === 1;
     byId("taskNext").disabled = page === pages;
     remember();
@@ -168,5 +182,5 @@ window.TaskNavigation = (() => {
     }
   }
 
-  return { init, loading, ready, slice, focusTarget, error, handoff };
+  return { init, loading, ready, slice, syncSelection, focusTarget, error, handoff };
 })();

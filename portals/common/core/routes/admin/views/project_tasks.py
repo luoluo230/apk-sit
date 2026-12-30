@@ -112,7 +112,7 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
     )
     return '''
 <link rel="stylesheet" href="/static/admin/records.css?v=20261230-3">
-<link rel="stylesheet" href="/static/admin/project_tasks.css?v=20261230-4">
+<link rel="stylesheet" href="/static/admin/project_tasks.css?v=20261230-tasks5">
 <div class="record-page team-tasks">
     <div class="record-heading">
         <h1>项目任务</h1>
@@ -141,9 +141,9 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
                 <option value="remaining">剩余时间</option>
                 <option value="role">当前负责人</option>
             </select>
-            <button type="button" id="btnBatchDelete" class="pm-btn pm-btn--danger pm-btn--compact hidden">批量删除</button>
           </div>
         </details>
+        <button type="button" id="btnBatchDelete" class="pm-btn pm-btn--danger pm-btn--compact" hidden>批量删除</button>
     </div>
     <div id="createTaskModal" class="pm-modal-root is-hidden" onclick="if(event.target===this) this.classList.add('is-hidden')">
         <div class="pm-modal-mask"></div>
@@ -243,9 +243,9 @@ def _project_tasks_html(project_id, status_opts, participants_opts):
         <div class="pm-modal-foot"><button type="button" class="pm-btn" onclick="document.getElementById('editTaskModal').classList.add('hidden')">取消</button><button type="button" class="pm-btn pm-btn--primary" onclick="saveEditTask()">保存</button></div>
     </div>
 </div>
-<script src="/static/admin/task_navigation.js?v=20261230-4"></script>
+<script src="/static/admin/task_navigation.js?v=20261230-tasks5"></script>
 <script src="/static/admin/project_task_actions.js?v=20261230-2"></script>
-<script src="/static/admin/project_task_list.js?v=20261230-4"></script>
+<script src="/static/admin/project_task_list.js?v=20261230-tasks5"></script>
 <script>
 var PROJECT_ID = ''' + json.dumps(project_id).replace('<', '\\u003c') + ''';
 var STATUS_LABELS = ''' + json.dumps(dict(TASK_STATUSES)).replace('<', '\\u003c') + ''';
@@ -271,7 +271,6 @@ function loadTasks(){
             span.textContent = text;
             return span;
         }));
-        var hasDel = (window._allTasks||[]).some(function(t){ return t.can_delete; }); document.getElementById('btnBatchDelete').classList.toggle('hidden', !hasDel);
     }).catch(function(){ if (version === taskRevision) TaskNavigation.error(); });
 }
 function renderTasks(tasks){ TaskCards.render(tasks); }

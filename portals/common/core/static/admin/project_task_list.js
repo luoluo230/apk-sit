@@ -127,6 +127,7 @@ window.TaskCards = (() => {
     }
     const rows = TaskNavigation.slice(filtered(tasks)).map(task => card(task, compact, colors));
     list.replaceChildren(...rows);
+    TaskNavigation.syncSelection();
     if (!rows.length) list.append(element("li", "studio-empty", "暂无任务，请检查筛选条件或稍后再试。"));
     TaskNavigation.focusTarget();
   }

@@ -15,7 +15,16 @@
 .team-tasks .record-filter button:hover,.task-filter-more summary:hover {background:#eaf1ff}
 .team-tasks .record-filter .pm-btn--primary:hover {background:#174ab6;color:white}
 .team-tasks .record-filter .pm-btn--primary {background:#2059d3;color:white;border-color:#2059d3}
-.team-tasks #btnBatchDelete {color:#b72837}
+.team-tasks #btnBatchDelete {color:#b72837;background:#fff0f0;border-color:#f4c5c8}
+.team-tasks #btnBatchDelete:hover {background:#ffe0e0}
+.team-tasks .record-filter #btnViewList.pm-btn--primary,
+.team-tasks .record-filter #btnViewThumb.pm-btn--primary {background:#eaf1ff;color:#2059d3;border-color:#ccd8ea}
+@media (forced-colors:none) and (min-width:761px) {
+  .team-tasks .record-filter #taskFilterStatus {
+    appearance:none;padding-right:35px;width:119px;
+    background:#fff url(../project_ui/svg/global_chevron_down.svg) right 14px center/17px no-repeat;
+  }
+}
 .team-tasks .task-filter-more summary {display:flex;align-items:center;list-style:none}
 .team-tasks .task-filter-more[open] {width:100%}
 .team-tasks .task-filter-more[open] summary {width:fit-content}

@@ -56,6 +56,43 @@ def check_task_design(page, base, out):
     print("Four task cards, real dates, assignees, handoff grants and ten comments PASS", flush=True)
 
     first = cards.first
+    page.fill("#taskFilter", tasks[0])
+    checkbox = first.locator(".task-check")
+    checkbox.click()
+    print("First click selected after search", checkbox.is_checked(), flush=True)
+    assert checkbox.is_checked()
+    expect(page.locator("#btnBatchDelete")).to_be_visible()
+    expect(page.locator("#btnBatchDelete")).to_contain_text("1")
+    assert not page.locator(".task-filter-more").evaluate("node => node.open")
+    assert page.is_hidden("#taskNext") and page.is_hidden("#taskPrevious")
+    assert "共 1 条" in page.inner_text("#taskPageLabel")
+    page.fill("#taskFilter", "")
+    assert not checkbox.is_checked() and page.is_hidden("#btnBatchDelete")
+    assert page.is_hidden("#taskPage")
+    checkbox.check()
+    cards.nth(1).locator(".task-check").check()
+    expect(page.locator("#btnBatchDelete")).to_contain_text("2")
+    for width in (1920, 1440, 1280, 768, 390, 375):
+        page.set_viewport_size(dict(width=width, height=900))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert page.locator("#btnBatchDelete").evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+        }"""), width
+        if width in (1440, 375):
+            name = "task-selection.png" if width == 1440 else "task-selection-375.png"
+            page.screenshot(path=out / name)
+    page.set_viewport_size(dict(width=1440, height=900))
+    page.click("#btnBatchDelete")
+    confirmation = page.locator("dialog.p7-confirm")
+    expect(confirmation).to_contain_text(tasks[0])
+    expect(confirmation).to_contain_text(tasks[1])
+    confirmation.get_by_text("取消", exact=True).click()
+    assert len(page.request.get(base + route + "/list").json()["tasks"]) == 4
+    page.click("#btnViewThumb")
+    assert page.is_hidden("#btnBatchDelete") and not page.locator(".task-check:checked").count()
+    page.click("#btnViewList")
+    print("One-page count, batch selection, confirmation cancel and view reset PASS", flush=True)
     first.get_by_text("编辑", exact=True).click()
     page.select_option("#editTaskEnv", "task_demo")
     save = page.locator("#editTaskModal .pm-modal-foot .pm-btn--primary")
