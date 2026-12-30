@@ -471,3 +471,9 @@ role2 对照发现非试点项目顶栏 375 宽重叠，1440 下环境和用户�
 基线 010e791c 已推送。06A extraAction1 与 extraFix1 在首屏切换时捕获两次相同运行节点请求。增量按十一维清单保留布局、表头与状态色。GET /api/admin/infra-nodes/summary 已含构建和运行节点，每次刷新只消费一次，按当前标签呈现。全部视图保留原真实节点集合，逐行区分构建和运行，运行节点不得显示构建机移除。状态和最近心跳按接口展示，30 秒刷新，离开页面停止，返回立即重取，失败显示不可用。移除前确认目标，失败不得移除本地行，成功回读。验证快速切换、重复刷新、失败重试、六档宽度和两类节点。
 
 - infraSwitch2 用隔离注册库创建一台 Android 构建机和一条网关记录，禁用 JSON 镜像。Chrome 登录后访问旧构建入口并跳转，暂扣第一次汇总请求，连续四次切换仍然只有一次请求。返回后只显示所选类型，全部视图显示两行，网关端口和状态来自注册信息，无移除操作。刷新失败清空状态、连续触发仅一次、重试、取消移除、请求中断后节点仍在、确认移除后仅剩网关均通过。六档无横向溢出，375 下表头不再单字折行。隔离节点只用于登记页验证，不代表真实在线进程。复验 scripts/platform_browser_gate.py <out> --infra，远端工作流增加 --infra、--devices 两个检查。
+
+### 06A.3 三档入口交互复验 · 2026-12-30
+
+- 9437390c 基线。Chrome 实测 mainActions1、navActions1 与 extraAction3 分别为 6、12、29 个场景。每个在常规、延迟 160 ms 且下行 200 KB/s、Chrome 页面缩放 200% 各执行一次，合计 141 次。均有操作后截图，无异常响应、脚本错误、整页横溢或未解释的相同请求。设备、节点与绑定均已整组复测。50 个矩阵入口中 43 个有操作，另外 3 个同目标别名、2 个 JSON、2 个缺实例参数的提示另计。另测项目列表、GM 维护、拓扑画布和分析。一次操作不代表整页功能已覆盖。
+- 每一轮使用 scripts/portal_performance_gate.py <目录> --samples 1，第二组加 --platform，第三组加 --interactions。进入 core 后运行 py -3 -X utf8 scripts/portal_interaction_audit.py ../../../docs/evidence/2026-12-30/06A mainActions1 navActions1 extraAction3。Chrome 验 interactions.html 的 47 行、141 个不同本地链接和三档宽度。auditNegative1 核对缺项、重复、错误目标、操作不符、缩放、重复请求、错误响应、溢出与失败标记九个反例均被拒绝。
+- extraAction2 一次慢网回到列表有重复 GET，未留调用栈。observe48b 在真实订阅中记录 change 事件随后触发 refreshAgents。新采集按请求发起时的文档归类，仅当同一订阅事件 250 ms 内、调用栈来自列表 refreshAgents 且响应返回时，单列一次实时刷新，保留原始请求数。verifyEvents2 分别验证正常刷新和额外主动重取，第二组仍准确阻止重复。

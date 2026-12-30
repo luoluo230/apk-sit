@@ -119,9 +119,54 @@ def time_selection(page):
     return readings
 
 
+class AgentEvents:
+    """Only a change notification followed by its own refresh may explain a repeated GET."""
+
+    def __init__(self, page):
+        self.stream = self.change = None
+        self.pending = {}
+        self.refreshes = []
+        self.session = page.context.new_cdp_session(page)
+        self.session.send("Network.enable")
+        self.session.on("Network.requestWillBeSent", self.request)
+        self.session.on("Network.responseReceived", self.response)
+        self.session.on("Network.eventSourceMessageReceived", self.message)
+
+    def response(self, event):
+        refresh = self.pending.pop(event["requestId"], None)
+        if refresh and event["response"]["url"] == refresh[0]:
+            self.refreshes.append(refresh)
+
+    def message(self, event):
+        if event["requestId"] == self.stream and event["eventName"] == "change":
+            self.change = event["timestamp"]
+
+    def request(self, event):
+        req = event["request"]
+        path = urlsplit(req["url"]).path
+        if path == "/api/ops-platform/agents/stream" and event.get("type") == "EventSource":
+            self.stream, self.change = event["requestId"], None
+        if self.change is None or path != "/api/ops-platform/agents" or req["method"] != "GET":
+            return
+        frames = event["initiator"].get("stack", {}).get("callFrames", [])
+        delay = event["timestamp"] - self.change
+        self.change = None
+        if 0 <= delay < 0.25 and any(
+                f["functionName"] == "refreshAgents" and
+                urlsplit(f["url"]).path == "/static/ops_platform_agent_control.js" for f in frames):
+            self.pending[event["requestId"]] = (req["url"], round(delay * 1000, 2))
+
+
 def sample(page, base, name, out, mode, repeat):
     errors, calls = [], []
     navigation = 0
+    events = AgentEvents(page) if name in {"22-agents", "48-agent-detail"} else None
+    visits = {}
+
+    def on_request(request):
+        if request.resource_type in ("fetch", "xhr"):
+            visits[request] = navigation
+
 
     def on_response(resp):
         nonlocal navigation
@@ -131,10 +176,11 @@ def sample(page, base, name, out, mode, repeat):
         if resp.status >= 400:
             errors.append([path, resp.status])
         if resp.request.resource_type in ("fetch", "xhr"):
-            calls.append([navigation, resp.request.method, resp.url.removeprefix(base), resp.status])
+            calls.append([visits.pop(resp.request, navigation), resp.request.method, resp.url.removeprefix(base), resp.status])
     def on_error(exc):
         errors.append(str(exc)[:150])
 
+    page.on("request", on_request)
     page.on("response", on_response)
     page.on("pageerror", on_error)
     record = {"name": name, "mode": mode, "repeat": repeat, "errors": errors}
@@ -225,9 +271,19 @@ def sample(page, base, name, out, mode, repeat):
         except Exception as capture_error:
             record["capture_failure"] = type(capture_error).__name__
     finally:
+        if events:
+            events.session.detach()
+        page.remove_listener("request", on_request)
         page.remove_listener("response", on_response)
         page.remove_listener("pageerror", on_error)
     counts = Counter((visit, method, url) for visit, method, url, _ in calls)
+    if events:
+        record["change_refresh_ms"] = []
+        for url, ms in events.refreshes:
+            key = navigation, "GET", url.removeprefix(base)
+            if counts[key] > 1:
+                counts[key] -= 1
+                record["change_refresh_ms"].append(ms)
     record.update(api=len(calls), paths=[urlsplit(url).path for _, _, url, _ in calls],
                   duplicates=[(urlsplit(url).path, n) for (_, _, url), n in counts.items() if n > 1])
     print(name, mode, repeat, record.get("ready"), record.get("interaction"), record.get("api"),
