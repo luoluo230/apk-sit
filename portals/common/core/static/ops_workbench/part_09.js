@@ -227,10 +227,34 @@
     }
   }
 
+  // Live state can change between pointerdown and click. Keep each target attached.
+  const edgeElements = new Map();
+
+  function ensureEdgePair(svg, id) {
+    if (edgeElements.has(id)) return edgeElements.get(id);
+    const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    hit.setAttribute("class", "edge-hit");
+    hit.setAttribute("fill", "none");
+    path.setAttribute("fill", "none");
+    path.setAttribute("id", "edge-path-" + String(id || "").replace(/[^a-zA-Z0-9_-]/g, "_"));
+    hit.onclick = path.onclick = event => {
+      event.stopPropagation();
+      state.selection.edgeId = id;
+      state.selection.nodes.clear();
+      redrawGraph();
+    };
+    svg.append(hit, path);
+    const pair = { hit, path };
+    edgeElements.set(id, pair);
+    return pair;
+  }
+
   function drawEdgePaths() {
     const svg = $("edgeSvg");
     if (!svg) return;
-    svg.querySelectorAll(":scope > :not(defs)").forEach((el) => el.remove());
+    const stale = new Set(edgeElements.keys());
+    svg.querySelectorAll(".edge-flow-particle").forEach(el => el.remove());
     ensureEdgeMarkers();
     miniMapPaths = new Path2D();
     const liveNodeIds = liveRunningNodeIdSet();
@@ -242,16 +266,12 @@
       visible += 1;
       miniMapPaths.addPath(new Path2D(d));
       const liveFlow = edgeIsLiveRunning(edge, liveNodeIds);
-      const pathId = "edge-path-" + String(edge.id || "").replace(/[^a-zA-Z0-9_-]/g, "_");
-      const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      hit.setAttribute("d", d);
-      hit.setAttribute("fill", "none");
-      hit.setAttribute("class", "edge-hit");
-      hit.onclick = (ev) => { ev.stopPropagation(); state.selection.edgeId = edge.id; state.selection.nodes.clear(); redrawGraph(); };
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("id", pathId);
-      path.setAttribute("d", d);
-      path.setAttribute("fill", "none");
+      const {hit, path} = ensureEdgePair(svg, edge.id);
+      stale.delete(edge.id);
+      if (path.getAttribute("d") !== d) {
+        hit.setAttribute("d", d);
+        path.setAttribute("d", d);
+      }
       path.setAttribute("marker-end", liveFlow ? "url(#edge-arrow-marker-live)" : "url(#edge-arrow-marker)");
       const hl = state.highlight.edges.has(edge.id) ? " hl" : "";
       const segmentHl = isTestSegmentScope() && state.highlight.edges.size > 0;
@@ -262,12 +282,9 @@
       const src = getNode(edge.from);
       if (!flow && !hl && !fail && !liveFlow) {
         path.style.stroke = isEditMode() ? "#2563eb" : roleColor(src && src.role);
-      } else if (liveFlow) {
+      } else {
         path.style.stroke = "";
       }
-      path.onclick = (ev) => { ev.stopPropagation(); state.selection.edgeId = edge.id; state.selection.nodes.clear(); redrawGraph(); };
-      svg.appendChild(hit);
-      svg.appendChild(path);
       if (liveFlow) {
         const particle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         particle.setAttribute("r", "4");
@@ -293,6 +310,12 @@
         svg.appendChild(particle2);
       }
     });
+    for (const id of stale) {
+      const {hit, path} = edgeElements.get(id);
+      hit.remove();
+      path.remove();
+      edgeElements.delete(id);
+    }
     renderMiniMap();
     const sig = (state.topology.edges || []).map((e) => [e.id, e.from, e.from_port, e.to, e.to_port].join(":")).join("|");
     const drawSig = visible + "/" + skipped + "/" + sig;

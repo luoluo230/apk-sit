@@ -124,6 +124,15 @@ def check_edits(page, api, scope, out):
         return len(page.request.get(api + "topologies/detail", params=scope).json()["topology"]["edges"])
 
     select("auth-game")
+    held = page.evaluate_handle("""() => {
+        const path = document.querySelector("#edge-path-edge-auth-game");
+        return [path.previousElementSibling, path, document.querySelector("#edgeLabelSvg .edge-remove")];
+    }""")
+    select("auth-game")
+    stable = held.evaluate("parts => parts.map(el => el.isConnected && el.getBoundingClientRect().width > 0)")
+    held.dispose()
+    print("Edge hit, stroke and deletion control retained on redraw", stable, flush=True)
+    assert all(stable), stable
     page.screenshot(path=out / "link-selected.png")
     blocked = remove("game-tcp", 409)
     assert blocked["error"] == "edge_delete_blocked" and count() == 5

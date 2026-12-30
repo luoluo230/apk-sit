@@ -1,7 +1,8 @@
   function drawEdgeLabels() {
     const svg = $("edgeLabelSvg");
     if (!svg) return;
-    svg.innerHTML = "";
+    const previous = svg.querySelector(".edge-remove");
+    svg.querySelectorAll(".edge-route-label").forEach(el => el.remove());
     (state.topology.edges || []).forEach((edge) => {
       // drawEdgePaths has already computed the route for this frame.
       if (!getNode(edge.from) || !getNode(edge.to)) return;
@@ -27,18 +28,26 @@
         txt.textContent = txtValue;
         label.appendChild(rect);
         label.appendChild(txt);
-        svg.appendChild(label);
+        svg.insertBefore(label, previous);
       }
     });
-    if (!isEditMode() || !state.selection.edgeId) return;
-    const selected = (state.topology.edges || []).find(edge => edge.id === state.selection.edgeId);
-    if (!selected || !getNode(selected.from) || !getNode(selected.to)) return;
-    const slot = edgeDecorSlots(selected)?.delete;
-    if (!slot) return;
-    // Keep the hit target above both paths and labels and independent of font metrics.
+    const selected = isEditMode() && state.selection.edgeId
+      ? (state.topology.edges || []).find(edge => edge.id === state.selection.edgeId) : null;
+    const slot = selected && getNode(selected.from) && getNode(selected.to) && edgeDecorSlots(selected)?.delete;
+    if (!slot) {
+      previous?.remove();
+      return;
+    }
+    const position = "translate(" + Math.round(slot.x) + "," + Math.round(slot.y) + ")";
+    if (previous?.dataset.edgeId === String(selected.id)) {
+      previous.setAttribute("transform", position);
+      return;
+    }
+    previous?.remove();
     const remove = document.createElementNS("http://www.w3.org/2000/svg", "g");
     remove.setAttribute("class", "edge-remove");
-    remove.setAttribute("transform", "translate(" + Math.round(slot.x) + "," + Math.round(slot.y) + ")");
+    remove.setAttribute("transform", position);
+    remove.dataset.edgeId = selected.id;
     remove.setAttribute("aria-label", "删除连线");
     remove.innerHTML = '<title>删除连线</title><circle r="9"/><path d="M-4 0 H4"/>';
     remove.onclick = event => {
