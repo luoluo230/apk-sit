@@ -372,6 +372,50 @@ def _json_response(schema_name: str, description: str = "OK") -> Dict[str, Any]:
     }
 
 
+def _preview_media(op):
+    media = ("image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm", "video/quicktime")
+    content = {name: {"schema": {"$ref": REF + "BinaryResponse"}} for name in media}
+    op["parameters"].append({"name": "Range", "in": "header", "schema": {"type": "string"},
+                             "example": "bytes=0-1023"})
+    op["responses"] = {
+        "200": {"description": "Product image or video", "content": content},
+        "206": {"description": "Partial media", "content": content,
+                "headers": {"Content-Range": {"schema": {"type": "string"}}}},
+        "304": {"description": "Media unchanged"},
+        "403": _json_response("ApiError", "Forbidden"),
+        "404": _json_response("ApiError", "Media not found"),
+        "416": {"description": "Range not satisfiable"},
+    }
+
+
+def _admin_submission(op, path, method):
+    op["responses"].pop("201", None)
+    op["responses"]["200"] = _json_response("JsonObject")
+    op["responses"]["409"] = _json_response("ApiError", "Submission conflict or stale task")
+    if method == "DELETE":
+        op.setdefault("parameters", []).append({
+            "name": "X-Task-Revision", "in": "header", "schema": {"type": "string"},
+            "description": "deletion_revision from the task list.",
+        })
+        return
+    if path == "/admin/approval/create":
+        properties = {field: {"type": "string"} for field in ("type", "target_type", "target_id", "reason", "project_id")}
+        properties["submission_id"] = {"type": "string", "pattern": "^[0-9a-f]{32}$",
+                                       "description": "Reuse only when retrying the same submission."}
+    elif path.endswith("/batch-delete"):
+        properties = {"task_ids": {"type": "array", "items": {"type": "string"}},
+                      "expected_revisions": {"type": "object", "additionalProperties": {"type": "string"},
+                                             "description": "Task ID to deletion_revision."}}
+    else:
+        properties = {"expected_revision": {"type": "string", "description": "revision from the task list."}}
+        if path.endswith("/handoff"):
+            properties["passed_to_user"] = {"type": "string"}
+        elif path.endswith("/update-status"):
+            properties["status"] = {"type": "string"}
+    op["requestBody"] = {"required": True, "content": {"application/json": {
+        "schema": {"type": "object", "properties": properties, "additionalProperties": True}}}}
+
+
 def enrich_operation(method: str, endpoint: str, rule: str, op: Dict[str, Any]) -> Dict[str, Any]:
     path = _flask_path_to_openapi(rule)
     schemas = _infer_schemas(path, method, endpoint)
@@ -399,7 +443,19 @@ def enrich_operation(method: str, endpoint: str, rule: str, op: Dict[str, Any]) 
     }
     if not path.startswith("/api/"):
         op["responses"]["200"] = _json_response("HtmlPageResponse", "OK")
-    if path == "/api/ops-platform/topology/node/deployments":
+    task_item = "/admin/projects/{project_id}/tasks/{task_id}"
+    if path == "/api/admin/products/media/{product_id}/{filename}" and method == "GET":
+        _preview_media(op)
+    elif ((path == task_item and method in ("PUT", "DELETE")) or
+          (method == "POST" and path in ("/admin/approval/create", task_item + "/handoff",
+                                         task_item + "/update-status", "/admin/projects/{project_id}/tasks/batch-delete"))):
+        _admin_submission(op, path, method)
+    elif path == "/ops-assets/workbench.js":
+        op["responses"] = {
+            "200": {"description": "Topology workbench script", "content": {"application/javascript": {"schema": {"type": "string"}}}},
+            "304": {"description": "Unchanged workbench script"},
+        }
+    elif path == "/api/ops-platform/topology/node/deployments":
         op["responses"]["409"] = _json_response("ApiError", "Topology no longer available in this scope")
     if path == "/docs/client_bootstrap_contract":
         op["responses"]["200"] = {"description": "Bootstrap contract",

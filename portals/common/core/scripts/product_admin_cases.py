@@ -73,7 +73,19 @@ def check_products(browser, page, base, out, root):
     }""")
     print("PNG bytes, gallery and cover preview, duplicate submit one POST and edit readback PASS", flush=True)
     video = page.locator("#videoPreview video")
-    assert page.request.get(base + video.get_attribute("src")).body() == clip
+    video_url = base + video.get_attribute("src")
+    assert page.request.get(video_url).body() == clip
+    spec = page.request.get(base + "/api/openapi.json").json()
+    media = spec["paths"]["/api/admin/products/media/{product_id}/{filename}"]["get"]
+    assert any(p["in"] == "header" and p["name"] == "Range" for p in media["parameters"])
+    partial = page.request.get(video_url, headers={"Range": "bytes=0-63"})
+    assert partial.status == 206 and partial.body() == clip[:64]
+    assert partial.headers["content-range"] == f"bytes 0-63/{len(clip)}"
+    for response in (partial, page.request.get(base + url)):
+        mime = response.headers["content-type"].split(";")[0]
+        body = media["responses"][str(response.status)]["content"]
+        assert body[mime]["schema"]["$ref"] == "#/components/schemas/BinaryResponse"
+    print("OpenAPI preview matched real PNG, video bytes 0-63 and HTTP 206 PASS", flush=True)
     video.evaluate("el=>{el.muted=true;return el.play()}")
     page.wait_for_function("document.querySelector('#videoPreview video').currentTime > 0.1")
     print("Saved video preview bytes and playback PASS", flush=True)
