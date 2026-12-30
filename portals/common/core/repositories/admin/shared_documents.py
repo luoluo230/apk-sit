@@ -67,6 +67,26 @@ def edit(*documents):
                 write_json_file(path, read(path, factory))
 
 
+@contextmanager
+def serialize_edits(path):
+    """Lock before reading a document that nested repository operations update."""
+    db = _document_store_module()
+    if db is None:
+        with _file_lock:
+            yield
+        return
+    db.init_db()
+    key = _json_document_key(path)
+    with db.get_cursor() as cur:
+        cur.execute("INSERT INTO json_documents (document_key, payload, updated_at) "
+                    "VALUES (?, ?, ?) ON CONFLICT(document_key) DO NOTHING",
+                    (key, "{}", datetime.now().isoformat()))
+        if db.__name__.endswith("db_postgres"):
+            cur.execute("SELECT document_key FROM json_documents WHERE document_key=? FOR UPDATE", (key,))
+            cur.fetchone()
+        yield
+
+
 def append(path, item):
     with edit((path, list)) as (rows,):
         rows.append(item)

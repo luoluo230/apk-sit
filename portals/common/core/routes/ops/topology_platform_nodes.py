@@ -7,7 +7,7 @@ from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import log_audit
 from services.authz import admin_required
-from services.ops.topology_service import node_disabled, require_edit_mode
+from services.ops.topology_service import node_disabled, require_edit_mode, topology_write
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
     delete_topology_binding,
@@ -59,6 +59,7 @@ def ops_platform_node_bindings():
 
 @bp.route("/api/ops-platform/topology/node/bind-agent", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_bind_node_agent():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
@@ -71,7 +72,7 @@ def ops_platform_bind_node_agent():
     if not node_id:
         return jsonify({"ok": False, "error": "missing_node_id"}), 400
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    require_edit_mode(scoped)
+    require_edit_mode(scoped, payload.get("expected_revision"))
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
     if not matches_requested_topology(registry, project_id, env_key, topology_id):
         return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
@@ -109,6 +110,7 @@ def ops_platform_bind_node_agent():
 
 @bp.route("/api/ops-platform/topology/node/bind-service", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_bind_node_service():
     if not ops_helpers._allow_ops_execute():
         return jsonify(ok=False, error="forbidden"), 403
@@ -124,7 +126,7 @@ def ops_platform_bind_node_service():
         return jsonify({"ok": False, "error": "missing_node_id"}), 400
 
     scoped = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    require_edit_mode(scoped)
+    require_edit_mode(scoped, payload.get("expected_revision"))
     registry = scoped.get("registry") if isinstance(scoped.get("registry"), dict) else {}
     if not matches_requested_topology(registry, project_id, env_key, topology_id):
         return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409
@@ -264,6 +266,7 @@ def ops_platform_topology_node_start_remote():
 
 @bp.route("/api/ops-platform/topology/auto-bind-agents", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topology_auto_bind_agents():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
@@ -272,7 +275,7 @@ def ops_platform_topology_auto_bind_agents():
     env_key = ops_helpers._normalize_env_key(payload.get("env_key") or "")
     topology_id = str(payload.get("topology_id") or "").strip()
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    require_edit_mode(topo)
+    require_edit_mode(topo, payload.get("expected_revision"))
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     if not matches_requested_topology(registry, project_id, env_key, topology_id):
         return jsonify(ok=False, error="topology_mismatch", message="拓扑已变更，请重新核对项目和环境"), 409

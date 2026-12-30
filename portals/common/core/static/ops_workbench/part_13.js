@@ -21,7 +21,7 @@
     if (!id) { toast("请先选中要保存的节点", "warn"); return; }
     const current = getNode(id);
     if (!current) { toast("节点不存在或已被删除", "error"); return; }
-    const scope = currentScope();
+    const scope = editScope();
     const binding = pendingBindingNode === id ? {
       ...scope, node_id: id, agent_id: $("insNodePrimaryAgent")?.value || "",
       service_id: $("insNodeService")?.value || "",
@@ -89,10 +89,12 @@
       appendJsonDetail("节点保存失败 " + id, nodeRes || {});
       return;
     }
+    state.topology.meta.updated_at = nodeRes.topology.meta.updated_at;
     pushHistory();
     redrawGraph();
     renderRuntimeNodeList();
     if (binding) {
+      binding.expected_revision = nodeRes.topology.meta.updated_at;
       const result = binding.service_id ? await OpsApi.bindNodeService(binding) : await OpsApi.bindNodeAgent(binding);
       if (queryStringForScope(scope) !== queryStringForScope()) return;
       if (!result?.ok) {
@@ -136,7 +138,7 @@
     if (!nodeId) return;
     if (!isEditMode()) { toast("仅编辑模式可删除节点", "warn"); return; }
     if (!window.confirm("删除该节点及其所有关联连线？")) return;
-    const d = await OpsApi.deleteNode(Object.assign(currentScope(), { node_id: nodeId }));
+    const d = await OpsApi.deleteNode(Object.assign(editScope(), { node_id: nodeId }));
     if (!d.ok) { toast(d.message || d.error || "删除节点失败", "error"); logMode("删除节点失败: " + (d.message || d.error || "未知错误"), "error"); return; }
     state.topology = d.topology || state.topology;
     state.nodeBindings = d.bindings || state.nodeBindings;
@@ -157,7 +159,7 @@
   }
 
   async function autoBindAgents() {
-    const d = await OpsApi.autoBindAgents(currentScope());
+    const d = await OpsApi.autoBindAgents(editScope());
     if (!d || d.ok === false) {
       toast((d && (d.message || d.error)) || "自动绑定失败", "error");
       return;

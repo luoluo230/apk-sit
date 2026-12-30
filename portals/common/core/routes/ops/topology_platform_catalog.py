@@ -17,6 +17,7 @@ from services.release.topology_binding_service import (
 )
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from services.ops.topology_service import topology_write
 from routes.ops.topology_blueprint import empty_diagram, populate_blueprint
 from routes.ops.topology_helpers import require_scoped_topology
 
@@ -170,6 +171,7 @@ def ops_platform_topologies_detail():
 
 @bp.route("/api/ops-platform/topologies/create", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topologies_create():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
@@ -223,6 +225,7 @@ def ops_platform_topologies_create():
 
 @bp.route("/api/ops-platform/topologies/copy", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topologies_copy():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
@@ -287,6 +290,7 @@ def ops_platform_topologies_copy():
 
 @bp.route("/api/ops-platform/topologies/set-default", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topologies_set_default():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403
@@ -319,6 +323,7 @@ def ops_platform_topologies_set_default():
 
 @bp.route("/api/ops-platform/topologies/delete", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topologies_delete():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden"}), 403

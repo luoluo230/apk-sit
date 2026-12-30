@@ -17,6 +17,7 @@ from services.release.topology_binding_service import (
 )
 from routes.ops import deps as ops_helpers
 from routes.ops import bp
+from services.ops.topology_service import topology_write
 
 from routes.ops.topology_helpers import project_binding_catalog, project_topology_catalog
 
@@ -33,6 +34,11 @@ def project_topologies(project_id: str):
     name = str(payload.get("name") or "").strip()
     if not name:
         return jsonify({"ok": False, "error": "拓扑名称不能为空"}), 400
+    with topology_write():
+        return _create_project_topology(project_id, env_key, name, payload)
+
+
+def _create_project_topology(project_id, env_key, name, payload):
     topology_id = "topology-" + uuid.uuid4().hex[:10]
     rows = ops_helpers._load_topology_registry()
     row = ops_helpers._normalize_topology_registry_row(

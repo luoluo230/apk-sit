@@ -103,7 +103,7 @@
       toast(check.msg || "当前节点不能作为下游", "warn");
       return;
     }
-    const d = await OpsApi.structuredAddExistingTarget(Object.assign(currentScope(), { from_node_id: fromNodeId, to_node_id: toNodeId }));
+    const d = await OpsApi.structuredAddExistingTarget(Object.assign(editScope(), { from_node_id: fromNodeId, to_node_id: toNodeId }));
     if (!d || d.ok === false) {
       toast((d && (d.message || d.error)) || "添加下游连线失败", "error");
       appendJsonDetail("添加已有下游失败原始响应", d || {});
@@ -113,7 +113,7 @@
   }
 
   async function structuredAddNewTarget(fromNodeId, presetId) {
-    const d = await OpsApi.structuredAddNewTarget(Object.assign(currentScope(), { from_node_id: fromNodeId, preset_id: presetId }));
+    const d = await OpsApi.structuredAddNewTarget(Object.assign(editScope(), { from_node_id: fromNodeId, preset_id: presetId }));
     if (applyStructuredTopologyResponse(d, "已新增并连接下游节点")) closeStructuredAddMenu();
   }
 
@@ -121,7 +121,7 @@
     if (!isEditMode()) { toast("运行/测试模式不可删除节点", "warn"); return; }
     const name = runtimeName(nodeId);
     if (!window.confirm("确认删除节点 “" + name + "”？\n\n删除会同时移除相关连线，关键链路会被系统拦截。")) return;
-    const d = await OpsApi.structuredDeleteNode(Object.assign(currentScope(), { node_id: nodeId }));
+    const d = await OpsApi.structuredDeleteNode(Object.assign(editScope(), { node_id: nodeId }));
     applyStructuredTopologyResponse(d, "节点已删除");
   }
 
@@ -130,7 +130,7 @@
     const edge = (state.topology.edges || []).find((e) => String(e.id) === String(edgeId));
     const label = edge ? (runtimeName(edge.from) + " → " + runtimeName(edge.to)) : edgeId;
     if (!window.confirm("确认删除连线 “" + label + "”？\n\n关键链路会被系统拦截。")) return;
-    const d = await OpsApi.structuredDeleteEdge(Object.assign(currentScope(), { edge_id: edgeId }));
+    const d = await OpsApi.structuredDeleteEdge(Object.assign(editScope(), { edge_id: edgeId }));
     applyStructuredTopologyResponse(d, "连线已删除");
   }
 
@@ -260,7 +260,7 @@
     if (state.readOnly || !isEditMode()) { toast("仅可在有编辑权限的编辑模式新增节点", "warn"); return; }
     const p = (state.presets || []).find((x) => x.preset_id === state.activePresetId);
     if (!p) return;
-    const d = await OpsApi.addNodeFromPreset(Object.assign(currentScope(), {
+    const d = await OpsApi.addNodeFromPreset(Object.assign(editScope(), {
       preset_id: String(p.preset_id || ""),
       name: "",
       server_id: "",

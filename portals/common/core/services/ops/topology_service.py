@@ -18,11 +18,28 @@ class TopologyEditConflict(ValueError):
     """The workspace changed mode before an edit reached the server."""
 
 
-def require_edit_mode(graph: Dict[str, Any]) -> None:
+def topology_write():
+    # All topology IDs share the system config document, even across projects.
+    from data._store import SYSTEM_CONFIG_FILE
+    from repositories.admin.shared_documents import serialize_edits
+    return serialize_edits(SYSTEM_CONFIG_FILE)
+
+
+class TopologyChanged(ValueError):
+    """An earlier edit committed after this client loaded the graph."""
+
+
+def require_revision(graph, expected):
+    if expected is not None and expected != ((graph.get("meta") or {}).get("updated_at") or ""):
+        raise TopologyChanged("拓扑已更新，本次未保存。请保留草稿，刷新后重新核对")
+
+
+def require_edit_mode(graph: Dict[str, Any], expected_revision=None) -> None:
     meta = graph.get("meta") or {}
     mode = meta.get("workbench_locked_mode") or meta.get("workbench_mode") or "edit"
     if mode != "edit":
         raise TopologyEditConflict("当前拓扑不在编辑模式，请刷新后切换到编辑模式")
+    require_revision(graph, expected_revision)
 
 
 class TopologyMismatch(ValueError):

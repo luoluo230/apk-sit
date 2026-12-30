@@ -53,6 +53,14 @@ def serve(pipe, root, password, seed, project, order):
                                "password": hashlib.sha256(secrets.token_bytes(24)).hexdigest()})
         upsert_project(project, {"name": "双进程测试", "created_by": project,
                                  "server_mode": "topology", "editors": editors})
+        if "--topology" in sys.argv:
+            from server_frameworks.topology_plane import open_topology
+            from services.ops import topology_registry as registry
+            for suffix in ("a", "b"):
+                tid = project + "-" + suffix
+                open_topology(project, "development", tid, "并发拓扑" + suffix, project)
+                registry._save_topology_scoped(project, "development", tid,
+                                               registry._core_minimal_topology_content(project, "development"))
         release_orders.insert(order_id=order, project_id=project, env_key="development", channel_id="1001",
                               platform="android", version={"id": "v1"}, scope={"scope_id": "scope-" + project},
                               binding={}, status="draft", reason="CI", record_payload={}, actor=project,
@@ -188,6 +196,12 @@ def check(workers, project, password, order):
         client.headers["X-CSRFToken"] = re.search(r'name="csrf-token" content="([^"]+)"', home.text).group(1)
         sessions.append((client, base + "/api/projects/" + project + "/release-orders/" + order))
         print("Portal HTTP worker ready", process.pid, flush=True)
+    if "--topology" in sys.argv:
+        from topology_concurrency_cases import check_workers
+        check_workers(sessions, project)
+        for session, _ in sessions:
+            session.close()
+        return
     reader, url = sessions[1]
     assert reader.get(url, timeout=20).json()["data"]["status"] == "draft"
     writer, source = sessions[0]

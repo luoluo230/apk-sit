@@ -299,7 +299,7 @@
     const chosen = state.blueprints.find((x) => String(x.blueprint_id) === bid);
     const confirmText = "应用蓝图后会替换当前画布中的全部节点与连线。\n\n蓝图：" + (chosen ? chosen.name : bid) + "\n\n确认继续？";
     if (!window.confirm(confirmText)) return;
-    const d = await OpsApi.applyTopologyBlueprint(Object.assign(currentScope(), { blueprint_id: bid, replace_existing: true }));
+    const d = await OpsApi.applyTopologyBlueprint(Object.assign(editScope(), { blueprint_id: bid, replace_existing: true }));
     if (!d.ok) { toast(d.message || d.error || "应用蓝图失败", "error"); return; }
     toast("蓝图已应用", "ok");
     await loadAll();

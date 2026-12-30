@@ -164,7 +164,7 @@
     const nid = selectedNodeId();
     const node = getNode(nid);
     if (!node || !isEditMode() || nodeSavePending) return;
-    const scope = currentScope();
+    const scope = editScope();
     const copy = action === "copy";
     nodeSavePending = true;
     syncInspectorPermissions(displayWorkbenchMode());
@@ -179,6 +179,7 @@
         toast(resp?.message || "未收到操作确认，请刷新核对。", "error");
         return;
       }
+      state.topology.meta.updated_at = resp.topology.meta.updated_at;
       if (copy) {
         state.topology.nodes.push({...saved, ...serverNodeToClient(saved)});
       } else {

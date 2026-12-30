@@ -345,11 +345,11 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-inspector-v40")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-inspector-v41")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-inspector-v40'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-inspector-v41'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeLabelSvg .edge-remove").count() == 0
@@ -706,6 +706,12 @@ def main(out):
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(6500)
             login(page, base, password)
+            if "--concurrent" in sys.argv:
+                from topology_concurrency_cases import check_concurrency
+                seed_scopes()
+                check_concurrency(page, base, out)
+                browser.close()
+                return
             if "--node-actions" in sys.argv:
                 from topology_node_actions import check_node_actions
                 seed_scopes()

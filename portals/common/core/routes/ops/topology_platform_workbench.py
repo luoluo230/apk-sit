@@ -7,7 +7,7 @@ from flask import jsonify, redirect, render_template_string, request, session
 
 from models.data import create_approval, get_channels_for_project, log_audit, project_versions_db
 from services.authz import admin_required
-from services.ops.topology_service import require_edit_mode
+from services.ops.topology_service import require_edit_mode, topology_write, require_revision
 from services.release.topology_binding_service import (
     build_topology_binding_picker,
     delete_topology_binding,
@@ -48,6 +48,7 @@ def ops_platform_topology():
 
 @bp.route("/api/ops-platform/topology/workbench-mode", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topology_workbench_mode():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维执行权限 (ops.platform.execute)"}), 403
@@ -132,17 +133,21 @@ def ops_platform_topology_save():
     valid, errors = ops_helpers._validate_topology_contract(topo)
     if not valid:
         return jsonify({"ok": False, "error": "topology_contract_invalid", "message": "；".join(errors), "errors": errors}), 400
-    ctx = ops_helpers._resolve_topology_context(project_id, env_key, topology_id)
-    require_edit_mode(ctx["topology"])
-    existing = {n["id"]: n for n in ctx["topology"].get("nodes") or [] if isinstance(n, dict) and n.get("id")}
-    for item in topo.get("nodes") or []:
-        stored = existing.get(item["id"])
-        if stored:
-            error = _preserve_activation(stored, item)
-            if error is not None:
-                return error
-    registry = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
-    saved = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
+    with topology_write():
+        ctx = ops_helpers._resolve_topology_context(project_id, env_key, topology_id)
+        require_edit_mode(ctx["topology"])
+        existing = {n["id"]: n for n in ctx["topology"].get("nodes") or [] if isinstance(n, dict) and n.get("id")}
+        for item in topo.get("nodes") or []:
+            stored = existing.get(item["id"])
+            if stored:
+                error = _preserve_activation(stored, item)
+                if error is not None:
+                    return error
+        registry = ctx.get("row") if isinstance(ctx.get("row"), dict) else {}
+        metadata = topo.get("meta") if isinstance(topo.get("meta"), dict) else {}
+        expected = payload.get("expected_revision", metadata.get("updated_at"))
+        require_revision(ctx["topology"], expected)
+        saved = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
     pid = str(registry.get("project_id") or project_id or "")
     tid = str(registry.get("topology_id") or topology_id or "")
     agent_stat = ops_helpers._upsert_agents_from_topology(pid, saved.get("nodes") or [], env_key)
@@ -189,6 +194,7 @@ def ops_platform_node_deployments():
 
 @bp.route("/api/ops-platform/topology/node/update", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topology_node_update():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维执行权限 (ops.platform.execute)"}), 403
@@ -202,7 +208,7 @@ def ops_platform_topology_node_update():
         return jsonify({"ok": False, "error": "missing node_id"}), 400
 
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    require_edit_mode(topo)
+    require_edit_mode(topo, payload.get("expected_revision"))
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     target = None
     for item in topo.get("nodes") or []:
@@ -279,6 +285,7 @@ def ops_platform_topology_node_update():
 
 @bp.route("/api/ops-platform/topology/node/clone", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topology_node_clone():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维执行权限 (ops.platform.execute)"}), 403
@@ -290,7 +297,7 @@ def ops_platform_topology_node_clone():
     if not node_id:
         return jsonify({"ok": False, "error": "missing_node_id"}), 400
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    require_edit_mode(topo)
+    require_edit_mode(topo, payload.get("expected_revision"))
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     nodes = topo.get("nodes") if isinstance(topo.get("nodes"), list) else []
     src = next((x for x in nodes if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
@@ -309,6 +316,7 @@ def ops_platform_topology_node_clone():
 
 @bp.route("/api/ops-platform/topology/node/disable", methods=["POST"])
 @admin_required("gm_ops")
+@topology_write()
 def ops_platform_topology_node_disable():
     if not ops_helpers._allow_ops_execute():
         return jsonify({"ok": False, "error": "forbidden", "message": "缺少运维执行权限 (ops.platform.execute)"}), 403
@@ -321,7 +329,7 @@ def ops_platform_topology_node_disable():
     if not isinstance(disabled, bool):
         return jsonify(ok=False, error="invalid_disabled", message="节点禁用状态无效"), 400
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
-    require_edit_mode(topo)
+    require_edit_mode(topo, payload.get("expected_revision"))
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     target = next((x for x in (topo.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     if not target:

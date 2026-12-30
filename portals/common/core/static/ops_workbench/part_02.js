@@ -94,6 +94,10 @@
     }, extra || {});
   }
 
+  function editScope() {
+    return currentScope({expected_revision: state.topology.meta?.updated_at || ""});
+  }
+
   function queryStringForScope(scope) {
     const s = scope || currentScope();
     const q = new URLSearchParams();
@@ -145,7 +149,9 @@
     if (!snap) return;
     try {
       const viewport = view();
+      const revision = state.topology.meta.updated_at;
       state.topology = JSON.parse(snap);
+      state.topology.meta.updated_at = revision;
       state.topology.meta.viewport = viewport;
       normalizeTopology();
       layoutStructuredGraph();
