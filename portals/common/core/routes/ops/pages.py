@@ -37,9 +37,16 @@ def _guard_topology_page(project_id: str, active_page: str, env_key: str):
 
 @bp.route("/ops-assets/workbench.js")
 def ops_platform_workbench_js():
-    from services.ops.workbench_script import workbench_javascript
+    from services.ops.workbench_script import workbench_bytes
 
-    return Response(workbench_javascript(), mimetype="application/javascript")
+    compressed = request.accept_encodings.best_match(["gzip", "identity"]) == "gzip"
+    response = Response(workbench_bytes(compressed), mimetype="application/javascript")
+    if compressed:
+        response.headers["Content-Encoding"] = "gzip"
+    response.vary.add("Accept-Encoding")
+    response.cache_control.no_cache = True
+    response.add_etag()
+    return response.make_conditional(request)
 
 
 @bp.route("/admin/projects/<project_id>/ops")

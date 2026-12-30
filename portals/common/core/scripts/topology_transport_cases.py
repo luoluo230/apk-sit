@@ -22,7 +22,15 @@ def check_transport(page, base, out):
     assert len(graph["nodes"]) == len(graph["edges"]) == 5
     assert graph["meta"].get("design_reference") in ("", None, "minimal-v1")
     url = base + f"/admin/projects/{PROJECT}/topologies/canvas?env_key={ENV}&topology_id={tid}"
-    page.goto(url)
+    dev = page.context.new_cdp_session(page)
+    validations = []
+    dev.send("Network.enable")
+    dev.on("Network.responseReceivedExtraInfo", lambda item: validations.append(item["headers"])
+           if item.get("statusCode") == 304 else None)
+    with page.expect_response(lambda item: urlsplit(item.url).path == "/ops-assets/workbench.js") as bundle:
+        page.goto(url)
+    loaded = bundle.value
+    assert loaded.headers["content-encoding"] == "gzip" and loaded.headers.get("etag")
     page.locator('[data-graph-node="game-01"]').click()
     page.locator("#insNodeEndpointsBasic").wait_for()
     assert page.input_value("#insNodeEndpointsBasic") == endpoint, page.input_value("#insNodeEndpointsBasic")
@@ -51,6 +59,9 @@ def check_transport(page, base, out):
     page.reload()
     page.locator('[data-graph-node="game-01"]').click()
     assert slider.input_value() == "240"
+    assert any(headers.get("ETag", headers.get("etag")) == loaded.headers["etag"] for headers in validations)
+    dev.detach()
+    print("Chrome used gzip then revalidated the same workbench with HTTP 304 PASS", flush=True)
     page.mouse.move(2, 2)
     print("Compact and expanded layouts persisted on reload PASS", flush=True)
     for state in ("tools", "nodes", "test"):

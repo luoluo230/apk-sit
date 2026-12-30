@@ -693,6 +693,11 @@ def main(out):
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(6500)
             login(page, base, password)
+            if "--asset" in sys.argv:
+                from topology_asset_cases import check_workbench_asset
+                check_workbench_asset(page, base, Path(root))
+                browser.close()
+                return
             if "--actions" in sys.argv:
                 from ops_action_cases import check_actions
                 seed_scopes()
