@@ -199,6 +199,17 @@ def capture_workspace(page, out, state):
             page.locator(".topology-runtime-title").click()
         if state in ("tools", "nodes"):
             heading = page.get_by_role("heading", name="节点属性", exact=True)
+            bounds = page.locator("#inspectorBody").evaluate("""body => {
+              const edge = body.getBoundingClientRect();
+              const rect = id => document.getElementById(id).getBoundingClientRect();
+              return [body.scrollWidth - body.clientWidth, Math.round(edge.bottom - rect('insNodeNotes').bottom),
+                      Math.round(edge.bottom - rect('insNodeEndpointsBasic').bottom), rect('insNodeRole').height];
+            }""")
+            print("Inspector overflow, space after notes / endpoint, role height", state, width, bounds, flush=True)
+            assert bounds[0] == 0 and bounds[3] == 30, bounds
+            if state == "nodes":
+                assert bounds[1] >= 0 and page.locator(".topology-inspector-actions-nodes button").evaluate_all(
+                    "els => els.length === 4 && new Set(els.map(e => e.offsetTop)).size === 1 && els.every(e => e.scrollWidth <= e.clientWidth)")
             assert heading.is_visible() and page.locator("#inspectorTitle").inner_text() != "节点属性"
             assert heading.bounding_box()["y"] < page.locator("#inspectorTitle").bounding_box()["y"]
         if state == "tools":
@@ -334,11 +345,11 @@ def check_canvas(page, out):
     script = page.evaluate("""() => performance.getEntriesByType('resource').find(
         item => new URL(item.name).pathname === '/ops-assets/workbench.js'
             && item.initiatorType === 'script' && item.decodedBodySize > 0)?.name""")
-    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-grid-v35")
+    assert script and script.endswith("/ops-assets/workbench.js?v=20261230-inspector-v38")
     print("Canvas script loaded", script.split("/ops-assets/")[1], flush=True)
     for asset in ("ops_platform_topology_workbench.css", "topology_inspector.css"):
         assert page.evaluate("""name => performance.getEntriesByType('resource').some(
-          entry => entry.name.includes(name+'?v=20261230-grid-v35'))""", asset), asset
+          entry => entry.name.includes(name+'?v=20261230-inspector-v38'))""", asset), asset
     assert page.locator('[data-graph-node="auth-01"]').bounding_box()["y"] < page.locator(
         '[data-graph-node="ops-01"]').bounding_box()["y"]
     assert page.locator("#edgeLabelSvg .edge-remove").count() == 0
@@ -667,6 +678,8 @@ def check_access(browser, base, password, *, canvas_ui=True):
             assert tab.locator("#btnSaveNodeTools").is_enabled() == (name == "editor")
             assert tab.locator("#insNodePresetToggle").is_enabled() == (name == "editor")
             assert tab.locator("#insNodeColorPicker").is_enabled() == (name == "editor")
+            for selector in ("#btnAddNodeTag", "#btnCopyNode", "#btnDisableNode", "#btnDeleteNodeNodes"):
+                assert tab.locator(selector).is_enabled() == (name == "editor"), (name, selector)
         write = tab.request.post(base + API + "topology/workbench-mode",
                                  data={**scope, "workbench_mode": "edit"})
         print(name, "read", read.status, "write", write.status, flush=True)
@@ -693,6 +706,12 @@ def main(out):
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.set_default_timeout(6500)
             login(page, base, password)
+            if "--node-actions" in sys.argv:
+                from topology_node_actions import check_node_actions
+                seed_scopes()
+                check_node_actions(page, base, out)
+                browser.close()
+                return
             if "--asset" in sys.argv:
                 from topology_asset_cases import check_workbench_asset
                 check_workbench_asset(page, base, Path(root))

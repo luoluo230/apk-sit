@@ -235,6 +235,12 @@ def ops_platform_topology_node_update():
 
 
 
+def _node_edit_error(topo):
+    meta = topo.get("meta") or {}
+    if (meta.get("workbench_locked_mode") or meta.get("workbench_mode") or "edit") != "edit":
+        return jsonify(ok=False, error="not_edit_mode", message="当前拓扑不在编辑模式，请刷新后切换到编辑模式"), 409
+
+
 @bp.route("/api/ops-platform/topology/node/clone", methods=["POST"])
 @admin_required("gm_ops")
 def ops_platform_topology_node_clone():
@@ -248,28 +254,18 @@ def ops_platform_topology_node_clone():
     if not node_id:
         return jsonify({"ok": False, "error": "missing_node_id"}), 400
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
+    error = _node_edit_error(topo)
+    if error is not None:
+        return error
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     nodes = topo.get("nodes") if isinstance(topo.get("nodes"), list) else []
     src = next((x for x in nodes if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     if not src:
         return jsonify({"ok": False, "error": "node_not_found"}), 404
-    clone = copy.deepcopy(src)
-    new_id = f"{node_id}-copy-{uuid.uuid4().hex[:4]}"
-    clone["id"] = new_id
-    clone["name"] = f"{str(src.get('name') or node_id)} 副本"
-    clone["server_id"] = str(src.get("server_id") or new_id)
-    ui = clone.get("ui") if isinstance(clone.get("ui"), dict) else {}
-    try:
-        clone["x"] = float(src.get("x") or ui.get("x") or 120) + 48.0
-    except Exception:
-        clone["x"] = 168.0
-    try:
-        clone["y"] = float(src.get("y") or ui.get("y") or 120) + 48.0
-    except Exception:
-        clone["y"] = 168.0
-    ui["x"] = clone["x"]
-    ui["y"] = clone["y"]
-    clone["ui"] = ui
+    from services.ops.topology_node_copy import copy_node
+
+    clone = copy_node(src, nodes)
+    new_id = clone["id"]
     nodes.append(clone)
     saved = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
     log_audit("ops_platform_topology_node_clone", f"node={node_id}; clone={new_id}")
@@ -287,16 +283,25 @@ def ops_platform_topology_node_disable():
     env_key = ops_helpers._normalize_env_key(payload.get("env_key") or "")
     topology_id = str(payload.get("topology_id") or "").strip()
     node_id = str(payload.get("node_id") or "").strip()
-    disabled = bool(payload.get("disabled", True))
+    disabled = payload.get("disabled", True)
+    if not isinstance(disabled, bool):
+        return jsonify(ok=False, error="invalid_disabled", message="节点禁用状态无效"), 400
     topo = ops_helpers._load_topology_scoped(project_id, env_key, topology_id)
+    error = _node_edit_error(topo)
+    if error is not None:
+        return error
     registry = topo.get("registry") if isinstance(topo.get("registry"), dict) else {}
     target = next((x for x in (topo.get("nodes") or []) if isinstance(x, dict) and str(x.get("id") or "") == node_id), None)
     if not target:
         return jsonify({"ok": False, "error": "node_not_found"}), 404
     ui = target.get("ui") if isinstance(target.get("ui"), dict) else {}
+    if disabled and not ui.get("disabled"):
+        ui["status_before_disable"] = target.get("bizStatus") or "normal"
+        target["bizStatus"] = "offline"
+    elif not disabled and ui.get("disabled"):
+        target["bizStatus"] = ui.pop("status_before_disable", "normal")
     ui["disabled"] = disabled
     target["ui"] = ui
-    target["bizStatus"] = "offline" if disabled else "normal"
     saved = ops_helpers._save_topology_scoped(str(registry.get("project_id") or project_id or ""), str(registry.get("env_key") or env_key or ""), str(registry.get("topology_id") or topology_id or ""), topo)
     log_audit("ops_platform_topology_node_disable", f"node={node_id}; disabled={disabled}")
     return jsonify({"ok": True, "message": "节点状态已更新", "disabled": disabled, "topology": {"nodes": saved.get("nodes") or [], "edges": saved.get("edges") or [], "meta": saved.get("meta") or {}}, "registry": saved.get("registry") if isinstance(saved.get("registry"), dict) else registry})

@@ -46,6 +46,7 @@
     }
     if ($("btnAddNodeTag")) {
       $("btnAddNodeTag").onclick = () => {
+        if (!isEditMode() || nodeSavePending) return;
         const raw = window.prompt("输入标签名称", "");
         if (!raw) return;
         const tag = String(raw).trim();

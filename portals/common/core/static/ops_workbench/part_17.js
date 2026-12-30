@@ -157,38 +157,52 @@
         showRuntimeDetails();
       };
     }
-    if ($("btnCopyNode")) $("btnCopyNode").onclick = async () => {
-      const nid = String(($("insNodeId") || {}).value || "").trim();
-      if (!nid) return;
-      const resp = await OpsApi.cloneNode(Object.assign(currentScope(), { node_id: nid }));
-      if (!resp || resp.ok === false) {
-        toast((resp && (resp.message || resp.error)) || "复制节点失败", "error");
+    if ($("btnCopyNode")) $("btnCopyNode").onclick = () => changeInspectorNode("copy");
+  }
+
+  async function changeInspectorNode(action) {
+    const nid = selectedNodeId();
+    const node = getNode(nid);
+    if (!node || !isEditMode() || nodeSavePending) return;
+    const scope = currentScope();
+    const copy = action === "copy";
+    nodeSavePending = true;
+    syncInspectorPermissions(displayWorkbenchMode());
+    try {
+      const payload = {...scope, node_id: nid};
+      const resp = copy ? await OpsApi.cloneNode(payload) :
+        await OpsApi.disableNode({...payload, disabled: !node.ui?.disabled});
+      if (queryStringForScope(scope) !== queryStringForScope()) return;
+      const target = copy ? resp?.node_id : nid;
+      const saved = resp?.topology?.nodes?.find(item => item.id === target);
+      if (!resp?.ok || !saved) {
+        toast(resp?.message || "未收到操作确认，请刷新核对。", "error");
         return;
       }
-      state.topology = resp.topology || state.topology;
-      normalizeTopology();
+      if (copy) {
+        state.topology.nodes.push({...saved, ...serverNodeToClient(saved)});
+      } else {
+        node.ui.disabled = saved.ui.disabled;
+        node.bizStatus = saved.bizStatus;
+      }
       redrawGraph();
       renderRuntimeNodeList();
-      toast("节点已复制", "ok");
-    };
-  }
-  function bindEventsCanvas() {
-    if ($("btnDisableNode")) $("btnDisableNode").onclick = async () => {
-      const nid = String(($("insNodeId") || {}).value || "").trim();
-      if (!nid) return;
-      const node = getNode(nid);
-      const nextDisabled = !(((node || {}).ui || {}).disabled);
-      const resp = await OpsApi.disableNode(Object.assign(currentScope(), { node_id: nid, disabled: nextDisabled }));
-      if (!resp || resp.ok === false) {
-        toast((resp && (resp.message || resp.error)) || "更新节点状态失败", "error");
-        return;
+      if (nid === selectedNodeId()) {
+        if (copy) fitGraphToViewport();
+        openNodeEditor(target);
       }
-      state.topology = resp.topology || state.topology;
-      normalizeTopology();
-      redrawGraph();
-      openNodeEditor(nid);
-      toast(nextDisabled ? "节点已禁用" : "节点已恢复", "ok");
-    };
+      toast(copy ? "节点已复制，请重新配置端口、通信地址和绑定。" :
+        (saved.ui.disabled ? "节点已禁用" : "节点已恢复"), "ok");
+    } catch {
+      toast("未收到操作确认，请刷新核对。", "error");
+    } finally {
+      nodeSavePending = false;
+      syncInspectorPermissions(displayWorkbenchMode());
+    }
+  }
+
+  function bindEventsCanvas() {
+    if ($("btnDisableNode")) $("btnDisableNode").onclick = () => changeInspectorNode("disable");
     if ($("btnProbeNode")) $("btnProbeNode").onclick = async () => {
       const nid = String(($("insNodeId") || {}).value || "").trim();
       if (!nid) return;

@@ -85,7 +85,9 @@
     ["insNodeName", "insNodeRole", "insNodeBizStatus", "insNodeKind", "insNodeColorPicker", "insNodePresetToggle", "insNodeOwner", "insNodePrimaryAgent", "insNodePrimaryAgentBasic", "insNodeDesc", "insNodeTags", "insNodeRemotePort", "insNodeRemotePortBasic", "insNodeDaemonPort", "insNodeDaemonStart", "insNodeDaemonStop", "insNodeEndpoints", "insNodeEndpointsBasic", "insNodeNotes"]
       .forEach((id) => { const el = $(id); if (el) el.disabled = lock; });
     document.querySelectorAll(".topology-color-preset").forEach((btn) => { btn.disabled = lock; });
-    ["btnDeleteNode", "btnSaveNode", "btnSaveNodeTools"]
+    document.querySelectorAll("#btnAddNodeTag, #insNodeTagChips .topology-tag-remove")
+      .forEach(button => { button.disabled = lock || nodeSavePending; });
+    ["btnDeleteNode", "btnSaveNode", "btnSaveNodeTools", "btnCopyNode", "btnDisableNode", "btnDeleteNodeNodes"]
       .forEach((id) => { const el = $(id); if (el) el.disabled = lock || nodeSavePending; });
   }
 

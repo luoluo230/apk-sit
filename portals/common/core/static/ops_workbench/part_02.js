@@ -378,7 +378,7 @@
       n = document.createElement("div");
       n.id = "opsToast";
       n.setAttribute("role", "status");
-      n.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;padding:10px 12px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-size:12px;box-shadow:0 10px 20px rgba(2,6,23,.25);opacity:0;transform:translateY(8px);transition:all .18s ease";
+      n.style.cssText = "position:fixed;left:50%;translate:-50% 0;bottom:16px;pointer-events:none;max-width:min(480px,90vw);width:max-content;box-sizing:border-box;overflow-wrap:anywhere;z-index:9999;padding:10px 12px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-size:12px;box-shadow:0 10px 20px rgba(2,6,23,.25);opacity:0;transform:translateY(8px);transition:all .18s ease";
       document.body.appendChild(n);
     }
     n.style.background = type === "error" ? "#7f1d1d" : (type === "warn" ? "#78350f" : "#0f172a");

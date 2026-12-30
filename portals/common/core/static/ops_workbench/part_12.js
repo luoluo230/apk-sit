@@ -128,6 +128,7 @@
     )).join("");
     box.querySelectorAll(".topology-tag-remove").forEach((btn) => {
       btn.onclick = () => {
+        if (!isEditMode() || nodeSavePending) return;
         const t = btn.getAttribute("data-tag");
         const next = list.filter((x) => x !== t);
         renderTagChips(next);
@@ -270,6 +271,7 @@
     state.selection.edgeId = "";
     const card = $("nodeInspectorCard");
     if (card) card.setAttribute("data-selected-node-id", String(nodeId));
+    if ($("btnDisableNode")) $("btnDisableNode").textContent = n.ui?.disabled ? "恢复节点" : "禁用节点";
     if ($("insNodeName")) $("insNodeName").value = String(n.name || n.id || "");
     const insId = $("insNodeId");
     if (insId) insId.value = n.id;

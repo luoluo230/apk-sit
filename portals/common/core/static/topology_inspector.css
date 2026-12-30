@@ -104,6 +104,10 @@
 .ops-topology-app .topology-tools-agent-inline .inp { min-width: 0; }
 .ops-topology-app [data-inspector-layout="tools"] #insNodeDesc { height: 56px; min-height: 48px; }
 .ops-topology-app .topology-inspector-actions-nodes { grid-template-columns: repeat(2,minmax(0,1fr)); }
+@container (min-width: 252px) and (max-width: 283.99px) {
+  .ops-topology-app .topology-inspector-actions-nodes { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .ops-topology-app .topology-inspector-actions-nodes .btn { padding-inline: 1px; font-size: 12px; }
+}
 @container (min-width: 284px) {
   .ops-topology-app .topology-inspector-actions-tools { grid-template-columns: repeat(5,minmax(0,1fr)); }
   .ops-topology-app .topology-inspector-actions-tools .btn { padding-inline: 1px; }
@@ -111,7 +115,7 @@
 }
 @media (min-width: 1400px) {
   .ops-topology-app[data-left-tab="tools"] .topology-main-grid {
-    grid-template-columns: clamp(168px, 14%, 220px) minmax(0, 1fr) clamp(320px, 25%, 354px);
+    grid-template-columns: clamp(168px, 14%, 220px) minmax(0, 1fr) clamp(320px, 23.1vw, 396px);
   }
 }
 .ops-topology-app ~ #topologyManagerModal .topology-modal-card {
@@ -503,3 +507,44 @@
 .ops-topology-app .topology-topology-info summary:hover { color: var(--tw-primary); }
 .ops-topology-app .topology-topology-info summary:focus-visible { outline: 2px solid var(--tw-primary); outline-offset: -3px; }
 .ops-topology-app #runtimeTopologyInfo { margin: 0 16px 16px; padding: 0; border: none; }
+
+.ops-topology-app #basicInfoPanel {
+  & .topology-tag-field { padding: 0; min-height: 24px; border: 0; gap: 8px; }
+  & .topology-tag-chips { min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 8px; }
+  & .topology-tag-chip { max-width: 100%; height: auto; min-height: 24px; overflow-wrap: anywhere; gap: 8px; }
+  & .topology-tag-add {
+    font-size: 12px; color: var(--tw-text); border: 1px dashed var(--tw-border);
+    padding: 2px 10px; min-height: 24px; border-radius: 5px;
+  }
+  & .topology-tag-add:hover:not(:disabled) { border-color: var(--tw-primary); color: var(--tw-primary); }
+  & .topology-tag-remove:hover:not(:disabled) { color: var(--tw-danger); }
+}
+@media (min-width: 1151px) {
+  .ops-topology-app #basicInfoPanel {
+    & .topology-field > span:first-child { color: #475467; font: 400 12px/16px "Microsoft YaHei", sans-serif; }
+    & :is(.inp, .sel, .txt, .topology-link-btn) { font-size: 12px; line-height: 18px; font-weight: 400; }
+    & :is(.inp, .sel, .topology-color-field) { height: 30px; min-height: 30px; padding-block: 4px; }
+    & .topology-color-picker-input { width: 18px; height: 18px; }
+    & .topology-basic-grid { gap: 10px 14px; }
+    & .topology-tools-agent-inline .inp[readonly]:not(:focus) {
+      background: transparent; border-color: transparent; padding-inline: 0;
+    }
+  }
+  .ops-topology-app [data-inspector-layout="tools"] {
+    & .topology-basic-grid { row-gap: 16px; margin-bottom: 16px; }
+    & .topology-inspector-body { padding-top: 16px; }
+    & .topology-inspector-tabs { margin-top: 16px; }
+    & .topology-tools-agent-inline .topology-field { grid-template-columns: 76px minmax(0,1fr); gap: 6px; margin-bottom: 4px; }
+  }
+  .ops-topology-app [data-inspector-layout="nodes"] #basicInfoPanel {
+    & .topology-field { margin-bottom: 6px; gap: 3px; }
+    & .topology-basic-grid { row-gap: 6px; margin-bottom: 6px; }
+    & .topology-field-grid .topology-field { margin: 0; }
+    & .topology-bind-section { padding-top: 4px; margin-block: 6px; }
+    & .topology-bind-section .topology-field-grid { gap: 8px 12px; }
+    & .topology-section-title { margin: 0 0 6px; font-size: 13px; }
+    & #insNodeDesc { min-height: 54px; height: 54px; }
+    & #insNodeNotes { min-height: 38px; height: 38px; margin-bottom: 0; }
+    & .txt { padding-block: 5px; }
+  }
+}
