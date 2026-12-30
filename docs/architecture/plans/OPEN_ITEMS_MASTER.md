@@ -33,6 +33,13 @@
 
 ## P7
 
+### 2026-12-30 SDK 分平台补齐（更新下方第一阶段记录）
+
+- Android 组合 2.0 本机验收 DONE。客户端 34578a1b，SDK 18522bce，复测见 SDK 分支 docs/sdk/android-integration.md。GoogleSignIn、GdtAds、BaiduAds 从独立工程编译、配置检查到调试 APK 签名和 DEX 类检查通过。新样例 1177 文件校验通过。跨平台旧清单仍禁止完整投放。
+- GoogleSignIn / GdtAds / BaiduAds 真机 BLOCKED。需签名匹配的 OAuth 应用、服务端验令牌、合法测试广告位、实际同意与取消及奖励回执。百度 Android 9.440 缺原生横幅入口。
+- MobShare BLOCKED。需兼容的完整 Mob 依赖和渠道连接器。原包与补充包均未通过引用类检查。KuaishouAds BLOCKED。需来源可核验的正式 AAR 和对应横幅接口。两家适配代码已通过 Java 编译，禁止使用未核验库。
+- iOS/V7 BLOCKED。已按现有厂商头文件补广告隐私和横幅回调，仍缺 Xcode 编译、完整原生依赖、签名和 iOS 设备验证。以上均未作生产签字。
+
 ### 2026-12-30 客户端与 SDK 第一阶段
 
 - F00–F05 DONE（本地范围）。客户端 codex/framework-phase1 8e6d99e0，见该分支 docs/framework-phase1.md。五种预设分轮编译，最小工程离线进入主场景，Play Mode 战斗 70/70，版本事务 8/8，真实编译失败恢复。F03 Web 5cea5097 隔离部署 BaaS 18/18，Unity 跨进程存档复读通过。Web 该次 macOS 作业未运行，不能据此签收跨平台发布。
