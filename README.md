@@ -2,6 +2,21 @@
 
 管理端负责接入、版本交付、构建和运维。玩家站提供产品和下载，论坛可独立部署。休闲游戏可以使用独立 BaaS，也可在管理端中启用。
 
+## Windows 一键部署 Web
+
+在仓库根目录双击 [Deploy-WebOneClick.bat](Deploy-WebOneClick.bat)，默认启动 [开发者平台](http://127.0.0.1:5003/login)。程序检查并安装 Python 和 Web 依赖，建立独立的 SQLite 数据目录，启动 Waitress 并验证健康接口和实际页面。账号为 `admin`，窗口会显示随机初始密码文件的位置。请在个人资料中改密后删除该文件。
+
+以下命令分别用于启动三站、检查、更新重启和停止。首次部署前只做检查会报告缺少的依赖。
+
+```powershell
+.\Deploy-WebOneClick.bat -Mode all
+.\Deploy-WebOneClick.bat -Action Check -Mode all
+.\Deploy-WebOneClick.bat -Action Restart -Mode all
+.\Deploy-WebOneClick.bat -Action Stop -Mode all
+```
+
+默认仅监听本机，不导入仓库现有数据，也不修改防火墙。自定义端口、离线安装、日志和故障处理见 [Web 一键部署手册](docs/runbooks/web_one_click.md)。
+
 ## Windows 开发环境
 
 在仓库根目录使用 Python 3.11。首次启动会初始化本地数据，请使用独立的开发检出。不要从生产目录复制数据库、凭据或 Jenkins 实例。

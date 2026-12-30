@@ -33,6 +33,10 @@
 
 ## P7
 
+### 2026-12-30 Web 单机一键部署
+
+**P7-WEB-DEPLOY · DONE**　基线 `2689a2a7`。根目录 `Deploy-WebOneClick.bat` 支持管理端及可选三站，检查端口、Python、磁盘和依赖，独立安装、启动、检查实际页面、复用、停止和重启。Windows Python 3.14 下联网及离线全新安装均通过，Chrome 登录和三站页面回读通过。脚本 `scripts/smoke_web_deploy.py`，本机证据 `docs/evidence/2026-12-30/web-deploy/`，见 [运行手册](../../runbooks/web_one_click.md)。本机已有 Python，未在无 Python 的机器上实装 WinGet 分支。本轮不含生产环境部署。
+
 ### 2026-12-30 开发者平台公共组件
 
 **P7-DEV-UI · DONE**　基线 `6e8bd46e`。统一项目、交付、运维、平台、个人工作区与权限配置的导航和常用组件。旧的重复资源引用由 60 个对照场景合计 17 次降至 0。Chrome 复查 62 个场景、四个弹层，50 条路由六宽度通过。340 项测试与 9 个子测试通过。验收按 [P7 设计系统](../../design_specs/p7_design_system.md) 本轮组件清单，保留拓扑和编辑器专用布局。证据 `docs/evidence/2026-12-30/portal-style/index.html` 仅本机。未调整玩家端或 Jenkins 实例跟踪。
