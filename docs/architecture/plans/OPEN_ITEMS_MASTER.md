@@ -33,6 +33,13 @@
 
 ## P7
 
+### 2026-12-30 F06 SDK 设备复测（优先于下方快照）
+
+- F06-LAB DONE。MAClient codex/sdk-template 基线 3a1c043d，提交 c3a94723。见 docs/sdk/sdk-lab.md、sdk-lab-fields.md 和 tools/sdk/lab/evidence。Android 11 x86_64 模拟器，Unity 6000.3.29f1。36 项渠道配置预检和六类未知厂商拒绝通过。AdMob 与 MAX 实验室分别校验 1730 和 1684 个受管文件。MAX 修复 AppLovinAds 被提前判定未实现，验证了缺 AppKey 时拒绝及本地校验通过，未联网展示 MAX 广告。
+- F06-ADMOB DONE。修复 Gradle 重复命名空间和首次创建横幅异常。2.8-lab 调试 APK 通过签名验证、安装和自动报告校验。通用接口收到初始化、横幅加载展示隐藏、激励视频奖励、重复展示拒绝、插屏和撤回授权回调。范围为 Google 测试位与客户端回调。
+- F06-AUTH、F06-PAY、F06-SHARE BLOCKED。缺登记应用和签名、测试账号、登录回跳和后端，沙盒商户与订单或 Play 商店测试商品，分享平台参数和登录客户端。须分别取得真实授权、沙盒订单和分享回执。
+- F06-OTHER、F06-IOS BLOCKED。36 项仅 AdMob 取得实际广告回执。其他广告源、统计和推送仍需测试位、项目配置、许可与设备或后台回执。iOS 需 macOS、Xcode、平台配置与设备。游戏后端发奖和生产验收另需服务端验证及真实业务环境。
+
 ### 2026-12-30 SDK 全目录复查（优先于下方原快照）
 
 - F06 本地校验 DONE。MAClient 客户端 f20becb1，SDK eb2fff8d、7e39113d，见 SDK 分支 docs/sdk/catalog-check.md。原清单 12901 条校验通过。新版框架 local-df7400afd2741bb4 与 36 个单项包、2 个微信组合通过依赖解析及 C# 接口编译，20 个含独立 Java 桥的单项和 2 个组合通过 javac。17 项 XML 中声明的 34 个不同 Android 直接依赖均找到对应版本。未验证所有传递依赖和组合的原生打包。
