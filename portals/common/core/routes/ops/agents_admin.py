@@ -9,13 +9,34 @@ from datetime import datetime, timezone
 
 from flask import jsonify, request
 from services.authz import admin_required
-from services.ops.storage import delete_agent_snapshots, save_agent_changes
+from services.ops.storage import delete_agent_snapshots, save_agent_changes, update_device_agent
 from services.ops.agent_scope import binding_keys, owned_by
 from routes.ops import bp, deps as ops_helpers
 
 
 def _wrong_agent():
     return jsonify(ok=False, error="agent_scope_mismatch", message="Agent 与当前项目或环境不匹配，请重新选择"), 409
+
+
+def _save_device_fields(record, payload, ports):
+    def conflict():
+        return jsonify(ok=False, error="device_agent_changed",
+                       message="设备归属或 Agent 信息已变更，请刷新并重新选择"), 409
+
+    if not record or not record.get("device_id"):
+        return conflict()
+    current = ops_helpers._normalize_agent_descriptor_v2(dict(record))
+    expected = {key: current[key] for key in ("device_id", "display_name", "port", "desc")}
+    if payload["expected_device_fields"] != expected:
+        return conflict()
+    if "port" not in ports or not all(isinstance(payload.get(k), str) for k in ("display_name", "desc")):
+        return jsonify(ok=False, error="invalid_device_fields", message="请填写名称、端口和描述"), 400
+    fields = dict(display_name=payload["display_name"].strip() or record["agent_id"],
+                  port=ports["port"], desc=payload["desc"].strip())
+    if not update_device_agent(record, fields):
+        return conflict()
+    log_audit("ops_platform_agents_upsert", f"agent_id={record['agent_id']}")
+    return jsonify(ok=True, agent=dict(current, **fields))
 
 
 @bp.route("/api/ops-platform/agents/upsert", methods=["POST"])
@@ -42,6 +63,8 @@ def ops_platform_agents_upsert():
         except ValueError:
             return jsonify(ok=False, error="OPS_AGENT_PORT_INVALID", error_code="OPS_AGENT_PORT_INVALID"), 400
         ports[key] = value
+    if "expected_device_fields" in payload:
+        return _save_device_fields(hit, payload, ports)
     create_if_missing = bool(payload.get("create_if_missing"))
     if not hit:
         if not create_if_missing:

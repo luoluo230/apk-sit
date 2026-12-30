@@ -701,6 +701,12 @@ def main(out):
                 check_manager(page, base, out)
                 browser.close()
                 return
+            if "--device" in sys.argv:
+                from device_group_cases import check_device_groups
+                seed_scopes()
+                check_device_groups(page, check_access(browser, base, password, canvas_ui=False), base, out)
+                browser.close()
+                return
             if "--agent" in sys.argv:
                 from agent_scope_cases import check_agent_scope
                 seed_scopes()

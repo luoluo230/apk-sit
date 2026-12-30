@@ -98,6 +98,27 @@ def save_agent_changes(changes):
         _save_agent_registry_v2(current)
 
 
+def update_device_agent(record, fields):
+    """Only change editable columns if the row read for this save still exists."""
+    aid = record["agent_id"]
+    now = _now_iso()
+    if _use_sqlite():
+        from models.db import get_cursor
+
+        with get_cursor() as cur:
+            cur.execute('UPDATE ops_agents SET display_name=?, port=?, "desc"=?, updated_at=? '
+                        'WHERE agent_id=? AND project_id=? AND device_id=? AND updated_at=?',
+                        (fields["display_name"], fields["port"], fields["desc"], now, aid,
+                         record["project_id"], record["device_id"], record["updated_at"]))
+            return cur.rowcount == 1
+    registry = _load_agent_registry_v2()
+    if registry.get(aid) != record:
+        return False
+    registry[aid] = dict(record, **fields, updated_at=now)
+    _save_agent_registry_v2(registry)
+    return True
+
+
 def delete_agent_snapshots(records):
     """Delete only expired records that have not changed since the TTL check."""
     removed = []

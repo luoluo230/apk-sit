@@ -210,8 +210,12 @@ def ops_platform_agent_device_local_page(project_id: str = ""):
     blocked = _guard_topology_page(project_id, "agent-device-local", env_key)
     if blocked is not None:
         return blocked
-    device_id = str(request.args.get("device_id") or "").strip()
-    content = ops_helpers._render_local_template("ops_agent_device_local_page.html", project_id=project_id, env_key=env_key, device_id=device_id)
+    devices = request.args.getlist("device_id")
+    device_id = devices[0].strip() if len(devices) == 1 else ""
+    content = ops_helpers._render_local_template(
+        "ops_agent_device_local_page.html", project_id=project_id, env_key=env_key, device_id=device_id,
+        can_modify=can_edit_project(project_id, session["user"]) and ops_helpers._allow_ops_execute(),
+    )
     return ops_helpers._render_ops_page(content, "设备 Agent 组", active_page="agent-device-local", project_id=project_id, env_key=env_key)
 
 
