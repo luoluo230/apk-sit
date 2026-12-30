@@ -77,6 +77,9 @@ def smoke(home, wheels):
         invoke("status")
         assert all(healthy(m, port) for m, port in ports.items())
         assert not (home / ".env").exists()
+        for name in ("packages/baas_shared/error_codes.json", "data/afk_shared/baas_bundle.json",
+                     "data/afk_shared/afk_home_economy.json"):
+            assert (home / "portals/shared" / name).read_bytes() == (ROOT / name).read_bytes()
         assert not (home / "portals/common/core/config/settings.json").exists()
         assert not (home / "data/jenkins_instances/8082").exists()
         invoke("restart", fail=True, extra=("--access", "remote", "--ip", "0.0.0.0"))

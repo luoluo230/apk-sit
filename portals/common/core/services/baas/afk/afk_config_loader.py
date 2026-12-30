@@ -8,7 +8,10 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 _REPO_ROOT = Path(__file__).resolve().parents[6]
-_BUNDLE_PATH = _REPO_ROOT / "data" / "afk_shared" / "baas_bundle.json"
+_CATALOG_ROOT = _REPO_ROOT / "portals" / "shared"
+if not _CATALOG_ROOT.is_dir():
+    _CATALOG_ROOT = _REPO_ROOT
+_BUNDLE_PATH = _CATALOG_ROOT / "data" / "afk_shared" / "baas_bundle.json"
 _BUNDLE_CACHE: Dict[str, Any] = {"mtime_ns": None, "data": None, "generation": 0}
 
 

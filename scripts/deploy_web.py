@@ -188,6 +188,12 @@ def stage(home):
                 dest = target / relative
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(file, dest)
+        # Keep immutable BaaS catalogs inside the versioned tree, away from player data.
+        for relative in ("packages/baas_shared/error_codes.json", "data/afk_shared/baas_bundle.json",
+                         "data/afk_shared/afk_home_economy.json"):
+            dest = portals / "shared" / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, dest)
         live = home / "portals"
         old = Path(tmp) / "previous"
         if live.exists():

@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", ".."))
-_ERROR_CODES_PATH = os.path.join(_REPO_ROOT, "packages", "baas_shared", "error_codes.json")
+_CATALOG_ROOT = os.path.join(_REPO_ROOT, "portals", "shared")
+_ERROR_CODES_PATH = os.path.join(_CATALOG_ROOT if os.path.isdir(_CATALOG_ROOT) else _REPO_ROOT, "packages", "baas_shared", "error_codes.json")
 
 _CATALOG: Optional[Dict[str, Any]] = None
 

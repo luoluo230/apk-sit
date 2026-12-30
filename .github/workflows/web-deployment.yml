@@ -33,6 +33,9 @@ jobs:
             /scripts/Deploy-WebOneClick.ps1
             /portals/*/__init__.py
             /portals/*/wsgi.py
+            /packages/baas_shared/error_codes.json
+            /data/afk_shared/baas_bundle.json
+            /data/afk_shared/afk_home_economy.json
             /portals/common/core/
             !/portals/common/core/jenkins-clone/
             !/portals/common/core/node_modules/

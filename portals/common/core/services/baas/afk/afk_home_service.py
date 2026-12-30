@@ -5,11 +5,11 @@ from repositories import baas_wallets as wallets_repo
 from datetime import datetime, timezone
 from models.db import get_cursor, init_db
 from services.baas.helpers import _json_dump, _json_load, _now_iso
-from services.baas.afk.afk_config_loader import _REPO_ROOT
+from services.baas.afk.afk_config_loader import _CATALOG_ROOT
 
 
 def rules():
-    path = _REPO_ROOT / "data" / "afk_shared" / "afk_home_economy.json"
+    path = _CATALOG_ROOT / "data" / "afk_shared" / "afk_home_economy.json"
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
