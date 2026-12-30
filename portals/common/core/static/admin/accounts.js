@@ -5,6 +5,8 @@
   const pager = document.querySelector(".account-pager");
   const pageSize = 8;
   const roles = {user: "普通用户", admin: "管理员", super_admin: "超级管理员"};
+  let selectedUser = new URLSearchParams(location.search).get("username") || "";
+  if (selectedUser) search.value = selectedUser;
   let users = null;
   let page = 1;
   let revision = 0;
@@ -157,7 +159,8 @@
     if (!users) return;
     closeMenu();
     const key = search.value.trim().toLowerCase();
-    const matches = key ? users.filter(user => user.username.toLowerCase().includes(key) ||
+    const matches = selectedUser ? users.filter(user => user.username === selectedUser) :
+      key ? users.filter(user => user.username.toLowerCase().includes(key) ||
       user.role.includes(key) || roles[user.role]?.includes(key)) : users;
     if (!matches.length) {
       showStatus(users.length ? "没有匹配的成员，请修改搜索条件。" : "暂无成员，请点击「添加用户」创建账号。");
@@ -214,6 +217,12 @@
     });
   };
   search.addEventListener("input", () => {
+    if (selectedUser) {
+      selectedUser = "";
+      const url = new URL(location.href);
+      url.searchParams.delete("username");
+      history.replaceState(history.state, "", url);
+    }
     page = 1;
     render();
   });

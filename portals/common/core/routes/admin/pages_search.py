@@ -5,10 +5,18 @@ from __future__ import annotations
 
 import html
 
-from flask import jsonify, request
+from flask import current_app, jsonify, request
 
 from services.admin.global_search_service import flatten_search_hits, search_admin_content
 from services.authz import login_required
+
+
+def _search(query, username):
+    try:
+        return search_admin_content(query, username)
+    except Exception:
+        current_app.logger.exception("Global search failed")
+        return None
 
 
 def register_routes(bp, *, admin_layout, current_username):
@@ -18,7 +26,7 @@ def register_routes(bp, *, admin_layout, current_username):
         """全局搜索：项目、任务、用户、发布单、版本、文档。"""
         q = (request.args.get("q") or "").strip()[:80]
         username = current_username()
-        results = search_admin_content(q, username)
+        results = _search(q, username)
 
         def _rows(items, cols):
             if not items:
@@ -48,12 +56,19 @@ def register_routes(bp, *, admin_layout, current_username):
         escaped_q = html.escape(q)
         content = (
             f"""
-    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+    <div class="admin-search bg-white rounded-xl shadow-sm border border-gray-100">
         <form method="get" action="/admin/search" class="p-4 border-b flex gap-2">
-            <input type="text" name="q" value="{escaped_q}" placeholder="搜索项目、文档、任务、版本、发布单、用户…" class="flex-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm">
+            <input type="search" aria-label="搜索内容" maxlength="80" name="q" value="{escaped_q}" placeholder="搜索项目、文档、任务、版本、发布单、用户…" class="flex-1 px-4 py-1.5 border border-gray-200 rounded-lg text-sm">
             <button type="submit" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-sm font-medium">搜索</button>
-        </form>
-        <div class="p-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        </form>"""
+        )
+        css = '<link rel="stylesheet" href="/static/admin/global_search.css?v=20261230-1">'
+        if results is None:
+            content += '<p role="alert">搜索失败，请重新搜索。</p></div>'
+            return admin_layout(content, "全局搜索", extra_css=css), 503
+        content += (
+            f"""
+        <div class="search-groups">
             <div><h3 class="font-semibold text-gray-800 mb-2">项目</h3><table class="min-w-full text-sm">{_rows(results["projects"], 2)}</table></div>
             <div><h3 class="font-semibold text-gray-800 mb-2">发布单</h3><table class="min-w-full text-sm">{_rows(results["release_orders"], 2)}</table></div>
             <div><h3 class="font-semibold text-gray-800 mb-2">版本</h3><table class="min-w-full text-sm">{_rows(results["versions"], 2)}</table></div>
@@ -63,14 +78,16 @@ def register_routes(bp, *, admin_layout, current_username):
         </div>
     </div>"""
         )
-        return admin_layout(content, "全局搜索", back_href="/admin")
+        return admin_layout(content, "全局搜索", back_href="/admin", extra_css=css)
 
     @bp.route("/api/admin/search")
     @login_required
     def admin_search_api():
         q = (request.args.get("q") or "").strip()[:80]
         username = current_username()
-        results = search_admin_content(q, username)
+        results = _search(q, username)
+        if results is None:
+            return jsonify(ok=False, error="搜索失败，请重新搜索。"), 503
         hits = flatten_search_hits(results, limit=12)
         total = sum(len(results.get(key) or []) for key in results)
         return jsonify({"ok": True, "query": q, "total": total, "results": results, "hits": hits})

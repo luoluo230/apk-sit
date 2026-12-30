@@ -150,6 +150,8 @@
     shellSearch.addEventListener("input", () => {
       clearTimeout(timer);
       const seq = ++requestSeq;
+      shellSearchDropdown.hidden = true;
+      shellSearchDropdown.replaceChildren();
       const query = shellSearch.value.trim();
       document.dispatchEvent(new CustomEvent("pm-shell-search", { detail: { query } }));
       timer = setTimeout(async () => {

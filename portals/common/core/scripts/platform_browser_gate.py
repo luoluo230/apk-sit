@@ -416,6 +416,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--search" in sys.argv:
+                from platform_search_cases import check_search
+                check_search(browser, page, base, password, out)
+                return
             if "--reports" in sys.argv:
                 from report_browser_cases import check_reports
                 from repositories.admin.users_repo import upsert_user
@@ -456,6 +460,9 @@ def main(out):
                 if "--accounts" in sys.argv:
                     check_directory(page, base, out)
                 check_rbac(browser, page, base, password, out)
+                if "--accounts" in sys.argv:
+                    from platform_search_cases import check_search
+                    check_search(browser, page, base, password, out)
                 return
             if "--favorites" in sys.argv:
                 from favorite_browser_cases import check_favorites

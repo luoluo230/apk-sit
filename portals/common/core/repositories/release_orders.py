@@ -41,6 +41,33 @@ def list_rows(project_id, filters=None, limit=None):
     return rows
 
 
+def search_candidates(project_ids):
+    """Page a batch of visible projects without a global cutoff or offset drift."""
+    if not project_ids:
+        return
+    init_db()
+    page_size = 400
+    marks = ",".join("?" for _ in project_ids)
+    select = (
+        "SELECT project_id, release_order_id, version_name, version_code, status, payload, updated_at "
+        f"FROM release_orders WHERE project_id IN ({marks})"
+    )
+    cursor = None
+    while True:
+        sql = select
+        params = list(project_ids)
+        if cursor:
+            sql += " AND (updated_at, release_order_id) < (?, ?)"
+            params.extend(cursor)
+        sql += " ORDER BY updated_at DESC, release_order_id DESC LIMIT ?"
+        with get_cursor() as cur:
+            rows = cur.execute(sql, [*params, page_size]).fetchall()
+        yield from rows
+        if len(rows) < page_size:
+            return
+        cursor = rows[-1]["updated_at"], rows[-1]["release_order_id"]
+
+
 def list_release_order_heads() -> List[Dict[str, str]]:
     """Newest-first order fields for every project. Does not poll Jenkins."""
     init_db()

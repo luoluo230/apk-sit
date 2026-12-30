@@ -64,7 +64,10 @@ def has_scope(scope):
 
 
 def can_access_module(module_id):
-    info = current_user_info()
+    return module_allowed(current_user_info(), module_id)
+
+
+def module_allowed(info, module_id):
     if not info:
         return False
     role = info.get('role', 'user')

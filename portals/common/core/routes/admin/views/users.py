@@ -310,7 +310,7 @@ async function deleteUser(name){
     });
 })();
 </script>
-<script src="/static/admin/accounts.js?v=20261230-2"></script>
+<script src="/static/admin/accounts.js?v=20261230-3"></script>
 <style>
 .studio-hint{margin:.25rem 0 0;font-size:12px;color:#667085;line-height:1.45}
 .perm-module-grid{display:flex;flex-direction:column;gap:12px}
