@@ -33,6 +33,15 @@
 
 ## P7
 
+### 2026-12-30 F06–F08 直连与本机回归（优先于下方记录）
+
+- F06-CATALOG DONE。MAClient 的 codex/sdk-template 基线 6533fc2d，提交 11cb2bdc、df5e2844、06a901c1。36 个单包全部通过 Android Player 参数下的 C# 编译，20 个含独立厂商 Java 源码的单包全部通过 javac。Adjust 5.x 在实际包上校验 API，修正 iOS 原生可用性预检。详见 [36 项检查记录](https://github.com/luoluo230/MAClient/blob/06a901c1/docs/sdk/catalog-check.md)。
+- F06-ADS-DIRECT DONE（Android 单包构建与无账号路由）。PangleAds、MintegralAds、MetaAudienceNetwork、InMobiAds、LiftoffAds、ChartboostAds、MolocoAds 默认直连。七个独立 APK 离线构建与 DEX 检查通过。另有七家组合与 PangleAds+UnityLevelPlay 显式聚合组合。九包均通过编译与本地依赖解析，选 4.3，其余 29 个单包选 4.2。详见 [接入参数和验证方法](https://github.com/luoluo230/MAClient/blob/06a901c1/docs/sdk/direct-ads.md)。
+- F08-ANDROID-LOCAL DONE。Unity 6000.3.29f1、IL2CPP x86_64、Android API 30 模拟器。4.3 组合开发包通过 v2 签名验证，SHA-256 为 6e2862f477ba21554e3b4397eb027a912502c05b0b67fc31cecf2574cdb99c0b。70/70 检查含撤销授权、初始化及加载、展示、取令牌的拦截和隐藏横幅。JVM 另测提前关闭、奖励与重复及失效回调。未请求真实广告。
+- F07-RETRY DONE。codex/framework-phase1 基线 1e4e0473，提交 a9573b80。InteractiveWindowProbe.RunBatch 实测错误后再次预览，锁文件不变。F07/V6 实窗 BLOCKED。交互桌面拒绝输入（0x80070005），需在可交互 Windows 桌面核对三个窗口尺寸、焦点、滚动和取消，见客户端 tools/framework/InteractiveWindowProbe.cs。
+- F06-BAIDU-BANNER BLOCKED。[百度 9.36 已下线横幅](https://union.baidu.com/docs/sdk/AndroidSDK.html)。9.440 的模板信息流接入通过编译，需单独申请信息流广告位，不可复用旧横幅位。F06-KUAISHOU-DIST BLOCKED。本地补充包可编译，仍缺原厂来源及分发授权确认。
+- F06-AUTH、F06-PAY、F06-SHARE、F06-OTHER、F06-IOS、F08/V7 BLOCKED。分别需要已登记应用和授权账号、沙盒商户或测试商品与后端验单、分享目标客户端与回执、广告位与竞价服务及统计推送后台、macOS/Xcode 与签名设备、实际设备端成功及取消回执。用户限定本轮只做本机无账号验证。AdMob 原有测试广告回执不适用于新增七家。
+
 ### 2026-12-30 F06 无账号设备检查（更新下方记录）
 
 - F06-ANDROID-NEG DONE。MAClient codex/sdk-template 基线 8b8c2062，提交 c02e46b2。BillingLab 与 ChannelsLab 通过 Unity 打包、签名、模拟器安装及 1275、1477 个受管文件校验。Android 11 Google APIs 环境，Google Play Billing 9.0.0 两包都返回 3，设备中只有 LicenseChecker。重试时有 SDK 内部解绑警告。PayPal 首测缺运行库，补齐 Gradle 依赖及 Kotlin JSON JVM 后，3.2-lab 的 7 条原生拒绝路径通过。Google、微信、QQ 缺登录配置，PayPal 缺商户配置，MobShare 缺应用参数以及微信和 QQ 未配置均按预期返回。13 条支付流程本地测试通过。见 SDK 分支 docs/sdk/sdk-lab.md、tools/sdk/lab/evidence/channels-32.json。
