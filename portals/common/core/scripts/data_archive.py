@@ -1,6 +1,7 @@
 """Consistent SQLite snapshots and staged, non-overwriting data recovery."""
 from contextlib import closing
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import ntpath
 import os
 import shutil
 import sqlite3
@@ -50,6 +51,7 @@ def create_archive(source, destination):
         with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as zf:
             for path in inputs(root):
                 member = "data/" + path.relative_to(root).as_posix()
+                validate_member(zipfile.ZipInfo(member))
                 if path.parent == root and path.suffix == ".db":
                     db_copy = Path(temp) / path.name
                     snapshot(path, db_copy)
@@ -62,6 +64,14 @@ def create_archive(source, destination):
     return count
 
 
+def invalid_component(part):
+    if hasattr(ntpath, "isreserved"):
+        return ntpath.isreserved(part)
+    # CI runs Python 3.11, including Linux restores of Windows archives.
+    return (part.rstrip(". ") != part or PureWindowsPath(part).is_reserved()
+            or any(ord(char) < 32 or char in '<>"|?*' for char in part))
+
+
 def validate_member(info):
     name = info.filename
     path = PurePosixPath(name)
@@ -69,7 +79,7 @@ def validate_member(info):
             "\\" in name or ":" in name or stat.S_ISLNK(info.external_attr >> 16)):
         raise ValueError(f"Unexpected backup member {name!r}")
     for part in path.parts:
-        if part.rstrip(". ") != part or PureWindowsPath(part).is_reserved():
+        if invalid_component(part):
             raise ValueError(f"Invalid path component in {name!r}")
     relative = path.relative_to("data")
     if len(relative.parts) == 1:

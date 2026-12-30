@@ -42,7 +42,11 @@ def test_online_sqlite_backup_and_staged_restore(tmp_path, monkeypatch):
     assert (dest / "projects.json").read_text() == "existing"
 
 
-@pytest.mark.parametrize("member", ["data/../other.json", "data/file.db", "data/workspaces/../../a", "data/f:bad"])
+@pytest.mark.parametrize("member", [
+    "data/../other.json", "data/file.db", "data/workspaces/../../a", "data/f:bad",
+    "data/CON.json", "data/workspaces/com1.txt", "data/workspaces/invalid?.txt",
+    "data/workspaces/file. ", "data/doc_attachments/dir./attachment",
+])
 def test_bad_archive_never_publishes_partial_files(tmp_path, member):
     from scripts.restore_backup import main
 

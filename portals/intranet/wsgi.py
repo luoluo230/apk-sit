@@ -5,7 +5,7 @@
 import argparse
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 CORE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'common', 'core'))
 if CORE_DIR not in sys.path:
@@ -24,7 +24,7 @@ app = create_app({
 logger.info("ENTRYPOINT_SIGNATURE portal=%s port=%s entry=%s version=%s ts=%s",
             app.config["APP_PORTAL_MODE"], app.config["APK_PORT"],
             app.config["RUNTIME_ENTRYPOINT"], app.config["RUNTIME_ENTRY_VERSION"],
-            datetime.utcnow().isoformat())
+            datetime.now(timezone.utc).replace(tzinfo=None).isoformat())
 
 
 def main():
