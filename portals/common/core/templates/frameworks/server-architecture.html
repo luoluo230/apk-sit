@@ -1,0 +1,31 @@
+<p>先确定业务由谁运行。托管 BaaS 由平台按项目与环境开放功能，Unity 通过 HTTP 调用。独立游戏服由团队部署 .NET 集群，客户端通过网关发送协议消息。两条路径的会话与数据不能直接互换。</p>
+<h3>托管 BaaS · 23 个功能开关</h3>
+<p>下表取自 Web 仓库 <code>services/baas/registry.py</code> 的初始化默认值。运行时以目标服务返回的 <code>feature_flags</code>、端点、维护状态及玩家权限为准。功能目录中存在的项目不一定已经开放。</p>
+<table><thead><tr><th>能力</th><th>默认开启</th><th>需按项目开启</th></tr></thead><tbody>
+<tr><td>基础接入</td><td>登录 login、公告 announce、邮件 mail</td><td>防沉迷 compliance</td></tr>
+<tr><td>数据与运营</td><td>云存档 cloudsave、远程配置 remote_config、打点 telemetry</td><td>排行榜 leaderboard、成就 achievement、礼包 gift</td></tr>
+<tr><td>成长与付费</td><td>英雄 hero、背包 inventory、抽卡 gacha、挂机 idle</td><td>经济 economy、内购 iap、战令 battlepass、周期任务 periodic_task</td></tr>
+<tr><td>战斗与社交</td><td>推图 pve、异步竞技场 arena、爬塔 tower</td><td>公会 guild、实时房间 pvp</td></tr>
+</tbody></table>
+<p>Unity 的 {{ link(source ~ '/Client/Assets/Modules/BaasNetwork/Runtime/BaasFeatureHub.cs','BaasFeatureHub') }} 按能力提供访问器。例如 Shop 与 Growth 共用 economy，Room 依赖 pvp。功能开关、底层接口和 Unity 上层封装并非一一对应。调用前先检查功能、服务端点和会话。</p>
+<h3>托管服务的数据边界</h3>
+<p>以 <code>services/baas/cloudsave_service.py</code> 为例，云存档通过服务标识、玩家标识和数据键定位 <code>baas_player_data</code>。没有记录时返回空值和版本 0。提交时带上读取版本，已有记录的版本不匹配会被拒绝。单条大小、键数量以及服务端保留状态另有约束。</p>
+<p>保留关卡设置等可由玩家修改的内容适合使用云存档。货币扣减、购买、抽卡、奖励等需要可信结果的操作应走相应业务接口，由服务端检查资格和处理重复请求。</p>
+<h3>独立游戏服 · 主机与节点</h3>
+{{ figure('cluster', 'Unity 请求进入 Gateway，MessageRouter 优先本地分派，未命中时按消息 ID 转发到相应节点。数据与运维分别管理。') }}
+<p>启动 <code>Server/GameServer.sln</code> 对应的主程序后，ClusterHost 读取节点配置，ServerModuleFactory 按 Type 创建模块，ServerModuleHost 管理模块上下文和生命周期。一个逻辑节点不必独占一台物理机。</p>
+<table><thead><tr><th>节点或组件</th><th>能力和边界</th><th>示例与自检</th></tr></thead><tbody>
+<tr><td>Gateway</td><td>接受 WebSocket 连接，维护会话、握手与消息限制，解析消息并回送结果。</td><td>15050，路径 /ws。按客户端所在网络验证握手、登录与心跳。</td></tr>
+<tr><td>Auth</td><td>处理登录与身份相关消息，向请求链路返回认证结果。厂商登录还需自己的凭证交换。</td><td>服务端口 5501，示例内部转发端口 15501。检查登录消息路由与会话。</td></tr>
+<tr><td>Game</td><td>角色资料、大厅、好友、公会、邮件、任务、成就、活动、商城、抽卡、战斗与同步等处理器。</td><td>5502，示例内部转发端口 15502。核对模块是否加载和请求是否已注册。</td></tr>
+<tr><td>Ops</td><td>健康、就绪、指标、告警、审计与受控操作。管理凭据独立于玩家会话。</td><td>5504。检查 health、ready、metrics 及实际响应内容。</td></tr>
+<tr><td>其他传输</td><td>示例另列 TCP、KCP 和 HTTP 传输模块。切换前核对客户端支持、载荷编码和服务监听。</td><td>5601、5602、15603。标准在线启动仍会校验 WebSocket 网关。</td></tr>
+<tr><td>Cross / Daemon</td><td>工厂可创建跨服和守护模块。当前样例未列这两个节点。</td><td>按需定义节点、端口、依赖和启动策略，检查实际健康状态。</td></tr>
+<tr><td>DAO 与缓存</td><td>MongoDB 保存业务数据，Redis 用于启用它的功能。数据库和缓存参数按环境隔离。</td><td>检查连接串、数据库、键前缀和内存回退策略，重启后复读数据。</td></tr>
+</tbody></table>
+<h3>一次协议消息如何处理</h3>
+<ol><li>客户端按 <code>protocols/generated/protocol-catalog.json</code> 对齐消息 ID 和数据结构。网关维护连接，向路由器提交请求及会话。</li>
+<li>{{ link(source ~ '/Server/game-server/Modules/WebSocket/MessageRouter.cs','MessageRouter.RouteAsync') }} 先查本地处理器。命中后走本地处理链。未命中才进入 ClusterRelayForwarder，按消息类型和实际端点尝试转发。</li>
+<li>转发路径需要正确的协议映射、内部地址与配置。缺少目标时检查 No route table entry、No relay endpoint 和未找到处理器的日志。不要只按拓扑连线推断消息必经所有节点。</li>
+<li>业务处理完成后经会话回送响应。写请求超时时先查询业务结果，重复提交需由业务端去重。连接恢复后重新确认登录状态和玩家数据。</li></ol>
+<p>{{ link(source ~ '/Server/game-server/Bootstrap','节点生命周期') }} · {{ link(source ~ '/Server/game-server/Infrastructure/ClusterRelay','转发实现') }} · {{ link(source ~ '/Server/game-server/Modules/Game','业务处理器') }} · {{ link(source ~ '/Server/dao/Repositories','存储实现') }} · <a href="#server">部署步骤</a></p>

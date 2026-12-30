@@ -1,0 +1,5 @@
+<nav class="fg-index" aria-label="架构与流程">
+  {% for key, title in chapters if key in ('architecture', 'web-architecture', 'client-architecture', 'server-architecture', 'sdk-architecture', 'workflows') %}
+  <a href="#{{ key }}">{{ title }} {{ icon('right') }}</a>
+  {% endfor %}
+</nav>

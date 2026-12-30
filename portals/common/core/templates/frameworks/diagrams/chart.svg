@@ -1,0 +1,51 @@
+{% set sequence = name in ('lifecycle','delivery','cloud','gateway') -%}
+{% set height = 638 if sequence else 536 -%}
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{{ height }}" viewBox="0 0 900 {{ height }}" role="img" aria-labelledby="title">
+<title id="title">{{ title }}</title>
+<style>
+  text{font:15px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;text-anchor:middle;fill:#425572}
+  .title{font-size:18px;font-weight:600;fill:#1b335a}
+  .web rect{fill:#edf4ff;stroke:#a3c2fb}.web .title{fill:#184fba}
+  .app rect{fill:#f3efff;stroke:#c2b2f5}.app .title{fill:#6440ab}
+  .service rect{fill:#e7f8f4;stroke:#8fd7c7}.service .title{fill:#076a5d}
+  .vendor rect{fill:#fff6e4;stroke:#e8c78a}.vendor .title{fill:#885309}
+  .data rect{fill:#f4f7fc;stroke:#bdccde}
+  .edge,.reply{fill:none;stroke:#617796;stroke-width:2;marker-end:url(#tip)}
+  .reply{stroke-dasharray:6 4}
+  .lane{stroke:#b5c8df;stroke-width:1.6;stroke-dasharray:5 5}
+  .msg{font-size:16px;fill:#213958;paint-order:stroke;stroke:white;stroke-width:6;stroke-linejoin:round}
+  .foot{fill:#516988;font-size:15px}
+</style>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#617796"/></marker></defs>
+<rect width="900" height="{{ height }}" fill="#fff"/>
+{% macro box(x, y, w, kind, heading, sub) -%}
+<g class="{{ kind }}" transform="translate({{ x }} {{ y }})">
+  <rect width="{{ w }}" height="76" rx="10" stroke-width="1.4"/>
+  <text class="title" x="{{ w/2 }}" y="31">{{ heading }}</text>
+  <text x="{{ w/2 }}" y="56">{{ sub }}</text>
+</g>
+{%- endmacro %}
+{% macro arrow(d) %}<path class="edge" d="{{ d }}"/>{% endmacro %}
+{% macro chain(y) %}
+{{ arrow('M293 ' ~ (y+38) ~ 'h21') }}{{ arrow('M585 ' ~ (y+38) ~ 'h21') }}
+{% endmacro %}
+{% macro fork(y) %}
+{{ arrow('M450 ' ~ y ~ 'v48') }}
+{% for x in (158,742) %}{{ arrow('M450 ' ~ y ~ 'v24H' ~ x ~ 'v24') }}{% endfor %}
+{% endmacro %}
+{% macro down(y) %}{% for x in (158,450,742) %}{{ arrow('M' ~ x ~ ' ' ~ y ~ 'v48') }}{% endfor %}{% endmacro %}
+{% macro note(text) %}<text class="foot" x="450" y="{{ height-22 }}">{{ text }}</text>{% endmacro %}
+{% macro timeline(actors, events) %}
+{% for kind, label, subtitle in actors %}
+  {{ box(15 + loop.index0 * 224, 22, 198, kind, label, subtitle) }}
+  <path class="lane" d="M{{ 114 + loop.index0 * 224 }} 99V583"/>
+{% endfor %}
+{% for start, end, message in events %}
+  {% set a = 114 + start * 224 %}{% set b = 114 + end * 224 %}{% set y = 140 + loop.index0 * (440 // (events|length - 1)) %}
+  <path class="{{ 'reply' if end < start else 'edge' }}" d="M{{ a }} {{ y }}H{{ b }}"/>
+  <text x="{{ (a+b)/2 }}" y="{{ y-9 }}" class="msg">{{ '%02d'|format(loop.index) }} · {{ message }}</text>
+{% endfor %}
+{{ note('实线表示发起操作，虚线表示结果或回执。按编号从上往下阅读。') }}
+{% endmacro %}
+{% include 'frameworks/diagrams/' ~ name ~ '.svg' %}
+</svg>

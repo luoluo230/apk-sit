@@ -8,6 +8,15 @@
 {% if url.endswith(('.md', '.cs', '.json')) %}{% set url = url|replace('/tree/', '/blob/') %}{% endif %}
 <a class="fg-external" href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ text }} {{ icon("external") }}</a>
 {%- endmacro %}
+{% macro figure(key, description) -%}
+{% set url = url_for('frameworks.diagram', name=key) %}
+<figure class="fg-diagram">
+  <figcaption><strong>{{ diagrams[key] }}</strong>
+    <span>{{ link(url, '查看大图') }}<a href="{{ url }}" download="MA-{{ key }}.svg">{{ icon('download') }} 下载 SVG</a></span>
+  </figcaption>
+  <a class="fg-zoom" href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="查看大图 · {{ diagrams[key] }}"><img src="{{ url }}" alt="{{ description }}"></a>
+</figure>
+{%- endmacro %}
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -15,8 +24,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>框架下载与接入 · 平台支持 · Dev Portal</title>
   <link rel="icon" href="/static/project_ui/svg/portal_mark.svg">
-  <link rel="stylesheet" href="/static/frameworks/guide.css?v=20261230.1">
-  <script defer src="/static/frameworks/guide.js?v=20261230.1"></script>
+  <link rel="stylesheet" href="/static/frameworks/guide.css?v=20261230.2">
+  <script defer src="/static/frameworks/guide.js?v=20261230.2"></script>
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">

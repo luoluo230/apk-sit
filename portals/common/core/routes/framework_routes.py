@@ -17,6 +17,12 @@ PARTS = {
 }
 SECTIONS = (
     ("start", "快速开始"),
+    ("architecture", "整体架构与能力"),
+    ("web-architecture", "Web 平台架构"),
+    ("client-architecture", "Unity 客户端架构"),
+    ("server-architecture", "游戏服务端架构"),
+    ("sdk-architecture", "SDK 桥接架构"),
+    ("workflows", "发布与运行全流程"),
     ("client", "客户端安装与导出"),
     ("baas", "轻量服务 BaaS"),
     ("server", "游戏服安装与启动"),
@@ -28,6 +34,32 @@ SECTIONS = (
     ("release", "测试与发布检查"),
     ("faq", "常见问题"),
 )
+
+
+DIAGRAMS = {
+    "overview": "三端协作与两种联网模式",
+    "portal": "Web 管理、交付与运行服务",
+    "unity": "客户端启动、业务与模块分层",
+    "cluster": "游戏集群与消息路由",
+    "bridge": "渠道适配与业务回调",
+    "lifecycle": "三端全流程 · 从提交版本到玩家进入游戏",
+    "delivery": "从工程构建到版本生效",
+    "cloud": "托管模式下的登录与存档",
+    "gateway": "独立游戏服的连接与消息往返",
+}
+
+
+@bp.get("/diagrams/<name>.svg")
+@login_required
+def diagram(name):
+    if name not in DIAGRAMS:
+        abort(404)
+    body = render_template("frameworks/diagrams/chart.svg", name=name, title=DIAGRAMS[name])
+    return Response(body, mimetype="image/svg+xml", headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-cache",
+    })
 
 
 @bp.before_request
@@ -73,5 +105,5 @@ def render_frameworks():
         repo=REPOSITORY, branch=BRANCH, revision=REVISION, sdk_revision=SDK_REVISION,
         source=f"{REPOSITORY}/tree/{REVISION}", sdk=f"{REPOSITORY}/tree/{SDK_REVISION}",
         checkout=checkout, has_workspace=bool(get_visible_modules()),
-        has_projects=can_access_module("projects"),
+        has_projects=can_access_module("projects"), diagrams=DIAGRAMS,
     )

@@ -35,6 +35,8 @@
 
 ### 2026-12-30 开发者平台支持
 
+- P7-FRAMEWORK-ARCH DONE。平台支持页增至 17 章，涵盖整体选型、Web、Unity、游戏服、SDK 和交付运行全流程。9 张可下载 SVG，含 5 张架构图和 4 张时序图。framework_browser_gate.py 在 admin 与 all 模式通过，核对 23 个托管开关、7 个宽度、原图访问与下载。详见 docs/design_specs/framework_guide.md。
+
 - P7-FRAMEWORK-GUIDE DONE。独立入口 /platform/frameworks，开发者登录后无需管理模块、工作室或项目。客户端和服务端 Git 目录、获取脚本、整仓 ZIP 链接、11 章文档与 36 项 SDK 配置。framework_browser_gate.py 在 admin、all 两种部署通过。四个脚本用本机 Git 源验证检出。版本与验收边界见 docs/design_specs/framework_guide.md。
 
 ### 2026-12-30 F06–F08 直连与本机回归（优先于下方记录）

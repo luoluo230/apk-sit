@@ -1,0 +1,14 @@
+{{ box(24,20,268,'app','Unity 协议网络','WebSocket · /ws') }}
+{{ box(316,20,268,'service','Gateway · 15050','接入、会话与消息解析') }}
+{{ box(608,20,268,'service','MessageRouter','优先调用本地已注册处理器') }}
+{{ chain(20) }}
+{{ arrow('M742 97v23H450v24') }}
+{{ box(24,146,852,'service','仅本地未命中 · ClusterRelayForwarder','按 MessageID 解析目标类型与内部端点，携带会话标识转发，响应经原连接返回') }}
+{{ fork(223) }}
+{{ box(24,272,268,'service','Auth · 5501','账号与登录处理') }}
+{{ box(316,272,268,'service','Game · 5502','角色、任务、商城、邮件等') }}
+{{ box(608,272,268,'service','Cross · 选配','跨服处理需配置对应节点') }}
+{{ arrow('M158 349v47') }}{{ arrow('M450 349v47') }}
+{{ box(24,398,560,'data','业务数据访问 · DAO','MongoDB 持久化；Redis 按功能配置。内存回退不提供持久化保证。') }}
+{{ box(608,398,268,'web','独立运维面 · Ops 5504','健康、就绪、指标与受控操作') }}
+{{ note('端口来自示例 cluster.json，非生产地址。内部 Relay 端口与对外服务端口不同，Ops 不转发玩家消息。') }}

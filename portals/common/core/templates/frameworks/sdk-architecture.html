@@ -1,0 +1,18 @@
+<p>SDK 连接游戏和外部平台。游戏代码只面向标准能力，安装包决定可加载的适配器，渠道配置决定本次选用的厂商。账号归属、支付入账和奖励发放仍由游戏业务负责。</p>
+{{ figure('bridge', '游戏请求经渠道路由和厂商适配层到达原生 SDK，统一结果交回游戏，涉及权益的操作由业务后端核验。') }}
+<h3>从安装包到一次业务调用</h3>
+<ol><li><strong>构建时。</strong> 导出目标厂商组合，登记到本地版本库，在工程中预览依赖和文件差异。应用后确认桥接代码、平台编译宏和原生依赖一起生效。</li>
+<li><strong>配置时。</strong> SdkIntegrationSettings 按渠道和平台保存应用参数。同能力多厂商时指定默认项，业务需要定向调用时传 Provider。不要把服务端密钥编入工程。</li>
+<li><strong>运行时。</strong> {{ link(sdk ~ '/Assets/Src/Foundation/Platform/SdkBridge/Core/GameSdk.cs','GameSdk.Connect(channelId)') }} 返回 ISdkStandardBridgeHub。按能力完成授权、初始化和异步操作，检查 SdkResult 的状态及有效载荷。</li>
+<li><strong>回调时。</strong> 区分成功、用户主动取消、拒绝授权、初始化失败和网络超时。需要核验的结果交给业务后端。应用恢复前台时查询未决订单，避免重复发放。</li></ol>
+<h3>六类标准能力怎么分工</h3>
+<table><thead><tr><th>入口</th><th>客户端职责</th><th>外部依赖与验收</th></tr></thead><tbody>
+<tr><td>Account</td><td>启动授权，处理取消和回跳，获取临时凭证。</td><td>厂商登记应用、签名和回调。后端验证凭证并绑定游戏账号，不能直接将厂商标识当玩家会话。</td></tr>
+<tr><td>Payment</td><td>展示商品，使用后端订单发起支付，展示待确认或已到账状态。</td><td>商店商品与沙盒账号。后端验单，处理补单、重复通知与退款。</td></tr>
+<tr><td>Ad</td><td>隐私授权、初始化、加载、展示。激励视频检查 RewardGranted。</td><td>使用匹配的广告位。竞价场景需有效回包，奖励按业务流水去重。广告收入需与厂商报表核对。</td></tr>
+<tr><td>Analytics</td><td>在获准范围内发送事件，统一事件名、关联标识和参数。</td><td>核查调试事件、渠道和区域，避免跨环境污染与重复上报。</td></tr>
+<tr><td>Push</td><td>申请通知权限，注册设备，管理别名和标签，处理通知点击。</td><td>配置厂商推送通道和服务端发送端，分别测试前台、后台与冷启动。</td></tr>
+<tr><td>Share</td><td>发起文本、链接或图片分享，处理目标应用缺失和取消。</td><td>配置平台回跳。能拉起分享面板不能证明目标用户已收到内容。</td></tr>
+</tbody></table>
+<p class="fg-note">36 项配置覆盖不同平台。七家直连广告可单选导出，聚合路径另需相应适配器。编译和参数预检不证明真实交易、广告填充或厂商账号可用。H5、微信小游戏、抖音小游戏需分别评估运行时与原生能力。</p>
+<p>{{ link(sdk ~ '/Assets/Src/Foundation/Platform/SdkBridge/Core/SdkStandardBridge.cs','标准接口定义') }} · <a href="#parameters">36 项平台参数</a> · <a href="#sdk">安装和广告代码示例</a></p>

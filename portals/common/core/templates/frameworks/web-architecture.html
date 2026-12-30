@@ -1,0 +1,28 @@
+<p>Web 同时服务开发者和运行中的游戏。开发者通过工作台管理交付，游戏通过公开接口发现服务。<strong>平台支持页只提供版本化资料</strong>，不会加载某个工作室的密钥或项目数据。</p>
+{{ figure('portal', '平台支持、工作台和游戏运行接口面向不同身份，后两者分别配置和读取托管服务或发布快照。') }}
+<h3>模块与权限边界</h3>
+<table><thead><tr><th>模块</th><th>输入与处理</th><th>输出或检查位置</th></tr></thead><tbody>
+<tr><td>平台支持</td><td>有效开发者账号，读取文档、图纸和检出脚本。</td><td>客户端和服务端 Git 固定提交。实际拉取使用开发者自己的仓库权限。</td></tr>
+<tr><td>项目与环境</td><td>项目选择服务模式，创建开发、测试或生产环境。为目标平台维护渠道与版本。</td><td>确定应用参数和交付范围。排查时先核实当前环境和渠道标识。</td></tr>
+<tr><td>构建与交付</td><td>版本配置进入构建任务，构建节点生成产物并回传状态。发布单串联检查、审批和投放。</td><td>构建记录、产物路径、发布单、Bundle。每个阶段单独检查结果。</td></tr>
+<tr><td>运行服务</td><td>读取应用参数，确认项目模式，返回托管端点或已发布的网关快照。</td><td>核对服务标识、功能开关或生效版本。禁止向游戏客户端发放后台账号。</td></tr>
+<tr><td>拓扑运维</td><td>节点接线、运行编排、Agent 心跳及操作回执。需相应操作权限。</td><td>检查节点所在主机、运行实例、就绪状态和日志。发布快照只描述当时配置。</td></tr>
+</tbody></table>
+<h3>Web 内部怎么分层</h3>
+<ol><li><strong>应用装配。</strong> <code>app_new.py</code> 调用 create_app，建立 Flask 应用并加载扩展、HTTP 处理和路由。<code>services/application/routing.py</code> 按门户模式注册蓝图。框架支持只在 admin 和 all 中提供。</li>
+<li><strong>请求与业务。</strong> routes 接收参数并按入口校验身份。services 负责交付范围、审批、版本选择和 BaaS 规则。server_frameworks 依据部署开关和项目模式选取托管服务或独立服逻辑。</li>
+<li><strong>数据与文件。</strong> repositories 管理发布单、审批、运行记录等访问。<code>models/db.py</code> 根据 DATABASE_URL 选择 SQLite 或 PostgreSQL。部分资产与配置使用文件存储。备份时需同时清点数据库、配置和构建产物。独立游戏服使用自己的数据配置。</li>
+<li><strong>外部执行。</strong> 构建节点执行打包，主机 Agent 接收目标服务的部署操作并回报结果。用构建编号、制品标识、服务端发布单和运行实例追踪同一轮变更。</li></ol>
+<h3>一次启动请求如何分流</h3>
+<p>平台部署变量 <code>PORTAL_SERVER_FRAMEWORKS</code> 可选 <code>all</code>、<code>baas</code> 或 <code>topology</code>。它控制本次部署提供的框架。项目模式再决定走哪条路径。客户端导出选项不会修改 Web 部署。</p>
+<table><thead><tr><th>GET 接口</th><th>调用条件</th><th>业务层应检查</th></tr></thead><tbody>
+<tr><td><code>/api/public/client-bootstrap</code></td><td>统一分流。Unity 轻量模块发送 game_id、game_key、env_key。拓扑项目还需要渠道等参数。</td><td>先查 ok，再按响应检查 bootstrap_kind 和 client_module。使用当前工程匹配的客户端。</td></tr>
+<tr><td><code>/api/public/baas-bootstrap</code></td><td>轻量专用。对应 casual_baas 模式，服务须在目标环境开通。</td><td>service_id、public_api_base、endpoints、feature_flags、maintenance、default_realm_id。</td></tr>
+<tr><td><code>/api/public/runtime-bootstrap</code></td><td>独立服客户端默认入口。按项目、环境、渠道、平台和版本定位交付范围。</td><td>active_bundle_id、bootstrap、network_profile.gateway_ws、rollout_percentage 和实际命中的版本。</td></tr>
+</tbody></table>
+<h3>发布状态与运行状态如何对应</h3>
+<ol><li><strong>拓扑资产</strong>描述节点和连线。<strong>发布绑定</strong>说明交付范围选用了哪份拓扑。链接失效时提示重新选择，避免自动切换到其他环境。</li>
+<li><strong>节点接线</strong>决定具体由哪台主机的 Agent 执行。<strong>运行实例</strong>记录实际启动和停止情况。检查 runtime_run_id 与节点就绪状态。</li>
+<li><strong>Bundle 快照</strong>封存一次发布的客户端配置与服务端网络信息。修改画布后，需重新检查目标范围并按发布流程生效。客户端重新请求后核对 active_bundle_id。</li></ol>
+<p><strong>源码定位。</strong> Web 仓库 <code>portals/common/core/</code> 下的 <code>server_frameworks/registry.py</code> 管理模块，<code>server_frameworks/bootstrap.py</code> 分流，<code>routes/delivery/public_api.py</code> 选择发布范围，<code>services/release/bootstrap_response.py</code> 生成快照响应。</p>
+<p><a href="#workflows">查看版本交付和玩家请求时序 →</a></p>

@@ -24,7 +24,7 @@ def accounts(app, password):
         upsert_user(name, dict(role="user", allowed_modules=[], disabled=disabled,
                                password=hashlib.sha256(password.encode()).hexdigest()))
     client = app.test_client()
-    for path in [GUIDE, GUIDE + "/download/server.ps1"]:
+    for path in [GUIDE, GUIDE + "/download/server.ps1", GUIDE + "/diagrams/overview.svg"]:
         assert client.get(path).status_code == 302
         with client.session_transaction() as session:
             session["user"] = "disabled"
@@ -34,6 +34,7 @@ def accounts(app, password):
     assert client.get("/admin").status_code == 403
     assert client.get(GUIDE + "/download/sdk.sh").status_code == 404
     assert client.get(GUIDE + "/download/client.txt").status_code == 404
+    assert client.get(GUIDE + "/diagrams/chart.svg").status_code == 404
 
 
 def fit(page):
@@ -68,6 +69,50 @@ def downloads(page, out):
         assert not dialog.is_visible()
 
 
+def check_diagrams(page, base, out):
+    from routes.framework_routes import DIAGRAMS
+    from services.baas.registry import default_feature_flags
+
+    flags = default_feature_flags()
+    for column, enabled in ((2, True), (3, False)):
+        cells = page.locator(f"#server-architecture table:first-of-type td:nth-child({column})")
+        keys = {item.split()[-1] for cell in cells.all_text_contents() for item in cell.split("、")}
+        assert keys == {key for key, value in flags.items() if value == enabled}, keys
+    page.locator('#start .fg-index a[href="#architecture"]').click()
+    page.locator("#architecture").wait_for()
+    page.screenshot(path=out / "architecture.png")
+    assert len(DIAGRAMS) == 9
+    tab = page.context.new_page()
+    for name, title in DIAGRAMS.items():
+        path = f"{GUIDE}/diagrams/{name}.svg"
+        image = page.locator(f'.fg-diagram img[src="{path}"]').first
+        assert image.evaluate("img => img.naturalWidth") == 900
+        response = tab.goto(base + path)
+        assert response.ok and response.headers["content-type"].startswith("image/svg+xml")
+        assert tab.locator("title").text_content() == title
+        overflow = tab.evaluate("""() => [...document.querySelectorAll('text')].filter(t => {
+            const r = t.getBoundingClientRect(), box = t.parentElement.querySelector(':scope > rect');
+            const b = box.getBoundingClientRect();
+            return r.left < b.left+3 || r.right > b.right-3 || r.top < b.top || r.bottom > b.bottom;
+        }).map(t => t.textContent)""")
+        assert not overflow, (name, overflow)
+        tab.locator("svg").screenshot(path=out / f"{name}.png")
+    tab.close()
+    with page.expect_popup() as popup:
+        page.locator("#architecture figcaption .fg-external").click()
+    popup.value.wait_for_load_state()
+    assert popup.value.url.endswith("/diagrams/overview.svg")
+    popup.value.close()
+    with page.expect_download() as result:
+        page.locator("#architecture figcaption a[download]").click()
+    assert result.value.suggested_filename == "MA-overview.svg"
+    assert result.value.path().read_bytes() == page.request.get(base + GUIDE + "/diagrams/overview.svg").body()
+    page.locator('#architecture a[href="#workflows"]').click()
+    page.locator("#workflows").wait_for()
+    assert page.locator("#workflows figure:visible").count() == 4
+    page.goto(base + GUIDE)
+
+
 def check_reader(page, base, password, out, mode):
     login(page, base, password, "reader")
     if mode == "all":
@@ -75,7 +120,7 @@ def check_reader(page, base, password, out, mode):
     page.wait_for_url(base + GUIDE)
     assert not page.locator('.workspace-switch, a[href^="/admin"]').count()
     assert "岚屿工作室" not in page.locator("body").inner_text()
-    assert page.locator("aside nav a").count() == 11
+    assert page.locator("aside nav a").count() == 17
     assert page.locator("#parameters tbody tr").count() == 36
     assert page.locator('a.fg-archive').get_attribute("href").endswith(".zip")
     for card, folder in [("client", "Client"), ("server", "Server")]:
@@ -83,9 +128,13 @@ def check_reader(page, base, password, out, mode):
         assert href.endswith("/" + folder) and "/tree/" in href
     page.screenshot(path=out / "reader.png")
     downloads(page, out)
+    check_diagrams(page, base, out)
     search = page.get_by_role("searchbox")
     search.fill("no-match-999")
     assert page.locator(".fg-empty").is_visible()
+    search.fill("ClusterRelayForwarder")
+    search.press("Enter")
+    page.locator("#server-architecture").wait_for()
     search.fill("AppsFlyerAnalytics")
     search.press("Enter")
     page.locator("#parameters").wait_for()
@@ -111,6 +160,13 @@ def check_reader(page, base, password, out, mode):
                 page.locator(f'aside a[href="{key}"]').click()
             page.locator(key).wait_for()
             fit(page)
+            if width == 390 and key == "#architecture":
+                page.screenshot(path=out / "architecture-mobile.png")
+                with page.expect_popup() as preview:
+                    page.locator("#architecture .fg-zoom").click()
+                preview.value.wait_for_load_state()
+                assert preview.value.url.endswith("/diagrams/overview.svg")
+                preview.value.close()
             if width == 390 and key == "#parameters":
                 page.screenshot(path=out / "fields.png")
         if width == 390:
@@ -133,8 +189,9 @@ def run(base, password, out, mode):
     errors = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
-        page = browser.new_page(viewport={"width": 1440, "height": 900},
-                                permissions=["clipboard-read", "clipboard-write"])
+        context = browser.new_context(viewport={"width": 1440, "height": 900},
+                                      permissions=["clipboard-read", "clipboard-write"])
+        page = context.new_page()
         page.set_default_timeout(6500)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("https://**/*", lambda route: route.abort())
@@ -174,7 +231,7 @@ def main():
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             run(f"http://127.0.0.1:{server.server_port}", password, out, mode)
-            print("PASS", mode, "platform guide, roles, downloads, copy, search, 11 chapters at 7 widths")
+            print("PASS", mode, "9 diagrams, roles, downloads, copy, search, 17 chapters at 7 widths")
         finally:
             server.shutdown()
             server.server_close()

@@ -34,6 +34,10 @@
     filter();
     select.value = active.link.hash;
     if (current) {
+      const aside = reader.querySelector('aside');
+      if (aside.scrollHeight > aside.clientHeight) {
+        aside.scrollTop = active.link.offsetTop - aside.clientHeight / 2;
+      }
       reader.scrollIntoView();
       active.section.focus({preventScroll:true});
     }

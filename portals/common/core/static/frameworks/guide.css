@@ -84,6 +84,15 @@ th,td {text-align:left;padding:9px 14px;vertical-align:top}
 th {background:#f5f8fc}
 td {border-top:1px solid var(--line)}
 .fg-note {padding:12px 16px;border-left:3px solid #e6a034;color:#794511;background:#fffaec;border-radius:4px}
+.fg-diagram {margin:18px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fg-diagram figcaption {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 18px;padding:11px 16px;background:#f5f8fc}
+.fg-diagram figcaption span {display:flex;gap:16px;font-size:13px}
+.fg-diagram img {width:100%;display:block}
+.fg-zoom {display:block;cursor:zoom-in}
+.fg-zoom:focus-visible {outline-offset:-3px}
+@media(min-width:961px){#architecture th:first-child {width:20%}}
+.fg-index {display:flex;flex-wrap:wrap;gap:6px 18px;margin-block:16px}
+.fg-index a {display:inline-flex;align-items:center;gap:4px}
 .fg-turn {border-top:1px solid var(--line);padding-top:16px;margin-top:28px;gap:16px}
 .fg-next {margin-left:auto;text-align:right}
 .fg-code {border-radius:9px;background:#18263d;color:#ebf1ff;overflow:hidden;margin:14px 0}
