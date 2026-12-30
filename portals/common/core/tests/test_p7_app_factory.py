@@ -138,3 +138,32 @@ assert 'models.data' not in sys.modules
 """
     subprocess.run([sys.executable, "-X", "utf8", "-c", code],
                    cwd=Path(__file__).resolve().parents[1], check=True)
+
+@pytest.mark.parametrize("mode", ["admin", "player", "forum"])
+def test_admin_text_assets_are_negotiated_per_portal(tmp_path, mode):
+    import gzip
+    app = make_portal(mode)
+    app.static_folder = str(tmp_path)
+    client = app.test_client()
+    data = b"body{color:navy}\n" * 200
+    asset = tmp_path / "app.css"
+    asset.write_bytes(data)
+    headers = {"Accept-Encoding": "gzip"}
+    with client.get("/static/app.css", headers=headers) as reply:
+        assert reply.status_code == 200
+        if mode != "admin":
+            assert "Content-Encoding" not in reply.headers and reply.data == data
+            return
+        assert gzip.decompress(reply.data) == data
+        tag = reply.headers["ETag"]
+    with client.get("/static/app.css", headers={**headers, "If-None-Match": tag}) as cached:
+        assert cached.status_code == 304 and "Accept-Encoding" in cached.vary
+    changed = data.replace(b"navy", b"blue")
+    asset.write_bytes(changed)
+    with client.get("/static/app.css", headers={**headers, "If-None-Match": tag}) as new:
+        assert new.status_code == 200 and gzip.decompress(new.data) == changed
+        assert new.headers["ETag"] != tag
+    for name, body in (("test.json", data), ("tiny.js", b"let a=0;"), ("big.js", data * 180)):
+        (tmp_path / name).write_bytes(body)
+        with client.get("/static/" + name, headers=headers) as other:
+            assert "Content-Encoding" not in other.headers and other.data == body

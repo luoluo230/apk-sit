@@ -13,6 +13,10 @@ logger = logging.getLogger(__name__)
 
 
 def register_http(app):
+    if app.config["APP_PORTAL_MODE"] == "admin":
+        from .admin_assets import admin_static
+        app.view_functions["static"] = admin_static
+
     app.after_request(_security_headers)
     app.teardown_appcontext(_release_db_connection)
     app.before_request(_request_id)

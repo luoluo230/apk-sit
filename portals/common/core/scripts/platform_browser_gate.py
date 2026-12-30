@@ -416,6 +416,10 @@ def main(out):
                 run_role_matrix(browser, base, password, out)
                 return
             login(page, base, password)
+            if "--static-assets" in sys.argv:
+                from portal_asset_cases import check_admin_assets
+                check_admin_assets(page, base, out)
+                return
             if "--products" in sys.argv:
                 from product_admin_cases import check_products
                 check_products(browser, page, base, out, Path(root))
