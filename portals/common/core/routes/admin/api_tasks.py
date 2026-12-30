@@ -39,7 +39,8 @@ def tasks_update_response(project_id: str, task_id: str, username: str):
 
 
 def tasks_delete_response(project_id: str, task_id: str, username: str):
-    payload, status = task_service.delete_task(project_id, task_id, username)
+    version = request.headers.get("X-Task-Revision")
+    payload, status = task_service.delete_task(project_id, task_id, username, expected_revision=version)
     return jsonify(payload), status
 
 

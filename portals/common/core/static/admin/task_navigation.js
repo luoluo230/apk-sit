@@ -165,7 +165,7 @@ window.TaskNavigation = (() => {
       const res = await fetch("/admin/projects/" + encodeURIComponent(PROJECT_ID) + "/tasks/" +
         encodeURIComponent(id) + "/handoff", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ passed_to_user: user })
+          body: JSON.stringify({ passed_to_user: user, expected_revision: byId("handoffModal").dataset.revision })
         });
       const data = await res.json();
       if (!res.ok || !data.success) {

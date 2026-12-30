@@ -262,10 +262,21 @@ def check_task_controls(page, peer, base, out, pid, username):
         assert current() == before
     submit(item, {"title": title}, "PUT")
     assert current()["env_key"] == "development"
+    second = page.context.browser.new_page(storage_state=page.context.storage_state())
+    second.goto(page.url)
+    second.locator(f'#taskList > li[data-task-id="{task_id}"]').get_by_text("编辑", exact=True).click()
+    second.fill("#editTaskTitle", "旧窗口的未保存标题")
     page.select_option("#editTaskEnv", "testing")
     page.fill("#editTaskTitle", "重命名后的测试")
     page.locator("#editTaskModal .pm-modal-foot").get_by_text("保存", exact=True).click()
     card.get_by_text("重命名后的测试", exact=True).wait_for()
+    with second.expect_response(item) as stale:
+        second.locator("#editTaskModal .pm-modal-foot").get_by_text("保存", exact=True).click()
+    print("Two editors, stale save", stale.value.status, current()["title"], flush=True)
+    assert stale.value.status == 409 and current()["title"] == "重命名后的测试"
+    assert second.is_visible("#editTaskModal") and second.input_value("#editTaskTitle") == "旧窗口的未保存标题"
+    second.get_by_text("任务已变更", exact=False).first.wait_for()
+    second.close()
     page.reload()
     card.get_by_text("测试环境", exact=True).wait_for()
     assert current()["env_key"] == "testing"
@@ -289,8 +300,26 @@ def check_task_controls(page, peer, base, out, pid, username):
     page.locator("dialog.p7-confirm").get_by_text("取消").click()
     assert card.count() == 1
     card.get_by_text("删除", exact=True).click()
+    post(page, route + "/" + task_id + "/comment", {"content": "确认期间新评论"})
+    with page.expect_response(item) as stale_delete:
+        page.locator("dialog.p7-confirm button[data-tone=danger]").click()
+    assert stale_delete.value.status == 409 and len(current()["comments"]) == 2
+    page.reload()
+    card.get_by_text("评论 (2)", exact=True).wait_for()
+    card.get_by_text("删除", exact=True).click()
     page.locator("dialog.p7-confirm button[data-tone=danger]").click()
     card.wait_for(state="detached")
+    page.locator(".task-filter-more summary").click()
+    for i in range(2):
+        page.locator("#taskList .task-check").nth(i).check()
+    selected_id = page.locator("#taskList .task-check:checked").first.evaluate("e => e.closest('[data-task-id]').dataset.taskId")
+    page.click("#btnBatchDelete")
+    post(page, route + "/" + selected_id + "/comment", {"content": "批量确认时更新"})
+    with page.expect_response("**/tasks/batch-delete") as stale_batch:
+        page.locator("dialog.p7-confirm button[data-tone=danger]").click()
+    assert stale_batch.value.status == 409 and len(page.request.get(base + route + "/list").json()["tasks"]) == 4
+    print("Stale single and batch deletion refused after new comments, all tasks retained PASS", flush=True)
+    page.reload()
     page.locator(".task-filter-more summary").click()
     for i in range(2):
         page.locator("#taskList .task-check").nth(i).check()

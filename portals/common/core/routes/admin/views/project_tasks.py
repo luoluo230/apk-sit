@@ -218,8 +218,8 @@ def _project_tasks_html(project_id, status_opts, participants_opts, env_key):
         <div class="pm-modal-foot"><button type="button" class="pm-btn" onclick="document.getElementById('editTaskModal').classList.add('hidden')">取消</button><button type="button" class="pm-btn pm-btn--primary" onclick="saveEditTask()">保存</button></div>
     </div>
 </div>
-<script src="/static/admin/task_navigation.js?v=20261230-tasks5"></script>
-<script src="/static/admin/project_task_actions.js?v=20261230-2"></script>
+<script src="/static/admin/task_navigation.js?v=20261230-tasks6"></script>
+<script src="/static/admin/project_task_actions.js?v=20261230-3"></script>
 <script src="/static/admin/project_task_list.js?v=20261230-tasks5"></script>
 <script>
 var PROJECT_ID = ''' + json.dumps(project_id).replace('<', '\\u003c') + ''';
@@ -274,9 +274,9 @@ function showFlowLog(taskId){ var t=(window._allTasks||[]).find(function(x){ ret
 function showComments(taskId){ window._commentTaskId=taskId; var t=(window._allTasks||[]).find(function(x){ return x.id===taskId; }); if(!t) return; var c = t.comments||[]; document.getElementById('commentList').innerHTML = c.length ? c.map(function(e){ return '<div class="py-1"><span class="font-medium">'+escAttr(e.user)+'</span> <span class="text-gray-400 text-xs">'+escAttr(e.at)+'</span><br>'+escAttr(e.content)+'</div>'; }).join('') : '<div class="text-gray-500">暂无评论</div>'; document.getElementById('newCommentContent').value=''; document.getElementById('newCommentContent').parentElement.hidden=!window._canComment; document.getElementById('commentModal').classList.remove('hidden'); }
 var btnAddComment = document.getElementById('btnAddComment');
 btnAddComment.onclick = () => TaskActions.comment(false);
-function openStatusModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._statusModalTaskId=id; var sel=document.getElementById('statusModalSelect'); sel.innerHTML=''; for(var k in STATUS_LABELS){ var opt=document.createElement('option'); opt.value=k; opt.textContent=STATUS_LABELS[k]; if(t.status===k) opt.selected=true; sel.appendChild(opt); } document.getElementById('statusModal').classList.remove('hidden'); }
+function openStatusModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._statusModalTaskId=id; document.getElementById('statusModal').dataset.revision=t.revision; var sel=document.getElementById('statusModalSelect'); sel.innerHTML=''; for(var k in STATUS_LABELS){ var opt=document.createElement('option'); opt.value=k; opt.textContent=STATUS_LABELS[k]; if(t.status===k) opt.selected=true; sel.appendChild(opt); } document.getElementById('statusModal').classList.remove('hidden'); }
 function confirmStatusChange(){ return TaskActions.status(); }
-function openHandoffModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._handoffModalTaskId=id; document.getElementById("handoffError").textContent=""; var sel=document.getElementById('handoffModalSelect'); sel.innerHTML='<option value="">选择参与人</option>'; (window._participants||[]).filter(function(p){ return p.user!==window._myUsername; }).forEach(function(p){ var opt=document.createElement('option'); opt.value=p.user; opt.textContent=p.user+' ('+p.role+')'; sel.appendChild(opt); }); document.getElementById('handoffModal').classList.remove('hidden'); }
+function openHandoffModal(id){ var t=(window._allTasks||[]).find(function(x){ return x.id===id; }); if(!t||t.current_assignee!==window._myUsername) return; window._handoffModalTaskId=id; document.getElementById('handoffModal').dataset.revision=t.revision; document.getElementById("handoffError").textContent=""; var sel=document.getElementById('handoffModalSelect'); sel.innerHTML='<option value="">选择参与人</option>'; (window._participants||[]).filter(function(p){ return p.user!==window._myUsername; }).forEach(function(p){ var opt=document.createElement('option'); opt.value=p.user; opt.textContent=p.user+' ('+p.role+')'; sel.appendChild(opt); }); document.getElementById('handoffModal').classList.remove('hidden'); }
 function deleteTask(id){ return TaskActions.remove([id]); }
 window._newTaskAttachments = [];
 async function uploadTaskFile(file, taskId, isNew, callback){
@@ -328,6 +328,7 @@ function openEditTask(id){
   var t=(window._allTasks||[]).find(function(x){ return x.id===id; });
   if(!t||!t.can_edit) return;
   window._editTaskId=id;
+  document.getElementById('editTaskModal').dataset.revision=t.revision;
   document.getElementById('editTaskTitle').value=t.title||'';
   document.getElementById('editTaskContent').value=t.content||'';
   var env = document.getElementById("editTaskEnv");

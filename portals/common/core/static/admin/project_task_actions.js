@@ -1,9 +1,9 @@
 window.TaskActions = (() => {
   const el = id => document.getElementById(id);
   const endpoint = suffix => "/admin/projects/" + encodeURIComponent(PROJECT_ID) + "/tasks/" + suffix;
-  function save(button, path, body, success, method = "POST") {
+  function save(button, path, body, success, method = "POST", headers = {}) {
     return PortalUI.run("tasks:" + path, button, async () => {
-      const options = {method};
+      const options = {method, headers};
       if (body) {
         options.body = JSON.stringify(body);
         options.headers = {"Content-Type": "application/json"};
@@ -32,7 +32,11 @@ window.TaskActions = (() => {
     });
     if (!allowed) return;
     return save(null, single ? encodeURIComponent(ids[0]) : "batch-delete",
-      single ? null : {task_ids: ids}, () => PortalUI.notify("已删除"), single ? "DELETE" : "POST");
+      single ? null : {
+        task_ids: ids,
+        expected_revisions: Object.fromEntries(selected.map(t => [t.id, t.deletion_revision]))
+      }, () => PortalUI.notify("已删除"), single ? "DELETE" : "POST",
+      single ? {"X-Task-Revision": selected[0].deletion_revision} : {});
   }
 
   function comment(editing) {
@@ -57,7 +61,7 @@ window.TaskActions = (() => {
     const status = el("statusModalSelect").value;
     if (!id || !status) return;
     return save(el("statusModal").querySelector(".pm-btn--primary"), encodeURIComponent(id) + "/update-status",
-      {status}, () => {
+      {status, expected_revision: el("statusModal").dataset.revision}, () => {
         el("statusModal").classList.add("hidden");
         PortalUI.notify("已更新");
       });
@@ -73,7 +77,7 @@ window.TaskActions = (() => {
 
   function edit(id, payload) {
     return save(el("editTaskModal").querySelector(".pm-modal-foot .pm-btn--primary"),
-      encodeURIComponent(id), payload, () => {
+      encodeURIComponent(id), {...payload, expected_revision: el("editTaskModal").dataset.revision}, () => {
         el("editTaskModal").classList.add("hidden");
         PortalUI.notify("已保存");
       }, "PUT");

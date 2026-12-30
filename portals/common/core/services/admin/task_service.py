@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import secrets
 from datetime import date, datetime
 from typing import Any, Dict, Tuple
@@ -67,6 +69,26 @@ def _history(task):
             for entry in task.get("flow_history") or []]
 
 
+def _revision(task):
+    # Fields a stale editor could overwrite. Comments and personal plans are independent.
+    keys = ("id", "title", "content", "start_time", "end_time", "env_key", "urgency",
+            "attachments", "status", "current_assignee", "current_role", "created_by")
+    data = json.dumps([task.get(key) for key in keys], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(data.encode("utf8")).hexdigest()
+
+
+def _deletion_revision(task):
+    return _revision(task) + ":" + str(task.get("updated_at") or task.get("created_at") or "")
+
+
+def _stale(task, data):
+    return "expected_revision" in data and data["expected_revision"] != _revision(task)
+
+
+def _conflict():
+    return {"error": "任务已变更，请刷新后核对最新内容再操作。"}, 409
+
+
 def list_tasks(project_id: str, username: str) -> Tuple[Dict[str, Any], int]:
     if not tasks_repo.has_project(project_id) or not tasks_repo.can_view(project_id, username):
         return {"error": "无权限"}, 403
@@ -96,6 +118,8 @@ def list_tasks(project_id: str, username: str) -> Tuple[Dict[str, Any], int]:
     environments = {row["env_key"]: row for row in get_project_env_defs(project_id)}
     for t in tasks:
         t = dict(t)
+        t["revision"] = _revision(t)
+        t["deletion_revision"] = _deletion_revision(t)
         if key := t.get("env_key"):
             env = environments.get(key) or {}
             t["environment_label"] = env.get("label") or key
@@ -236,6 +260,8 @@ def handoff_task(project_id: str, task_id: str, username: str, data: Dict[str, A
     if cur != username:
         return {"error": "只能流转当前分配给自己的任务"}, 403
 
+    if _stale(task, data):
+        return _conflict()
     to_user = (data.get("passed_to_user") or "").strip()
     proj = tasks_repo.get_project(project_id) or {}
     editors = participants(proj)
@@ -266,6 +292,8 @@ def update_task_status(project_id: str, task_id: str, username: str, data: Dict[
     if cur != username:
         return {"error": "只能修改分配给自己的任务状态"}, 403
 
+    if _stale(task, data):
+        return _conflict()
     status = (data.get("status") or "").strip()
     valid = [s[0] for s in TASK_STATUSES]
     if status not in valid:
@@ -323,6 +351,8 @@ def update_task(project_id: str, task_id: str, username: str, data: Dict[str, An
 
     if not can_edit_status_assignee and any(key in data for key in ("status", "current_assignee")):
         return {"error": "无权修改状态或负责人"}, 403
+    if _stale(task, data):
+        return _conflict()
     if data.get("title") is not None:
         task["title"] = (data.get("title") or "").strip()
         if not task["title"]:
@@ -366,7 +396,7 @@ def update_task(project_id: str, task_id: str, username: str, data: Dict[str, An
 
 
 @tasks_repo.mutate
-def delete_task(project_id: str, task_id: str, username: str, *, rows) -> Tuple[Dict[str, Any], int]:
+def delete_task(project_id: str, task_id: str, username: str, *, rows, expected_revision=None) -> Tuple[Dict[str, Any], int]:
     if not tasks_repo.has_project(project_id) or not tasks_repo.can_edit(project_id, username):
         return {"error": "无权限"}, 403
 
@@ -376,6 +406,8 @@ def delete_task(project_id: str, task_id: str, username: str, *, rows) -> Tuple[
     if task.get("created_by") != username:
         return {"error": "仅创建者可删除任务"}, 403
 
+    if expected_revision is not None and expected_revision != _deletion_revision(task):
+        return _conflict()
     rows.remove(task)
     tasks_repo.audit("task_delete", "%s %s" % (project_id, task_id))
     return {"success": True}, 200
@@ -395,6 +427,10 @@ def batch_delete_tasks(project_id: str, username: str, data: Dict[str, Any], *, 
     if len(removed) < len(ids):
         return {"error": "只能删除自己创建的任务，部分任务无法删除"}, 403
 
+    if "expected_revisions" in data:
+        versions = data["expected_revisions"]
+        if not isinstance(versions, dict) or any(versions.get(t["id"]) != _deletion_revision(t) for t in removed):
+            return _conflict()
     rows[:] = kept
     tasks_repo.audit("task_batch_delete", "%s %s" % (project_id, ",".join(ids)))
     return {"success": True}, 200
