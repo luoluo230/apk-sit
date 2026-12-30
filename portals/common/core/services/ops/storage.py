@@ -493,6 +493,28 @@ def iter_node_deploy_jobs(project_id: str, node: str):
         cursor = rows[-1]
 
 
+def pending_agent_count(project_id, env_key):
+    """Count active work independently of history and the job list page size."""
+    from services.ops.agent_scope import job_in_scope
+
+    if not project_id or not env_key:
+        return None
+    if _use_sqlite():
+        from models.db import init_db, _db_lock, _get_conn
+        init_db()
+        with _db_lock:
+            records = _get_conn().execute(
+                "SELECT job_id, project_id, status, params FROM ops_agent_jobs "
+                "WHERE upper(status)='PENDING' AND (project_id=? OR project_id='' OR project_id IS NULL)",
+                (project_id,),
+            ).fetchall()
+        rows = (_normalize_agent_job_from_sqlite(dict(row)) for row in records)
+    else:
+        rows = _load_agent_jobs()
+    return sum(1 for row in rows if isinstance(row, dict) and str(row.get("status")).upper() == "PENDING"
+               and job_in_scope(row, project_id, env_key))
+
+
 def _sqlite_load_agent_jobs() -> List[Dict[str, Any]]:
     from models.db import init_db, _db_lock, _get_conn
     init_db()

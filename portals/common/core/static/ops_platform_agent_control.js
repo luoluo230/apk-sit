@@ -23,7 +23,7 @@
     pageSize: 6,
     view: "card",
     pollTimer: null,
-    summaryExtra: { pending: 0, running: 0 },
+    pendingCount: null,
     createMode: false,
     menuRowId: "",
     expandedServiceRowIds: new Set(),
@@ -285,24 +285,15 @@
     return state.filteredRows.slice(start, start + state.pageSize);
   }
 
-  function queueHref(status) {
-    let href = "/admin/projects/" + encodeURIComponent(state.projectId) + "/actions?" +
-      "&env_key=" + encodeURIComponent(state.envKey);
-    if (status) href += "&job_status=" + encodeURIComponent(status);
-    href += "#queue";
-    return href;
-  }
-
   function renderSummary() {
-    const online = state.rows.filter(function (row) { return row.status === "ONLINE"; }).length;
     if (!nodes.summary) return;
-    nodes.summary.textContent = state.rows.length
-      ? ("共 " + state.rows.length + " · 在线 " + online + " · 待执行 " + state.summaryExtra.pending)
-      : "";
-  }
-
-  function bindSummaryCards() {
-    /* panel meta is text-only */
+    if (state.refreshInterrupted) {
+      nodes.summary.textContent = "在线状态和队列暂不可用";
+      return;
+    }
+    const online = state.rows.filter(row => row.status === "ONLINE").length;
+    const pending = state.pendingCount ?? "不可用";
+    nodes.summary.textContent = "共 " + state.rows.length + " · 在线 " + online + " · 待执行 " + pending;
   }
 
   function renderServiceList(row) {
@@ -479,7 +470,6 @@
     nodes.list.classList.toggle("is-hidden", state.view !== "list");
     nodes.cardView.classList.toggle("is-active", state.view === "card");
     nodes.listView.classList.toggle("is-active", state.view === "list");
-    bindSummaryCards();
     bindRows(nodes.cards);
     bindRows(nodes.list);
     if (!canModify) {
@@ -685,13 +675,7 @@
     }
   }
 
-  async function fetchJobCounts() {
-    const pendingResponse = await window.OpsApi.agentJobs("", "PENDING", 200, state.projectId, state.envKey);
-    const runningResponse = await window.OpsApi.agentJobs("", "RUNNING", 200, state.projectId, state.envKey);
-    state.summaryExtra.pending = pendingResponse && pendingResponse.ok ? Number(pendingResponse.count || 0) : 0;
-    state.summaryExtra.running = runningResponse && runningResponse.ok ? Number(runningResponse.count || 0) : 0;
-  }
-
+  let inventoryRevision = 0;
   let expiryTimer;
   function checkExpirations() {
     clearTimeout(expiryTimer);
@@ -715,34 +699,33 @@
   }
 
   function interruptRefresh() {
-    if (state.refreshInterrupted || !state.agents.length) return;
+    if (state.refreshInterrupted) return;
+    state.pendingCount = null;
     state.refreshInterrupted = true;
     state.rows = buildRows(state.agents);
     render();
   }
 
-  async function loadAgents() {
+  async function loadAll() {
+    const revision = ++inventoryRevision;
     const started = performance.now();
-    const response = await window.OpsApi.agents(state.projectId, { env_key: state.envKey });
+    const response = await window.OpsApi.agents(state.projectId, { env_key: state.envKey, queueSummary: true });
+    if (revision !== inventoryRevision) return false;
     if (!ensureOk(response, "加载 Agent 失败")) {
       interruptRefresh();
       return false;
     }
     state.refreshInterrupted = false;
+    state.pendingCount = Number.isSafeInteger(response.pending_count) && response.pending_count >= 0
+      ? response.pending_count : null;
     state.agents = Array.isArray(response.agents) ? response.agents : [];
     state.agents.forEach(function (agent) {
       agent.expiresAt = started + (Number(agent.metrics_expires_in_ms) || 0);
     });
     checkExpirations();
     state.rows = buildRows(state.agents);
-    return true;
-  }
-
-  async function loadAll() {
-    const ok = await loadAgents();
-    if (!ok) return;
-    await fetchJobCounts();
     render();
+    return true;
   }
 
   function selectedRows() {
@@ -869,8 +852,7 @@
     };
     document.getElementById("btnRefreshNow").onclick = async function () {
       nodes.batchMenu.classList.add("is-hidden");
-      await loadAll();
-      toast("列表已刷新", "success");
+      if (await loadAll()) toast("列表已刷新", "success");
     };
 
     document.getElementById("btnProbeAllAgent").onclick = async function () {
@@ -956,6 +938,7 @@
 
   window.addEventListener("pagehide", function () {
     suspended = true;
+    inventoryRevision++;
     clearTimeout(expiryTimer);
     clearInterval(state.pollTimer);
     if (state._sse) state._sse.close();

@@ -1,5 +1,6 @@
 """Project agent list and device views."""
 from services.ops.sample_time import elapsed_seconds
+from services.ops.storage import pending_agent_count
 
 from flask import jsonify, request
 from services.authz import admin_required
@@ -126,6 +127,8 @@ def ops_platform_agents_list():
         "ok": True,
         "count": len(out),
         "agents": out,
+        **({"pending_count": pending_agent_count(project_id, env_key)}
+           if request.args.get("queue_summary") == "1" else {}),
         "bindings": resolved_bindings,
         "service_bindings": resolved_service_bindings,
         "force_live": bool(force_live),

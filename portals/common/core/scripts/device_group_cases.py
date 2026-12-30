@@ -22,7 +22,7 @@ def check_device_groups(page, tabs, base, out):
 
     for aid, device in (("row-a", "dev-a"), ("row-b", "dev-b"), ("row-c", "dev-b")):
         write(aid, device)
-    assert page.goto(path + "dev-b").ok
+    assert page.goto(path + "dev-b", wait_until="domcontentloaded", timeout=20000).ok
     group = page.locator("#deviceAgentList")
     target = page.locator("#deviceIdInput")
     refresh = page.locator("#btnRefreshDevice")
@@ -86,13 +86,13 @@ def check_device_groups(page, tabs, base, out):
     print("Switch, clear, retry, validation, single POST and neighboring draft PASS", flush=True)
 
     editor, reader, outside = (tabs[k] for k in ("editor", "reader", "outside"))
-    assert outside.goto(path + "dev-b").status == 403
-    assert reader.goto(path + "dev-b").ok
+    assert outside.goto(path + "dev-b", wait_until="domcontentloaded", timeout=20000).status == 403
+    assert reader.goto(path + "dev-b", wait_until="domcontentloaded", timeout=20000).ok
     read = reader.locator('[data-aid="row-b"][data-k="port"]')
     expect(read).to_have_value("41703")
     assert read.evaluate("el => el.readOnly") and not reader.locator("[data-save]").count()
     assert reader.request.post(api + "upsert", data=writes[0]).status == 403
-    assert editor.goto(path + "dev-b").ok
+    assert editor.goto(path + "dev-b", wait_until="domcontentloaded", timeout=20000).ok
     editor.fill('[data-aid="row-b"][data-k="desc"]', "另一会话修改")
     with editor.expect_response(api + "upsert") as modified:
         editor.click('[data-save="row-b"]')
@@ -117,6 +117,7 @@ def check_device_groups(page, tabs, base, out):
     print("Reader/outside denied, editor saved, stale data and moved device both 409 PASS", flush=True)
     check_read_only_control(reader, base)
     check_new_agent(page, editor, base, api, scope, current)
+    check_pending_count(page, base, scope)
 
 
 def check_new_agent(page, editor, base, api, scope, current):
@@ -124,7 +125,7 @@ def check_new_agent(page, editor, base, api, scope, current):
     import requests
 
     url = base + "/admin/projects/canvasqa/agents?env_key=development"
-    assert page.goto(url).ok
+    assert page.goto(url, wait_until="domcontentloaded", timeout=20000).ok
     page.click("#btnCreateAgent")
     page.fill("#editAgentId", "row-b")
     page.fill("#editDisplayName", "不应覆盖")
@@ -159,7 +160,7 @@ def check_new_agent(page, editor, base, api, scope, current):
 
     assert page.request.post(api + "upsert", data=dict(scope, agent_id="row-fresh",
                                                        remote_game_server_port=51021)).ok
-    page.reload()
+    page.reload(wait_until="domcontentloaded", timeout=20000)
     page.locator(".agent-card").filter(has_text="dev-other").locator("[data-edit-row]").click()
     assert page.input_value("#editPort") == "41365"
     page.fill("#editPort", "41367")
@@ -168,7 +169,7 @@ def check_new_agent(page, editor, base, api, scope, current):
     assert updated.value.ok
     row = current("row-fresh")
     assert row["port"] == 41367 and row["remote_game_server_port"] == 51021
-    page.goto(base + "/admin/projects/canvasqa/agent-detail?env_key=development&agent_id=row-fresh")
+    page.goto(base + "/admin/projects/canvasqa/agent-detail?env_key=development&agent_id=row-fresh", wait_until="domcontentloaded", timeout=20000)
     page.locator("#detailMetaLine").get_by_text("开发环境", exact=False).wait_for()
     page.click("#detailEditBtn")
     assert page.input_value("#detailEditPort") == "41367"
@@ -191,12 +192,12 @@ def check_control_binding(page, base, current, sessions):
     from concurrent.futures import ThreadPoolExecutor
     import requests
     path = base + "/admin/projects/canvasqa/agents?env_key=development"
-    page.goto(path)
+    page.goto(path, wait_until="domcontentloaded", timeout=20000)
     cards = page.locator(".agent-card")
     target = cards.filter(has_text="dev-other")
     target.locator("[data-select-row]").click()
     page.click("#btnBatchBind")
-    page.wait_for_url("**/agent-detail?**")
+    page.wait_for_url("**/agent-detail?**", wait_until="domcontentloaded", timeout=20000)
     print("Binding destination", urlsplit(page.url).path, flush=True)
     assert urlsplit(page.url).path.endswith("/agent-detail")
     page.locator("#serviceFormServiceId").wait_for()
@@ -228,12 +229,12 @@ def check_control_binding(page, base, current, sessions):
     winners = [s["display_name"] for s in current("row-fresh")["services"] if s["service_id"] == "race-service"]
     assert winners == ["worker-" + str(statuses.index(200))], winners
     print("Concurrent service creation", statuses, "exact winner readback PASS", flush=True)
-    page.reload()
+    page.reload(wait_until="domcontentloaded", timeout=20000)
     page.locator("#tab-services").get_by_text("目标服务", exact=False).first.wait_for()
     assert page.is_hidden("#serviceFormServiceId")
     assert any(s["service_id"] == "service-jump" for s in current("row-fresh")["services"])
     assert not any(s.get("service_id") == "service-jump" for s in current("row-b")["services"])
-    page.goto(path)
+    page.goto(path, wait_until="domcontentloaded", timeout=20000)
     target.locator("[data-select-row]").click()
     cards.filter(has_text="dev-b").locator("[data-select-row]").click()
     assert page.is_disabled("#btnBatchBind")
@@ -249,7 +250,7 @@ def check_control_binding(page, base, current, sessions):
 
 def check_read_only_control(page, base):
     path = base + "/admin/projects/canvasqa/"
-    page.goto(path + "agents?env_key=development")
+    page.goto(path + "agents?env_key=development", wait_until="domcontentloaded", timeout=20000)
     page.locator(".agent-card").first.wait_for()
     for selector in ("#btnCreateAgent", "#btnProbeAllAgent", "#btnProbeRepairAllAgent",
                      "#btnBatchProbe", "#btnBatchRestart", "#btnBatchBind", "#btnCleanupExpired",
@@ -262,7 +263,58 @@ def check_read_only_control(page, base):
     page.fill("#filterQuery", "没有这台设备")
     page.click("#btnApplyFilter")
     assert page.locator("#agentList [data-agent-empty-create]").is_disabled()
-    page.goto(path + "agent-detail?env_key=development&agent_id=row-b&preview=dev-b&action=bind-service&tab=services")
+    page.goto(path + "agent-detail?env_key=development&agent_id=row-b&preview=dev-b&action=bind-service&tab=services", wait_until="domcontentloaded", timeout=20000)
     page.get_by_text("绑定目标已变更或不可编辑", exact=False).first.wait_for()
     assert page.is_hidden("#serviceFormServiceId")
     print("Reader cards, list, empty state, actions and direct binding denied PASS", flush=True)
+
+
+def check_pending_count(page, base, scope):
+    from services.ops import storage
+
+    path = base + "/admin/projects/canvasqa/agents?env_key=development"
+    orders = [dict(job_id=f"queue-{n}", payload=scope, status="PENDING") for n in range(207)]
+    others = [dict(job_id="other-env", payload=dict(scope, env_key="testing"), status="PENDING"),
+              dict(job_id="other-project", payload=dict(scope, project_id="anotherqa"), status="PENDING"),
+              dict(job_id="running", payload=scope, status="RUNNING")]
+    storage._save_agent_jobs(orders + others)
+    paths = []
+    page.on("request", lambda req: paths.append(urlsplit(req.url).path))
+    page.goto(path, wait_until="domcontentloaded", timeout=20000)
+    meta = page.locator("#agentPanelMeta")
+    expect(meta).to_contain_text("待执行")
+    print("Scoped 207 pending jobs", meta.inner_text(), flush=True)
+    assert "待执行 207" in meta.inner_text()
+    assert "/api/ops-platform/agent/jobs" not in paths
+
+    def refresh():
+        page.click("#btnBatchMore")
+        with page.expect_response("**/api/ops-platform/agents?*"):
+            page.click("#btnRefreshNow")
+
+    def offline(route):
+        route.fulfill(status=503, json={"ok": False, "message": "读取中断"})
+
+    page.route("**/api/ops-platform/agents?*", offline)
+    refresh()
+    expect(meta).to_contain_text("不可用")
+    assert "列表已刷新" not in page.inner_text("body")
+    page.unroute("**/api/ops-platform/agents?*", offline)
+    delayed = []
+    pattern = "**/api/ops-platform/agents?*"
+    page.route(pattern, lambda route: delayed.append(route), times=1)
+    page.click("#btnBatchMore")
+    with page.expect_request(pattern):
+        page.click("#btnRefreshNow")
+    old = page.request.get(delayed[0].request.url)
+    assert old.json()["pending_count"] == 207
+    storage._save_agent_jobs([dict(order, status="DONE") for order in orders] + others)
+    refresh()
+    expect(meta).to_contain_text("待执行 0")
+    with page.expect_response(pattern):
+        delayed[0].fulfill(response=old)
+    page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert "待执行 0" in meta.inner_text()
+    print("Late 207 response cannot replace fresh zero PASS", flush=True)
+    assert "/api/ops-platform/agent/jobs" not in paths
+    print("Queue scoped total, offline unavailable, genuine zero and no job detail requests PASS", flush=True)

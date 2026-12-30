@@ -207,6 +207,7 @@
     if (opts.topology_id) q.push('topology_id=' + encodeURIComponent(String(opts.topology_id)));
     if (opts.env_key) q.push('env_key=' + encodeURIComponent(String(opts.env_key)));
     if (opts.live) q.push('live=1');
+    if (opts.queueSummary) q.push('queue_summary=1');
     return api.getJSON('/api/ops-platform/agents' + (q.length ? ('?' + q.join('&')) : ''));
   };
   api.agentDevices = (projectId, envKey) => api.getJSON('/api/ops-platform/agents/devices?' +
