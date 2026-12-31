@@ -1,7 +1,7 @@
 # 未完成项总清单（进度真源）
 
 > **创建**：2026-11-10  
-> **更新于 2026-12-30**　[P7 当前进度](#p7)
+> **更新于 2026-12-31**　[P7 当前进度](#p7)
 > **可执行 Plan**：**[`P5-01_remaining_open_closure.md`](./P5-01_remaining_open_closure.md)**（未完成项 Step/DoD；空 DEFERRED 不算计划）  
 > **规则**：`.cursor/rules/no-false-completion.mdc`（每次任务必读）  
 > **状态只许**：`DONE` | `PARTIAL` | `NOT_DONE` | `BLOCKED` | `DEFERRED` | `DOC_DEBT` | `FALSE_GREEN` | `OPEN`  
@@ -32,6 +32,20 @@
 ---
 
 ## P7
+
+### 2026-12-31 通用客户端与两套服务端联调复查
+
+检查版本为 MAClient 474f1661 和 Web 0f026bda。以下为新增待修项。12 月 30 日的多实例检查只证明组件绑定独立，登录会话隔离未通过。隔离测试摘要位于本机 `docs/evidence/2026-12-31/framework-review/checks.json`。
+
+| ID | 状态 | 复现结果与验收要求 |
+| --- | --- | --- |
+| P7-NET-SESSION | PARTIAL | 两个 Gateway 共用 NetMessage 静态令牌。第二个账号登录覆盖第一个，退出会清空两者。按会话隔离令牌、刷新和发送上下文，双账号并发、刷新、退出互不影响才通过。 |
+| P7-NET-RECONNECT | PARTIAL | 主动断开 WebSocket 后上层仍报已连接，再次选服超时。统一传输和控制器状态，实测断开、重连、换服及网络中断恢复，事件不重复且旧请求不串线。 |
+| P7-SERVER-REALM | PARTIAL | MongoPlayerRepository 返回固定区服和示例人数，SelectServer 对维护区 s3 返回成功。以项目区服配置和实时在线统计为准，选服、建角和恢复均须校验状态。 |
+| P7-BAAS-REALM | PARTIAL | 显式指定关闭区服会失败，留空却可恢复到已关闭区服，全部关闭时新游客仍获得关闭的默认区。显式、历史和默认区服统一准入，失效时提示重选，全关时停止发放可用会话。 |
+| P7-SERVER-EXPORT | PARTIAL | 平台服务端稀疏下载缺少 CombatCore 的两个源文件，dotnet build 报 CS2001。补齐共享依赖并用平台实际生成的两种下载脚本在空目录验证还原、构建和启动。 |
+
+正向对照包括 200 条协议编号一致、生成后协议校验通过、65 项 BaaS 测试与两轮 Unity HTTP 联调通过。隔离 MongoDB、Redis 和七节点配置下，Web 生成的启动响应由 Unity 解析并应用，登录、正常选服及令牌刷新成功。未覆盖生产容量、真机弱网或多物理机故障切换。
 
 ### 2026-12-30 通用客户端框架
 
