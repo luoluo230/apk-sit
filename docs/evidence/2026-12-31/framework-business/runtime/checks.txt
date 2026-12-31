@@ -1,0 +1,88 @@
+Unity 6000.3.29f1 - isolated Play Mode
+Before 5415911c
+RUNTIME FAIL timer self cancellation
+RUNTIME FAIL stale handle
+RUNTIME FAIL timer restart from callback
+RUNTIME FAIL recursive once
+RUNTIME FAIL listener self removal
+RUNTIME FAIL single coroutine after resume
+RUNTIME FAIL pool manager disposes
+RUNTIME FAIL async reservation
+RUNTIME FAIL active disposal
+RUNTIME FAIL lease identity
+RUNTIME FAIL lease survives group unload
+RUNTIME FAIL offline save retried
+RUNTIME checks=12 failed=12
+After 05a8a7c7c36267b9437151766ddac1b6a6c7fd27
+RUNTIME PASS timer self cancellation
+RUNTIME PASS stale handle
+RUNTIME PASS timer restart from callback
+RUNTIME PASS recursive once
+RUNTIME PASS listener self removal
+RUNTIME PASS single coroutine after resume
+RUNTIME PASS pool manager disposes
+RUNTIME PASS async reservation
+RUNTIME PASS active disposal
+RUNTIME PASS lease identity
+RUNTIME PASS lease survives group unload
+RUNTIME PASS offline save retried
+RUNTIME PASS conflict preserved
+RUNTIME PASS invalid save rejected
+RUNTIME PASS lost acknowledgement
+RUNTIME PASS retain survives groups
+RUNTIME PASS last owner evicts
+RUNTIME PASS duplicate contract rejected
+RUNTIME PASS module order and once
+RUNTIME PASS startup rollback
+RUNTIME PASS no overlapping executes
+RUNTIME PASS unknown keeps state
+RUNTIME PASS serialized transition
+RUNTIME PASS parallel stopped
+RUNTIME PASS fsm disabled
+RUNTIME PASS prewarm idle
+RUNTIME PASS duplicate request
+RUNTIME PASS timeout fanout
+RUNTIME PASS empty reply terminal
+RUNTIME PASS router isolation
+RUNTIME PASS network during pause
+RUNTIME PASS restart factory cleanup
+RUNTIME PASS async event ordering
+RUNTIME PASS bounded event queue
+RUNTIME PASS timer token in callback
+RUNTIME PASS failed navigation retains page
+RUNTIME PASS queued panel hidden
+RUNTIME PASS unrelated close preserves popup and route
+RUNTIME PASS popup promoted
+RUNTIME PASS clear releases pending
+RUNTIME PASS back restores page
+RUNTIME PASS stale audio released
+RUNTIME PASS audio owner released
+RUNTIME checks=43 failed=0
+[StartupFlowGate] PASS
+[PresentationSequenceGate] PASS
+[CloudSnapshotGate] PASS remote-download conflict-preservation offline-preservation=true
+required Verified 498 files STARTUP PROBE PASS scene=Main frames=31999
+baas Verified 543 files STARTUP PROBE PASS scene=Main frames=26998
+baas-full Verified 591 files STARTUP PROBE PASS scene=Main frames=10952
+account Verified 649 files STARTUP PROBE PASS scene=Main frames=8223
+networked Verified 1711 files STARTUP PROBE PASS scene=Main frames=35424
+battle Verified 2677 files STARTUP PROBE PASS scene=Main frames=19600
+all Verified 2782 files STARTUP PROBE PASS scene=Main frames=19408
+HTTP write
+PASS snapshot upload
+PASS snapshot conflict
+PASS snapshot roundtrip
+BAAS PROBE PASS
+HTTP read
+PASS snapshot roundtrip
+BAAS PROBE PASS
+AUDIT save+conflict ok
+AUDIT large UTF8 and realm switch ok
+AUDIT real ranking ok
+AUDIT 12 concurrent slots and 8 competing writes ok
+AUDIT reconnectState=True
+AUDIT reconnect-select=True
+AUDIT verified channel delivery and custom balances
+AUDIT private/team/guild isolation and project item ok
+AUDIT routes replies=42 rejected=39
+AUDIT resume after restart ok
