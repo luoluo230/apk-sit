@@ -224,22 +224,9 @@ def claim_achievement(service_id: str, player_id: str, achievement_id: str) -> D
     defn = next((d for d in (cfg.get("definitions") or []) if str(d.get("id")) == aid), None)
     if not defn:
         raise ValueError("未知成就")
-    now = _now_iso()
-    init_db()
+    from services.baas.progress import claim
     with get_cursor() as cur:
-        row = cur.execute(
-            "SELECT * FROM baas_player_achievements WHERE service_id=? AND player_id=? AND achievement_id=?",
-            (service_id, player_id, aid),
-        ).fetchone()
-        if not row or row["status"] != "completed":
-            raise ValueError("成就未完成")
-        cur.execute(
-            "UPDATE baas_player_achievements SET status='claimed', claimed_at=?, updated_at=? WHERE service_id=? AND player_id=? AND achievement_id=?",
-            (now, now, service_id, player_id, aid),
-        )
-        if defn.get("rewards"):
-            from services.baas.resource_service import grant_rewards
-            grant_rewards(cur, service_id, player_id, dict(defn["rewards"]))
+        now = claim(cur, service_id, player_id, aid, defn, task=False)
     return {"achievement_id": aid, "status": "claimed", "claimed_at": now}
 
 
@@ -251,21 +238,9 @@ def report_achievement_progress(service_id: str, player_id: str, achievement_id:
     defn = next((d for d in (cfg.get("definitions") or []) if str(d.get("id")) == aid), None)
     if not defn:
         raise ValueError("未知成就")
-    target = int(defn.get("target") or 1)
-    status = "completed" if int(progress) >= target else "in_progress"
-    now = _now_iso()
-    init_db()
+    from services.baas.progress import advance
     with get_cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO baas_player_achievements (service_id, player_id, achievement_id, status, progress, updated_at, claimed_at)
-            VALUES (?,?,?,?,?,?,?)
-            ON CONFLICT(service_id, player_id, achievement_id) DO UPDATE SET
-                progress=excluded.progress, status=excluded.status, updated_at=excluded.updated_at
-            """,
-            (service_id, player_id, aid, status, int(progress), now, ""),
-        )
-    return {"achievement_id": aid, "progress": int(progress), "status": status}
+        return dict(achievement_id=aid, **advance(cur, service_id, player_id, aid, progress, defn["target"]))
 
 
 # --- Gift ---

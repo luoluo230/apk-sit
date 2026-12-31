@@ -72,7 +72,6 @@ namespace MAClient.Network.Baas
         static void EnsureCache()
         {
             if (_cache != null) return;
-            var wrapper = "{\"items\":" + EmbeddedJson + "}";
             // JsonUtility cannot parse top-level dict; use manual alias scan via simple parser in BaasApiResponse.
             _cache = new Root();
             _cache.codes = ParseCodeRows();

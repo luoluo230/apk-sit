@@ -2,7 +2,7 @@
 from importlib import import_module
 
 _PACKS = {"afk": {}}
-_MODULES = frozenset(("pve", "arena", "hero", "tower", "idle", "guild_war", "delivery", "authorize"))
+_MODULES = frozenset(("pve", "arena", "hero", "tower", "idle", "guild_war", "delivery", "authorize", "progress"))
 
 
 def register(name, **modules):
@@ -37,7 +37,19 @@ def validate(cfg):
     name = cfg.get("pack", "")
     if not isinstance(name, str) or (name and name not in _PACKS):
         raise ValueError("Unknown server project pack")
-    return {"pack": name}
+    scope = cfg.get("scope", "account")
+    if scope not in ("account", "realm"):
+        raise ValueError("Invalid project data scope")
+    return {"pack": name, "scope": scope}
+
+
+def storage_player(service, player):
+    from services.baas.service_crud import get_service
+    project = (get_service(service) or {}).get("feature_configs", {}).get("project") or {}
+    if project.get("scope") != "realm":
+        return player
+    from services.baas.realm_service import get_player_realm
+    return f"{player}:{get_player_realm(service, player)}"
 
 
 def bind(module, method, service_index=0):
@@ -81,3 +93,13 @@ def authorize(cur, service, player, guard):
         handler = _PACKS.get(name, {}).get("authorize")
     if not callable(handler) or handler(cur, service, player, guard) is not True:
         raise ValueError("不满足项目操作条件")
+
+
+def verified_progress(service, player, category, key, body):
+    verifier = _PACKS.get(pack(service), {}).get("progress")
+    if not callable(verifier):
+        raise ValueError("该进度仅支持服务端事件")
+    value = verifier(service, player, category, key, body)
+    if type(value) is not int or value < 0:
+        raise ValueError("项目未确认进度")
+    return value

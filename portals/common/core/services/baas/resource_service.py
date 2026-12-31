@@ -78,6 +78,7 @@ def resources(service, player, *, action=None, request_id=None):
     if any(not _KEY.fullmatch(k) or type(v) is not int or v < 0 for k, v in initial.items()):
         raise ValueError("资源配置无效")
     now = _now_iso()
+    from services.baas.projects import storage_player
     replayed = False
     with get_cursor() as cur:
         if action is not None:
@@ -85,8 +86,10 @@ def resources(service, player, *, action=None, request_id=None):
                 raise ValueError("操作或请求标识无效")
             cur.execute("UPDATE baas_players SET player_id=player_id WHERE service_id=? AND player_id=?",
                         (service, player))
+        owner = storage_player(service, player)
+        if action is not None:
             prior = cur.execute("SELECT action,receipt_json FROM baas_resource_actions WHERE service_id=? AND player_id=? "
-                                "AND request_id=?", (service, player, request_id)).fetchone()
+                                "AND request_id=?", (service, owner, request_id)).fetchone()
             if prior and prior["action"] != action:
                 raise ValueError("请求标识已用于其他操作")
             replayed = bool(prior)
@@ -96,7 +99,7 @@ def resources(service, player, *, action=None, request_id=None):
                 receipt = json.loads(prior["receipt_json"])
         for resource, opening in initial.items():
             cur.execute("INSERT INTO baas_wallets(service_id,player_id,currency_id,balance,updated_at) "
-                        "VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING", (service, player, resource, opening, now))
+                        "VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING", (service, owner, resource, opening, now))
         if action is not None and not replayed:
             rule = actions.get(action)
             if rule is None:
@@ -107,11 +110,11 @@ def resources(service, player, *, action=None, request_id=None):
             cost, limit = rule.get("cost", {}), rule.get("limit", 0)
             if limit:
                 used = cur.execute("SELECT COUNT(*) AS n FROM baas_resource_actions WHERE service_id=? "
-                                   "AND player_id=? AND action=?", (service, player, action)).fetchone()["n"]
+                                   "AND player_id=? AND action=?", (service, owner, action)).fetchone()["n"]
                 if used >= limit:
                     raise ValueError("已达操作次数上限")
             for key, value in cost.items():
-                if wallets.debit(cur, service, player, key, value, now) is None:
+                if wallets.debit(cur, service, player, key, value, now, owner=owner) is None:
                     raise ValueError("余额不足")
             awarded = _resolve(rule)
             for key, value in awarded.items():
@@ -119,13 +122,13 @@ def resources(service, player, *, action=None, request_id=None):
                     from services.baas.projects import deliver
                     deliver(cur, service, player, key, value)
                     continue
-                if int(wallets.get(cur, service, player, key)["balance"]) + value >= 2**63:
+                if int(wallets.get(cur, service, player, key, owner=owner)["balance"]) + value >= 2**63:
                     raise ValueError("资源余额超出范围")
-                wallets.adjust(cur, service, player, key, value, now)
+                wallets.adjust(cur, service, player, key, value, now, owner=owner)
             receipt = {"spent": cost, "awarded": awarded}
             cur.execute("INSERT INTO baas_resource_actions(service_id, player_id, request_id, action, receipt_json) "
-                        "VALUES(?,?,?,?,?)", (service, player, request_id, action, json.dumps(receipt)))
-        balances = {r["currency_id"]: int(r["balance"]) for r in wallets.list_rows(cur, service, player)
+                        "VALUES(?,?,?,?,?)", (service, owner, request_id, action, json.dumps(receipt)))
+        balances = {r["currency_id"]: int(r["balance"]) for r in wallets.list_rows(cur, service, player, owner=owner)
                     if r["currency_id"] in initial}
     return dict(balances=balances, actions=catalog, replayed=replayed, **receipt)
 

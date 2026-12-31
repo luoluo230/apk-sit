@@ -1,3 +1,4 @@
+using MAClient.Network.Abstractions;
 using System;
 using System.Collections;
 
@@ -17,14 +18,14 @@ namespace MAClient.Network.Baas
 
         public IEnumerator CreateOrderAsync(string productId, string platform, Action<BaasApiResponse<string>> onComplete)
         {
-            var body = "{\"product_id\":\"" + BaasJsonBody.Escape(productId) + "\",\"platform\":\"" + BaasJsonBody.Escape(platform ?? "dev") + "\"}";
+            var body = "{\"product_id\":\"" + BaasJsonBody.Escape(GameServiceException.CheckId(productId)) + "\",\"platform\":\"" + BaasJsonBody.Escape(GameServiceException.CheckId(platform)) + "\"}";
             yield return BaasHttp.PostJson(_ctx.ApiPrefix + "/iap/orders", body, _ctx.PlayerHeaders(), onComplete);
         }
 
         public IEnumerator VerifyOrderAsync(string orderId, string receipt, string platform, Action<BaasApiResponse<string>> onComplete)
         {
-            var body = "{\"receipt\":\"" + BaasJsonBody.Escape(receipt ?? "") + "\",\"platform\":\"" + BaasJsonBody.Escape(platform ?? "dev") + "\"}";
-            yield return BaasHttp.PostJson(_ctx.ApiPrefix + "/iap/orders/" + Uri.EscapeDataString(orderId) + "/verify", body, _ctx.PlayerHeaders(), onComplete);
+            var body = "{\"receipt\":\"" + BaasJsonBody.Escape(receipt ?? "") + "\",\"platform\":\"" + BaasJsonBody.Escape(GameServiceException.CheckId(platform)) + "\"}";
+            yield return BaasHttp.PostJson(_ctx.ApiPrefix + "/iap/orders/" + Uri.EscapeDataString(GameServiceException.CheckId(orderId)) + "/verify", body, _ctx.PlayerHeaders(), onComplete);
         }
     }
 }

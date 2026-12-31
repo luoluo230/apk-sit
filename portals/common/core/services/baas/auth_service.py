@@ -267,9 +267,10 @@ def _create_session(
             bootstrap_new_player(writer, service_id, player_id)
         if project != "afk" and feature_enabled(service_id, "economy"):
             for item in get_feature_config(service_id, "economy").get("currencies", []):
+                from services.baas.projects import storage_player
                 writer.execute("INSERT INTO baas_wallets(service_id,player_id,currency_id,balance,updated_at) "
                                "VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
-                               (service_id, player_id, item["id"], item.get("initial", 0), now))
+                               (service_id, storage_player(service_id, player_id), item["id"], item.get("initial", 0), now))
         if project == "afk":
             from services.baas.afk.afk_player_bootstrap import bootstrap_new_player as afk_bootstrap
             afk_bootstrap(writer, service_id, player_id)

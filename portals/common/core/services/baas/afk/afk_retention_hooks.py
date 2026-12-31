@@ -10,77 +10,22 @@ from services.baas.helpers import _now_iso
 from services.baas.service_crud import feature_enabled, get_feature_config
 
 
-def _task_defs(cfg: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    out: Dict[str, Dict[str, Any]] = {}
-    for bucket, rows in (("daily", cfg.get("daily_tasks") or []), ("weekly", cfg.get("weekly_tasks") or [])):
-        for row in rows:
-            tid = str(row.get("id") or "")
-            if tid:
-                out[tid] = {"target": int(row.get("target") or 1), "task_type": bucket}
-    return out
+def _bump_task(cur, service_id, player_id, task_id, delta=1):
+    from services.baas.progress import advance, tasks
+    if feature_enabled(service_id, "periodic_task"):
+        record = tasks(get_feature_config(service_id, "periodic_task")).get(task_id)
+        if record:
+            kind, key, item = record
+            advance(cur, service_id, player_id, key, delta, item["target"], kind, delta=True)
 
 
-def _bump_task(cur, service_id: str, player_id: str, task_id: str, delta: int = 1) -> None:
-    if not feature_enabled(service_id, "periodic_task"):
-        return
-    tid = str(task_id or "").strip()
-    if not tid or delta <= 0:
-        return
-    cfg = get_feature_config(service_id, "periodic_task")
-    defs = _task_defs(cfg)
-    if tid not in defs:
-        return
-    target = int(defs[tid]["target"])
-    task_type = defs[tid]["task_type"]
-    row = cur.execute(
-        "SELECT progress, status FROM baas_periodic_tasks WHERE service_id=? AND player_id=? AND task_id=?",
-        (service_id, player_id, tid),
-    ).fetchone()
-    if row and str(row["status"] or "") in ("claimed", "completed"):
-        if str(row["status"] or "") == "claimed":
-            return
-    prev = int(row["progress"] or 0) if row else 0
-    progress = min(target, prev + int(delta))
-    status = "completed" if progress >= target else "active"
-    now = _now_iso()
-    cur.execute(
-        """
-        INSERT INTO baas_periodic_tasks (service_id, player_id, task_id, task_type, progress, status, updated_at, claimed_at)
-        VALUES (?,?,?,?,?,?,?,?)
-        ON CONFLICT(service_id, player_id, task_id) DO UPDATE SET
-            progress=excluded.progress, status=excluded.status, updated_at=excluded.updated_at
-        """,
-        (service_id, player_id, tid, task_type, progress, status, now, ""),
-    )
-
-
-def _set_achievement(cur, service_id: str, player_id: str, achievement_id: str, progress: int) -> None:
-    if not feature_enabled(service_id, "achievement"):
-        return
-    aid = str(achievement_id or "").strip()
-    if not aid:
-        return
-    cfg = get_feature_config(service_id, "achievement")
-    target = next((int(d.get("target") or 1) for d in (cfg.get("definitions") or []) if str(d.get("id")) == aid), 1)
-    row = cur.execute(
-        "SELECT progress, status FROM baas_player_achievements WHERE service_id=? AND player_id=? AND achievement_id=?",
-        (service_id, player_id, aid),
-    ).fetchone()
-    if row and str(row["status"] or "") in ("claimed", "completed"):
-        return
-    prev = int(row["progress"] or 0) if row else 0
-    progress = max(prev, int(progress))
-    status = "completed" if progress >= target else "in_progress"
-    now = _now_iso()
-    cur.execute(
-        """
-        INSERT INTO baas_player_achievements (service_id, player_id, achievement_id, status, progress, updated_at, claimed_at)
-        VALUES (?,?,?,?,?,?,?)
-        ON CONFLICT(service_id, player_id, achievement_id) DO UPDATE SET
-            progress=excluded.progress, status=excluded.status, updated_at=excluded.updated_at
-        """,
-        (service_id, player_id, aid, status, progress, now, ""),
-    )
+def _set_achievement(cur, service_id, player_id, achievement_id, progress):
+    from services.baas.progress import advance
+    if feature_enabled(service_id, "achievement"):
+        for item in get_feature_config(service_id, "achievement").get("definitions", []):
+            if item["id"] == achievement_id:
+                advance(cur, service_id, player_id, achievement_id, progress, item["target"])
+                return
 
 
 def _max_cleared_stage(cur, service_id: str, player_id: str) -> int:

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """BaaS public routes: retention."""
 
+from services.baas.projects import verified_progress
 from routes.baas.public._deps import *  # noqa: F401,F403
 
 
@@ -100,7 +101,7 @@ def register(target):
             return perr
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify({"ok": True, "data": retention_services.report_achievement_progress(service_id, player["player_id"], achievement_id, int(body.get("progress") or 0))})
+            return jsonify({"ok": True, "data": retention_services.report_achievement_progress(service_id, player["player_id"], achievement_id, verified_progress(service_id, player["player_id"], "achievement", achievement_id, body))})
         except ValueError as exc:
             return baas_fail_exc(exc)
 
@@ -192,7 +193,7 @@ def register(target):
             return perr
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify({"ok": True, "data": social_services.update_periodic_task(service_id, player["player_id"], task_id, int(body.get("progress") or 0))})
+            return jsonify({"ok": True, "data": social_services.update_periodic_task(service_id, player["player_id"], task_id, verified_progress(service_id, player["player_id"], "task", task_id, body))})
         except ValueError as exc:
             return baas_fail_exc(exc)
 

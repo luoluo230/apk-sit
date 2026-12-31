@@ -62,7 +62,7 @@ namespace MAClient.Network.Baas
             return Sha16(raw);
         }
 
-        /// <summary>生成与服务端一致的 replay hash（需与 BaasSeedBattleSimulator 输出一致）。</summary>
+        /// <summary>生成与服务端一致的 replay hash（由 SkillKitBaasSettlement 产出）。</summary>
         public static string BuildReplayHash(int seed, string battleType, string teamJson, bool win, int ticks, string defenderId = "")
         {
             var normalizedTeam = string.IsNullOrWhiteSpace(teamJson) ? "{}" : teamJson.Trim();

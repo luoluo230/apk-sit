@@ -28,6 +28,7 @@ namespace MAClient.Network.Baas
     [Serializable]
     public class BaasBootstrapResponse
     {
+        public string data_scope;
         public bool ok;
         public string framework;
         public string client_module;

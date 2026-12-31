@@ -70,10 +70,10 @@ namespace MAClient.Network.Baas
         public BaasIapClient Iap => Require(BaasFeatureKeys.Iap, () => new BaasIapClient(_ctx));
 
         /// <summary>好友 / 助战（依赖登录）。</summary>
-        public BaasFriendClient Friends => new BaasFriendClient(_ctx);
+        public BaasFriendClient Friends => Require("friends", () => new BaasFriendClient(_ctx));
 
         /// <summary>留存：VIP、公会捐献/讨伐、竞技赛季段位。</summary>
-        public BaasRetentionClient Retention => new BaasRetentionClient(_ctx);
+        public BaasRetentionClient Retention => Require("retention", () => new BaasRetentionClient(_ctx));
 
         /// <summary>英雄养成：阵容、升级、装备。</summary>
         public BaasHeroClient Hero => Require(BaasFeatureKeys.Hero, () => new BaasHeroClient(_ctx));
@@ -82,7 +82,7 @@ namespace MAClient.Network.Baas
         public BaasIdleClient Idle => Require(BaasFeatureKeys.Idle, () => new BaasIdleClient(_ctx));
 
         /// <summary>AFK 装备成长 / 副本 / 团队战力（依赖 economy 功能开关）。</summary>
-        public BaasGrowthClient Growth => Require(BaasFeatureKeys.Economy, () => new BaasGrowthClient(_ctx));
+        public BaasGrowthClient Growth => Require("growth", () => new BaasGrowthClient(_ctx));
 
         /// <summary>实时房间 PVP：匹配、帧同步（AFK 类游戏通常不启用）。</summary>
         public BaasRoomClient Room => Require(BaasFeatureKeys.Pvp, () => new BaasRoomClient(_ctx));

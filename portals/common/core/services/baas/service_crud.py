@@ -260,6 +260,14 @@ def update_service(
 
         validated_configs = normalize_feature_configs(payload["feature_configs"], strict=True)
         config_version += 1
+    combined = {**(svc.get("feature_configs") or {}), **(validated_configs or {})}
+    outputs = combined.get("economy", {}).get("outputs", [])
+    if outputs:
+        from services.baas.projects import supports
+        pack = combined.get("project", {}).get("pack", "")
+        items = {row["id"] for row in combined.get("inventory", {}).get("item_defs", [])}
+        if not supports(pack, "delivery") and (not flags.get("inventory") or set(outputs) - items):
+            raise ValueError("项目未配置资源交付目标")
     with get_cursor() as cur:
         cur.execute(
             """

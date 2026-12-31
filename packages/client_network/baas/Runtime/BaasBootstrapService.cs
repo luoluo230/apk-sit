@@ -74,6 +74,7 @@ namespace MAClient.Network.Baas
 
             _context = new BaasClientContext
             {
+                DataScope = bootstrap.data_scope,
                 PortalBaseUrl = _module.PortalBaseUrl,
                 ServiceId = _module.ServiceId,
                 RealmId = realmId,
@@ -86,7 +87,7 @@ namespace MAClient.Network.Baas
                 _context.FeatureFlags.LoadFromBootstrapJson(bootstrapJson);
             }
 
-            if (!_settings.AutoGuestLoginAfterBootstrap)
+            if (!_settings.AutoGuestLoginAfterBootstrap || !_context.FeatureFlags.IsEnabled("guest_login_enabled"))
             {
                 onComplete?.Invoke(true, null);
                 yield break;

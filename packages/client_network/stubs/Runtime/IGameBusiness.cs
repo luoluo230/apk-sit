@@ -33,7 +33,7 @@ namespace MAClient.Network.Abstractions
     public enum BusinessFeature
     {
         None = 0, Wallet = 1, Bag = 2, Mail = 4, Tasks = 8, Achievements = 16,
-        Orders = 32, ChannelLogin = 64, RewardedAds = 128
+        Orders = 32, ChannelLogin = 64, RewardedAds = 128, UseItem = 256
     }
 
     public sealed class BagEntry { public string Id, Name; public int Quantity; }

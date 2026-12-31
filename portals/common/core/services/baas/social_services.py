@@ -236,90 +236,45 @@ def battlepass_claim(service_id: str, player_id: str, level: int) -> Dict[str, A
     return {"level": int(level), "claimed_levels": claimed, "claimed_premium_levels": claimed_premium, "rewards": rewards_granted}
 
 
-def list_periodic_tasks(service_id: str, player_id: str) -> List[Dict[str, Any]]:
+def list_periodic_tasks(service_id, player_id):
+    from services.baas.progress import tasks
     if not feature_enabled(service_id, "periodic_task"):
         return []
-    cfg = get_feature_config(service_id, "periodic_task")
-    init_db()
+    defs = tasks(get_feature_config(service_id, "periodic_task"))
+    if not defs:
+        return []
     with get_cursor() as cur:
-        rows = cur.execute(
-            "SELECT task_id, task_type, progress, status, claimed_at FROM baas_periodic_tasks WHERE service_id=? AND player_id=?",
-            (service_id, player_id),
-        ).fetchall()
-    progress = {str(r["task_id"]): dict(r) for r in rows}
-    out = []
-    for task_type, tasks in (("daily", cfg.get("daily_tasks") or []), ("weekly", cfg.get("weekly_tasks") or [])):
-        for t in tasks:
-            tid = str(t.get("id") or "")
-            row = progress.get(tid, {})
-            out.append({
-                "task_id": tid,
-                "task_type": task_type,
-                "name": t.get("name"),
-                "target": t.get("target"),
-                "progress": int(row.get("progress") or 0),
-                "status": row.get("status") or "active",
-            })
-    return out
+        keys = [record[1] for record in defs.values()]
+        rows = cur.execute("SELECT task_id,progress,status FROM baas_periodic_tasks WHERE service_id=? AND player_id=? "
+                           f"AND task_id IN ({','.join('?' for _ in keys)})", (service_id, player_id, *keys)).fetchall()
+    data = {row["task_id"]: dict(row) for row in rows}
+    return [dict(task_id=tid, task_type=kind, name=item["name"], target=item["target"],
+                 progress=data.get(key, {}).get("progress", 0), status=data.get(key, {}).get("status", "active"))
+            for tid, (kind, key, item) in defs.items()]
 
 
-def claim_periodic_task(service_id: str, player_id: str, task_id: str) -> Dict[str, Any]:
+def _definition(service_id, task_id):
+    from services.baas.progress import tasks
     if not feature_enabled(service_id, "periodic_task"):
         raise ValueError("周期任务未启用")
-    tid = str(task_id or "").strip()
-    cfg = get_feature_config(service_id, "periodic_task")
-    task_def = None
-    for bucket in (cfg.get("daily_tasks") or []) + (cfg.get("weekly_tasks") or []):
-        if str(bucket.get("id")) == tid:
-            task_def = bucket
-            break
-    if not task_def:
+    record = tasks(get_feature_config(service_id, "periodic_task")).get(task_id)
+    if not record:
         raise ValueError("未知任务")
-    now = _now_iso()
-    init_db()
+    return record
+
+
+def claim_periodic_task(service_id, player_id, task_id):
+    from services.baas.progress import claim
+    _, key, item = _definition(service_id, task_id)
     with get_cursor() as cur:
-        row = cur.execute(
-            "SELECT * FROM baas_periodic_tasks WHERE service_id=? AND player_id=? AND task_id=?",
-            (service_id, player_id, tid),
-        ).fetchone()
-        if not row or row["status"] != "completed":
-            raise ValueError("任务未完成")
-        cur.execute(
-            "UPDATE baas_periodic_tasks SET status='claimed', claimed_at=?, updated_at=? WHERE service_id=? AND player_id=? AND task_id=?",
-            (now, now, service_id, player_id, tid),
-        )
-        if task_def.get("rewards"):
-            from services.baas.resource_service import grant_rewards
-            grant_rewards(cur, service_id, player_id, dict(task_def["rewards"]))
+        claim(cur, service_id, player_id, key, item, task=True)
     from services.baas.telemetry.emit import emit_safe
+    emit_safe(service_id, "task_claim", player_id=player_id, props={"task_id": task_id})
+    return dict(task_id=task_id, status="claimed")
 
-    emit_safe(service_id, "task_claim", player_id=player_id, props={"task_id": tid})
-    return {"task_id": tid, "status": "claimed"}
 
-
-def update_periodic_task(service_id: str, player_id: str, task_id: str, progress: int) -> Dict[str, Any]:
-    if not feature_enabled(service_id, "periodic_task"):
-        raise ValueError("周期任务未启用")
-    tid = str(task_id or "").strip()
-    cfg = get_feature_config(service_id, "periodic_task")
-    target = None
-    for bucket in (cfg.get("daily_tasks") or []) + (cfg.get("weekly_tasks") or []):
-        if str(bucket.get("id")) == tid:
-            target = int(bucket.get("target") or 1)
-            break
-    if target is None:
-        raise ValueError("未知任务")
-    status = "completed" if int(progress) >= target else "active"
-    now = _now_iso()
-    init_db()
+def update_periodic_task(service_id, player_id, task_id, progress):
+    from services.baas.progress import advance
+    kind, key, item = _definition(service_id, task_id)
     with get_cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO baas_periodic_tasks (service_id, player_id, task_id, task_type, progress, status, updated_at, claimed_at)
-            VALUES (?,?,?,?,?,?,?,?)
-            ON CONFLICT(service_id, player_id, task_id) DO UPDATE SET
-                progress=excluded.progress, status=excluded.status, updated_at=excluded.updated_at
-            """,
-            (service_id, player_id, tid, "daily", int(progress), status, now, ""),
-        )
-    return {"task_id": tid, "progress": int(progress), "status": status}
+        return dict(task_id=task_id, **advance(cur, service_id, player_id, key, progress, item["target"], kind))

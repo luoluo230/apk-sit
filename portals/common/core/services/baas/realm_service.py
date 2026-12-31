@@ -287,6 +287,9 @@ def assign_player_realm(service_id: str, player_id: str, realm_id: str) -> Dict[
     from services.baas import realm_capacity
 
     with get_cursor() as cur:
+        # Use the same lock order as resource settlement before changing its data scope.
+        cur.execute("UPDATE baas_players SET player_id=player_id WHERE service_id=? AND player_id=?",
+                    (service_id, player_id))
         # Serialize admission on the destination row before checking its limits.
         cur.execute("UPDATE baas_realms SET status=status WHERE service_id=? AND realm_id=?",
                     (service_id, realm_id))

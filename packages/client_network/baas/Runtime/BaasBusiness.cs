@@ -14,23 +14,32 @@ namespace MAClient.Network.Baas
         private BusinessFeature Flag(string key, BusinessFeature feature) =>
             Context.FeatureFlags.IsEnabled(key) ? feature : BusinessFeature.None;
 
-        public Task<BusinessFeature> FeaturesAsync() => Task.FromResult(Flag("economy", BusinessFeature.Wallet) |
-            Flag("inventory", BusinessFeature.Bag) | Flag("mail", BusinessFeature.Mail) |
-            Flag("periodic_task", BusinessFeature.Tasks) | Flag("achievement", BusinessFeature.Achievements));
+        public Task<BusinessFeature> FeaturesAsync() => Task.FromResult(Features);
+
+        private BusinessFeature Features => Flag("economy", BusinessFeature.Wallet) |
+            Flag("inventory", BusinessFeature.Bag | BusinessFeature.UseItem) | Flag("mail", BusinessFeature.Mail) |
+            Flag("periodic_task", BusinessFeature.Tasks) | Flag("achievement", BusinessFeature.Achievements);
 
         public Task<BusinessFeature> ChannelFeaturesAsync() => Task.FromResult(
             Flag("iap", BusinessFeature.Orders) | Flag("channel_login", BusinessFeature.ChannelLogin) |
             Flag("rewarded_ads", BusinessFeature.RewardedAds));
 
-        private static string Id(string value)
+        private static string Id(string value) => Uri.EscapeDataString(GameServiceException.CheckId(value));
+
+        private void Require(BusinessFeature feature)
         {
-            if (string.IsNullOrWhiteSpace(value) || value == "." || value == "..")
-                throw new ArgumentException(nameof(value));
-            return Uri.EscapeDataString(value);
+            if ((Features & feature) == 0)
+                throw new GameServiceException(ServiceFailure.Disabled, "功能未启用");
         }
 
         private Task<JToken> Call(string path, object body = null, bool anonymous = false)
         {
+            if (path.StartsWith("/inventory/")) Require(BusinessFeature.UseItem);
+            else if (path == "/inventory") Require(BusinessFeature.Bag);
+            else if (path.StartsWith("/mail/")) Require(BusinessFeature.Mail);
+            else if (path.StartsWith("/tasks/")) Require(BusinessFeature.Tasks);
+            else if (path.StartsWith("/achievements/")) Require(BusinessFeature.Achievements);
+            else if (path.StartsWith("/economy/")) Require(BusinessFeature.Wallet);
             var url = Context.ApiPrefix + path;
             var headers = anonymous ? Context.ServiceHeaders() : Context.PlayerHeaders();
             if (body == null) return Send(done => BaasHttp.Get(url, headers, done));
@@ -41,12 +50,12 @@ namespace MAClient.Network.Baas
             (await Call("/economy/resources")).ToObject<ResourceState>();
 
         public async Task<ResourceState> SettleAsync(string action, string requestId) =>
-            (await Call("/economy/settle", new { action, request_id = requestId })).ToObject<ResourceState>();
+            (await Call("/economy/settle", new { action = GameServiceException.CheckId(action), request_id = GameServiceException.CheckId(requestId) })).ToObject<ResourceState>();
 
         public async Task<BagEntry[]> BagAsync() => (await Call("/inventory"))["items"].Select(i =>
             new BagEntry { Id = (string)i["item_uid"], Name = (string)i["item_def_id"], Quantity = (int)i["quantity"] }).ToArray();
 
-        public Task UseAsync(string itemId, int count) => Call("/inventory/" + Id(itemId) + "/use", new { quantity = count });
+        public Task UseAsync(string itemId, int count) => count < 1 ? throw new ArgumentOutOfRangeException(nameof(count)) : Call("/inventory/" + Id(itemId) + "/use", new { quantity = count });
 
         public async Task<PlayerMail[]> InboxAsync() => (await Call("/mail/inbox")).Select(m =>
             new PlayerMail { Id = (string)m["mail_id"], Title = (string)m["title"] }).ToArray();

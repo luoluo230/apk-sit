@@ -14,7 +14,7 @@ namespace MAClient.Network.Baas
         /// <summary>GET 任务列表。</summary>
         public IEnumerator ListAsync(Action<BaasApiResponse<string>> onComplete)
         {
-            yield return BaasHttp.Get(_ctx.ApiPrefix + "/tasks", _ctx.PlayerHeaders(), onComplete);
+            yield return BaasHttp.Get(_ctx.ApiPrefix + "/tasks/periodic", _ctx.PlayerHeaders(), onComplete);
         }
 
         /// <summary>POST 上报任务进度。</summary>

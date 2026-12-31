@@ -68,6 +68,11 @@ def build_baas_bootstrap(
     merged_flags["channel_login"] = configured and merged_flags.get("login", False)
     merged_flags["rewarded_ads"] = bool(configured and merged_flags.get("economy") and
                                         get_feature_config(svc["service_id"], "economy").get("ad_rewards"))
+    login = get_feature_config(svc["service_id"], "login")
+    for option in ("guest_login_enabled", "password_login_enabled"):
+        merged_flags[option] = bool(merged_flags.get("login") and login.get(option, True))
+    merged_flags["growth"] = merged_flags["retention"] = merged_flags["friends"] = project == "afk"
+    merged_flags["gacha"] = bool(merged_flags.get("economy") and merged_flags.get("gacha"))
     endpoints = public_endpoints_for_features(merged_flags)
     endpoints["time"] = f"{base}/time"
     clock = clock_service.now_payload()
@@ -79,6 +84,7 @@ def build_baas_bootstrap(
 
     return {
         "ok": True,
+        "data_scope": (svc.get("feature_configs", {}).get("project") or {}).get("scope", "account"),
         "contract_version": CONTRACT_VERSION,
         "project_id": pid,
         "service_id": svc["service_id"],

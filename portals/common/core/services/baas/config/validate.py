@@ -244,7 +244,11 @@ def _normalize_tasks(cfg: Dict[str, Any]) -> Dict[str, Any]:
             )
         return out
 
-    return {"daily_tasks": _tasks("daily_tasks"), "weekly_tasks": _tasks("weekly_tasks")}
+    daily, weekly = _tasks("daily_tasks"), _tasks("weekly_tasks")
+    if len({row["id"] for row in daily + weekly}) != len(daily) + len(weekly):
+        raise ConfigValidationError("任务 ID 重复")
+    return {"daily_tasks": daily, "weekly_tasks": weekly,
+            "offset_minutes": _int(cfg.get("offset_minutes"), 0, min_v=-720, max_v=840, label="周期时区偏移")}
 
 
 def _normalize_compliance(cfg: Dict[str, Any]) -> Dict[str, Any]:

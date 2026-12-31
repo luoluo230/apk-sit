@@ -58,6 +58,80 @@ class BaasPhase2Tests(unittest.TestCase):
         login = auth_service.guest_login(cls.service_id, display_name="phase2_tester")
         cls.player_id = login["player_id"]
 
+    def test_scopes_claims_and_effective_flags(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+        from services.baas import (bootstrap_service, cloudsave_service, realm_service, resource_service,
+                                   retention_services, projects, progress)
+        env = "testing"
+        svc, _ = ensure_service(_TEST_PROJECT, env, actor="admin")
+        sid = svc["service_id"]
+        item = dict(id="goal", target=2, rewards={"credit": 1})
+        cfg = {"project": {"scope": "realm"}, "login": {"password_login_enabled": False},
+               "periodic_task": {"weekly_tasks": [item], "daily_tasks": [dict(item, id="day")]},
+               "achievement": {"definitions": [item]},
+               "economy": {"currencies": [{"id": "credit", "initial": 5}],
+                           "actions": {"spend": {"shop": "s", "cost": {"credit": 2}, "grant": {"credit": 1}}}}}
+        update_service(_TEST_PROJECT, sid, {"feature_configs": cfg,
+                       "feature_flags": dict.fromkeys((set(cfg) - {"project"}) | {"cloudsave"}, True)},
+                       actor="admin")
+        boot = bootstrap_service.build_baas_bootstrap(project_id=_TEST_PROJECT, service_id=sid, env_key=env)
+        self.assertFalse(boot["feature_flags"]["password_login_enabled"])
+        for key in ("friends", "growth", "retention", "hero"):
+            self.assertFalse(boot["feature_flags"][key])
+        self.assertEqual(boot["data_scope"], "realm")
+        uid = auth_service.guest_login(sid)["player_id"]
+        first = realm_service.ensure_default_realm(sid)["realm_id"]
+        second = realm_service.open_realm(sid, name="other")["realm_id"]
+        def apply():
+            return resource_service.resources(sid, uid, action="spend", request_id="same")
+        for scope in ("realm", "account"):
+            update_service(_TEST_PROJECT, sid, {"feature_configs": {"project": {"scope": scope}}}, actor="admin")
+            installation = "scope-check-device-" + scope
+            uid = auth_service.guest_login(sid, guest_id=installation)["player_id"]
+            realm_service.assign_player_realm(sid, uid, first)
+            cloudsave_service.put_key(sid, uid, "slot", {"v": 1}, expected_version=0)
+            self.assertFalse(apply()["replayed"])
+            realm_service.assign_player_realm(sid, uid, second)
+            self.assertEqual(bool(cloudsave_service.list_keys(sid, uid)), scope == "account")
+            self.assertEqual(resource_service.resources(sid, uid)["balances"]["credit"], 4 if scope == "account" else 5)
+            self.assertEqual(apply()["replayed"], scope == "account")
+            realm_service.assign_player_realm(sid, uid, first)
+            again = auth_service.guest_login(sid, guest_id=installation)
+            self.assertEqual(again["player_id"], uid)
+            self.assertTrue(apply()["replayed"])
+            self.assertEqual(cloudsave_service.get_key(sid, uid, "slot")["value"], {"v": 1})
+        with self.assertRaises(ValueError):
+            projects.verified_progress(sid, uid, "task", "goal", {"progress": 99})
+        for key, update, claim in (("day", social_services.update_periodic_task, social_services.claim_periodic_task),
+                                   ("goal", social_services.update_periodic_task, social_services.claim_periodic_task),
+                                   ("goal", retention_services.report_achievement_progress, retention_services.claim_achievement)):
+            update(sid, uid, key, 2)
+            def attempt(_):
+                try:
+                    claim(sid, uid, key)
+                    return True
+                except ValueError:
+                    return False
+            with ThreadPoolExecutor(2) as pool:
+                self.assertEqual(sum(pool.map(attempt, range(2))), 1)
+            update(sid, uid, key, 2)
+            self.assertFalse(attempt(0))
+        self.assertEqual(resource_service.resources(sid, uid)["balances"]["credit"], 7)
+        self.assertEqual({r["task_type"] for r in social_services.list_periodic_tasks(sid, uid)}, {"daily", "weekly"})
+        from datetime import datetime, timezone
+        with patch.object(progress, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 27, 23, 30, tzinfo=timezone.utc)
+            self.assertEqual(progress.period("daily", {}), "daily:2026-12-27")
+            self.assertEqual(progress.period("weekly", {}), "weekly:2026-12-21")
+            self.assertEqual(progress.period("daily", {"offset_minutes": 60}), "daily:2026-12-28")
+            self.assertEqual(progress.period("weekly", {"offset_minutes": 60}), "weekly:2026-12-28")
+        original = progress.period
+        for cycle in ("daily", "weekly"):
+            with patch.object(progress, "period", lambda k, c: "next" if k == cycle else original(k, c)):
+                for row in social_services.list_periodic_tasks(sid, uid):
+                    self.assertEqual(row["status"], "active" if row["task_type"] == cycle else "claimed")
+
     def test_project_rules_are_scoped_and_fail_closed(self):
         from services.baas import hero_service, projects, resource_service
         from services.baas.registry import default_feature_configs

@@ -289,18 +289,21 @@ def test_shop_atomic_grant(registry):
     actions = {key: {"shop": "test", "cost": {"credit": 3}, "grant": {item: qty}} for key, item, qty in
                [("broken", "missing", 1), ("valid", "custom", 1), ("overflow", "custom", 99)]}
     try:
-        update_service(project, sid, {"feature_flags": {"inventory": True, "economy": True},
-            "feature_configs": {"inventory": {"item_defs": [{"id": "custom", "stack_limit": 2}]},
-                                "economy": {"currencies": [{"id": "credit", "initial": 10}],
-                                            "outputs": ["custom", "missing"], "actions": actions}}})
+        def configure():
+            update_service(project, sid, {"feature_flags": {"inventory": True, "economy": True},
+                "feature_configs": {"inventory": {"item_defs": [{"id": "custom", "stack_limit": 2}]},
+                                    "economy": {"currencies": [{"id": "credit", "initial": 10}],
+                                                "outputs": sorted({k for r in actions.values() for k in r["grant"]}),
+                                                "actions": actions}}})
+        with pytest.raises(ValueError, match="交付目标"):
+            configure()
+        del actions["broken"]
+        configure()
         resources(sid, player)
-        for action in ("broken", "overflow"):
-            with pytest.raises(ValueError):
-                resources(sid, player, action=action, request_id="request")
-        update_service(project, sid, {"feature_flags": {"inventory": False}})
         with pytest.raises(ValueError):
-            resources(sid, player, action="valid", request_id="request")
-        update_service(project, sid, {"feature_flags": {"inventory": True}})
+            resources(sid, player, action="overflow", request_id="request")
+        with pytest.raises(ValueError, match="交付目标"):
+            update_service(project, sid, {"feature_flags": {"inventory": False}})
         assert wallet.balances(sid, player, [], "2026-12-28") == {"credit": 10}
         order = resources(sid, player, action="valid", request_id="request")
         assert order["awarded"] == {"custom": 1}

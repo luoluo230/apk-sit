@@ -35,20 +35,27 @@
 
 ### 2026-12-31 客户端、独立服与托管服通用性复查
 
-检查版本 MAClient bf00729f、Web b2217af8。以下是审查发现和修复验收要求，不改变下方 CAT 各项的原验收范围。本轮检查只更新本表。实测使用临时部署目录、SQLite、临时项目与全新玩家，未访问生产玩家数据。导出检查读取同版本五组 Unity 工程源码，不推算最终包体。
+复查基线为 MAClient bf00729f 和 Web b2217af8。下表对应 MAClient d19aeada 和本次 Web 提交，覆盖本地通用框架。旧协议兼容、已有数据迁移、生产环境和渠道真账号不在本轮范围。使用隔离站点、临时数据库和测试玩家。
 
-| ID | 状态 | 复查证据 | 升为 DONE 的验收要求 |
-| --- | --- | --- | --- |
-| GEN-01 | PARTIAL | P0 托管任务及成就。social_services.py 与 retention_services.py 中，领取后再次同步同一进度，两者实测均从 claimed 回到 completed。周任务记录实测写成 daily，当前主键不含周期。 | 按项目周期隔离，已领取记录在同周期不可逆。进度来源由服务端验证，重复及并发领取只记一笔，跨日、跨周有独立测试。 |
-| GEN-02 | PARTIAL | P0 独立服 SocialGameplayService.cs 的私聊历史未按双方会话隔离，公会与队伍历史缺少对应成员范围。源码审查，未读真实聊天。 | 收发与历史均按参与者和成员关系授权，隔离账号、不同队伍、公会及退出后访问均有反向测试。 |
-| GEN-03 | PARTIAL | P1 同一玩家由区 A 切换到区 B，托管端仍读到 A 写入的存档标记和同一余额。独立服存档按区服、角色区分。 | 在 IGameServices 契约暴露数据作用域，项目可选共享或隔离。验证切区、切回和重连下的存档、余额、回执行为。 |
-| GEN-04 | PARTIAL | P1 独立服 ProfileBusinessHandler.cs 固定公会、竞技排名、头像和全部背包分类，按中文品质判定绑定。LobbyBusinessHandler.cs 写死场景。 | 空项目返回真实空值，不虚构公会与排名。验证不同类型物品、绑定状态和项目场景。 |
-| GEN-05 | PARTIAL | P1 FrameworkModuleCatalog.cs 将两套 Network 目录列为必选。五种导出各含 105 个独立服消息文件、GameNetworkGateway 和 GameNetworkModules，包含 required 和 baas。托管 SDK 以整包导出。 | 构建纯离线、仅托管登录存档、仅独立服账号、完整四种工程。校验文件清单、编译、启动及裁剪后无缺失引用。 |
-| GEN-06 | PARTIAL | P1 GameServerModule.cs 在创建多个服务后再筛选。Social 模块同时接入背包使用、世界 Boss、副本、公会活动与发信。Progression 将英雄、装备、阵容、关卡、挂机与塔绑定。 | 依赖显式声明，按需创建服务。验证仅背包、仅邮件、仅聊天、仅关卡配置可独立工作，未选功能无入口。 |
-| GEN-07 | PARTIAL | P1 能力声明偏差。关闭密码登录后托管 bootstrap 只声明 login，BaasGameServices 仍声明密码和游客。BaasFeatureHub 将 Growth 与 economy 绑定，但路由要求 AFK。独立服 Bag 位取决于 Social，读取却在常驻 Profile。 | 两端下发有效能力并区分读写，逐项验证关闭、缺适配器、仅开启经济等组合。 |
-| GEN-08 | PARTIAL | P1 通用结算范围不同。托管端支持 outputs 发往背包或适配器，独立服 ProjectRules.ParseAmounts 只接受钱包资源。EconomyStore 仍将 gold、diamond 和经验映射到专用字段。 | 两端相同配置验证货币与非货币交付、失败回滚、重放。无法支持的目标应在启动配置检查时报明。 |
-| GEN-09 | PARTIAL | P2 SharedTypes.cs 仍有职业、阵营、品质、道具分类、任务类别、资源、聊天、职务等项目枚举。独立服关卡按 Index 线性解锁，排行只接受 power 和 stage。 | 领域分类允许项目自定义 ID，规则通过可选策略提供。自定义分类、分支关卡、独立分数榜可直接接入。保留通信状态及错误码。 |
-| GEN-10 | PARTIAL | P2 TopologyBusiness.cs 对背包、邮件、任务、成就 ID 强转整型。BaaS 以字符串路径传递。校验失败时客户端异常和错误信息也不同。 | 明确 ID 的后端作用域，统一参数校验与错误契约。用非数字 ID、未知 ID、禁用和冲突测试两种适配器。 |
+| ID | 状态 | 原问题及本机验证 |
+| --- | --- | --- |
+| GEN-01 | DONE | 任务和成就重报曾重置已领取状态。改为服务端事件或项目验证，领取和发放同事务。test_scopes_claims_and_effective_flags 对日、周和成就各并发领取两次，均仅成功一次。验证周一和时区边界、重报、下一周期及未授权上报拒绝。 |
+| GEN-02 | DONE | 私聊曾只按收件人查历史，团队和公会未按成员隔离。七节点 Unity 三账号验证双向私聊和第三人隔离、不同队伍和公会、无成员身份禁止发送、退出后不能读取。 |
+| GEN-03 | DONE | 切区后数据含义不明确。IGameServices.DataScope 公开 account / realm，托管默认账号、独立默认区服。ModuleProbe 和托管回归覆盖两种配置、存档及余额和回执，验证切回和重新登录。独立服网络实测使用 realm，另测断线及进程重启。 |
+| GEN-04 | DONE | 取消虚构档案、场景和按品质绑定。独立服实测读取项目场景、道具分类、绑定和真实公会名，另用隔离内存仓储验证空档案、相同品质的两类物品与相反绑定状态。 |
+| GEN-05 | DONE | 必选包曾包含 105 个独立服消息。ExportMatrix 七种工程和 mapack verify 均通过。required、baas、account、all 分别为 0、0、10、105 个消息文件，四种均实测 Unity 主场景启动。baas 和 baas-full 顶层运行时 C# 分别为 16 和 39 个文件。文件计数不代表最终包体。隔离 Unity 编辑器以 1440×900、1024×768 切换工作台三页，验证托管业务和独立服账号预设、依赖拒绝及按顺序移除。未进行美术逐像素比对。 |
+| GEN-06 | DONE | Social、Progression 捆绑业务。现在按模块构建处理器并按路由声明依赖。ModuleProbe 分进程检查仅背包、仅邮件、仅聊天、仅关卡，断言已选入口存在、未选入口未注册。完整与精简七节点联调均通过。 |
+| GEN-07 | DONE | 区分登录方式和 Bag / UseItem，托管玩法能力跟随项目适配器。禁用密码、仅经济、缺玩法包及未配置渠道的检查通过。独立服按配置验证背包入口、物品使用和无可选业务。 |
+| GEN-08 | DONE | 取消通用余额对内置货币的旁路映射。两端 ResourceProbe 使用相同的混合资源商品、随机池和幂等请求验证发货、余额和重放。独立服注入拒绝交付，托管端检查堆叠溢出，均未留下部分扣款和发放。缺交付目标时拒绝启动或保存配置。 |
+| GEN-09 | DONE | 九类领域枚举改项目字符串，保留通信状态及错误码。验证自定义物品类型、跳过相邻关卡并解锁两个分支、独立评分策略按区服返回结果。 |
+| GEN-10 | DONE | 移除公共业务适配器中的 ID 强转。独立服支持项目别名，托管端原样使用服务端标识。验证非数字道具别名、非法路径、未知邮件、禁用入口和存档版本冲突。两端共同使用 GameServiceException.Failure。 |
+
+本轮联测结果及复查入口
+
+- 在 MAClient 运行 `python tools/framework/check_contracts.py <Web根目录>`，194 个消息编号、109 个共用生成文件、2 个接口及 40 个托管客户端文件一致。移除了两个多余挂机字段、固定战令等级和开发支付捷径。三个变更的 Node 文件通过 node --check。
+- `dotnet build Server/GameServer.sln` 为零错误零警告。按 MAClient docs/framework-phase1.md 编译运行 ModuleProbe，Bag、Mail、Chat、Campaign、Shared、Missing 全部通过。Web 的 framework_stability_gate.py 配合 networked 运行两种配置，完整模式含 --routes --provider-fixture，81 个请求中 42 个正常响应、39 个预期业务拒绝。两种配置均通过并发、延时、进程重启、会话恢复和持久化测试。渠道只用隔离验证器。
+- `FrameworkProfileChecks.ExportMatrix`、`check_packages.py`、`mapack.py verify` 全部七种预设通过，test_mapack.py 的 11 项通过。Unity 启动验证分轮执行，最后同步共用文件后复测托管端写入和二次启动回读，平台分发的两个 C# 程序集均通过 Roslyn 编译。
+- 临时 Web 部署运行 test_baas*.py、test_afk*.py 和 test_project_storage_contract.py 的钱包竞争与商店事务用例，92 项及 5 个子测试通过，另有 15 项不相关的存储用例未选择。framework_browser_gate.py 在 admin 和 all 模式下验证 17 个章节、7 个宽度、9 张图、角色权限、搜索、复制和下载。未操作生产环境。
 
 ### 2026-12-31 商店与卡池统一资源结算
 

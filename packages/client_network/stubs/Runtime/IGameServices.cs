@@ -9,6 +9,8 @@ namespace MAClient.Network.Abstractions
     // An adapter represents one connection/account. Keep instances scoped to the game session.
     public interface IGameServices
     {
+        // Scope for saves, balances and settlement receipts.
+        string DataScope { get; }
         GameCapabilities Capabilities { get; }
         RealmInfo[] Realms { get; }
         string RealmId { get; }
@@ -32,9 +34,25 @@ namespace MAClient.Network.Abstractions
         public int Version;
     }
 
-    public sealed class SaveConflictException : InvalidOperationException
+    public enum ServiceFailure { InvalidId, Disabled, Rejected, Conflict }
+
+    public class GameServiceException : InvalidOperationException
     {
-        public SaveConflictException() : base("存档已更新，请重新读取后再保存。") { }
+        public ServiceFailure Failure { get; }
+        public GameServiceException(ServiceFailure failure, string message) : base(message) => Failure = failure;
+
+        public static string CheckId(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 128 || value != value.Trim() ||
+                System.Array.Exists(value.ToCharArray(), char.IsControl) || value == "." || value == ".." || value.IndexOfAny(new[] { '/', '\\', '?', '#', '%', '\0' }) >= 0)
+                throw new GameServiceException(ServiceFailure.InvalidId, "无效标识");
+            return value;
+        }
+    }
+
+    public sealed class SaveConflictException : GameServiceException
+    {
+        public SaveConflictException() : base(ServiceFailure.Conflict, "存档已更新，请重新读取后再保存。") { }
     }
 
     public sealed class GameRank

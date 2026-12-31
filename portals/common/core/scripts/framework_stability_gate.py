@@ -81,15 +81,15 @@ def exercise(root, opts, stack):
     args = SimpleNamespace(repo=opts.repo, mongo=opts.mongo, redis=opts.redis, server_bin=opts.server_bin,
                            agent_bin=None, lifecycle=False, canvas=False, telemetry=False, broadcast=False, unity=None)
     args.provider = local_provider(stack) if opts.provider_fixture else None
-    modules = ["Mail", "Shop", "Task", "Achievement", "Progression", "Battle", "BattleSync",
-               "Social", "Friend", "Guild", "Arena", "Event", "Gacha"] if opts.routes else []
+    modules = ["Mail", "Shop", "Task", "Achievement", "Campaign", "Equipment", "Formation", "Hero", "Idle", "Tower", "Battle", "BattleSync",
+               "Bag", "Chat", "Dungeon", "GuildActivity", "Team", "WorldBoss", "Friend", "Guild", "Arena", "Event", "Gacha"] if opts.routes else []
     config = {"modules": modules, "currencies": [{"id": "alpha", "initial": 27}, {"id": "beta", "initial": 1}],
               "actions": {"exchange": {"cost": {"alpha": 3}, "grant": {"beta": 6}, "limit": 1}}}
     config["currencies"].extend([{"id": "permit.x", "initial": 9}, {"id": "meter", "initial": 5},
                                  {"id": "result.A"}, {"id": "result.B"}])
     config["actions"].update({
         "supply": {"shop": "local.vendor", "cost": {"permit.x": 2, "meter": 1}, "limit": 1,
-                   "grant": {"result.A": 2, "result.B": 1}},
+                   "grant": {"result.A": 2, "result.B": 1, "module.part": 3}},
         "choose": {"pool": "local.pool", "cost": {"permit.x": 1, "meter": 2}, "limit": 1,
                    "outcomes": [{"weight": 1, "grant": {"result.A": 1}}, {"weight": 2, "grant": {"result.B": 2}}]},
         "locked": {"shop": "local.vendor", "guard": "missing", "limit": 1, "grant": {"result.A": 1}},
@@ -97,7 +97,12 @@ def exercise(root, opts, stack):
     })
     config["boards"] = {"probe-ranking": "power"}
     if opts.routes:
-        config.update(tasks=[dict(TaskId=71, Type="Daily", Event="shop_purchase", Target=3)],
+        config.update(outputs=["module.part"], outputItems={"module.part": 712},
+                      items={"712": {"category": "custom.slot", "bound": True}},
+                      ids={"UseItem": {"module.part": 712}},
+                      policies={"use.712": {"rewards": [{"RewardType": "currency", "ItemName": "beta", "Quantity": 1}]}},
+                      guild={"MemberLimit": 6}, scene="probe.scene",
+                      tasks=[dict(TaskId=71, Type="daily", Event="shop_purchase", Target=3)],
                       heroes=[dict(HeroId=782, TemplateId="probe-unit")],
                       stages=[dict(StageId="probe-zone", Index=23, IsUnlocked=True)],
                       battles={"probe-zone": {}})

@@ -12,15 +12,15 @@ namespace MAClient.Network.Baas
 
         public IEnumerator GetAsync(string key, Action<BaasApiResponse<string>> onComplete)
         {
-            string url = _ctx.ResolveEndpoint("cloudsave_get", "/cloudsave/" + Uri.EscapeDataString(key));
+            string url = _ctx.ResolveEndpoint("cloudsave", "/cloudsave").TrimEnd('/') + "/" + Uri.EscapeDataString(key);
             yield return BaasHttp.Get(url, _ctx.PlayerHeaders(), onComplete);
         }
 
         public IEnumerator PutAsync(string key, string valueJson, int expectedVersion, Action<BaasApiResponse<string>> onComplete)
         {
-            string url = _ctx.ResolveEndpoint("cloudsave_put", "/cloudsave/" + Uri.EscapeDataString(key));
+            string url = _ctx.ResolveEndpoint("cloudsave", "/cloudsave").TrimEnd('/') + "/" + Uri.EscapeDataString(key);
             var body = "{\"value\":" + (string.IsNullOrWhiteSpace(valueJson) ? "null" : valueJson) + ",\"expected_version\":" + expectedVersion + "}";
-            yield return BaasHttp.PostJson(url, body, _ctx.PlayerHeaders(), onComplete);
+            yield return BaasHttp.SendJson("PUT", url, body, _ctx.PlayerHeaders(), onComplete);
         }
     }
 }

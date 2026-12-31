@@ -14,6 +14,7 @@ namespace MAClient.Network.Baas
         public string PlayerId { get; internal set; }
         public string PlayerToken { get; internal set; }
         public BaasEndpointRegistry Endpoints { get; } = new BaasEndpointRegistry();
+        public string DataScope { get; internal set; }
         /// <summary>bootstrap 下发的功能开关，用于 <see cref="BaasFeatureHub"/> 门控。</summary>
         public BaasFeatureFlags FeatureFlags { get; } = new BaasFeatureFlags();
 

@@ -17,6 +17,8 @@ def get_key(service_id: str, player_id: str, key: str) -> Dict[str, Any]:
     if not k:
         raise ValueError("key 必填")
     init_db()
+    from services.baas.projects import storage_player
+    player_id = storage_player(service_id, player_id)
     with get_cursor() as cur:
         row = cur.execute(
             """
@@ -48,6 +50,8 @@ def put_key(service_id: str, player_id: str, key: str, value: Any, *, expected_v
     if len(payload.encode("utf-8")) > int(cfg.get("max_value_bytes") or 65536):
         raise ValueError("存档数据过大")
     init_db()
+    from services.baas.projects import storage_player
+    player_id = storage_player(service_id, player_id)
     with get_cursor() as cur:
         count = cur.execute(
             "SELECT COUNT(*) AS c FROM baas_player_data WHERE service_id=? AND player_id=?",
@@ -86,6 +90,8 @@ def list_keys(service_id: str, player_id: str) -> List[str]:
     if not feature_enabled(service_id, "cloudsave"):
         return []
     init_db()
+    from services.baas.projects import storage_player
+    player_id = storage_player(service_id, player_id)
     with get_cursor() as cur:
         rows = cur.execute(
             "SELECT data_key FROM baas_player_data WHERE service_id=? AND player_id=? ORDER BY data_key",

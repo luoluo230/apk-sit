@@ -3,10 +3,10 @@
 <p>战斗项目在 Unity 传入 BattlePolicy，在独立服启动时绑定 <code>BattleBusinessHandler.ResolveBattle</code> 和所需的 <code>ArenaService.ResolveChallenge</code>。托管服由项目适配器校验战斗。缺少规则时请求会被拒绝。角色、关卡和奖励由项目提供。</p>
 <p>业务层引用 <code>MAClient.Network.Abstractions.IGameServices</code>。最小框架和纯战斗工程可以不接服务。启用联网模块时，将下表对应的实例传入业务代码，先检查 <code>Capabilities</code>。</p>
 <table><thead><tr><th>工程</th><th>取得实例</th><th>会话和数据范围</th></tr></thead><tbody>
-<tr><td>baas</td><td>引导成功后读取 Main 实例的 <code>BaasServices</code></td><td>平台按服务和玩家保存进度。游客自动登录后可直接使用，排行榜传平台配置的榜单 ID。</td></tr>
-<tr><td>networked</td><td>应用网络配置后读取 NetworkBootstrap 实例的 <code>Services</code></td><td>独立服按账号、区服和键保存进度。排行榜使用项目 ID，通过 boards 映射到 power 或 stage。需要创建角色时使用 Gateway.RegisterRoleAsync。</td></tr>
+<tr><td>baas</td><td>引导成功后读取 Main 实例的 <code>BaasServices</code></td><td>默认按账号保存，可配置为区服隔离。游客登录启用后才可使用，排行榜传平台配置的榜单 ID。</td></tr>
+<tr><td>networked</td><td>应用网络配置后读取 NetworkBootstrap 实例的 <code>Services</code></td><td>独立服默认按区服隔离。榜单可绑定项目评分策略。需要创建角色时使用 Gateway.RegisterRoleAsync。</td></tr>
 </tbody></table>
-<p>调用 <code>LoginAsync(username, password)</code> 登录。从 Realms 中选择 Selectable 的区服，调用 <code>SelectRealmAsync(id)</code>。区服失效时提示重选。独立服启用自动恢复时，等待 Gateway.OnReconnected 再发请求。收到 OnSessionRecoveryFailed 后重新登录。切换账号前调用 <code>LogoutAsync()</code>。</p>
+<p>调用 <code>LoginAsync(username, password)</code> 登录。从 Realms 中选择 Selectable 的区服，调用 <code>SelectRealmAsync(id)</code>。区服失效时提示重选。独立服启用自动恢复时，等待 Gateway.OnReconnected 再发请求。收到 OnSessionRecoveryFailed 后重新登录。登录后读取 <code>DataScope</code>，按账号或区服隔离本地缓存。切换账号前调用 <code>LogoutAsync()</code>。</p>
 {% set common %}using System.Threading.Tasks;
 using MAClient.Network.Abstractions;
 
@@ -31,7 +31,7 @@ public static class GameProgress
 {{ snippet('C# · 两种服务共用的首次读写', common) }}
 <p>后续写入传入读取到的 Version。遇到冲突要重新读取并合并。独立服每个值最多 65536 个 UTF-8 字节。排行榜通过 <code>RankingsAsync(board, 20)</code> 读取。</p>
 <h3>按项目配置资源与结算</h3>
-<p>独立服选择 <code>game-core</code>，BaaS 工程选择 <code>baas</code> 并开启 economy。用 <code>IResourceEconomy</code> 读取项目资源，客户端提交操作名和本次请求编号。网络重试复用原编号，收到 <code>Replayed</code> 时使用服务端返回的当前余额。玩家不能指定扣款或发奖数值。</p>
+<p>独立服选择 <code>game-core</code>，BaaS 工程选择 <code>baas-full</code> 并开启 economy。用 <code>IResourceEconomy</code> 读取项目资源，客户端提交操作名和本次请求编号。网络重试复用原编号，收到 <code>Replayed</code> 时使用服务端返回的当前余额。玩家不能指定扣款或发奖数值。</p>
 {% set economy %}public static async System.Threading.Tasks.Task<MAClient.Network.Abstractions.ResourceState> ApplyAsync(
     MAClient.Network.Abstractions.IGameServices services, string action, string requestId)
 {
@@ -46,7 +46,7 @@ public static class GameProgress
 <h3>商店和卡池共用资源结算</h3>
 <p>独立服按需启用 Shop 和 Gacha。托管服开启 economy，卡池另开 gacha。读取 <code>ReadResourcesAsync()</code>，按 Actions 中的 Shop 或 Pool 标识分组，显示每项 Cost 中的全部资源。商品由 grant 定义产出，卡池由服务端根据 outcomes 的正整数权重选择结果。</p>
 <p>下单调用 <code>SettleAsync(actionId, requestId)</code>。服务器按项目规则扣款并发放，返回 Spent、Awarded 和 Balances。失败时整笔回滚。重试沿用请求编号，随机结果保持不变。资格规则 guard 未绑定时拒绝新交易。配置示例见<a href="{{ repo }}/blob/{{ revision }}/docs/framework-phase1.md">框架接入说明</a>。</p>
-<p>通过 <code>IGameBusiness.FeaturesAsync()</code> 检查可选模块，通过 <code>IChannelServices.ChannelFeaturesAsync()</code> 查询渠道配置。独立服按 modules 选择业务，客户端可独立裁剪成长、社交和战斗。渠道登录和激励广告需部署可信验证服务。支付依次创建订单、调用渠道、验单、查询订单。具体字段和测试方法见<a href="{{ repo }}/blob/{{ revision }}/docs/framework-phase1.md">仓库接入说明</a>。</p>
+<p>通过 <code>IGameBusiness.FeaturesAsync()</code> 检查可选模块。背包读取检查 Bag，使用物品检查 UseItem。通过 <code>IChannelServices.ChannelFeaturesAsync()</code> 查询渠道配置。独立服按 modules 选择业务，客户端可独立裁剪成长、社交和战斗。渠道登录和激励广告需部署可信验证服务。支付依次创建订单、调用渠道、验单、查询订单。具体字段和测试方法见<a href="{{ repo }}/blob/{{ revision }}/docs/framework-phase1.md">仓库接入说明</a>。</p>
 <h3>BaaS 专用扩展</h3>
 <p>以下 C# 示例使用 <code>MAClient.Network.Baas</code>。先按<a href="#baas">轻量服务配置</a>保存设置，启用自动游客登录，并在开发环境开放对应功能。脚本挂载到首个业务场景的 GameObject。</p>
 <h3>初始化、登录与读取</h3>

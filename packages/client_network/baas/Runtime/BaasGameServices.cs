@@ -21,7 +21,10 @@ namespace MAClient.Network.Baas
             this.start = start ?? throw new ArgumentNullException(nameof(start));
         }
 
-        public GameCapabilities Capabilities => GameCapabilities.Password | GameCapabilities.Guest |
+        public string DataScope => Context.DataScope;
+        public GameCapabilities Capabilities =>
+            (Context.FeatureFlags.IsEnabled("password_login_enabled") ? GameCapabilities.Password : 0) |
+            (Context.FeatureFlags.IsEnabled("guest_login_enabled") ? GameCapabilities.Guest : 0) |
             (Context.FeatureFlags.IsEnabled("cloudsave") ? GameCapabilities.Save : 0) |
             (Context.FeatureFlags.IsEnabled("leaderboard") ? GameCapabilities.Rankings : 0);
         public string RealmId => Context.RealmId;
@@ -37,13 +40,16 @@ namespace MAClient.Network.Baas
             {
                 var response = await promise.Task;
                 if (response.ResolvedErrorCode == "BAAS_CLOUDSAVE_VERSION_CONFLICT") throw new SaveConflictException();
-                if (!response.ok) throw new InvalidOperationException(response.UserMessage);
+                if (!response.ok) throw new GameServiceException(ServiceFailure.Rejected, response.UserMessage);
                 return JObject.Parse(response.raw_body)["data"];
             }
         }
 
         public async Task LoginAsync(string username, string password)
         {
+            var guest = string.IsNullOrEmpty(username) && string.IsNullOrEmpty(password);
+            if ((Capabilities & (guest ? GameCapabilities.Guest : GameCapabilities.Password)) == 0)
+                throw new GameServiceException(ServiceFailure.Disabled, "登录方式未启用");
             var auth = new BaasAuthClient(Context);
             if (string.IsNullOrEmpty(username) && string.IsNullOrEmpty(password))
                 await Send(done => auth.GuestLoginAsync("Player", done));
@@ -53,17 +59,28 @@ namespace MAClient.Network.Baas
 
         public async Task SelectRealmAsync(string realmId)
         {
-            if (string.IsNullOrWhiteSpace(realmId)) throw new ArgumentException(nameof(realmId));
+            GameServiceException.CheckId(realmId);
             var body = JsonConvert.SerializeObject(new { realm_id = realmId });
             var result = await Send(done => BaasHttp.PostJson(Context.ApiPrefix + "/realms/enter", body, Context.PlayerHeaders(), done));
             Context.RealmId = (string)result["realm_id"];
         }
 
-        public async Task<GameSave> LoadAsync(string key) =>
-            ParseSave(await Send(done => new BaasCloudSaveClient(Context).GetAsync(key, done)));
+        private void Check(GameCapabilities capability, string key)
+        {
+            GameServiceException.CheckId(key);
+            if ((Capabilities & capability) == 0)
+                throw new GameServiceException(ServiceFailure.Disabled, "功能未启用");
+        }
+
+        public async Task<GameSave> LoadAsync(string key)
+        {
+            Check(GameCapabilities.Save, key);
+            return ParseSave(await Send(done => new BaasCloudSaveClient(Context).GetAsync(key, done)));
+        }
 
         public async Task<GameSave> SaveAsync(string key, string json, int expectedVersion)
         {
+            Check(GameCapabilities.Save, key);
             if (expectedVersion < 0) throw new ArgumentOutOfRangeException(nameof(expectedVersion));
             string value = JToken.Parse(json).ToString(Formatting.None);
             return ParseSave(await Send(done => new BaasCloudSaveClient(Context).PutAsync(key, value, expectedVersion, done)));
@@ -77,6 +94,7 @@ namespace MAClient.Network.Baas
 
         public async Task<GameRank[]> RankingsAsync(string board, int limit = 20)
         {
+            Check(GameCapabilities.Rankings, board);
             var rows = await Send(done => new BaasLeaderboardClient(Context).GetTopAsync(board, Math.Min(100, Math.Max(1, limit)), done));
             return rows.Select((r, i) => new GameRank {
                 Name = (string)r["display_name"], PlayerId = (string)r["player_id"], Rank = i + 1, Score = (double)r["score"]
@@ -86,9 +104,19 @@ namespace MAClient.Network.Baas
         public async Task LogoutAsync()
         {
             var context = Context;
-            await Send(done => BaasHttp.PostJson(context.ApiPrefix + "/auth/logout", "{}", context.PlayerHeaders(), done));
-            context.SetSession(null, null);
-            context.RealmId = "";
+            var token = context.PlayerToken;
+            try
+            {
+                await Send(done => BaasHttp.PostJson(context.ApiPrefix + "/auth/logout", "{}", context.PlayerHeaders(), done));
+            }
+            finally
+            {
+                if (context.PlayerToken == token)
+                {
+                    context.SetSession(null, null);
+                    context.RealmId = "";
+                }
+            }
         }
     }
 }

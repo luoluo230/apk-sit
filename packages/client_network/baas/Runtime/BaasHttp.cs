@@ -50,9 +50,14 @@ namespace MAClient.Network.Baas
     {
         public static IEnumeratorRequest PostJson(string url, string jsonBody, Dictionary<string, string> headers, Action<BaasApiResponse<string>> onComplete, int timeoutSeconds = 20)
         {
-            var ctx = new BaasHttpContext { Url = url, Method = "POST", RequestBody = jsonBody, Headers = headers };
+            return SendJson("POST", url, jsonBody, headers, onComplete, timeoutSeconds);
+        }
+
+        public static IEnumeratorRequest SendJson(string method, string url, string jsonBody, Dictionary<string, string> headers, Action<BaasApiResponse<string>> onComplete, int timeoutSeconds = 20)
+        {
+            var ctx = new BaasHttpContext { Url = url, Method = method, RequestBody = jsonBody, Headers = headers };
             BaasRequestPipeline.RunBefore(ctx);
-            return new JsonRequest(ctx, BuildPost(url, jsonBody, headers, timeoutSeconds), onComplete);
+            return new JsonRequest(ctx, BuildJson(method, url, jsonBody, headers, timeoutSeconds), onComplete);
         }
 
         public static IEnumeratorRequest Get(string url, Dictionary<string, string> headers, Action<BaasApiResponse<string>> onComplete, int timeoutSeconds = 30)
@@ -76,15 +81,15 @@ namespace MAClient.Network.Baas
                 _onComplete = onComplete;
             }
 
-            public object Current => _request.isDone ? null : _request;
+            public object Current => null;
 
             public bool MoveNext()
             {
                 if (_done) return false;
                 if (!_request.isDone) return true;
                 _done = true;
-                Complete();
-                _request.Dispose();
+                try { Complete(); }
+                finally { _request.Dispose(); }
                 return false;
             }
 
@@ -129,9 +134,9 @@ namespace MAClient.Network.Baas
                 : base(request, ctx, onComplete) { }
         }
 
-        static UnityWebRequest BuildPost(string url, string jsonBody, Dictionary<string, string> headers, int timeoutSeconds)
+        static UnityWebRequest BuildJson(string method, string url, string jsonBody, Dictionary<string, string> headers, int timeoutSeconds)
         {
-            var request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST);
+            var request = new UnityWebRequest(url, method);
             byte[] payload = Encoding.UTF8.GetBytes(jsonBody ?? "{}");
             request.uploadHandler = new UploadHandlerRaw(payload);
             request.downloadHandler = new DownloadHandlerBuffer();
