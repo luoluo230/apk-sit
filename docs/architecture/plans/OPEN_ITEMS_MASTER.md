@@ -49,7 +49,9 @@
 | ITER-08 | DONE | 工作台的四页均在 Unity D3D11 下按 1440×900 与 1024×768 实际绘制。模块脚本、强类型读表、UI 预制体绑定和重复写入保护通过。导出工程独立运行协议生成和验证，跨端校验 194 条消息、109 个生成文件、2 个接口、40 个 HTTP 文件，包管理 11 项通过。 |
 | ITER-09 | DONE | probe_baas.py 实测托管服两轮读写和主场景入口。framework_stability_gate.py 使用独立发布数据与实际公开接口，Unity 验证 V5 的 7 个签名对象和错版本拒绝，再连入七节点独立服，验证登录、选服、并发、重连、异常重启和持久化。Web 启动契约 11 项通过，平台指南两种门户模式的 17 章、9 图和 7 宽度均通过 Chrome 验证。 |
 
-测试站点使用隔离数据库、临时密钥与本机 HTTP。门户选中的版本与网关必须共同生效，直连更新可回到上一确认版本。未发布到对外环境。Android、iOS 设备及生产部署另行验收。
+三端补充实测使用 Web dd27b9a4 与 MAClient 245daf62。对比隔离构建目录与 Server 的 322 份 C# 源码，忽略换行后内容一致。独立服使用原有协议，未改动其业务代码。以 networked 生成新的 Windows x64 IL2CPP 开发包，在 framework_stability_gate.py 加 --release、--public-key、--player 后，Main 从实际 /api/public/runtime-bootstrap 取得发布和网关。V1 下载 4461824 字节，验签后实例化 Widget(Clone)，记录 PLAYER portal scope, version and gateway PASS。发错渠道返回 404。设备连通和业务恢复由独立 Unity Play Mode 探针验证。
+
+测试站点使用隔离数据库、临时密钥与本机 HTTP。签名 release.json 及文件摘要实际验证。开发包未配置另一套商业制品校验密钥，日志明确记录 ArtifactGate skipped。门户选中的版本与网关必须共同生效，直连更新可回到上一确认版本。未发布到对外环境。Android、iOS 设备及生产部署另行验收。
 
 ### 2026-12-31 客户端运行时可靠性
 
