@@ -168,7 +168,9 @@ def _verify_and_deliver_inner(
             raise ValueError("该商品仅可购买一次")
         rewards: Dict[str, Any] = {}
         reward_map = dict(product.get("rewards") or {})
-        for currency in ("gold", "diamond"):
+        from services.baas.projects import pack
+        afk = pack(service_id) == "afk"
+        for currency in (("gold", "diamond") if afk else ()):
             amount = int(product.get(currency + "_grant") or product.get(currency) or 0)
             if amount > 0 and currency not in reward_map:
                 reward_map[currency] = amount
@@ -176,7 +178,7 @@ def _verify_and_deliver_inner(
             for key, value in dict(product.get("first_bonus") or {}).items():
                 reward_map[str(key)] = int(reward_map.get(str(key)) or 0) + int(value or 0)
         if reward_map:
-            from services.baas.afk.afk_reward_grants import grant_rewards
+            from services.baas.resource_service import grant_rewards
             granted = grant_rewards(cur, service_id, player_id, reward_map, strict=True)
             item_grants = []
             for grant in granted:
@@ -192,6 +194,8 @@ def _verify_and_deliver_inner(
         unlock_bp = bool(product.get("unlock_battlepass_premium"))
         if not rewards and vip_exp <= 0 and not unlock_bp:
             raise ValueError("商品缺少可发放的奖励")
+        if (vip_exp > 0 or unlock_bp) and not afk:
+            raise ValueError("项目未安装该权益适配器")
         if vip_exp > 0 or unlock_bp:
             from services.baas.afk.afk_vip_service import add_vip_exp
             add_vip_exp(service_id, player_id, vip_exp, unlock_bp_premium=unlock_bp)

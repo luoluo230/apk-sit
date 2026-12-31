@@ -61,6 +61,16 @@ class BaasPublicApiTests(unittest.TestCase):
             "Content-Type": "application/json",
         }
 
+    def test_project_only_routes_are_closed_before_player_access(self):
+        base = f"/api/baas/v1/{self.service_id}"
+        for method, path in [("GET", "afk/home"), ("GET", "friends"), ("GET", "growth/equipment"),
+                             ("POST", "heroes/1/star-up"), ("POST", "heroes/1/talent")]:
+            with self.subTest(path=path):
+                response = self.client.open(f"{base}/{path}", method=method, headers=self._headers())
+                self.assertLess(response.status_code, 500)
+                self.assertFalse(response.get_json()["ok"])
+                self.assertIn("项目未启用该扩展", response.get_json()["error"])
+
     def test_auth_missing_key_returns_error_code(self):
         resp = self.client.post(
             f"/api/baas/v1/{self.service_id}/auth/guest",
@@ -231,8 +241,8 @@ class BaasPublicApiTests(unittest.TestCase):
             self.assertEqual(first["player_id"], second["player_id"])
             headers = dict(self._headers(), Authorization="Bearer " + second["token"])
             headers["X-Baas-Player-Id"] = second["player_id"]
-            rewards = {"ad_rewards": {"bonus": {"currency": "gold", "amount": 5}}}
-            with patch.object(provider_service, "get_feature_config", return_value=rewards):
+            rewards = {"currencies": [{"id": "gold"}], "ad_rewards": {"bonus": {"currency": "gold", "amount": 5}}}
+            with patch.object(provider_service, "get_feature_config", return_value=rewards), patch.object(provider_service, "feature_enabled", return_value=True):
                 def grant():
                     return self.client.post(base + "/ads/claim", headers=headers, json=dict(data, placement="bonus")).get_json()
                 self.assertEqual(grant()["data"]["amount"], 5)

@@ -567,7 +567,7 @@ def list_dungeons_status(service_id: str, player_id: str) -> Dict[str, Any]:
 
 
 def _debit_stamina(cur, service_id: str, player_id: str, cost: int, cfg: Dict[str, Any]) -> None:
-    from services.baas.pve_service import _save_stamina, _stamina_state
+    from services.baas.projects.afk.pve_service import _save_stamina, _stamina_state
 
     stamina = _stamina_state(cur, service_id, player_id, cfg)
     if int(stamina.get("current") or 0) < cost:

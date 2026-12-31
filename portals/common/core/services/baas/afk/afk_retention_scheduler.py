@@ -80,11 +80,15 @@ def list_active_service_ids() -> List[str]:
     init_db()
     with get_cursor() as cur:
         rows = cur.execute("SELECT service_id FROM baas_services WHERE status='active'").fetchall()
-    return [str(r["service_id"]) for r in rows]
+    from services.baas.projects import pack
+    return [str(r["service_id"]) for r in rows if pack(str(r["service_id"])) == "afk"]
 
 
 def tick_service_retention(service_id: str) -> Dict[str, Any]:
     """对单个 BaaS 服务检查并执行赛季结算 / 战令 rollover。"""
+    from services.baas.projects import pack
+    if pack(service_id) != "afk":
+        return {"service_id": service_id, "skipped": True}
     from services.baas import afk_season_service
 
     out: Dict[str, Any] = {"service_id": service_id}

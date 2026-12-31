@@ -11,7 +11,8 @@ from contextlib import contextmanager, ExitStack
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from flask import Flask
-from services.baas import cloudsave_service as cloud, idle_service as idle, pve_service as pve
+from services.baas import cloudsave_service as cloud
+from services.baas.projects.afk import idle_service as idle, pve_service as pve
 from services.baas.afk import afk_home_service as home
 
 
@@ -27,6 +28,8 @@ class AfkHomeContractTests(unittest.TestCase):
         CREATE TABLE baas_battles(battle_id TEXT PRIMARY KEY,service_id TEXT,player_id TEXT,battle_type TEXT,stage_id TEXT,status TEXT,team_json TEXT,result_json TEXT,settled_at TEXT,replay_hash TEXT);
         """)
         self.stack = ExitStack()
+        self.stack.enter_context(patch("services.baas.projects.pack", return_value="afk"))
+        self.stack.enter_context(patch("services.baas.service_crud.feature_enabled", return_value=True))
         for module in (home, idle, pve):
             self.stack.enter_context(patch.object(module, "get_cursor", self.cursor))
             self.stack.enter_context(patch.object(module, "init_db", lambda: None))

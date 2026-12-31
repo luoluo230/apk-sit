@@ -96,8 +96,6 @@ def _normalize_board(raw: Any, *, index: int) -> Dict[str, Any]:
 
 def _normalize_leaderboard(cfg: Dict[str, Any]) -> Dict[str, Any]:
     boards_raw = _as_list(cfg.get("boards"), "leaderboard.boards")
-    if not boards_raw:
-        boards_raw = [default_board()]
     boards: List[Dict[str, Any]] = []
     seen = set()
     for i, item in enumerate(boards_raw):
@@ -134,7 +132,8 @@ def _normalize_economy(cfg: Dict[str, Any]) -> Dict[str, Any]:
                 "id": pid,
                 "name": _str(item.get("name"), pid) or pid,
                 "price": _int(item.get("price"), 0, min_v=0, label=f"商品 {pid} price"),
-                "currency_id": _str(item.get("currency_id"), "gold") or "gold",
+                "currency_id": _str(item.get("currency_id")),
+                "rewards": _as_dict(item.get("rewards", {}), "product.rewards"),
                 "limit_per_player": _int(item.get("limit_per_player"), 0, min_v=0, label=f"商品 {pid} limit"),
             }
         )
@@ -201,8 +200,9 @@ def _normalize_guild(cfg: Dict[str, Any]) -> Dict[str, Any]:
     season = cfg.get("active_season") if isinstance(cfg.get("active_season"), dict) else {}
     return {
         "max_members": _int(cfg.get("max_members"), 50, min_v=1, max_v=500, label="公会人数上限"),
+        "create_currency": _str(cfg.get("create_currency")),
         "create_cost": _int(cfg.get("create_cost"), 0, min_v=0, label="创建公会费用"),
-        "active_season": {
+        "active_season": {} if not season else {
             "season_id": _str(season.get("season_id"), "gw_s1") or "gw_s1",
             "name": _str(season.get("name"), "公会战"),
             "max_guilds": _int(season.get("max_guilds"), 64, min_v=1, label="赛季公会上限"),
@@ -376,6 +376,12 @@ _NORMALIZERS = {
 def validate_feature_config(feature_key: str, cfg: Any, *, strict: bool = True) -> Dict[str, Any]:
     """Validate one feature config. Raises ConfigValidationError on hard failures when strict."""
     key = str(feature_key or "").strip()
+    if key == "project":
+        from services.baas.projects import validate
+        try:
+            return validate(_as_dict(cfg, key))
+        except ValueError as exc:
+            raise ConfigValidationError(str(exc)) from exc
     if key not in FEATURE_KEYS:
         if strict:
             raise ConfigValidationError(f"未知功能键：{key}")
@@ -403,7 +409,7 @@ def normalize_feature_configs(configs: Any, *, strict: bool = True) -> Dict[str,
     out: Dict[str, Dict[str, Any]] = {}
     for key, cfg in configs.items():
         fk = str(key)
-        if fk not in FEATURE_KEYS:
+        if fk != "project" and fk not in FEATURE_KEYS:
             # AFK / extension packs may inject extra feature_keys; keep opaque.
             if isinstance(cfg, dict):
                 out[fk] = dict(cfg)

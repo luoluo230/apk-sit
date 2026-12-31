@@ -107,7 +107,7 @@
 - **典型流程**：
   1. `GetStaminaAsync` / `GetProgressAsync`
   2. `StartBattleAsync(stageId, teamJson)` → 获得 `seed`、`battle_id`
-  3. 客户端演算（可用 `BaasSeedBattleSimulator` 或自研 BattleFoundation）
+  3. 客户端演算（将项目 BattlePolicy 作为 `BaasSeedBattleSimulator.SimulatePve` 的首个参数，或使用自研 BattleFoundation）
   4. `SettleBattleAsync(..., checksum, replayHash, replayTicks)`
 - **反作弊**：`BuildChecksum` / `BuildReplayHash` 须与服务端 `battle_antifraud.py` 一致
 - **配置键**：`feature_configs.pve`（heroes, stages, anti_cheat, stamina）
@@ -134,7 +134,7 @@
 
 | 类 | 说明 |
 |----|------|
-| `BaasSeedBattleSimulator` | 轻量 seed 演算，用于 E2E 与 Demo，非正式 BattleFoundation |
+| `BaasSeedBattleSimulator` | 调用方传入 BattlePolicy，框架封装结果与校验字段。未提供策略时拒绝运行 |
 | `Tests/PlayMode/*` | PlayMode 集成测试 |
 
 ---

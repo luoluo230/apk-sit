@@ -232,7 +232,7 @@ def register(target):
 
     @target.route(f"{prefix}/heroes/<int:hero_id>/star-up", methods=["POST"])
     def baas_hero_star_up(service_id: str, hero_id: int):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -252,7 +252,7 @@ def register(target):
 
     @target.route(f"{prefix}/heroes/<int:hero_id>/talent", methods=["POST"])
     def baas_hero_talent(service_id: str, hero_id: int):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)

@@ -28,7 +28,7 @@ class BaasGmOpsTests(unittest.TestCase):
                     "development",
                     "GM Test",
                     "active",
-                    '{"gift":true,"announce":true,"activity":true}',
+                    '{"gift":true,"announce":true,"activity":true,"economy":true}',
                     "2026-01-01T00:00:00",
                     "2026-01-01T00:00:00",
                 ),
@@ -86,6 +86,14 @@ class BaasGmOpsTests(unittest.TestCase):
         self.assertTrue(any(r["activity_id"] == act["activity_id"] for r in active))
 
     def test_gift_code_types(self):
+        from services.baas.resource_service import resources
+        with get_cursor() as cur:
+            cur.execute(
+                """INSERT INTO baas_feature_configs (service_id, feature_key, config_json, updated_at)
+                VALUES (?,?,?,?) ON CONFLICT(service_id, feature_key) DO UPDATE SET config_json=excluded.config_json""",
+                (self.SERVICE, "economy", '{"currencies":[{"id":"probe"}]}', "2026-01-01T00:00:00"),
+            )
+        before = resources(self.SERVICE, "p2")["balances"]["probe"]
         code = "COMP" + uuid.uuid4().hex[:6].upper()
         gm_service.upsert_gift_code(
             self.SERVICE,
@@ -94,7 +102,7 @@ class BaasGmOpsTests(unittest.TestCase):
                 "code_type": "compensation",
                 "max_uses": 100,
                 "per_player_limit": 2,
-                "rewards": [{"type": "gold", "amount": 50}],
+                "rewards": [{"type": "currency", "currency_id": "probe", "amount": 2}],
             },
             actor="admin",
         )
@@ -102,6 +110,8 @@ class BaasGmOpsTests(unittest.TestCase):
         retention_services.redeem_gift(self.SERVICE, "p2", code)
         with self.assertRaises(ValueError):
             retention_services.redeem_gift(self.SERVICE, "p2", code)
+
+        self.assertEqual(resources(self.SERVICE, "p2")["balances"]["probe"], before + 4)
 
     def test_room_gm_admin_ops(self):
         import os

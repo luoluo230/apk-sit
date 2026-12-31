@@ -9,7 +9,7 @@ def register(target):
 
     @target.route(f"{prefix}/afk/home", methods=["GET"])
     def baas_afk_home(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err: return err
         player, perr = _player_auth(service_id)
         if perr: return perr
@@ -18,7 +18,7 @@ def register(target):
 
     @target.route(f"{prefix}/progression/unlocks", methods=["GET"])
     def baas_progression_unlocks(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -31,7 +31,7 @@ def register(target):
 
     @target.route(f"{prefix}/artifacts", methods=["GET"])
     def baas_artifacts_list(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -44,7 +44,7 @@ def register(target):
 
     @target.route(f"{prefix}/artifacts/<artifact_id>/upgrade", methods=["POST"])
     def baas_artifact_upgrade(service_id: str, artifact_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -57,7 +57,7 @@ def register(target):
 
     @target.route(f"{prefix}/runes", methods=["GET"])
     def baas_runes_list(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -70,7 +70,7 @@ def register(target):
 
     @target.route(f"{prefix}/runes/inscribe", methods=["POST"])
     def baas_rune_inscribe(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -93,7 +93,7 @@ def register(target):
 
     @target.route(f"{prefix}/economy/items", methods=["GET"])
     def baas_economy_items(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         try:
@@ -103,7 +103,7 @@ def register(target):
 
     @target.route(f"{prefix}/vip/state", methods=["GET"])
     def baas_vip_state(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -114,7 +114,7 @@ def register(target):
 
     @target.route(f"{prefix}/vip/daily-claim", methods=["POST"])
     def baas_vip_daily_claim(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -128,7 +128,7 @@ def register(target):
 
     @target.route(f"{prefix}/config-group", methods=["GET"])
     def baas_config_group(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -143,7 +143,7 @@ def register(target):
 
     @target.route(f"{prefix}/config-group/assign", methods=["POST"])
     def baas_config_group_assign(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         body = request.get_json(silent=True) or {}

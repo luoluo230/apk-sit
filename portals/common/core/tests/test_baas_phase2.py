@@ -23,7 +23,7 @@ from app_new import app  # noqa: F401
 
 from models.db import get_cursor
 from services.baas import auth_service, guild_war_service, iap_service, inventory_service, social_services
-from services.baas.registry import default_feature_configs
+from services.baas.projects.afk.config import feature_configs as default_feature_configs
 from services.baas.service_crud import ensure_service, update_service
 
 _TEST_PROJECT = "test_baas_phase2_proj"
@@ -57,6 +57,48 @@ class BaasPhase2Tests(unittest.TestCase):
         )
         login = auth_service.guest_login(cls.service_id, display_name="phase2_tester")
         cls.player_id = login["player_id"]
+
+    def test_project_rules_are_scoped_and_fail_closed(self):
+        from services.baas import hero_service, projects, retention_services, resource_service
+        from services.baas.registry import default_feature_configs
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        cfg = default_feature_configs()
+        self.assertFalse(cfg.get("hero"))
+        self.assertFalse(cfg["economy"]["currencies"])
+        self.assertFalse(cfg["gacha"]["pools"])
+        svc, _ = ensure_service(_TEST_PROJECT, "staging", actor="admin")
+        sid = svc["service_id"]
+        cfg["economy"] = {
+            "currencies": [{"id": "in", "initial": 8}, {"id": "out"}],
+            "products": [
+                dict(id="transfer", price=3, currency_id="in", rewards={"out": 4}, limit_per_player=1),
+                dict(id="invalid", price=2, currency_id="in", rewards={"out": 1, "missing": 1}),
+            ],
+        }
+        update_service(_TEST_PROJECT, sid, {"feature_flags": {"economy": True, "hero": True},
+                                          "feature_configs": cfg}, actor="admin")
+        player = auth_service.guest_login(sid)["player_id"]
+        with self.assertRaises(ValueError):
+            hero_service.get_roster(sid, player)
+        retention_services.purchase(sid, player, "transfer")
+        for key in ("transfer", "invalid"):
+            with self.assertRaises(ValueError):
+                retention_services.purchase(sid, player, key)
+        self.assertEqual(resource_service.resources(sid, player)["balances"], {"in": 5, "out": 4})
+        with patch.dict(projects._PACKS):
+            projects.register("probe", hero=SimpleNamespace(get_roster=lambda service, who: (service, who)))
+            update_service(_TEST_PROJECT, sid, {"feature_configs": {"project": {"pack": "probe"}}}, actor="admin")
+            alternate = auth_service.guest_login(sid)["player_id"]
+            self.assertEqual(hero_service.get_roster(sid, alternate), (sid, alternate))
+            self.assertEqual(hero_service.get_roster(sid, player), (sid, player))
+            self.assertEqual(projects.pack(self.service_id), "afk")
+            with self.assertRaises(ValueError):
+                hero_service.level_up(sid, player, 1)
+            update_service(_TEST_PROJECT, sid, {"feature_flags": {"hero": False}}, actor="admin")
+            with self.assertRaises(ValueError):
+                hero_service.get_roster(sid, player)
+            update_service(_TEST_PROJECT, sid, {"feature_configs": {"project": {}}}, actor="admin")
 
     def test_resource_actions_are_atomic_and_player_scoped(self):
         from unittest.mock import patch

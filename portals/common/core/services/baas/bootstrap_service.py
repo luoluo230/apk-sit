@@ -58,6 +58,10 @@ def build_baas_bootstrap(
     # Merge catalog defaults so older services still advertise new core endpoints.
     merged_flags = default_feature_flags()
     merged_flags.update({k: bool(v) for k, v in flags.items()})
+    from services.baas.projects import supports
+    project = (svc.get("feature_configs", {}).get("project") or {}).get("pack")
+    for key in ("hero", "pve", "arena", "idle", "tower"):
+        merged_flags[key] = bool(merged_flags.get(key) and supports(project, key))
     import os
     from services.baas.service_crud import get_feature_config
     configured = bool(os.getenv("MA_PROVIDER_KEY") and os.getenv("MA_PROVIDER_URL", "").startswith("https://"))

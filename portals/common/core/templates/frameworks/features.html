@@ -1,8 +1,10 @@
 <h3>为业务选择服务实例</h3>
+<p>客户端按需选择模块。通用层处理连接、存档、资源与结算，项目层提供玩法和内容。托管服启动时通过 <code>services.baas.projects.register</code> 注册所需适配器，按服务设置 <code>feature_configs.project.pack</code> 并开启对应能力。独立服节点统一设置 <code>MA_GAME_RULES</code> 或 <code>MA_GAME_RULES_FILE</code>，用 modules 选择模块。两项配置互斥。</p>
+<p>战斗项目在 Unity 传入 BattlePolicy，在独立服启动时绑定 <code>BattleBusinessHandler.ResolveBattle</code> 和所需的 <code>ArenaService.ResolveChallenge</code>。托管服由项目适配器校验战斗。缺少规则时请求会被拒绝。角色、关卡和奖励由项目提供。</p>
 <p>业务层引用 <code>MAClient.Network.Abstractions.IGameServices</code>。最小框架和纯战斗工程可以不接服务。启用联网模块时，将下表对应的实例传入业务代码，先检查 <code>Capabilities</code>。</p>
 <table><thead><tr><th>工程</th><th>取得实例</th><th>会话和数据范围</th></tr></thead><tbody>
 <tr><td>baas</td><td>引导成功后读取 Main 实例的 <code>BaasServices</code></td><td>平台按服务和玩家保存进度。游客自动登录后可直接使用，排行榜传平台配置的榜单 ID。</td></tr>
-<tr><td>networked</td><td>应用网络配置后读取 NetworkBootstrap 实例的 <code>Services</code></td><td>独立服按账号、区服和键保存进度。角色排行支持 power 和 stage。需要创建角色时使用 Gateway.RegisterRoleAsync。</td></tr>
+<tr><td>networked</td><td>应用网络配置后读取 NetworkBootstrap 实例的 <code>Services</code></td><td>独立服按账号、区服和键保存进度。排行榜使用项目 ID，通过 boards 映射到 power 或 stage。需要创建角色时使用 Gateway.RegisterRoleAsync。</td></tr>
 </tbody></table>
 <p>调用 <code>LoginAsync(username, password)</code> 登录。从 Realms 中选择 Selectable 的区服，调用 <code>SelectRealmAsync(id)</code>。区服失效时提示重选。独立服启用自动恢复时，等待 Gateway.OnReconnected 再发请求。收到 OnSessionRecoveryFailed 后重新登录。切换账号前调用 <code>LogoutAsync()</code>。</p>
 {% set common %}using System.Threading.Tasks;

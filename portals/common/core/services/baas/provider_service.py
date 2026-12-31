@@ -8,7 +8,7 @@ import requests
 
 from models.db import get_cursor
 from services.baas import auth_service as auth
-from services.baas.service_crud import get_feature_config
+from services.baas.service_crud import get_feature_config, feature_enabled
 from services.baas.wallet_helpers import credit_wallet
 
 
@@ -51,7 +51,8 @@ def reward_ad(service, player, channel, placement, proof):
     grant = (config.get("ad_rewards") or {}).get(placement, {})
     amount = int(grant.get("amount") or 0)
     currency = grant.get("currency")
-    if amount < 1 or currency not in ("gold", "diamond"):
+    if (not feature_enabled(service, "economy") or amount < 1 or
+            currency not in {c["id"] for c in config.get("currencies", [])}):
         raise ValueError("广告位未配置")
     event = exchange(service, "ad", channel, proof, player, placement)
     with get_cursor() as cur:

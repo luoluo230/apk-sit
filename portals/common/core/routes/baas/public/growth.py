@@ -9,7 +9,7 @@ def register(target):
 
     @target.route(f"{prefix}/growth/equipment", methods=["GET"])
     def baas_growth_equipment(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -22,7 +22,7 @@ def register(target):
 
     @target.route(f"{prefix}/growth/equipment/<slot>/enhance", methods=["POST"])
     def baas_growth_enhance(service_id: str, slot: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -41,7 +41,7 @@ def register(target):
 
     @target.route(f"{prefix}/growth/equipment/<slot>/refine", methods=["POST"])
     def baas_growth_refine(service_id: str, slot: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -54,7 +54,7 @@ def register(target):
 
     @target.route(f"{prefix}/growth/equipment/<slot>/awaken", methods=["POST"])
     def baas_growth_awaken(service_id: str, slot: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -67,7 +67,7 @@ def register(target):
 
     @target.route(f"{prefix}/growth/equipment/<slot>/reforge", methods=["POST"])
     def baas_growth_reforge(service_id: str, slot: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -80,7 +80,7 @@ def register(target):
 
     @target.route(f"{prefix}/growth/equipment/<slot>/socket", methods=["POST"])
     def baas_growth_socket(service_id: str, slot: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -99,7 +99,7 @@ def register(target):
 
     @target.route(f"{prefix}/growth/team-power", methods=["GET"])
     def baas_growth_team_power(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -114,7 +114,7 @@ def register(target):
 
     @target.route(f"{prefix}/dungeons", methods=["GET"])
     def baas_dungeons_list(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -127,7 +127,7 @@ def register(target):
 
     @target.route(f"{prefix}/dungeons/<dungeon_id>/run", methods=["POST"])
     def baas_dungeon_run(service_id: str, dungeon_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -335,7 +335,7 @@ def register(target):
 
     @target.route(f"{prefix}/arena/season", methods=["GET"])
     def baas_arena_season(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -346,7 +346,7 @@ def register(target):
 
     @target.route(f"{prefix}/arena/season/tier-claim", methods=["POST"])
     def baas_arena_tier_claim(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)

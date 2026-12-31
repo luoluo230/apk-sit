@@ -27,7 +27,7 @@ from services.baas import auth_service, gacha_service, hero_service, idle_servic
 from services.baas import inventory_service
 from services.baas.afk import afk_growth_service
 from services.baas.battle_antifraud import compute_replay_hash
-from services.baas.registry import default_feature_configs
+from services.baas.projects.afk.config import feature_configs as default_feature_configs
 from services.baas.wallet_helpers import credit_wallet
 
 _TEST_PROJECT = "test_baas_afk_pack_proj"

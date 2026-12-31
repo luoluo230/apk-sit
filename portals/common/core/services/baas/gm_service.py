@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from models.db import get_cursor, init_db, log_audit_db
 from repositories import baas_wallets as wallets_repo
+from services.baas.projects import require_afk
 from services.baas import announce_service, mail_service
 from services.baas import activity_service
 from services.baas.helpers import _json_dump, _json_load, _now_iso, new_id
@@ -614,6 +615,7 @@ def is_player_banned(service_id: str, player_id: str) -> bool:
 
 def get_player_afk_snapshot(service_id: str, player_id: str) -> Dict[str, Any]:
     """GM：AFK 玩家养成 / 推图 / 副本快照。"""
+    require_afk(service_id)
     from services.baas import hero_service, pve_service, afk_growth_service, inventory_service
 
     pid = str(player_id or "").strip()
@@ -672,6 +674,7 @@ def gm_set_hero(
     talent_points: Optional[int] = None,
     actor: str = "",
 ) -> Dict[str, Any]:
+    require_afk(service_id)
     hid = int(hero_id or 0)
     now = _now_iso()
     init_db()
@@ -711,7 +714,8 @@ def gm_set_hero(
 
 
 def gm_set_stamina(service_id: str, player_id: str, value: int, *, actor: str = "") -> Dict[str, Any]:
-    from services.baas.pve_service import _save_stamina, _stamina_state
+    require_afk(service_id)
+    from services.baas.projects.afk.pve_service import _save_stamina, _stamina_state
     from services.baas.service_crud import get_feature_config
 
     cfg = get_feature_config(service_id, "pve")
@@ -725,6 +729,7 @@ def gm_set_stamina(service_id: str, player_id: str, value: int, *, actor: str = 
 
 
 def gm_set_pve_stage(service_id: str, player_id: str, stage_id: str, *, actor: str = "") -> Dict[str, Any]:
+    require_afk(service_id)
     sid = str(stage_id or "").strip()
     if not sid:
         raise ValueError("stage_id 必填")
@@ -745,6 +750,7 @@ def gm_set_pve_stage(service_id: str, player_id: str, stage_id: str, *, actor: s
 
 
 def gm_reset_dungeons(service_id: str, player_id: str, dungeon_id: str = "", *, actor: str = "") -> Dict[str, Any]:
+    require_afk(service_id)
     init_db()
     with get_cursor() as cur:
         if dungeon_id:
@@ -773,6 +779,7 @@ def gm_set_equipment(
     gem_count: Optional[int] = None,
     actor: str = "",
 ) -> Dict[str, Any]:
+    require_afk(service_id)
     from services.baas.afk.afk_growth_service import EQUIP_SLOTS
 
     slot_name = str(slot or "").strip()
@@ -822,6 +829,8 @@ def gm_set_equipment(
 
 def update_player_profile(service_id: str, player_id: str, payload: Dict[str, Any], *, actor: str = "") -> Dict[str, Any]:
     """GM 修改玩家 profile：display_name / vip_level / level 等。"""
+    if "vip_level" in payload or "vip_exp" in payload:
+        require_afk(service_id)
     pid = str(player_id or "").strip()
     if not pid:
         raise ValueError("player_id 必填")
@@ -866,6 +875,7 @@ def gm_send_player_mail(service_id: str, payload: Dict[str, Any], *, actor: str 
 
 
 def gm_set_tower_floor(service_id: str, player_id: str, floor: int, *, tower_id: str = "main", actor: str = "") -> Dict[str, Any]:
+    require_afk(service_id)
     from services.baas import tower_service
 
     init_db()
@@ -884,6 +894,7 @@ def gm_set_tower_floor(service_id: str, player_id: str, floor: int, *, tower_id:
 
 
 def gm_set_vip(service_id: str, player_id: str, vip_level: int, vip_exp: int = 0, *, actor: str = "") -> Dict[str, Any]:
+    require_afk(service_id)
     from services.baas.afk.afk_vip_service import get_state
 
     init_db()

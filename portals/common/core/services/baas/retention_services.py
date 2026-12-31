@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 
 from models.db import get_cursor, init_db
 from services.baas.helpers import _json_dump, _json_load, _now_iso, new_id
+from services.baas.projects import pack
 from services.baas.service_crud import feature_enabled, get_feature_config
 
 
@@ -18,7 +19,7 @@ def _leaderboard_boards(service_id: str) -> List[Dict[str, Any]]:
     cfg = get_feature_config(service_id, "leaderboard")
     boards = cfg.get("boards") if isinstance(cfg, dict) else None
     result = [b for b in (boards or []) if isinstance(b, dict) and str(b.get("id") or "").strip()]
-    if feature_enabled(service_id, "arena"):
+    if pack(service_id) == "afk" and feature_enabled(service_id, "arena"):
         arena = get_feature_config(service_id, "arena")
         board_id = str(arena.get("rating_board_id") or "arena")
         if not any(b["id"] == board_id for b in result):
@@ -38,7 +39,7 @@ def _resolve_board(service_id: str, board_id: str) -> Dict[str, Any]:
         if str(board.get("id")) == bid:
             return board
     # Guild-war specialty boards may be generated from active season without a catalog row.
-    if bid.startswith("guild_war:"):
+    if pack(service_id) == "afk" and bid.startswith("guild_war:"):
         season = bid.split(":", 1)[-1].strip() or "default"
         return {
             "id": bid,
@@ -105,7 +106,7 @@ def submit_score(
         raise ValueError("排行榜功能未启用")
     board = _resolve_board(service_id, board_id)
     bid = str(board["id"])
-    if not arena_settlement and bid == str(get_feature_config(service_id, "arena").get("rating_board_id") or "arena"):
+    if not arena_settlement and pack(service_id) == "afk" and bid == str(get_feature_config(service_id, "arena").get("rating_board_id") or "arena"):
         raise ValueError("竞技场积分由服务端结算")
     from services.baas.config.period_keys import board_period_key
 
@@ -199,24 +200,19 @@ def get_wallet(service_id: str, player_id: str) -> Dict[str, Any]:
 
 
 def shop_catalog(service_id: str) -> List[Dict[str, Any]]:
-    try:
+    if not feature_enabled(service_id, "economy"):
+        return []
+    if pack(service_id) == "afk":
         from services.baas.afk.afk_shop_service import shop_catalog as afk_catalog
-        rows = afk_catalog(service_id)
-        if rows:
-            return rows
-    except Exception:
-        pass
+        return afk_catalog(service_id)
     cfg = get_feature_config(service_id, "economy")
     return list(cfg.get("products") or [])
 
 
 def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]:
-    from services.baas.afk.afk_shop_service import ProductNotFound, purchase as afk_purchase
-
-    try:
+    if pack(service_id) == "afk":
+        from services.baas.afk.afk_shop_service import purchase as afk_purchase
         return afk_purchase(service_id, player_id, product_id)
-    except ProductNotFound:
-        pass
     if not feature_enabled(service_id, "economy"):
         raise ValueError("经济系统未启用")
     cfg = get_feature_config(service_id, "economy")
@@ -225,10 +221,17 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
     if not product:
         raise ValueError("商品不存在")
     price = int(product.get("price") or 0)
-    currency = str(product.get("currency_id") or "gold")
+    currency = str(product.get("currency_id") or "")
     limit_per_player = int(product.get("limit_per_player") or 0)
     order_id = new_id("ord_")
-    wallets_repo.purchase(service_id, player_id, pid, currency, price, limit_per_player, order_id, _now_iso())
+    from services.baas.resource_service import grant_rewards
+    rewards = product.get("rewards") or {}
+    ids = {item["id"] for item in cfg.get("currencies", [])}
+    if not rewards or currency not in ids or (price == 0 and limit_per_player <= 0):
+        raise ValueError("项目商品配置无效")
+    with wallets_repo.checkout(service_id, player_id, pid, currency, price, limit_per_player, order_id, _now_iso()) as cur:
+        grants = grant_rewards(cur, service_id, player_id, rewards)
+
     from services.baas.telemetry.emit import emit_safe
 
     emit_safe(
@@ -237,7 +240,7 @@ def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]
         player_id=player_id,
         props={"product_id": pid, "price": price, "currency_id": currency},
     )
-    return {"order_id": order_id, "product_id": pid, "spent": price, "currency_id": currency}
+    return {"order_id": order_id, "product_id": pid, "spent": price, "currency_id": currency, "grants": grants}
 
 
 # --- Achievement ---
@@ -291,7 +294,7 @@ def claim_achievement(service_id: str, player_id: str, achievement_id: str) -> D
             (now, now, service_id, player_id, aid),
         )
         if defn.get("rewards"):
-            from services.baas.afk.afk_reward_grants import grant_rewards
+            from services.baas.resource_service import grant_rewards
             grant_rewards(cur, service_id, player_id, dict(defn["rewards"]))
     return {"achievement_id": aid, "status": "claimed", "claimed_at": now}
 
@@ -398,29 +401,8 @@ def redeem_gift(service_id: str, player_id: str, code: str) -> Dict[str, Any]:
                 "UPDATE baas_gift_codes SET use_count=use_count+1 WHERE service_id=? AND code=?",
                 (service_id, c),
             )
-        from services.baas.wallet_helpers import credit_wallet
-        from services.baas import inventory_service
-
-        granted: List[Dict[str, Any]] = []
-        for reward in rewards or []:
-            rtype = str(reward.get("type") or "")
-            if rtype == "currency":
-                credit_wallet(
-                    cur,
-                    service_id,
-                    player_id,
-                    str(reward.get("currency_id") or "gold"),
-                    int(reward.get("amount") or 0),
-                )
-                granted.append(reward)
-            elif rtype in ("item", "material", "equipment") and feature_enabled(service_id, "inventory"):
-                item_id = str(reward.get("item_id") or reward.get("item_def_id") or reward.get("key") or "")
-                if item_id:
-                    inventory_service.grant_item(
-                        cur, service_id, player_id, item_id,
-                        quantity=int(reward.get("quantity") or reward.get("amount") or 1),
-                    )
-                    granted.append(reward)
+        from services.baas.resource_service import grant_attachments
+        granted = grant_attachments(cur, service_id, player_id, rewards)
     from services.baas.telemetry.emit import emit_safe
 
     emit_safe(service_id, "gift_redeem", player_id=player_id, props={"code": c})

@@ -7,6 +7,9 @@ namespace MAClient.Network.Baas.PlayModeTests
 {
     public class BaasPveArenaPlayModeTests
     {
+        private static BaasSeedBattleSimulator.SimResult Fixture(int seed, string target, int[] team, int[] opponents)
+            => new BaasSeedBattleSimulator.SimResult { Win = true, Stars = 1, DurationMs = 6000, Ticks = 24 };
+
         static BaasNetworkSettings BuildSettings()
         {
             var portal = System.Environment.GetEnvironmentVariable("BAAS_E2E_PORTAL") ?? "http://127.0.0.1:5004";
@@ -48,7 +51,7 @@ namespace MAClient.Network.Baas.PlayModeTests
             var battleId = BaasApiResponse<string>.ExtractString(startResp.data, "battle_id");
             var seed = BaasApiResponse<string>.ExtractInt(startResp.data, "seed");
             Assert.Greater(seed, 0, "seed missing in start response: " + (startResp.data ?? ""));
-            var sim = BaasSeedBattleSimulator.SimulatePve(seed, new[] { 1, 2, 3 });
+            var sim = BaasSeedBattleSimulator.SimulatePve(Fixture, seed, new[] { 1, 2, 3 }, "1-1");
             var checksum = BaasPveClient.BuildChecksum(seed, "1-1", sim.Win, sim.Stars);
             var replayHash = BaasPveClient.BuildReplayHash(seed, "pve", sim.TeamJson, sim.Win, sim.Ticks);
             BaasApiResponse<string> settleResp = null;
@@ -66,7 +69,7 @@ namespace MAClient.Network.Baas.PlayModeTests
             BaasFeatureHub defenderHub = null;
             yield return Bootstrap(settings, h => defenderHub = h);
             var defJson = BaasSeedBattleSimulator.HeroesTeamJson(new[] { 21, 22 });
-            var defPower = BaasSeedBattleSimulator.SumHeroPower(new[] { 21, 22 });
+            var defPower = 200;
             BaasApiResponse<string> defResp = null;
             yield return defenderHub.Arena.UpdateDefenseAsync(defJson, defPower, r => defResp = r);
             Assert.IsTrue(defResp != null && defResp.ok, defResp?.UserMessage ?? "defense failed");
@@ -83,7 +86,7 @@ namespace MAClient.Network.Baas.PlayModeTests
             var battleId = BaasApiResponse<string>.ExtractString(startResp.data, "battle_id");
             var seed = BaasApiResponse<string>.ExtractInt(startResp.data, "seed");
             Assert.Greater(seed, 0);
-            var sim = BaasSeedBattleSimulator.SimulateArena(seed, new[] { 1, 2 }, new[] { 21, 22 });
+            var sim = BaasSeedBattleSimulator.SimulateArena(Fixture, seed, new[] { 1, 2 }, new[] { 21, 22 }, defenderPlayerId);
             var checksum = BaasArenaClient.BuildChecksum(seed, defenderPlayerId, sim.Win);
             var replayHash = BaasArenaClient.BuildReplayHash(seed, sim.TeamJson, defenderPlayerId, sim.Win, sim.Ticks);
             BaasApiResponse<string> settleResp = null;

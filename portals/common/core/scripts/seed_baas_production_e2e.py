@@ -74,7 +74,7 @@ def main() -> int:
     from models.data import projects_db
     from models.db import init_db
     from repositories.admin import projects_repo
-    from services.baas.registry import default_feature_configs
+    from services.baas.projects.afk.config import feature_configs as default_feature_configs
     from services.baas.service_crud import ensure_service, rotate_api_secret, update_service
 
     init_db()

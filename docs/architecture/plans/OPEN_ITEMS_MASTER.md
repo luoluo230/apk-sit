@@ -33,6 +33,19 @@
 
 ## P7
 
+### 2026-12-31 可选模块与项目规则隔离
+
+本轮以 MAClient 3fe9cd65 和 Web 同轮代码为准。验收范围为项目可选性、配置隔离、结算一致性和接入文档。项目可以单独定义玩法，未配置时不替项目生成内容。此前的接口数量和响应分布保留为历史记录。
+
+| ID | 状态 | 证据和验收要求 |
+| --- | --- | --- |
+| RULE-CLIENT | DONE | 五种 Unity 工程通过导出校验，11 项打包测试通过。客户端战斗结果由项目 BattlePolicy 提供，baas-battle 解除 SkillKit 依赖。Web 的 Abstractions 和 BaaS 镜像通过 Roslyn 编译。 |
+| RULE-SERVER | DONE | 独立服构建 0 错误、0 警告。framework_stability_gate.py 的核心与全模块两组七节点联调通过。TopologyServicesProbe 验证了项目角色、关卡、自定义榜单、空社交数据、缺失战斗策略拒绝、自定义资源发放去重及重启恢复。86 个路由中 47 个返回响应，39 个业务拒绝。该探针不代表 86 种正向玩法验收。 |
+| RULE-BAAS | DONE | 隔离部署后运行 test_baas*.py 和 test_afk*.py，86 项及 5 个子测试通过。验证了适配器绑定、项目隔离、关闭与缺失方法拒绝、无默认角色、限购回滚和实际入账。Unity 的 probe_baas.py 两轮通过。内置 AFK 包由项目显式选择，配置型卡池与自定义适配器可替换。 |
+| RULE-GUIDE | DONE | 平台框架下载固定到 3fe9cd65。framework_browser_gate.py 的 admin 与 all 两种模式通过 17 章、9 张图、7 档宽度和权限、下载、复制及搜索检查。 |
+
+独立服使用 MA_GAME_RULES 或 MA_GAME_RULES_FILE，托管服使用 feature_configs.project.pack 与功能开关。通用资源可使用自定义 ID。强类型商店和卡池的价格字段仍遵循 ResourceType 协议，任意多币种使用 IResourceEconomy。渠道仅用本机验证器，BIZ-IAP-LIVE 和 BIZ-SDK-LIVE 的外部条件未改变。
+
 ### 2026-12-31 两套联网方案业务覆盖复查
 
 初查使用 MAClient ae3b85e2 和 Web 8a2fabed，发现独立服扣款和发奖不一致。用户明确框架按需裁剪，取消固定玩法和数值验收。复测使用 MAClient 311d1fc0 和本轮 Web 源码。验收范围为本机通用结算、可选模块和接口契约。具体游戏的平衡性、关卡和渠道正式交易不计入本机验收。

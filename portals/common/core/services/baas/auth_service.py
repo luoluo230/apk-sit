@@ -260,19 +260,22 @@ def _create_session(
     with (players.transaction() if cur is None else nullcontext(cur)) as writer:
         players.insert(writer, service_id, player_id, provider, external_id, display_name,
                        _json_dump(prof), token, expires, now)
-        from services.baas.hero_service import bootstrap_new_player
-
-        bootstrap_new_player(writer, service_id, player_id)
-        try:
+        from services.baas.projects import pack, has_player_bootstrap
+        project = pack(service_id)
+        if has_player_bootstrap(project) and feature_enabled(service_id, "hero"):
+            from services.baas.hero_service import bootstrap_new_player
+            bootstrap_new_player(writer, service_id, player_id)
+        if project != "afk" and feature_enabled(service_id, "economy"):
+            for item in get_feature_config(service_id, "economy").get("currencies", []):
+                writer.execute("INSERT INTO baas_wallets(service_id,player_id,currency_id,balance,updated_at) "
+                               "VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
+                               (service_id, player_id, item["id"], item.get("initial", 0), now))
+        if project == "afk":
             from services.baas.afk.afk_player_bootstrap import bootstrap_new_player as afk_bootstrap
             afk_bootstrap(writer, service_id, player_id)
-        except Exception:
-            pass
-    try:
+    if project == "afk":
         from services.baas.afk.afk_retention_hooks import on_player_login
         on_player_login(service_id, player_id)
-    except Exception:
-        pass
     from services.baas.telemetry.emit import emit_safe
 
     emit_safe(service_id, "login_success", player_id=player_id, props={"auth_provider": provider, "new_player": True})
@@ -295,11 +298,10 @@ def _refresh_token(cur, row, cfg: Dict[str, Any]) -> Dict[str, Any]:
     data = _player_row(row)
     data["token"] = token
     data["token_expires_at"] = expires
-    try:
+    from services.baas.projects import pack
+    if pack(str(row["service_id"])) == "afk":
         from services.baas.afk.afk_retention_hooks import on_player_login
         on_player_login(str(row["service_id"]), str(row["player_id"]))
-    except Exception:
-        pass
     from services.baas.telemetry.emit import emit_safe
 
     emit_safe(

@@ -22,6 +22,18 @@ def _service_auth_impl(expected_service_id: str):
     return baas_service_auth(expected_service_id)
 
 
+def _afk_auth(service_id: str):
+    sid, error = _service_auth(service_id)
+    if error:
+        return sid, error
+    from services.baas.projects import require_afk
+    try:
+        require_afk(service_id)
+    except ValueError as exc:
+        return None, baas_fail_exc(exc)
+    return sid, None
+
+
 def _player_auth_impl(service_id: str):
     return baas_player_auth(service_id, auth_service)
 

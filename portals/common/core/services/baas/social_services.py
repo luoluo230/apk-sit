@@ -19,11 +19,16 @@ def create_guild(service_id: str, player_id: str, name: str) -> Dict[str, Any]:
         raise ValueError("公会名必填")
     cfg = get_feature_config(service_id, "guild")
     create_cost = int(cfg.get("create_cost") or 0)
+    currency = cfg.get("create_currency")
+    if create_cost and (not feature_enabled(service_id, "economy") or currency not in {
+        c["id"] for c in get_feature_config(service_id, "economy").get("currencies", [])
+    }):
+        raise ValueError("未配置公会创建费用币种")
     guild_id = new_id("guild_")
     now = _now_iso()
     init_db()
     with get_cursor() as cur:
-        if create_cost > 0 and wallets_repo.debit(cur, service_id, player_id, "gold", create_cost, now) is None:
+        if create_cost > 0 and wallets_repo.debit(cur, service_id, player_id, currency, create_cost, now) is None:
             raise ValueError("创建公会费用不足")
         cur.execute(
             """
@@ -177,7 +182,7 @@ def battlepass_claim(service_id: str, player_id: str, level: int) -> Dict[str, A
                 continue
             free_rewards = dict(row.get("free_rewards") or row.get("free") or {})
             if grant_free and free_rewards:
-                from services.baas.afk.afk_reward_grants import grant_rewards
+                from services.baas.resource_service import grant_rewards
                 rewards_granted.extend(grant_rewards(cur, service_id, player_id, free_rewards))
                 claimed.append(int(level))
             elif grant_free:
@@ -185,7 +190,7 @@ def battlepass_claim(service_id: str, player_id: str, level: int) -> Dict[str, A
             if grant_prem:
                 prem = dict(row.get("premium_rewards") or row.get("premium") or {})
                 if prem:
-                    from services.baas.afk.afk_reward_grants import grant_rewards
+                    from services.baas.resource_service import grant_rewards
                     rewards_granted.extend(grant_rewards(cur, service_id, player_id, prem))
                 claimed_premium.append(int(level))
             break
@@ -284,7 +289,7 @@ def claim_periodic_task(service_id: str, player_id: str, task_id: str) -> Dict[s
             (now, now, service_id, player_id, tid),
         )
         if task_def.get("rewards"):
-            from services.baas.afk.afk_reward_grants import grant_rewards
+            from services.baas.resource_service import grant_rewards
             grant_rewards(cur, service_id, player_id, dict(task_def["rewards"]))
     from services.baas.telemetry.emit import emit_safe
 

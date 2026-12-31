@@ -67,3 +67,49 @@ def resources(service, player, *, action=None, request_id=None):
         balances = {r["currency_id"]: int(r["balance"]) for r in wallets.list_rows(cur, service, player)
                     if r["currency_id"] in initial}
     return dict(balances=balances, actions=actions, replayed=replayed)
+
+
+def grant_rewards(cur, service_id, player_id, rewards, *, strict=True):
+    """Resolve resource types only from this service's project configuration."""
+    from services.baas.projects import pack
+    if pack(service_id) == "afk":
+        from services.baas.afk.afk_reward_grants import grant_rewards as afk_grant
+        return afk_grant(cur, service_id, player_id, rewards, strict=strict)
+    from services.baas import inventory_service
+    currencies = {c["id"] for c in get_feature_config(service_id, "economy").get("currencies", [])}
+    items = {i["id"] for i in get_feature_config(service_id, "inventory").get("item_defs", [])}
+    result = []
+    for key, amount in rewards.items():
+        if type(amount) is not int or amount < 1 or (key in currencies) == (key in items):
+            raise ValueError("奖励未定义或类型不明确")
+        if key in currencies and feature_enabled(service_id, "economy"):
+            wallets.adjust(cur, service_id, player_id, key, amount, _now_iso())
+            result.append(dict(type="currency", currency_id=key, amount=amount))
+        elif key in items and feature_enabled(service_id, "inventory"):
+            row = inventory_service.grant_item(cur, service_id, player_id, key, quantity=amount)
+            if row["granted"] != amount:
+                raise ValueError("道具库存不足")
+            result.append(dict(type="item", item_id=key, quantity=amount))
+        else:
+            raise ValueError("项目未启用奖励模块")
+    return result
+
+
+def grant_attachments(cur, service_id, player_id, attachments):
+    amounts = {}
+    for row in attachments or []:
+        if not isinstance(row, dict):
+            raise ValueError("奖励格式无效")
+        if row.get("type") == "currency":
+            key, value = row.get("currency_id"), row.get("amount")
+        elif row.get("type") in ("item", "material", "equipment") or "item_key" in row:
+            key = row.get("item_id") or row.get("item_def_id") or row.get("key") or row.get("item_key")
+            value = row.get("quantity", row.get("count", row.get("amount")))
+        elif len(row) == 1:
+            key, value = next(iter(row.items()))
+        else:
+            raise ValueError("奖励必须指定项目资源及数量")
+        if not isinstance(key, str) or not key or type(value) is not int or value <= 0:
+            raise ValueError("奖励资源或数量无效")
+        amounts[key] = amounts.get(key, 0) + value
+    return grant_rewards(cur, service_id, player_id, amounts) if amounts else []

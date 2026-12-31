@@ -72,7 +72,7 @@ def local_provider(stack):
     server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Verifier))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     stack.callback(server.shutdown)
-    catalog = {"products": {"pack": {"diamond": 60}}, "ads": {"bonus": {"gold": 5}}}
+    catalog = {"products": {"pack": {"alpha": 2, "beta": 1}}, "ads": {"bonus": {"beta": 3}}}
     return dict(MA_PROVIDER_SERVICE="probe", MA_PROVIDER_KEY=key, MA_COMMERCE_CATALOG=json.dumps(catalog),
                 MA_PROVIDER_URL=f"http://127.0.0.1:{server.server_port}/verify")
 
@@ -85,6 +85,11 @@ def exercise(root, opts, stack):
                "Social", "Friend", "Guild", "Arena", "Event", "Gacha"] if opts.routes else []
     config = {"modules": modules, "currencies": [{"id": "alpha", "initial": 27}, {"id": "beta", "initial": 1}],
               "actions": {"exchange": {"cost": {"alpha": 3}, "grant": {"beta": 6}, "limit": 1}}}
+    config["boards"] = {"probe-ranking": "power"}
+    if opts.routes:
+        config.update(heroes=[dict(HeroId=782, TemplateId="probe-unit")],
+                      stages=[dict(StageId="probe-zone", Index=23, IsUnlocked=True)],
+                      battles={"probe-zone": {}})
     args.provider = dict(args.provider or {}, MA_GAME_RULES=json.dumps(config))
     handles = {}
     cluster = g.run(root, args, stack, handles=handles)

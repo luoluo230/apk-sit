@@ -32,7 +32,7 @@ class BaasPveArenaTests(unittest.TestCase):
     def setUpClass(cls):
         from models.data import projects_db
         from repositories.admin import projects_repo
-        from services.baas.registry import default_feature_configs
+        from services.baas.projects.afk.config import feature_configs as default_feature_configs
         from services.baas.service_crud import ensure_service, update_service
 
         projects_db[_TEST_PROJECT] = {
@@ -247,7 +247,7 @@ class BaasPveArenaTests(unittest.TestCase):
         self.assertIn("服务端结算", str(reject.get_json()))
         scores = top_scores(self.service_id, board)
         self.assertEqual(next(row["score"] for row in scores if row["player_id"] == pid), result["rating"])
-        from services.baas.pve_service import _authoritative_outcome
+        from services.baas.projects.afk.pve_service import _authoritative_outcome
         expected = _authoritative_outcome(seed, start_data["team_power"], start_data["defender"]["power"])
         self.assertEqual(expected["win"], result.get("win"))
         self.assertFalse(result.get("client_report", {}).get("win"))

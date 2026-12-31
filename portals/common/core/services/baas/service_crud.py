@@ -352,7 +352,9 @@ def get_feature_config(service_id: str, feature_key: str) -> Dict[str, Any]:
         cfg = validate_feature_config(feature_key, cfg, strict=False)
     except Exception:
         pass
-    return _merge_exported_feature(feature_key, cfg)
+    if (configs.get("project") or {}).get("pack") == "afk":
+        return _merge_exported_feature(feature_key, cfg)
+    return cfg
 
 
 def patch_feature_config(service_id: str, feature_key: str, patch: Dict[str, Any]) -> Dict[str, Any]:

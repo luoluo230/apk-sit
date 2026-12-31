@@ -90,7 +90,7 @@ def register(target):
 
     @target.route(f"{prefix}/friends", methods=["GET"])
     def baas_friends_list(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -101,7 +101,7 @@ def register(target):
 
     @target.route(f"{prefix}/friends/add", methods=["POST"])
     def baas_friends_add(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -116,7 +116,7 @@ def register(target):
 
     @target.route(f"{prefix}/friends/assist", methods=["POST"])
     def baas_friends_assist(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -131,7 +131,7 @@ def register(target):
 
     @target.route(f"{prefix}/guild/status", methods=["GET"])
     def baas_guild_status(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -142,7 +142,7 @@ def register(target):
 
     @target.route(f"{prefix}/guild/donate", methods=["POST"])
     def baas_guild_donate(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -157,7 +157,7 @@ def register(target):
 
     @target.route(f"{prefix}/guild/tech/upgrade", methods=["POST"])
     def baas_guild_tech_upgrade(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -172,7 +172,7 @@ def register(target):
 
     @target.route(f"{prefix}/guild/shop/purchase", methods=["POST"])
     def baas_guild_shop_purchase(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)
@@ -187,7 +187,7 @@ def register(target):
 
     @target.route(f"{prefix}/guild/raid/hit", methods=["POST"])
     def baas_guild_raid_hit(service_id: str):
-        sid, err = _service_auth(service_id)
+        sid, err = _afk_auth(service_id)
         if err:
             return err
         player, perr = _player_auth(service_id)

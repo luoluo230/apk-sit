@@ -34,7 +34,7 @@ from models.db import get_cursor, init_db  # noqa: E402
 from services.baas.afk.afk_config_loader import load_afk_bundle, afk_formulas  # noqa: E402
 from services.baas.afk.afk_formula_engine import team_power_from_defs  # noqa: E402
 from services.baas.battle_antifraud import compute_replay_hash, team_power  # noqa: E402
-from services.baas.registry import default_feature_configs  # noqa: E402
+from services.baas.projects.afk.config import feature_configs as default_feature_configs  # noqa: E402
 from services.baas.service_crud import ensure_service, update_service  # noqa: E402
 from services.baas.wallet_helpers import credit_wallet  # noqa: E402
 
@@ -129,7 +129,7 @@ def _gm_credit(service_id: str, player_id: str, gold: int, diamond: int) -> None
 def _refill_stamina_http(client, base: str, headers: Dict[str, str], service_id: str, player_id: str) -> None:
     """通过服务端体力恢复逻辑补满：写入过期 updated_at 后 GET /pve/stamina。"""
     from services.baas.helpers import _json_dump
-    from services.baas.pve_service import _save_stamina
+    from services.baas.projects.afk.pve_service import _save_stamina
     from services.baas.service_crud import get_feature_config
 
     cfg = get_feature_config(service_id, "pve")
