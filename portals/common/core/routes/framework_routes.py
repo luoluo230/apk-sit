@@ -7,12 +7,12 @@ bp = Blueprint("frameworks", __name__, url_prefix="/platform/frameworks")
 
 REPOSITORY = "https://github.com/luoluo230/MAClient"
 BRANCH = "codex/framework-phase1"
-REVISION = "474f1661a46d16980480d5691d301ffce10570a1"
+REVISION = "4949b5633d71082a3932867ab3c036bf596d7a73"
 SDK_REVISION = "06a901c171d2793bb1cb100a21d1c26a745a6c1c"
 PARTS = {
     "client": ("Unity 客户端", "Client", "Client protocols docs tools/framework",
                "Unity 6.3 LTS", "按项目裁剪模块，接入存档、排行榜和广告 SDK。"),
-    "server": ("游戏服务端", "Server", "Server protocols docs",
+    "server": ("游戏服务端", "Server", "Server protocols docs Client/Packages/com.maclients.combatcore",
                ".NET Framework 4.8", "部署网关、业务服和运维节点，管理多人游戏。"),
 }
 SECTIONS = (

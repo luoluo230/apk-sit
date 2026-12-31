@@ -3,7 +3,9 @@
 <ul><li>Windows 安装 .NET SDK、.NET Framework 4.8 目标包和 NuGet。启动脚本调用 <code>dotnet build</code>，只有运行时无法编译。</li>
 <li>macOS / Linux 准备 Bash、Mono、NuGet、nc 和可构建 .NET Framework 4.8 的 MSBuild 或 .NET SDK。运行依赖 Mono，脚本存在不代表各系统均已通过实机验证。</li>
 <li>使用独立的开发数据库和缓存。脚本会探测本地 MongoDB 27017 和 Redis 6379，请先确认端口与数据目录不会影响其他项目。</li></ul>
+<p>下载脚本同时检出 <code>Client/Packages/com.maclients.combatcore</code> 与 <code>protocols</code>。保持相对目录结构，服务端编译会引用共享战斗计算源码和协议目录。</p>
 <h3>2. 配置服务</h3>
+<p>在 <code>config/appsettings.json</code> 的 <code>Realms</code> 中配置逻辑区服。每项须有唯一的 ServerId、Name 和 Status。Online、Busy 允许进入，Maintenance 拒绝进入，Closed 从列表隐藏。修改后重启相关服务。在线人数按最近 60 秒内活跃的未过期账号分区去重。</p>
 <table><thead><tr><th>文件及字段</th><th>检查重点</th></tr></thead><tbody>
 <tr><td>config/cluster.json</td><td>Servers 中的 ServerId 唯一，Type、Role、Host、Port、ProbeHost 和下游节点相匹配。不要把监听地址 0.0.0.0 发给客户端。</td></tr>
 <tr><td>config/appsettings.json · Mongo</td><td>设置 ConnectionString 和独立的 Database。排查持久化时检查 AllowInMemoryFallback。</td></tr>

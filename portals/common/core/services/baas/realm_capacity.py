@@ -66,6 +66,20 @@ def online_count(service_id: str, realm_id: str, *, window_sec: Optional[int] = 
     return int((row["c"] if row else 0) or 0)
 
 
+def check_online_slot(cur, service_id, player_id, realm_id, realm):
+    limit = int(realm.get("max_online") or 0)
+    if limit <= 0:
+        return
+    cutoff = (_now() - timedelta(seconds=max(30, ONLINE_WINDOW_SEC))).isoformat().replace("+00:00", "Z")
+    row = cur.execute(
+        "SELECT COUNT(*) AS c FROM baas_player_presence "
+        "WHERE service_id=? AND realm_id=? AND player_id<>? AND last_seen>=?",
+        (service_id, realm_id, player_id, cutoff),
+    ).fetchone()
+    if int(row["c"]) >= limit:
+        raise ValueError("区服在线已满，请重新选择")
+
+
 def touch_presence(service_id: str, player_id: str, realm_id: str = "") -> None:
     """Best-effort online heartbeat; never raises to callers."""
     sid = str(service_id or "").strip()

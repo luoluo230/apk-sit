@@ -8,18 +8,18 @@ def _requested_realm(body):
     return str(body.get("realm_id") or request.headers.get("X-Baas-Realm-Id") or "").strip()
 
 
-def _attach_realm(service_id, data, body):
+def _login(service_id, body, authenticate, **kwargs):
+    from models.db import get_cursor
     from services.baas import realm_service
 
-    player = str(data.get("player_id") or "")
-    if not player:
-        return
-    requested = _requested_realm(body)
-    if requested:
-        realm_service.assign_player_realm(service_id, player, requested)
-        data["realm_id"] = requested
-    else:
-        data["realm_id"] = realm_service.get_player_realm(service_id, player)
+    # Account creation/token rotation and realm binding commit or roll back together.
+    with get_cursor():
+        data = authenticate(service_id, **kwargs)
+        player = data["player_id"]
+        rid = _requested_realm(body) or realm_service.get_player_realm(service_id, player)
+        realm_service.assign_player_realm(service_id, player, rid)
+        data["realm_id"] = rid
+    return jsonify({"ok": True, "data": data})
 
 
 def register(target):
@@ -32,13 +32,11 @@ def register(target):
             return err
         body = request.get_json(silent=True) or {}
         try:
-            data = auth_service.guest_login(
-                service_id,
+            return _login(
+                service_id, body, auth_service.guest_login,
                 display_name=str(body.get("display_name") or ""),
                 guest_id=str(body.get("guest_id") or ""),
             )
-            _attach_realm(service_id, data, body)
-            return jsonify({"ok": True, "data": data})
         except ValueError as exc:
             return baas_fail_exc(exc)
 
@@ -52,16 +50,8 @@ def register(target):
             return limited
         body = request.get_json(silent=True) or {}
         try:
-            realm_id = _requested_realm(body)
-            if realm_id:
-                from services.baas import realm_capacity, realm_service
-
-                if not realm_service.get_realm(service_id, realm_id):
-                    raise ValueError("区服不可进入")
-                realm_capacity.assert_can_register(service_id, realm_id)
-            data = auth_service.register_password(service_id, username=body.get("username"), password=body.get("password"), display_name=body.get("display_name"))
-            _attach_realm(service_id, data, body)
-            return jsonify({"ok": True, "data": data})
+            return _login(service_id, body, auth_service.register_password, username=body.get("username"),
+                          password=body.get("password"), display_name=body.get("display_name"))
         except ValueError as exc:
             return baas_fail_exc(exc)
 
@@ -99,8 +89,7 @@ def register(target):
             return limited
         body = request.get_json(silent=True) or {}
         try:
-            data = auth_service.password_login(service_id, username=body.get("username"), password=body.get("password"))
-            _attach_realm(service_id, data, body)
-            return jsonify({"ok": True, "data": data})
+            return _login(service_id, body, auth_service.password_login,
+                          username=body.get("username"), password=body.get("password"))
         except ValueError as exc:
             return baas_fail_exc(exc)

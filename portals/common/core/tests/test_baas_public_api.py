@@ -120,6 +120,36 @@ class BaasPublicApiTests(unittest.TestCase):
         self.assertTrue(login["ok"], login.get("error"))
         self.assertEqual(login["data"]["realm_id"], realm)
 
+    def test_closed_realm_requires_reselection_and_all_closed_rolls_back(self):
+        from services.baas import realm_service as realms
+        from services.baas.bootstrap_service import build_baas_bootstrap
+        from services.baas.service_crud import ensure_service
+
+        svc, secret = ensure_service(_TEST_PROJECT, "realm-test", actor="admin")
+        sid = svc["service_id"]
+        if not secret:
+            from services.baas.service_crud import rotate_api_secret
+            secret, _ = rotate_api_secret(_TEST_PROJECT, sid)
+        default = realms.ensure_default_realm(sid)["realm_id"]
+        alt = realms.open_realm(sid, name="Extra")["realm_id"]
+        guest = "g1_" + uuid.uuid4().hex
+        headers = {"X-Baas-Api-Key": secret}
+        def login(identity, rid=""):
+            return self.client.post(f"/api/baas/v1/{sid}/auth/guest", headers=headers,
+                                    json=dict(guest_id=identity, realm_id=rid)).get_json()
+
+        first = login(guest, alt)["data"]
+        realms.set_realm_status(sid, alt, "closed")
+        self.assertFalse(login(guest)["ok"])
+        self.assertFalse(login(guest, alt)["ok"])
+        again = login(guest, default)["data"]
+        self.assertEqual(first["player_id"], again["player_id"])
+        realms.set_realm_status(sid, default, "closed")
+        self.assertFalse(login("g1_" + uuid.uuid4().hex)["ok"])
+        result = build_baas_bootstrap(project_id=_TEST_PROJECT, env_key="realm-test", service_id=sid)
+        self.assertFalse(result["default_realm_id"])
+        self.assertFalse(result["realms"])
+
     def test_password_auth_is_rate_limited_with_retry_header(self):
         from services import rate_limit
 

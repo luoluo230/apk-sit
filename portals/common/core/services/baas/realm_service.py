@@ -54,7 +54,7 @@ def ensure_default_realm(service_id: str, actor: str = "system") -> Dict[str, An
     rows = list_realms(service_id, include_closed=True)
     if rows:
         open_rows = [r for r in rows if str(r.get("status")) in ("open", "new", "full")]
-        return open_rows[0] if open_rows else rows[0]
+        return next((r for r in open_rows if r["status"] != "full"), open_rows[0] if open_rows else {})
     return open_realm(service_id, name="一区", actor=actor, status="open")
 
 
@@ -284,23 +284,24 @@ def start_merge(service_id: str, source_realm_id: str, target_realm_id: str, act
 
 def assign_player_realm(service_id: str, player_id: str, realm_id: str) -> Dict[str, Any]:
     init_db()
-    realm = get_realm(service_id, realm_id)
-    if not realm or str(realm.get("status")) in ("closed", "merging"):
-        raise ValueError("区服不可进入")
-    # 新绑定才占注册名额；同区续进只刷新 presence
+    from services.baas import realm_capacity
+
     with get_cursor() as cur:
+        # Serialize admission on the destination row before checking its limits.
+        cur.execute("UPDATE baas_realms SET status=status WHERE service_id=? AND realm_id=?",
+                    (service_id, realm_id))
+        realm = get_realm(service_id, realm_id)
+        if not realm or realm["status"] not in ("new", "open", "full"):
+            raise ValueError("区服不可进入，请重新选择")
         existing = cur.execute(
             "SELECT realm_id FROM baas_player_realm WHERE service_id=? AND player_id=?",
-            (str(service_id), str(player_id)),
+            (service_id, player_id),
         ).fetchone()
-    prev = str((existing["realm_id"] if existing else "") or "")
-    is_new_bind = prev != str(realm_id)
-    if is_new_bind:
-        from services.baas import realm_capacity
-
-        realm_capacity.assert_can_register(service_id, realm_id)
-    now = _now()
-    with get_cursor() as cur:
+        is_new_bind = not existing or existing["realm_id"] != realm_id
+        if is_new_bind:
+            realm_capacity.assert_can_register(service_id, realm_id)
+        realm_capacity.check_online_slot(cur, service_id, player_id, realm_id, realm)
+        now = _now()
         cur.execute(
             """
             INSERT INTO baas_player_realm (service_id, player_id, realm_id, updated_at)
@@ -311,14 +312,9 @@ def assign_player_realm(service_id: str, player_id: str, realm_id: str) -> Dict[
             """,
             (service_id, player_id, realm_id, now),
         )
-    try:
-        from services.baas import realm_capacity
-
         realm_capacity.touch_presence(service_id, player_id, realm_id)
         if is_new_bind:
             realm_capacity.sync_realm_auto_status(service_id, realm_id)
-    except Exception:
-        pass
     return {"service_id": service_id, "player_id": player_id, "realm_id": realm_id}
 
 
@@ -330,6 +326,12 @@ def get_player_realm(service_id: str, player_id: str) -> str:
             (service_id, player_id),
         ).fetchone()
     if row:
-        return str(row["realm_id"] or "")
+        rid = str(row["realm_id"] or "")
+        realm = get_realm(service_id, rid)
+        if not realm or realm["status"] not in ("new", "open", "full"):
+            raise ValueError("原区服不可进入，请重新选择")
+        return rid
     default = ensure_default_realm(service_id)
-    return str(default.get("realm_id") or "")
+    if not default:
+        raise ValueError("当前没有开放的区服，请稍后重试")
+    return default["realm_id"]

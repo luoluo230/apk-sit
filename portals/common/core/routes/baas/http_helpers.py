@@ -36,14 +36,17 @@ def baas_player_auth(service_id: str, auth_service):
         player = auth_service.resolve_player(service_id, player_id, token)
     except Exception as exc:
         return None, baas_fail_exc(exc)
-    # 鉴权成功即刷新在线 presence（失败不影响业务请求）
-    try:
-        from services.baas import realm_capacity
-
-        realm_hdr = str(request.headers.get("X-Baas-Realm-Id") or "").strip()
-        realm_capacity.touch_presence(service_id, str(player.get("player_id") or player_id), realm_hdr)
-    except Exception:
-        pass
+    # Switching realms must remain possible when the previous realm closes.
+    if not request.path.endswith("/realms/enter"):
+        from services.baas import realm_capacity, realm_service
+        try:
+            rid = realm_service.get_player_realm(service_id, player_id)
+            requested = str(request.headers.get("X-Baas-Realm-Id") or "").strip()
+            if requested and requested != rid:
+                raise ValueError("区服已变更，请重新选择")
+            realm_capacity.touch_presence(service_id, player_id, rid)
+        except ValueError as exc:
+            return None, baas_fail_exc(exc)
     return player, None
 
 

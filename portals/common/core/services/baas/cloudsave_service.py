@@ -60,7 +60,7 @@ def put_key(service_id: str, player_id: str, key: str, value: Any, *, expected_v
         max_keys = int(cfg.get("max_keys_per_player") or 32)
         if not existing and int(count["c"] or 0) >= max_keys:
             raise ValueError("存档 key 数量已达上限")
-        if existing and expected_version >= 0 and int(existing["version"] or 0) != expected_version:
+        if expected_version >= 0 and (int(existing["version"] or 0) if existing else 0) != expected_version:
             raise ValueError("版本冲突")
         version = int(existing["version"] or 0) + 1 if existing else 1
         now = _now_iso()
@@ -69,10 +69,16 @@ def put_key(service_id: str, player_id: str, key: str, value: Any, *, expected_v
             INSERT INTO baas_player_data (service_id, player_id, data_key, value_json, version, updated_at)
             VALUES (?,?,?,?,?,?)
             ON CONFLICT(service_id, player_id, data_key) DO UPDATE SET
-                value_json=excluded.value_json, version=excluded.version, updated_at=excluded.updated_at
+                value_json=excluded.value_json, version=baas_player_data.version+1, updated_at=excluded.updated_at
+            WHERE ? < 0 OR baas_player_data.version = ?
+            RETURNING version
             """,
-            (service_id, player_id, k, payload, version, now),
+            (service_id, player_id, k, payload, version, now, expected_version, expected_version),
         )
+        saved = cur.fetchone()
+        if not saved:
+            raise ValueError("版本冲突")
+        version = int(saved["version"])
     return {"key": k, "value": value, "version": version, "updated_at": now}
 
 

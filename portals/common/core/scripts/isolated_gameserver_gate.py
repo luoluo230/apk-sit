@@ -79,6 +79,9 @@ def configure(repo, temp, mongo, redis, ops_key, build):
                 "Mongo": {"ConnectionString": f"mongodb://127.0.0.1:{mongo}", "Database": "isolated",
                           "AllowInMemoryFallback": False, "EnsureIndexesOnStart": True},
                 "Redis": {"Enabled": True, "Host": "127.0.0.1", "Port": redis, "KeyPrefix": "isolated"},
+                "Realms": [{"ServerId": "r1", "Name": "Local", "Status": "Online", "IsRecommended": True},
+                           {"ServerId": "r2", "Name": "Second", "Status": "Busy"},
+                           {"ServerId": "r3", "Name": "Paused", "Status": "Maintenance"}],
                 "Governance": {"EnvironmentName": "development"},
                 "Security": {"EnforceChecks": True, "RequireMongoAvailable": True, "RequireRedisWhenEnabled": True},
                 "Debug": {}, "Stability": {}}
