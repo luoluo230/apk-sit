@@ -150,6 +150,10 @@ def check_reader(page, base, password, out, mode):
     page.go_back()
     page.locator("#sdk").wait_for()
     page.goto(base + GUIDE + "#client")
+    chapter = page.locator("#client").inner_text()
+    for term in ("模块裁剪", "MAProjectModules.json", "Bind_Submit", "ProjectAutomation.Generate",
+                 "Server/shared/Protocols", "MAFrameTraces"):
+        assert term in chapter, term
     page.locator("#client [data-copy]").click()
     page.locator("#client [data-result=success]").wait_for()
     assert page.evaluate("navigator.clipboard.readText()").startswith("& $env:UNITY")

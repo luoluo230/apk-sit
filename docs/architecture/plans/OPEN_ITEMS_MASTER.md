@@ -33,6 +33,17 @@
 
 ## P7
 
+### 2026-12-31 客户端开发工具 P1/P2
+
+本机范围。基线 Web aa7828a4、MAClient 245407cb。客户端提交 7cc7df76、f84c4aac、27b03cfe。复测步骤见 MAClient 的 `tools/framework/Iteration/README.md`。本地证据在 `docs/evidence/2026-12-31/framework-business/tools/`，含 gates.json、两种尺寸的编辑和运行截图及实际采样。没有对外部署或移动设备性能结论。
+
+| ID | 状态 | 验收证据 |
+| --- | --- | --- |
+| DEV-01 | DONE | 32 个可解析模块、7 种预设逐包验证与依赖锁校验。12 项包管理测试通过。account 切换为仅选事件和对象池的自定义组合，主场景启动、确认、回退、重启与独立网关检查通过。 |
+| DEV-02 | DONE | Unity 读取嵌套表、绑定非激活按钮、保存并重绑预制体，拒绝重复控件和异常字段。协议生成 194 个 ID，复跑零改写，受管文件 1722 个通过校验，生成的独立服 DTO 和元数据用 Roslyn 编译成功。双端 109 份生成代码与 Web 侧两个接口、40 个 BaaS 文件一致。 |
+| DEV-03 | DONE | 移除重复导出和初始化窗口、无调用的过时协议入口，保留接入向导与 CLI。Unity 五页在 1440×900 和 1024×768 通过，Play Mode 数据态实测。Web /platform/frameworks 的 admin、all 两种模式均通过 Chrome 七种宽度、17 章、9 图、文档、权限、下载、复制与搜索回归。 |
+| DEV-04 | DONE | BaaS 工程导入配置触发自动编译。主场景进入 Play Mode 后检查连续 600 帧、三个启动阶段、P95/P99 与超时计数、冻结、重置、继续及 JSON 导出回读。 |
+
 ### 2026-12-31 客户端热更及快速迭代复查
 
 本机验收基线为 MAClient 05a8a7c7、Web 5ae95b79。实施前基线为 MAClient b27f0de9、Web edf563a2。框架提交 245daf62。复测说明在 MAClient 的 `docs/framework-phase1.md` 与 `tools/framework/Iteration/README.md`。本地日志摘录和工作台截图放在 `docs/evidence/2026-12-31/framework-business/iteration/`。下表只记录本机范围。
