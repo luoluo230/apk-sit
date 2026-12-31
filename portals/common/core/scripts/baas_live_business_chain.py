@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import uuid
 import hashlib
 import json
 import threading
@@ -132,15 +133,13 @@ class BaasLiveBusinessChain:
                 headers=h1,
             )
             top = http_json(f"{self.base}/leaderboards/default/top", headers=self.api_headers)
-            wallet = http_json(f"{self.base}/shop/wallet", headers=h1)
-            catalog = http_json(f"{self.base}/shop/catalog", headers=self.api_headers)
-            products = (catalog.get("data") or []) if catalog.get("ok") else []
-            product_id = str((products[0] or {}).get("product_id") or (products[0] or {}).get("id") or "") if products else ""
+            wallet = http_json(f"{self.base}/economy/resources", headers=h1)
+            catalog = wallet
+            actions = (wallet.get("data") or {}).get("actions") or {}
+            product_id = next((k for k, v in actions.items() if v.get("shop")), "")
             purchase = http_json(
-                f"{self.base}/shop/purchase",
-                method="POST",
-                body={"product_id": product_id},
-                headers=h1,
+                f"{self.base}/economy/settle", method="POST",
+                body={"action": product_id, "request_id": uuid.uuid4().hex}, headers=h1,
             )
             ach_list = http_json(f"{self.base}/achievements", headers=h1)
             ach_prog = http_json(

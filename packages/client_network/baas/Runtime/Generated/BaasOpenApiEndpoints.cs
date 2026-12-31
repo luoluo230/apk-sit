@@ -18,9 +18,9 @@ namespace MAClient.Network.Baas
         /// <summary>功能键: compliance</summary>
         public const string COMPLIANCE = "/api/baas/v1/{service_id}/compliance";
         /// <summary>功能键: economy</summary>
-        public const string ECONOMY = "/api/baas/v1/{service_id}/shop";
+        public const string ECONOMY = "/api/baas/v1/{service_id}/economy";
         /// <summary>功能键: gacha</summary>
-        public const string GACHA = "/api/baas/v1/{service_id}/gacha";
+        public const string GACHA = "/api/baas/v1/{service_id}/economy";
         /// <summary>功能键: gift</summary>
         public const string GIFT = "/api/baas/v1/{service_id}/gifts";
         /// <summary>功能键: guild</summary>

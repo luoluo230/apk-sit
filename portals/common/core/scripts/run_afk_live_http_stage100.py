@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import uuid
 import hashlib
 import json
 import os
@@ -68,7 +69,7 @@ def main() -> int:
         print("gift failed", gift); return 1
 
     for _ in range(30):
-        pull = http_json(f"{base}/gacha/standard/pull", method="POST", body={"count": 1}, headers=ph)
+        pull = http_json(f"{base}/economy/settle", method="POST", body={"action": "pool.standard", "request_id": uuid.uuid4().hex}, headers=ph)
         if not pull.get("ok"):
             break
         roster = http_json(f"{base}/heroes/roster", headers=ph)

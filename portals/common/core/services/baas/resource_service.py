@@ -1,5 +1,7 @@
 """Project-defined exchanges. Only server configuration determines resource deltas."""
+import json
 import re
+import secrets
 
 from models.db import get_cursor
 from repositories import baas_wallets as wallets
@@ -9,19 +11,56 @@ from services.baas.service_crud import feature_enabled, get_feature_config
 _KEY = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}")
 
 
-def validate_actions(actions, initial):
+def _amounts(value, initial):
+    if not isinstance(value, dict) or any(k not in initial or type(v) is not int or not 0 < v < 2**63
+                                          for k, v in value.items()):
+        raise ValueError("资源规则配置无效")
+
+
+def validate_actions(actions, initial, outputs=()):
+    allowed = set(initial).union(outputs)
+    if any(not isinstance(k, str) or not _KEY.fullmatch(k) for k in allowed):
+        raise ValueError("资源标识无效")
     for action, rule in actions.items():
-        if not _KEY.fullmatch(action):
-            raise ValueError("操作标识无效")
-        if not isinstance(rule, dict):
+        if not isinstance(action, str) or not _KEY.fullmatch(action) or not isinstance(rule, dict):
             raise ValueError("项目未开放此操作")
         cost, grant, limit = rule.get("cost", {}), rule.get("grant", {}), rule.get("limit", 0)
-        if type(limit) is not int or limit < 0 or (not cost and not limit):
+        if type(limit) is not int or not 0 <= limit < 2**31 or (not cost and not limit):
             raise ValueError("无消耗操作必须限次")
-        for amounts in (cost, grant):
-            if not isinstance(amounts, dict) or any(k not in initial or type(v) is not int or v <= 0
-                                                    for k, v in amounts.items()):
-                raise ValueError("资源规则配置无效")
+        _amounts(cost, initial)
+        _amounts(grant, allowed)
+        for field in ("shop", "pool", "guard"):
+            if field in rule and (not isinstance(rule[field], str) or not _KEY.fullmatch(rule[field])):
+                raise ValueError("目录标识无效")
+        if "shop" in rule and ("pool" in rule or not grant):
+            raise ValueError("商品必须配置交付资源")
+        if "pool" not in rule:
+            if "outcomes" in rule:
+                raise ValueError("随机奖励必须指定池")
+            continue
+        rows = rule.get("outcomes")
+        if grant or not isinstance(rows, list) or not rows:
+            raise ValueError("奖池必须提供候选结果")
+        total = 0
+        for row in rows:
+            if not isinstance(row, dict) or type(row.get("weight")) is not int or row["weight"] <= 0 or not row.get("grant"):
+                raise ValueError("候选结果或权重无效")
+            _amounts(row["grant"], allowed)
+            total += row["weight"]
+        if total >= 2**31:
+            raise ValueError("权重超出范围")
+
+
+def _resolve(rule):
+    if "pool" not in rule:
+        return rule.get("grant", {})
+    rows = rule["outcomes"]
+    ticket = secrets.randbelow(sum(row["weight"] for row in rows))
+    for row in rows:
+        ticket -= row["weight"]
+        if ticket < 0:
+            return row["grant"]
+    raise ValueError("候选结果无效")
 
 
 def resources(service, player, *, action=None, request_id=None):
@@ -29,7 +68,13 @@ def resources(service, player, *, action=None, request_id=None):
         raise ValueError("经济模块未启用")
     config = get_feature_config(service, "economy")
     initial = {c["id"]: c.get("initial", 0) for c in config.get("currencies", [])}
-    actions = config.get("actions", {})
+    pools = feature_enabled(service, "gacha")
+    actions = {key: rule for key, rule in config.get("actions", {}).items() if pools or "pool" not in rule}
+    outputs = config.get("outputs", [])
+    validate_actions(actions, initial, outputs)
+    catalog = {key: {k: rule[k] for k in ("shop", "pool", "name", "cost", "grant", "limit") if k in rule}
+               for key, rule in actions.items()}
+    receipt = {"spent": {}, "awarded": {}}
     if any(not _KEY.fullmatch(k) or type(v) is not int or v < 0 for k, v in initial.items()):
         raise ValueError("资源配置无效")
     now = _now_iso()
@@ -40,18 +85,26 @@ def resources(service, player, *, action=None, request_id=None):
                 raise ValueError("操作或请求标识无效")
             cur.execute("UPDATE baas_players SET player_id=player_id WHERE service_id=? AND player_id=?",
                         (service, player))
-            prior = cur.execute("SELECT action FROM baas_resource_actions WHERE service_id=? AND player_id=? "
+            prior = cur.execute("SELECT action,receipt_json FROM baas_resource_actions WHERE service_id=? AND player_id=? "
                                 "AND request_id=?", (service, player, request_id)).fetchone()
             if prior and prior["action"] != action:
                 raise ValueError("请求标识已用于其他操作")
             replayed = bool(prior)
+            if replayed:
+                if not prior["receipt_json"]:
+                    raise ValueError("历史请求不可重复结算")
+                receipt = json.loads(prior["receipt_json"])
         for resource, opening in initial.items():
             cur.execute("INSERT INTO baas_wallets(service_id,player_id,currency_id,balance,updated_at) "
                         "VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING", (service, player, resource, opening, now))
         if action is not None and not replayed:
             rule = actions.get(action)
-            validate_actions({action: rule}, initial)
-            cost, grant, limit = rule.get("cost", {}), rule.get("grant", {}), rule.get("limit", 0)
+            if rule is None:
+                raise ValueError("项目未开放此操作")
+            if "guard" in rule:
+                from services.baas.projects import authorize
+                authorize(cur, service, player, rule["guard"])
+            cost, limit = rule.get("cost", {}), rule.get("limit", 0)
             if limit:
                 used = cur.execute("SELECT COUNT(*) AS n FROM baas_resource_actions WHERE service_id=? "
                                    "AND player_id=? AND action=?", (service, player, action)).fetchone()["n"]
@@ -60,13 +113,21 @@ def resources(service, player, *, action=None, request_id=None):
             for key, value in cost.items():
                 if wallets.debit(cur, service, player, key, value, now) is None:
                     raise ValueError("余额不足")
-            for key, value in grant.items():
+            awarded = _resolve(rule)
+            for key, value in awarded.items():
+                if key in outputs:
+                    from services.baas.projects import deliver
+                    deliver(cur, service, player, key, value)
+                    continue
+                if int(wallets.get(cur, service, player, key)["balance"]) + value >= 2**63:
+                    raise ValueError("资源余额超出范围")
                 wallets.adjust(cur, service, player, key, value, now)
-            cur.execute("INSERT INTO baas_resource_actions(service_id, player_id, request_id, action) "
-                        "VALUES(?,?,?,?)", (service, player, request_id, action))
+            receipt = {"spent": cost, "awarded": awarded}
+            cur.execute("INSERT INTO baas_resource_actions(service_id, player_id, request_id, action, receipt_json) "
+                        "VALUES(?,?,?,?,?)", (service, player, request_id, action, json.dumps(receipt)))
         balances = {r["currency_id"]: int(r["balance"]) for r in wallets.list_rows(cur, service, player)
                     if r["currency_id"] in initial}
-    return dict(balances=balances, actions=actions, replayed=replayed)
+    return dict(balances=balances, actions=catalog, replayed=replayed, **receipt)
 
 
 def grant_rewards(cur, service_id, player_id, rewards, *, strict=True):

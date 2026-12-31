@@ -13,6 +13,9 @@ def apply(conn, _migration_applied, _mark_migration):
             action TEXT NOT NULL, PRIMARY KEY(service_id,player_id,request_id))""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_baas_actions ON baas_resource_actions(service_id,player_id,action)")
         _mark_migration(conn, "baas_resource_actions_v1")
+    if not _migration_applied(conn, "baas_resource_actions_v2"):
+        conn.execute("ALTER TABLE baas_resource_actions ADD COLUMN receipt_json TEXT")
+        _mark_migration(conn, "baas_resource_actions_v2")
     _afk(conn, _migration_applied, _mark_migration)
     _phase_two(conn, _migration_applied, _mark_migration)
     _growth(conn, _migration_applied, _mark_migration)

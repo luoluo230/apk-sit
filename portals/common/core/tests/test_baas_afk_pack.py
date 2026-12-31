@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import uuid
 import sys
 import unittest
 
@@ -23,7 +24,7 @@ load_dotenv()
 from app_new import app  # noqa: F401
 
 from models.db import get_cursor
-from services.baas import auth_service, gacha_service, hero_service, idle_service, iap_service, pve_service, tower_service, afk_friend_service
+from services.baas import auth_service, resource_service, hero_service, idle_service, iap_service, pve_service, tower_service, afk_friend_service
 from services.baas import inventory_service
 from services.baas.afk import afk_growth_service
 from services.baas.battle_antifraud import compute_replay_hash
@@ -55,8 +56,9 @@ class BaasAfkPackTests(unittest.TestCase):
         cls.service_id = svc["service_id"]
         flags = {k: True for k in ("login", "hero", "gacha", "idle", "tower", "iap", "pve", "economy", "inventory")}
         test_configs = default_feature_configs()
-        test_configs["gacha"] = {"pools": [{"id": "standard", "cost_currency": "diamond",
-            "cost_amount": 1, "items": [{"type": "hero", "hero_id": 1, "weight": 1}]}]}
+        test_configs["economy"].update(outputs=["hero.1"], actions={
+            "recruit": {"pool": "fixture", "cost": {"diamond": 1},
+                        "outcomes": [{"weight": 1, "grant": {"hero.1": 1}}]}})
         test_configs["iap"]["dev_verify_always_ok"] = True
         update_service(
             _TEST_PROJECT,
@@ -72,13 +74,13 @@ class BaasAfkPackTests(unittest.TestCase):
             credit_wallet(cur, cls.service_id, cls.player_id, "gold", 100000)
 
     def test_gacha_pull_grants_hero(self):
-        pull = gacha_service.pull(self.service_id, self.player_id, "standard", count=1)
-        self.assertIn("results", pull)
+        pull = resource_service.resources(self.service_id, self.player_id, action="recruit", request_id=uuid.uuid4().hex)
+        self.assertEqual({"hero.1": 1}, pull["awarded"])
         roster = hero_service.get_roster(self.service_id, self.player_id)
         self.assertGreaterEqual(roster["count"], 1)
 
     def test_hero_level_up(self):
-        gacha_service.pull(self.service_id, self.player_id, "standard", count=1)
+        resource_service.resources(self.service_id, self.player_id, action="recruit", request_id=uuid.uuid4().hex)
         roster = hero_service.get_roster(self.service_id, self.player_id)
         if not roster["heroes"]:
             self.skipTest("no hero from gacha")
@@ -254,7 +256,7 @@ class BaasAfkPackTests(unittest.TestCase):
         self.assertGreater(delivered.get("rewards", {}).get("diamond", 0), 0)
 
     def test_equipment_enhance_and_star_up(self):
-        gacha_service.pull(self.service_id, self.player_id, "standard", count=1)
+        resource_service.resources(self.service_id, self.player_id, action="recruit", request_id=uuid.uuid4().hex)
         roster = hero_service.get_roster(self.service_id, self.player_id)
         if not roster["heroes"]:
             self.skipTest("no hero")
@@ -296,7 +298,7 @@ class BaasAfkPackTests(unittest.TestCase):
 
     def test_dungeon_run_after_pve_unlock(self):
         for _ in range(5):
-            gacha_service.pull(self.service_id, self.player_id, "standard", count=1)
+            resource_service.resources(self.service_id, self.player_id, action="recruit", request_id=uuid.uuid4().hex)
         roster = hero_service.get_roster(self.service_id, self.player_id)
         heroes = roster.get("heroes") or []
         if len(heroes) < 3:

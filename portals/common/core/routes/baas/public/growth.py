@@ -178,43 +178,6 @@ def register(target):
         except Exception as exc:
             return baas_fail_exc(exc)
 
-    @target.route(f"{prefix}/gacha/pools", methods=["GET"])
-    def baas_gacha_pools(service_id: str):
-        sid, err = _service_auth(service_id)
-        if err:
-            return err
-        return jsonify({"ok": True, "data": gacha_service.list_pools(service_id)})
-
-    @target.route(f"{prefix}/gacha/<pool_id>/pity", methods=["GET"])
-    def baas_gacha_pity(service_id: str, pool_id: str):
-        sid, err = _service_auth(service_id)
-        if err:
-            return err
-        player, perr = _player_auth(service_id)
-        if perr:
-            return perr
-        try:
-            return jsonify({"ok": True, "data": gacha_service.get_pity_state(service_id, player["player_id"], pool_id)})
-        except Exception as exc:
-            return baas_fail_exc(exc)
-
-    @target.route(f"{prefix}/gacha/<pool_id>/pull", methods=["POST"])
-    def baas_gacha_pull(service_id: str, pool_id: str):
-        sid, err = _service_auth(service_id)
-        if err:
-            return err
-        player, perr = _player_auth(service_id)
-        if perr:
-            return perr
-        body = request.get_json(silent=True) or {}
-        try:
-            return jsonify({
-                "ok": True,
-                "data": gacha_service.pull(service_id, player["player_id"], pool_id, count=int(body.get("count") or 1)),
-            })
-        except Exception as exc:
-            return baas_fail_exc(exc)
-
     @target.route(f"{prefix}/idle/status", methods=["GET"])
     def baas_idle_status(service_id: str):
         sid, err = _service_auth(service_id)

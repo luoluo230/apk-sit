@@ -48,11 +48,6 @@ namespace MAClient.Network.Baas
 
         public Task UseAsync(string itemId, int count) => Call("/inventory/" + Id(itemId) + "/use", new { quantity = count });
 
-        public async Task<StoreOffer[]> CatalogAsync() => (await Call("/shop/catalog")).Select(p =>
-            new StoreOffer { Id = (string)(p["product_id"] ?? p["id"]), Name = (string)p["name"],
-                Currency = (string)p["currency_id"], Price = (long)p["price"] }).ToArray();
-
-        public Task BuyAsync(string product) => Call("/shop/purchase", new { product_id = product });
         public async Task<PlayerMail[]> InboxAsync() => (await Call("/mail/inbox")).Select(m =>
             new PlayerMail { Id = (string)m["mail_id"], Title = (string)m["title"] }).ToArray();
 

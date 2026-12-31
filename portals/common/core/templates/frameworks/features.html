@@ -43,6 +43,9 @@ public static class GameProgress
 }{% endset %}
 {{ snippet('C# · 资源操作，方法放在业务类中', economy) }}
 <p>在独立服环境变量 <code>MA_GAME_RULES</code> 或 BaaS 的 <code>feature_configs.economy</code> 定义 currencies 和 actions。资源配置包含 id 和 initial。每项操作可声明 cost、grant 和累计上限 limit。无消耗操作必须设置上限。仅开放允许玩家主动执行的操作。付费、广告、任务等带资格验证的发奖由服务端处理。</p>
+<h3>商店和卡池共用资源结算</h3>
+<p>独立服按需启用 Shop 和 Gacha。托管服开启 economy，卡池另开 gacha。读取 <code>ReadResourcesAsync()</code>，按 Actions 中的 Shop 或 Pool 标识分组，显示每项 Cost 中的全部资源。商品由 grant 定义产出，卡池由服务端根据 outcomes 的正整数权重选择结果。</p>
+<p>下单调用 <code>SettleAsync(actionId, requestId)</code>。服务器按项目规则扣款并发放，返回 Spent、Awarded 和 Balances。失败时整笔回滚。重试沿用请求编号，随机结果保持不变。资格规则 guard 未绑定时拒绝新交易。配置示例见<a href="{{ repo }}/blob/{{ revision }}/docs/framework-phase1.md">框架接入说明</a>。</p>
 <p>通过 <code>IGameBusiness.FeaturesAsync()</code> 检查可选模块，通过 <code>IChannelServices.ChannelFeaturesAsync()</code> 查询渠道配置。独立服按 modules 选择业务，客户端可独立裁剪成长、社交和战斗。渠道登录和激励广告需部署可信验证服务。支付依次创建订单、调用渠道、验单、查询订单。具体字段和测试方法见<a href="{{ repo }}/blob/{{ revision }}/docs/framework-phase1.md">仓库接入说明</a>。</p>
 <h3>BaaS 专用扩展</h3>
 <p>以下 C# 示例使用 <code>MAClient.Network.Baas</code>。先按<a href="#baas">轻量服务配置</a>保存设置，启用自动游客登录，并在开发环境开放对应功能。脚本挂载到首个业务场景的 GameObject。</p>

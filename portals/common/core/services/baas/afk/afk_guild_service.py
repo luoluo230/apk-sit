@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""公会扩展：捐献、科技、商店、讨伐。"""
+"""公会扩展：捐献、科技、讨伐。"""
 
 from __future__ import annotations
 
@@ -118,27 +118,6 @@ def upgrade_tech(service_id: str, player_id: str, tech_id: str) -> Dict[str, Any
             (gid, service_id, _json_dump(tech), now),
         )
     return {"tech_id": tid, "level": lv + 1, "tech": tech}
-
-
-def guild_shop_purchase(service_id: str, player_id: str, goods_id: str) -> Dict[str, Any]:
-    if not feature_enabled(service_id, "guild"):
-        raise ValueError("公会功能未启用")
-    cfg = _guild_cfg(service_id)
-    gid_s = str(goods_id or "")
-    goods = next((g for g in (cfg.get("guild_shop") or []) if str(g.get("id")) == gid_s), None)
-    if not goods:
-        raise ValueError("商品不存在")
-    init_db()
-    with get_cursor() as cur:
-        gid = _member_guild(cur, service_id, player_id)
-        if not gid:
-            raise ValueError("未加入公会")
-        debit_wallet(cur, service_id, player_id, str(goods.get("currency_id") or "guild_coin"), int(goods.get("price") or 0))
-        item_key = str(goods.get("item_key") or "")
-        qty = int(goods.get("quantity") or 1)
-        rewards = {item_key: qty} if item_key else {}
-        granted = grant_rewards(cur, service_id, player_id, rewards)
-    return {"goods_id": gid_s, "grants": granted}
 
 
 def raid_hit(service_id: str, player_id: str, damage: int) -> Dict[str, Any]:

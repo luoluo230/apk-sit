@@ -37,7 +37,7 @@ BaasNetworkSettings
 | `BaasMailClient` | mail | Inbox + claim |
 | `BaasCloudSaveClient` | cloudsave | KV cloud save |
 | `BaasLeaderboardClient` | leaderboard | Score boards |
-| `BaasShopClient` | economy | Shop + wallet |
+| `IResourceEconomy` | economy, optional gacha | Resource catalog, shop and pool settlement |
 | `BaasAchievementClient` | achievement | Achievements |
 | `BaasGiftClient` | gift | Gift codes |
 | `BaasGuildClient` | guild | Guilds |

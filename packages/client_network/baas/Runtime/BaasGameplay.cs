@@ -18,9 +18,6 @@ namespace MAClient.Network.Baas
         public Task<JToken> ActiveActivitiesAsync() => Call("/activities/active");
         public Task<JToken> SavesAsync() => Call("/cloudsave");
         public Task<JToken> ReforgeAsync(string slot) => Call("/growth/equipment/" + Id(slot) + "/reforge", new { });
-        public Task<JToken> PoolsAsync() => Call("/gacha/pools");
-        public Task<JToken> PityAsync(string pool) => Call("/gacha/" + Id(pool) + "/pity");
-        public Task<JToken> PullAsync(string pool, int count) => Call("/gacha/" + Id(pool) + "/pull", new { count });
         public Task<JToken> IdleStatusAsync() => Call("/idle/status");
         public Task<JToken> ServerTimeAsync() => Call("/time");
         public Task<JToken> TelemetryAsync(JArray events) => Call("/telemetry/events", new { events, realm_id = RealmId });
@@ -42,6 +39,5 @@ namespace MAClient.Network.Baas
         public Task<JToken> SubmitWarAsync(string guild, bool win, int score) =>
             Call("/guilds/" + Id(guild) + "/war/submit", new { win, score_delta = score });
         public Task<JToken> GuildTechAsync(string tech) => Call("/guild/tech/upgrade", new { tech_id = tech });
-        public Task<JToken> GuildBuyAsync(string goods) => Call("/guild/shop/purchase", new { goods_id = goods });
     }
 }

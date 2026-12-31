@@ -8,6 +8,7 @@ AFK 真实 BaaS 联调：Flask test_client 走完整 HTTP 链路
 
 from __future__ import annotations
 
+import uuid
 import hashlib
 import json
 import os
@@ -151,9 +152,9 @@ def _gacha_pulls(client, base: str, headers: Dict[str, str], count: int) -> int:
     done = 0
     for _ in range(count):
         resp = client.post(
-            f"{base}/gacha/standard/pull",
+            f"{base}/economy/settle",
             headers=headers,
-            data=json.dumps({"count": 1}),
+            data=json.dumps({"action": "pool.standard", "request_id": uuid.uuid4().hex}),
         )
         body = _api_json(resp)
         if resp.status_code == 200 and body.get("ok"):
@@ -233,7 +234,7 @@ def _level_up_once(client, base: str, headers: Dict[str, str], hero_id: int) -> 
 
 
 def _wallet_gold(client, base: str, headers: Dict[str, str]) -> int:
-    resp = client.get(f"{base}/shop/wallet", headers=headers)
+    resp = client.get(f"{base}/economy/resources", headers=headers)
     if resp.status_code != 200:
         return 0
     data = _api_json(resp).get("data") or {}

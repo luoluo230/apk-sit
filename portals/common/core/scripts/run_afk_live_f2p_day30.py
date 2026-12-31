@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import uuid
 import hashlib
 import json
 import sys
@@ -77,7 +78,7 @@ class F2PClient:
         heroes = (roster.get("data") or {}).get("heroes") or []
         if not heroes:
             for _ in range(3):
-                self.post("/gacha/standard/pull", {"count": 1})
+                self.post("/economy/settle", {"action": "pool.standard", "request_id": uuid.uuid4().hex})
                 roster = self.get("/heroes/roster")
                 heroes = (roster.get("data") or {}).get("heroes") or []
                 if heroes:
@@ -94,10 +95,10 @@ class F2PClient:
         stats = {"level": 0, "star": 0, "enhance": 0, "dungeon": 0, "gacha": 0}
         idle = self.post("/idle/claim")
         stats["idle_gold"] = int((idle.get("data") or {}).get("claimed_gold") or 0)
-        wallet = self.get("/shop/wallet")
+        wallet = self.get("/economy/resources")
         diamond = int(((wallet.get("data") or {}).get("balances") or {}).get("diamond") or 0)
         if diamond >= 280:
-            if self.post("/gacha/standard/pull", {"count": 1}).get("ok"):
+            if self.post("/economy/settle", {"action": "pool.standard", "request_id": uuid.uuid4().hex}).get("ok"):
                 stats["gacha"] += 1
         dgs = self.get("/dungeons")
         for dg in (dgs.get("data") or {}).get("dungeons") or []:

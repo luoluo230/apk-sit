@@ -59,32 +59,30 @@ class BaasPhase2Tests(unittest.TestCase):
         cls.player_id = login["player_id"]
 
     def test_project_rules_are_scoped_and_fail_closed(self):
-        from services.baas import hero_service, projects, retention_services, resource_service
+        from services.baas import hero_service, projects, resource_service
         from services.baas.registry import default_feature_configs
         from types import SimpleNamespace
         from unittest.mock import patch
         cfg = default_feature_configs()
         self.assertFalse(cfg.get("hero"))
         self.assertFalse(cfg["economy"]["currencies"])
-        self.assertFalse(cfg["gacha"]["pools"])
+        self.assertFalse(cfg["gacha"])
         svc, _ = ensure_service(_TEST_PROJECT, "staging", actor="admin")
         sid = svc["service_id"]
         cfg["economy"] = {
             "currencies": [{"id": "in", "initial": 8}, {"id": "out"}],
-            "products": [
-                dict(id="transfer", price=3, currency_id="in", rewards={"out": 4}, limit_per_player=1),
-                dict(id="invalid", price=2, currency_id="in", rewards={"out": 1, "missing": 1}),
-            ],
+            "actions": {"transfer": {"shop": "demo", "cost": {"in": 3}, "grant": {"out": 4}, "limit": 1},
+                        "invalid": {"shop": "demo", "cost": {"in": 2, "out": 20}, "grant": {"out": 1}}},
         }
         update_service(_TEST_PROJECT, sid, {"feature_flags": {"economy": True, "hero": True},
                                           "feature_configs": cfg}, actor="admin")
         player = auth_service.guest_login(sid)["player_id"]
         with self.assertRaises(ValueError):
             hero_service.get_roster(sid, player)
-        retention_services.purchase(sid, player, "transfer")
+        resource_service.resources(sid, player, action="transfer", request_id="buy")
         for key in ("transfer", "invalid"):
             with self.assertRaises(ValueError):
-                retention_services.purchase(sid, player, key)
+                resource_service.resources(sid, player, action=key, request_id="next")
         self.assertEqual(resource_service.resources(sid, player)["balances"], {"in": 5, "out": 4})
         with patch.dict(projects._PACKS):
             projects.register("probe", hero=SimpleNamespace(get_roster=lambda service, who: (service, who)))
@@ -99,6 +97,36 @@ class BaasPhase2Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hero_service.get_roster(sid, player)
             update_service(_TEST_PROJECT, sid, {"feature_configs": {"project": {}}}, actor="admin")
+
+    def test_pool_receipt_and_visibility(self):
+        from unittest.mock import patch
+        from services.baas import resource_service as service
+        from services.baas.config import validate_feature_config
+        rule = {"pool": "a.b", "cost": {"one": 1, "two": 1}, "outcomes": [
+            {"weight": 2, "grant": {"three": 1}}, {"weight": 1, "grant": {"three": 5}}]}
+        cfg = {"currencies": [{"id": key, "initial": 2} for key in ("one", "two", "three")],
+               "actions": {"testroll": rule}}
+        settings = validate_feature_config("economy", cfg)
+        with patch.object(service, "get_feature_config", return_value=settings), patch.object(
+                service, "feature_enabled", return_value=True) as enabled:
+            def call(key=None):
+                return service.resources(self.service_id, self.player_id, action="testroll" if key else None, request_id=key)
+            self.assertNotIn("outcomes", call()["actions"]["testroll"])
+            with patch.object(service.secrets, "randbelow", side_effect=[0, 2]) as rand:
+                self.assertEqual(call("r1")["awarded"], {"three": 1})
+                self.assertEqual(call("r2")["awarded"], {"three": 5})
+                replay = call("r1")
+                self.assertEqual(replay["awarded"], {"three": 1})
+                self.assertEqual(replay["balances"], {"one": 0, "two": 0, "three": 8})
+                self.assertEqual(rand.call_count, 2)
+            enabled.side_effect = lambda sid, flag: flag != "gacha"
+            self.assertFalse(call()["actions"])
+            with self.assertRaises(ValueError):
+                call("disabled")
+        for invalid in (0, -1, 1.2, True, 2**31):
+            rule["outcomes"][0]["weight"] = invalid
+            with self.assertRaises(ValueError):
+                validate_feature_config("economy", cfg)
 
     def test_resource_actions_are_atomic_and_player_scoped(self):
         from unittest.mock import patch
@@ -152,6 +180,25 @@ class BaasPhase2Tests(unittest.TestCase):
         out = iap_service.verify_and_deliver(self.service_id, self.player_id, order["order_id"], receipt=receipt)
         self.assertEqual(out.get("status"), "delivered")
         self.assertEqual(out["rewards"]["diamond"], 60)
+
+    def test_project_guild_shop_guard(self):
+        from services.baas import resource_service as service
+        from services.baas.afk import afk_config_loader
+        from unittest.mock import patch
+        bundle = {"economy": {"currencies": [{"id": "fee", "initial": 3}, {"id": "reward"}]},
+                  "guild": {"guild_shop": [{"id": "gift", "price": 1, "currency_id": "fee", "item_key": "reward"}]}}
+        with patch.object(afk_config_loader, "load_afk_bundle", return_value=bundle):
+            cfg = afk_config_loader.afk_feature_configs()["economy"]
+        player = auth_service.guest_login(self.service_id)["player_id"]
+        with patch.object(service, "get_feature_config", return_value=cfg):
+            def buy():
+                return service.resources(self.service_id, player, action="guild.gift", request_id="request")
+            with self.assertRaises(ValueError):
+                buy()
+            self.assertEqual(service.resources(self.service_id, player)["balances"]["fee"], 3)
+            social_services.create_guild(self.service_id, player, "GuardTest")
+            self.assertEqual(buy()["awarded"], {"reward": 1})
+            self.assertEqual(buy()["balances"], {"fee": 2, "reward": 1})
 
     def test_guild_war_register_and_submit(self):
         guild = social_services.create_guild(self.service_id, self.player_id, "Phase2Guild")

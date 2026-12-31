@@ -71,6 +71,15 @@ class BaasPublicApiTests(unittest.TestCase):
                 self.assertFalse(response.get_json()["ok"])
                 self.assertIn("项目未启用该扩展", response.get_json()["error"])
 
+    def test_resource_routes_replace_legacy_commerce(self):
+        registered = {rule.rule for rule in app.url_map.iter_rules()}
+        root = "/api/baas/v1/<service_id>/"
+        for path in ("shop/catalog", "shop/purchase", "shop/wallet", "guild/shop/purchase",
+                     "gacha/pools", "gacha/<pool_id>/pull", "gacha/<pool_id>/pity"):
+            self.assertNotIn(root + path, registered)
+        for path in ("economy/resources", "economy/settle"):
+            self.assertIn(root + path, registered)
+
     def test_auth_missing_key_returns_error_code(self):
         resp = self.client.post(
             f"/api/baas/v1/{self.service_id}/auth/guest",

@@ -1,5 +1,4 @@
 """BaaS wallets. Callers can share one transaction with their grant or order."""
-from contextlib import contextmanager
 
 from models.db import get_cursor, init_db
 
@@ -53,36 +52,3 @@ def debit(cur, service, player, currency, cost, now):
         (cost, now, service, player, currency, cost),
     ).fetchone()
     return int(row["balance"]) if row else None
-
-
-def purchase(service, player, product, currency, price, limit, order_id, now):
-    with checkout(service, player, product, currency, price, limit, order_id, now):
-        pass
-
-
-@contextmanager
-def checkout(service, player, product, currency, price, limit, order_id, now):
-    if price < 0:
-        raise ValueError("商品价格不能为负数")
-    init_db()
-    with get_cursor() as cur:
-        # Serialize purchases for this wallet before checking per-player limits.
-        cur.execute(
-            "INSERT INTO baas_wallets (service_id,player_id,currency_id,balance,updated_at) "
-            "VALUES (?,?,?,0,?) ON CONFLICT(service_id,player_id,currency_id) DO UPDATE SET "
-            "updated_at=excluded.updated_at", (service, player, currency, now),
-        )
-        if limit > 0:
-            bought = cur.execute(
-                "SELECT COUNT(*) AS cnt FROM baas_shop_orders WHERE service_id=? AND player_id=? AND product_id=?",
-                (service, player, product),
-            ).fetchone()
-            if int(bought["cnt"]) >= limit:
-                raise ValueError("已达限购次数")
-        if price and debit(cur, service, player, currency, price, now) is None:
-            raise ValueError("余额不足")
-        yield cur
-        cur.execute(
-            "INSERT INTO baas_shop_orders (order_id, service_id, player_id, product_id, price, currency_id, created_at) "
-            "VALUES (?,?,?,?,?,?,?)", (order_id, service, player, product, price, currency, now),
-        )

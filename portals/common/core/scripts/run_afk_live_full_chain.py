@@ -7,6 +7,7 @@ AFK 全系统 Live HTTP 联调：Day1–30 留存循环 + 装备成长 + 副本 
 
 from __future__ import annotations
 
+import uuid
 import hashlib
 import json
 import os
@@ -86,7 +87,7 @@ class LiveClient:
 
     def ensure_roster(self, min_count: int = 5) -> List[int]:
         for _ in range(40):
-            pull = self.post("/gacha/standard/pull", {"count": 1})
+            pull = self.post("/economy/settle", {"action": "pool.standard", "request_id": uuid.uuid4().hex})
             if not pull.get("ok"):
                 break
             roster = self.get("/heroes/roster")
@@ -226,8 +227,8 @@ class LiveClient:
                 checks.append({"name": f"dungeon_locked:{did}", "ok": bool(run.get("ok")), "expect_ok": False, "pass": locked_ok, "error": err[:160]})
 
         for name, path, method in (
-            ("shop_catalog", "/shop/catalog", "GET"),
-            ("shop_wallet", "/shop/wallet", "GET"),
+            ("shop_catalog", "/economy/resources", "GET"),
+            ("shop_wallet", "/economy/resources", "GET"),
             ("mail_inbox", "/mail/inbox", "GET"),
             ("tasks", "/tasks/periodic", "GET"),
             ("arena_state", "/arena/state", "GET"),

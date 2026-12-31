@@ -49,7 +49,7 @@ _ALL_FLAGS = {
 _FEATURE_CONFIGS = {
     "economy": {
         "currencies": [{"id": "gold", "name": "金币", "initial": 5000}],
-        "products": [{"id": "potion_small", "name": "小血瓶", "price": 100, "currency_id": "gold"}],
+        "outputs": ["potion_hp"], "actions": {"potion_small": {"shop": "fixture", "cost": {"gold": 100}, "grant": {"potion_hp": 1}}},
     },
     "achievement": {
         "definitions": [{"id": "first_login", "name": "首次登录", "target": 1}],

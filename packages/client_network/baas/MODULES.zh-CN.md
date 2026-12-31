@@ -67,10 +67,9 @@
 - **典型流程**：`SubmitScoreAsync` → `GetBoardAsync`
 - **服务端**：`retention_services.py`
 
-### 商城 — `BaasShopClient`（economy）
+### 商城与卡池共用 IResourceEconomy
 
-- **典型流程**：`GetWalletAsync` → `ListProductsAsync` → `PurchaseAsync`
-- **服务端**：`retention_services.py`
+开启 economy，使用卡池时加开 gacha。通过 ReadResourcesAsync 读取 Actions，按 Shop 和 Pool 分组。用 SettleAsync(actionId, requestId) 提交所选动作。资源 ID、扣款和发奖由项目配置，网络重试复用原编号。回执包含 Spent、Awarded、Balances 和 Replayed。服务端实现位于 resource_service.py。
 
 ### 成就 — `BaasAchievementClient`（achievement）
 

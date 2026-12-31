@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from repositories import baas_wallets as wallets_repo
 from typing import Any, Dict, List
 
 from models.db import get_cursor, init_db
@@ -186,61 +185,6 @@ def top_scores(
             (service_id, bid, pk, take),
         ).fetchall()
     return [dict(r) for r in rows]
-
-
-# --- Economy ---
-
-
-def get_wallet(service_id: str, player_id: str) -> Dict[str, Any]:
-    if not feature_enabled(service_id, "economy"):
-        return {"balances": {}}
-    cfg = get_feature_config(service_id, "economy")
-    currencies = [(str(item.get("id") or ""), int(item.get("initial") or 0)) for item in cfg.get("currencies") or []]
-    return {"balances": wallets_repo.balances(service_id, player_id, currencies, _now_iso())}
-
-
-def shop_catalog(service_id: str) -> List[Dict[str, Any]]:
-    if not feature_enabled(service_id, "economy"):
-        return []
-    if pack(service_id) == "afk":
-        from services.baas.afk.afk_shop_service import shop_catalog as afk_catalog
-        return afk_catalog(service_id)
-    cfg = get_feature_config(service_id, "economy")
-    return list(cfg.get("products") or [])
-
-
-def purchase(service_id: str, player_id: str, product_id: str) -> Dict[str, Any]:
-    if pack(service_id) == "afk":
-        from services.baas.afk.afk_shop_service import purchase as afk_purchase
-        return afk_purchase(service_id, player_id, product_id)
-    if not feature_enabled(service_id, "economy"):
-        raise ValueError("经济系统未启用")
-    cfg = get_feature_config(service_id, "economy")
-    pid = str(product_id or "").strip()
-    product = next((p for p in (cfg.get("products") or []) if str(p.get("id")) == pid), None)
-    if not product:
-        raise ValueError("商品不存在")
-    price = int(product.get("price") or 0)
-    currency = str(product.get("currency_id") or "")
-    limit_per_player = int(product.get("limit_per_player") or 0)
-    order_id = new_id("ord_")
-    from services.baas.resource_service import grant_rewards
-    rewards = product.get("rewards") or {}
-    ids = {item["id"] for item in cfg.get("currencies", [])}
-    if not rewards or currency not in ids or (price == 0 and limit_per_player <= 0):
-        raise ValueError("项目商品配置无效")
-    with wallets_repo.checkout(service_id, player_id, pid, currency, price, limit_per_player, order_id, _now_iso()) as cur:
-        grants = grant_rewards(cur, service_id, player_id, rewards)
-
-    from services.baas.telemetry.emit import emit_safe
-
-    emit_safe(
-        service_id,
-        "shop_purchase",
-        player_id=player_id,
-        props={"product_id": pid, "price": price, "currency_id": currency},
-    )
-    return {"order_id": order_id, "product_id": pid, "spent": price, "currency_id": currency, "grants": grants}
 
 
 # --- Achievement ---

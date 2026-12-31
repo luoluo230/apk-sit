@@ -33,6 +33,19 @@
 
 ## P7
 
+### 2026-12-31 商店与卡池统一资源结算
+
+本次验收覆盖 MAClient bf00729f 与 Web 同轮源码，取代下方历史记录中关于价格枚举、独立卡池接口及旧路由数的说明。基线分别为 49b5dc45 和 7fb642cd。旧协议、旧接口及旧项目数据迁移不在支持范围。
+
+| ID | 状态 | 本机验收证据 |
+| --- | --- | --- |
+| CAT-CLIENT | DONE | 使用 IResourceEconomy.ReadResourcesAsync 和 SettleAsync 实现商品与卡池。移除五组专用协议，105 组定义的 194 个消息 ID 在源定义及两端协议字典一致。Unity ExportMatrix 五种导出与 mapack verify 通过，11 项打包测试通过，三个保留的 Node 协议文件通过 node --check。 |
+| CAT-SERVER | DONE | 独立服 dotnet build 零警告、零错误。framework_stability_gate.py 核心版和 --routes --provider-fixture 两种七节点联调通过。81 个路由探测包含 44 个响应和 37 个业务拒绝。自定义目录、缺少资格处理器拒绝、限购、跨资源回滚、重放不重复计任务、重启后随机结果一致分别验收。 |
+| CAT-BAAS | DONE | 托管服仅通过 economy/resources 与 economy/settle 读写。probe_baas.py 两次启动 Unity，和独立服复用 ResourceProbe.cs 验证多资源与请求回执。隔离部署运行 test_baas*.py、test_afk*.py 及 test_project_storage_contract.py 中钱包竞争和商店原子发奖测试，共 91 项与 5 个子测试通过。另 15 项无关存储测试未选。包括公会资格、背包失败回滚、权重与无重复抽取、移除七条旧 HTTP 路由。 |
+| CAT-GUIDE | DONE | 平台下载固定到 bf00729f，OpenAPI 从隔离应用导出。Web 端程序集通过 Roslyn 编译。framework_browser_gate.py 在 admin 和 all 下检查 17 章、9 张图、7 档宽度、搜索、下载、权限和复制。 |
+
+项目自定义商店和池 ID，提供 cost 与 grant 或 outcomes。两端共同保证交易原子性、限次和同请求回执重放。资格由服务端 guard 判断，缺少处理器拒绝新交易。托管服可额外通过 outputs 交付非余额资源。本次为本机框架验收，不涉及支付渠道上线、旧数据迁移或游戏数值验收。
+
 ### 2026-12-31 可选模块与项目规则隔离
 
 本轮以 MAClient 3fe9cd65 和 Web 同轮代码为准。验收范围为项目可选性、配置隔离、结算一致性和接入文档。项目可以单独定义玩法，未配置时不替项目生成内容。此前的接口数量和响应分布保留为历史记录。

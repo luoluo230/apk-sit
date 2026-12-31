@@ -2,7 +2,7 @@
 from importlib import import_module
 
 _PACKS = {"afk": {}}
-_MODULES = frozenset(("pve", "arena", "hero", "tower", "idle", "guild_war", "gacha"))
+_MODULES = frozenset(("pve", "arena", "hero", "tower", "idle", "guild_war", "delivery", "authorize"))
 
 
 def register(name, **modules):
@@ -45,9 +45,6 @@ def bind(module, method, service_index=0):
         from services.baas.service_crud import feature_enabled
         sid = args[service_index] if len(args) > service_index else kwargs["service_id"]
         name = pack(sid)
-        if module == "gacha" and (name == "afk" or not supports(name, module)):
-            from services.baas.projects import configured_pool
-            return getattr(configured_pool, method)(*args, **kwargs)
         if not supports(name, module) or not feature_enabled(sid, "guild" if module == "guild_war" else module):
             raise ValueError("项目未启用该玩法")
         policy = (import_module("services.baas.projects.afk." + module + "_service")
@@ -59,3 +56,28 @@ def bind(module, method, service_index=0):
 
     invoke.__name__ = method
     return invoke
+
+
+def deliver(cur, service, player, key, amount):
+    """Fulfill non-wallet outputs inside the resource transaction."""
+    name = pack(service)
+    if name == "afk":
+        from services.baas.projects.afk import deliver_reward
+        return deliver_reward(cur, service, player, key, amount)
+    handler = _PACKS.get(name, {}).get("delivery")
+    if handler is None:
+        from services.baas.resource_service import grant_rewards
+        return grant_rewards(cur, service, player, {key: amount})
+    if handler(cur, service, player, key, amount) is not True:
+        raise ValueError("项目未确认发放")
+
+
+def authorize(cur, service, player, guard):
+    name = pack(service)
+    if name == "afk":
+        from services.baas.projects.afk import authorized
+        handler = authorized
+    else:
+        handler = _PACKS.get(name, {}).get("authorize")
+    if not callable(handler) or handler(cur, service, player, guard) is not True:
+        raise ValueError("不满足项目操作条件")

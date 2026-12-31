@@ -54,7 +54,7 @@ def feature_configs() -> Dict[str, Dict[str, Any]]:
                 {"id": "gold", "name": "金币", "initial": 1000},
                 {"id": "diamond", "name": "钻石", "initial": 200},
             ],
-            "products": [],
+            "actions": {},
         },
         "achievement": {"definitions": []},
         "gift": {"packs": [], "codes": []},
@@ -122,7 +122,7 @@ def feature_configs() -> Dict[str, Dict[str, Any]]:
                 {"id": 12, "name": "牧师", "base_power": 130, "role": "support", "rare": True},
             ],
         },
-        "gacha": {"pools": []},
+        "gacha": {},
         "idle": {
             "max_hours": 12,
             "gold_per_hour": 500,

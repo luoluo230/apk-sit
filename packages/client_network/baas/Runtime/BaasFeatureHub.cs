@@ -33,22 +33,11 @@ namespace MAClient.Network.Baas
         public BaasMailClient Mail => Require(BaasFeatureKeys.Mail, () => new BaasMailClient(_ctx));
 
         /// <summary>云存档：玩家 KV 读写。</summary>
-        public BaasCloudSaveClient CloudSave => Require(BaasFeatureKeys.CloudSave, () => new BaasCloudSaveClient(_ctx));
-
-        /// <summary>服务器时钟：bootstrap 已带时间；可 SyncAsync 再校时（无 feature 门控）。</summary>
-        public BaasClockClient Clock => new BaasClockClient(_ctx);
-
-        /// <summary>远程配置：since_version 增量拉取。</summary>
         public BaasRemoteConfigClient RemoteConfig => Require(BaasFeatureKeys.RemoteConfig, () => new BaasRemoteConfigClient(_ctx));
-
-        /// <summary>打点：批量上报事件。</summary>
-        public BaasTelemetryClient Telemetry => Require(BaasFeatureKeys.Telemetry, () => new BaasTelemetryClient(_ctx));
+        public BaasCloudSaveClient CloudSave => Require(BaasFeatureKeys.CloudSave, () => new BaasCloudSaveClient(_ctx));
 
         /// <summary>排行榜：提交分数与查询榜单。</summary>
         public BaasLeaderboardClient Leaderboard => Require(BaasFeatureKeys.Leaderboard, () => new BaasLeaderboardClient(_ctx));
-
-        /// <summary>商城/钱包：商品列表、购买、余额查询。</summary>
-        public BaasShopClient Shop => Require(BaasFeatureKeys.Economy, () => new BaasShopClient(_ctx));
 
         /// <summary>成就：列表、进度上报、奖励领取。</summary>
         public BaasAchievementClient Achievement => Require(BaasFeatureKeys.Achievement, () => new BaasAchievementClient(_ctx));
@@ -74,23 +63,26 @@ namespace MAClient.Network.Baas
         /// <summary>异步竞技场：对手列表、防守阵容、离线对战结算。</summary>
         public BaasArenaClient Arena => Require(BaasFeatureKeys.Arena, () => new BaasArenaClient(_ctx));
 
-        /// <summary>英雄：背包、升级、装备。</summary>
-        public BaasHeroClient Hero => Require(BaasFeatureKeys.Hero, () => new BaasHeroClient(_ctx));
-
-        /// <summary>背包：道具/装备列表与消耗。</summary>
-        public BaasInventoryClient Inventory => Require(BaasFeatureKeys.Inventory, () => new BaasInventoryClient(_ctx));
-
-        /// <summary>抽卡：卡池、pity、召唤。</summary>
-        public BaasGachaClient Gacha => Require(BaasFeatureKeys.Gacha, () => new BaasGachaClient(_ctx));
-
-        /// <summary>挂机：离线收益查询与领取。</summary>
-        public BaasIdleClient Idle => Require(BaasFeatureKeys.Idle, () => new BaasIdleClient(_ctx));
-
-        /// <summary>爬塔：层数进度、开战、结算。</summary>
+        /// <summary>爬塔：层数进度、开战/结算。</summary>
         public BaasTowerClient Tower => Require(BaasFeatureKeys.Tower, () => new BaasTowerClient(_ctx));
 
-        /// <summary>内购：下单、验单、发钻石。</summary>
+        /// <summary>应用内购：商品列表、下单、验单。</summary>
         public BaasIapClient Iap => Require(BaasFeatureKeys.Iap, () => new BaasIapClient(_ctx));
+
+        /// <summary>好友 / 助战（依赖登录）。</summary>
+        public BaasFriendClient Friends => new BaasFriendClient(_ctx);
+
+        /// <summary>留存：VIP、公会捐献/讨伐、竞技赛季段位。</summary>
+        public BaasRetentionClient Retention => new BaasRetentionClient(_ctx);
+
+        /// <summary>英雄养成：阵容、升级、装备。</summary>
+        public BaasHeroClient Hero => Require(BaasFeatureKeys.Hero, () => new BaasHeroClient(_ctx));
+
+        /// <summary>挂机离线收益。</summary>
+        public BaasIdleClient Idle => Require(BaasFeatureKeys.Idle, () => new BaasIdleClient(_ctx));
+
+        /// <summary>AFK 装备成长 / 副本 / 团队战力（依赖 economy 功能开关）。</summary>
+        public BaasGrowthClient Growth => Require(BaasFeatureKeys.Economy, () => new BaasGrowthClient(_ctx));
 
         /// <summary>实时房间 PVP：匹配、帧同步（AFK 类游戏通常不启用）。</summary>
         public BaasRoomClient Room => Require(BaasFeatureKeys.Pvp, () => new BaasRoomClient(_ctx));

@@ -6,7 +6,7 @@
 <tr><td>数据与运营</td><td>云存档 cloudsave、远程配置 remote_config、打点 telemetry</td><td>排行榜 leaderboard、成就 achievement、礼包 gift</td></tr>
 <tr><td>玩法与付费</td><td>背包 inventory</td><td>英雄 hero、挂机 idle、推图 pve、异步竞技场 arena、爬塔 tower、公会 guild、实时房间 pvp、抽卡 gacha、经济 economy、内购 iap、战令 battlepass、周期任务 periodic_task</td></tr>
 </tbody></table>
-<p>Unity 的 {{ link(source ~ '/Client/Assets/Modules/BaasNetwork/Runtime/BaasFeatureHub.cs','BaasFeatureHub') }} 按能力提供访问器。例如 Shop 与 Growth 共用 economy，Room 依赖 pvp。功能开关、底层接口和 Unity 上层封装并非一一对应。调用前先检查功能、服务端点和会话。</p>
+<p>Unity 的 {{ link(source ~ '/Client/Assets/Modules/BaasNetwork/Runtime/BaasFeatureHub.cs','BaasFeatureHub') }} 按能力提供访问器。商店和卡池共用 IResourceEconomy，卡池另需 gacha 开关。Room 依赖 pvp。功能开关、底层接口和 Unity 上层封装并非一一对应。调用前先检查功能、服务端点和会话。</p>
 <h3>托管服务的数据边界</h3>
 <p>以 <code>services/baas/cloudsave_service.py</code> 为例，云存档通过服务标识、玩家标识和数据键定位 <code>baas_player_data</code>。没有记录时返回空值和版本 0。提交时带上读取版本，已有记录的版本不匹配会被拒绝。单条大小、键数量以及服务端保留状态另有约束。</p>
 <p>保留关卡设置等可由玩家修改的内容适合使用云存档。货币扣减、购买、抽卡、奖励等需要可信结果的操作应走相应业务接口，由服务端检查资格和处理重复请求。</p>

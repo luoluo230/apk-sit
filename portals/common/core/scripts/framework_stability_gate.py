@@ -85,9 +85,20 @@ def exercise(root, opts, stack):
                "Social", "Friend", "Guild", "Arena", "Event", "Gacha"] if opts.routes else []
     config = {"modules": modules, "currencies": [{"id": "alpha", "initial": 27}, {"id": "beta", "initial": 1}],
               "actions": {"exchange": {"cost": {"alpha": 3}, "grant": {"beta": 6}, "limit": 1}}}
+    config["currencies"].extend([{"id": "permit.x", "initial": 9}, {"id": "meter", "initial": 5},
+                                 {"id": "result.A"}, {"id": "result.B"}])
+    config["actions"].update({
+        "supply": {"shop": "local.vendor", "cost": {"permit.x": 2, "meter": 1}, "limit": 1,
+                   "grant": {"result.A": 2, "result.B": 1}},
+        "choose": {"pool": "local.pool", "cost": {"permit.x": 1, "meter": 2}, "limit": 1,
+                   "outcomes": [{"weight": 1, "grant": {"result.A": 1}}, {"weight": 2, "grant": {"result.B": 2}}]},
+        "locked": {"shop": "local.vendor", "guard": "missing", "limit": 1, "grant": {"result.A": 1}},
+        "unfunded": {"shop": "local.vendor", "cost": {"permit.x": 1, "meter": 99}, "grant": {"result.B": 3}},
+    })
     config["boards"] = {"probe-ranking": "power"}
     if opts.routes:
-        config.update(heroes=[dict(HeroId=782, TemplateId="probe-unit")],
+        config.update(tasks=[dict(TaskId=71, Type="Daily", Event="shop_purchase", Target=3)],
+                      heroes=[dict(HeroId=782, TemplateId="probe-unit")],
                       stages=[dict(StageId="probe-zone", Index=23, IsUnlocked=True)],
                       battles={"probe-zone": {}})
     args.provider = dict(args.provider or {}, MA_GAME_RULES=json.dumps(config))

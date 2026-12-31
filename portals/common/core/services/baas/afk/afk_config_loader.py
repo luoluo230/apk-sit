@@ -80,7 +80,7 @@ def _shop_products(bundle: Dict[str, Any]) -> list:
     for g in shop.get("goods") or []:
         sid = str(g.get("shop_id") or "")
         shop_row = shops.get(sid, {})
-        currency = str(shop_row.get("currency") or "gold")
+        currency = str(shop_row.get("currency") or "")
         gid = str(g.get("goods_id") or "")
         out.append({
             "id": gid,
@@ -128,7 +128,7 @@ def _gacha_runtime_config(bundle: Dict[str, Any]) -> Dict[str, Any]:
         pools.append({
             "id": pool_id,
             "name": pool.get("name_zh") or pool.get("name") or pool_id,
-            "cost_currency": pool.get("cost_currency") or "diamond",
+            "cost_currency": pool.get("cost_currency") or "",
             "cost_amount": int(pool.get("cost_amount") or 0),
             "pity_max": int(pool.get("pity_max") or 0),
             "unlock_stage": int(pool.get("unlock_stage") or 0),
@@ -148,8 +148,6 @@ def afk_feature_configs() -> Dict[str, Dict[str, Any]]:
         out["hero"] = dict(bundle["hero"])
     if isinstance(bundle.get("idle"), dict):
         out["idle"] = dict(bundle["idle"])
-    if isinstance(bundle.get("gacha"), dict):
-        out["gacha"] = _gacha_runtime_config(bundle)
     if isinstance(bundle.get("economy_system"), dict):
         out["economy_system"] = dict(bundle["economy_system"])
     if isinstance(bundle.get("tower"), dict):
@@ -158,9 +156,43 @@ def afk_feature_configs() -> Dict[str, Dict[str, Any]]:
         out["_afk_formulas"] = dict(bundle["formulas"])
 
     eco = dict(bundle.get("economy") or {})
-    products = _shop_products(bundle)
-    if products:
-        eco["products"] = products
+    eco.pop("products", None)
+    ids = {row["id"] for row in eco.get("currencies", [])}
+    outputs = set(eco.get("outputs", []))
+    actions = dict(eco.get("actions", {}))
+    for goods in _shop_products(bundle):
+        currency, item = goods["currency_id"], goods["item_key"]
+        if currency not in ids or not item or goods["price"] <= 0 or not goods["shop_id"]:
+            continue
+        if item not in ids:
+            outputs.add(item)
+        actions["shop." + goods["id"]] = dict(shop=goods["shop_id"], name=goods["name"],
+            cost={currency: goods["price"]}, grant={item: goods["quantity"]}, limit=goods["limit_per_refresh"])
+        if goods["unlock_stage"] > 0:
+            actions["shop." + goods["id"]]["guard"] = "cleared." + str(goods["unlock_stage"])
+    for goods in (bundle.get("guild") or {}).get("guild_shop", []):
+        currency, item = goods.get("currency_id"), goods.get("item_key")
+        price = int(goods.get("price") or 0)
+        if currency not in ids or not item or price <= 0 or not goods.get("id"):
+            continue
+        if item not in ids:
+            outputs.add(item)
+        actions["guild." + str(goods["id"])] = dict(shop="guild", guard="guild_member",
+            cost={currency: price}, grant={item: int(goods.get("quantity") or 1)})
+    for pool in _gacha_runtime_config(bundle)["pools"]:
+        currency = pool["cost_currency"]
+        if currency not in ids or pool["cost_amount"] <= 0:
+            continue
+        outcomes = []
+        for row in pool["items"]:
+            key = "hero." + str(row["hero_id"])
+            outputs.add(key)
+            outcomes.append({"weight": row["weight"], "grant": {key: 1}})
+        actions["pool." + pool["id"]] = dict(pool=pool["id"], name=pool["name"],
+            cost={currency: pool["cost_amount"]}, outcomes=outcomes)
+        if pool["unlock_stage"] > 0:
+            actions["pool." + pool["id"]]["guard"] = "cleared." + str(pool["unlock_stage"])
+    eco.update(actions=actions, outputs=sorted(outputs))
     vip_iap = bundle.get("vip_iap") or {}
     if vip_iap.get("iap_products"):
         eco["iap_products"] = list(vip_iap["iap_products"])

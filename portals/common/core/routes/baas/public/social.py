@@ -170,21 +170,6 @@ def register(target):
         except ValueError as exc:
             return baas_fail_exc(exc)
 
-    @target.route(f"{prefix}/guild/shop/purchase", methods=["POST"])
-    def baas_guild_shop_purchase(service_id: str):
-        sid, err = _afk_auth(service_id)
-        if err:
-            return err
-        player, perr = _player_auth(service_id)
-        if perr:
-            return perr
-        body = request.get_json(silent=True) or {}
-        from services.baas.afk import afk_guild_service
-        try:
-            return jsonify({"ok": True, "data": afk_guild_service.guild_shop_purchase(service_id, player["player_id"], str(body.get("goods_id") or ""))})
-        except ValueError as exc:
-            return baas_fail_exc(exc)
-
     @target.route(f"{prefix}/guild/raid/hit", methods=["POST"])
     def baas_guild_raid_hit(service_id: str):
         sid, err = _afk_auth(service_id)

@@ -121,29 +121,21 @@ def _normalize_economy(cfg: Dict[str, Any]) -> Dict[str, Any]:
                 "initial": _int(item.get("initial"), 0, min_v=0, label=f"货币 {cid} initial"),
             }
         )
-    products = []
-    for i, row in enumerate(_as_list(cfg.get("products"), "economy.products")):
-        item = _as_dict(row, f"products[{i}]")
-        pid = _str(item.get("id"))
-        if not pid:
-            raise ConfigValidationError(f"商品 products[{i}] 缺少 id")
-        products.append(
-            {
-                "id": pid,
-                "name": _str(item.get("name"), pid) or pid,
-                "price": _int(item.get("price"), 0, min_v=0, label=f"商品 {pid} price"),
-                "currency_id": _str(item.get("currency_id")),
-                "rewards": _as_dict(item.get("rewards", {}), "product.rewards"),
-                "limit_per_player": _int(item.get("limit_per_player"), 0, min_v=0, label=f"商品 {pid} limit"),
-            }
-        )
+    if cfg.get("products"):
+        raise ConfigValidationError("请在 economy.actions 中声明商品")
+    ids = {row["id"] for row in currencies}
+    outputs = _as_list(cfg.get("outputs"), "economy.outputs")
+    if len(ids) != len(currencies) or any(not isinstance(key, str) or not key for key in outputs):
+        raise ConfigValidationError("资源标识无效或重复")
+    if ids.intersection(outputs) or len(set(outputs)) != len(outputs):
+        raise ConfigValidationError("发放资源与钱包标识重复")
     from services.baas.resource_service import validate_actions
     actions = _as_dict(cfg.get("actions", {}), "economy.actions")
     try:
-        validate_actions(actions, {item["id"] for item in currencies})
+        validate_actions(actions, ids, outputs)
     except ValueError as exc:
         raise ConfigValidationError(str(exc)) from exc
-    result = {"currencies": currencies, "products": products}
+    result = {"currencies": currencies, "outputs": outputs}
     if actions:
         result["actions"] = actions
     if "ad_rewards" in cfg:

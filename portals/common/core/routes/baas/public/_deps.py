@@ -9,7 +9,7 @@ from routes.baas.http_helpers import baas_player_auth, baas_service_auth, run_ba
 from services.baas import announce_service, auth_service, cloudsave_service, compliance_service, mail_service
 from services.baas import activity_service, pvp_service, retention_services, social_services
 from services.baas import room_service, pve_service, arena_service
-from services.baas import gacha_service, hero_service, idle_service, tower_service, iap_service
+from services.baas import hero_service, idle_service, tower_service, iap_service
 from services.baas import inventory_service, guild_war_service
 from services.baas.afk import afk_economy_service, afk_growth_service, afk_relic_service
 from services.baas.errors import baas_fail_exc, baas_success

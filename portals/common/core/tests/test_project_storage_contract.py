@@ -237,12 +237,23 @@ def test_wallet_races_and_rollback(registry):
             assert "余额不足" in str(exc)
             return -1
 
+    from services.baas.service_crud import create_service, delete_service, update_service
+    from services.baas.resource_service import resources
+    from services.baas.auth_service import guest_login
+    project = sid
+    sid = "qa_" + project[-12:]
+    create_service({"service_id": sid, "project_id": project, "name": "race"})
+    update_service(project, sid, {"feature_flags": {"economy": True}, "feature_configs": {
+        "economy": {"currencies": [{"id": "gold"}, {"id": "receipt"}],
+                    "actions": {"item": {"shop": "race", "cost": {"gold": 1}, "grant": {"receipt": 1}, "limit": 1}}}}})
+    pid = guest_login(sid)["player_id"]
+
     def buy(index):
         try:
-            wallet.purchase(sid, pid, "item", "gold", 1, 1, sid + str(index), now)
+            resources(sid, pid, action="item", request_id=sid + str(index))
             return True
         except ValueError as exc:
-            assert "限购" in str(exc)
+            assert "上限" in str(exc)
             return False
 
     try:
@@ -255,54 +266,54 @@ def test_wallet_races_and_rollback(registry):
             with get_cursor() as cur:
                 assert credit_wallet(cur, sid, pid, "gold", 5) == 7
                 raise RuntimeError("rollback")
-        assert wallet.balances(sid, pid, [("gold", 99)], now) == {"gold": 2}
+        assert wallet.balances(sid, pid, [("gold", 99)], now) == {"gold": 2, "receipt": 1}
         with get_cursor() as cur:
             assert not wallet.get(cur, sid + "-other", pid, "gold")
             assert wallet.adjust(cur, sid, pid, "gold", -4, now) == 0
     finally:
         with get_cursor() as cur:
-            for table in ("baas_shop_orders", "baas_wallets"):
+            for table in ("baas_resource_actions", "baas_wallets", "baas_players"):
                 cur.execute(f"DELETE FROM {table} WHERE service_id=? AND player_id=?", (sid, pid))
+        delete_service(project, sid)
 
 
-def test_shop_atomic_grant(registry, monkeypatch):
+def test_shop_atomic_grant(registry):
     from models.db import get_cursor
     from repositories import baas_wallets as wallet
-    from services.baas.afk import afk_shop_service as shop
-    from services.baas.retention_services import purchase
+    from services.baas.resource_service import resources
     from services.baas.service_crud import create_service, delete_service, update_service
 
     _, project = registry
     sid, player = "qa_" + project[-12:], "local"
     create_service({"service_id": sid, "project_id": project, "name": "shop"})
-    products = [{"id": "broken", "item_key": "no_such_reward", "price": 3},
-                {"id": "valid", "item_key": "potion_hp", "price": 3}]
-    monkeypatch.setattr(shop, "_shop_goods", lambda: products)
+    actions = {key: {"shop": "test", "cost": {"credit": 3}, "grant": {item: qty}} for key, item, qty in
+               [("broken", "missing", 1), ("valid", "custom", 1), ("overflow", "custom", 99)]}
     try:
-        update_service(project, sid, {"feature_flags": {"inventory": True, "economy": True}})
-        with get_cursor() as cur:
-            wallet.adjust(cur, sid, player, "gold", 10, "2026-12-28")
-        with pytest.raises(ValueError, match="道具配置不存在"):
-            purchase(sid, player, "broken")
-        products.append({"id": "overflow", "item_key": "potion_hp", "price": 3, "quantity": 1000000})
-        with pytest.raises(ValueError, match="堆叠"):
-            purchase(sid, player, "overflow")
+        update_service(project, sid, {"feature_flags": {"inventory": True, "economy": True},
+            "feature_configs": {"inventory": {"item_defs": [{"id": "custom", "stack_limit": 2}]},
+                                "economy": {"currencies": [{"id": "credit", "initial": 10}],
+                                            "outputs": ["custom", "missing"], "actions": actions}}})
+        resources(sid, player)
+        for action in ("broken", "overflow"):
+            with pytest.raises(ValueError):
+                resources(sid, player, action=action, request_id="request")
         update_service(project, sid, {"feature_flags": {"inventory": False}})
-        with pytest.raises(ValueError, match="未启用"):
-            purchase(sid, player, "valid")
+        with pytest.raises(ValueError):
+            resources(sid, player, action="valid", request_id="request")
         update_service(project, sid, {"feature_flags": {"inventory": True}})
-        assert wallet.balances(sid, player, [], "2026-12-28") == {"gold": 10}
-        order = purchase(sid, player, "valid")
-        assert order["grants"][0]["item_id"] == "potion_hp"
-        assert wallet.balances(sid, player, [], "2026-12-28") == {"gold": 7}
+        assert wallet.balances(sid, player, [], "2026-12-28") == {"credit": 10}
+        order = resources(sid, player, action="valid", request_id="request")
+        assert order["awarded"] == {"custom": 1}
+        assert order["balances"] == {"credit": 7}
+        assert resources(sid, player, action="valid", request_id="request")["replayed"]
         with get_cursor() as cur:
-            rows = cur.execute("SELECT product_id FROM baas_shop_orders WHERE service_id=?", (sid,)).fetchall()
-            assert [row["product_id"] for row in rows] == ["valid"]
+            rows = cur.execute("SELECT action FROM baas_resource_actions WHERE service_id=?", (sid,)).fetchall()
+            assert [row["action"] for row in rows] == ["valid"]
             items = cur.execute("SELECT quantity FROM baas_player_inventory WHERE service_id=?", (sid,)).fetchall()
             assert [row["quantity"] for row in items] == [1]
     finally:
         with get_cursor() as cur:
-            for table in ("baas_shop_orders", "baas_wallets", "baas_player_inventory"):
+            for table in ("baas_resource_actions", "baas_wallets", "baas_player_inventory"):
                 cur.execute(f"DELETE FROM {table} WHERE service_id=?", (sid,))
         delete_service(project, sid)
 

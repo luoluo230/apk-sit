@@ -80,37 +80,6 @@ def register(target):
         except ValueError as exc:
             return baas_fail_exc(exc)
 
-    @target.route(f"{prefix}/shop/catalog", methods=["GET"])
-    def baas_shop_catalog(service_id: str):
-        sid, err = _service_auth(service_id)
-        if err:
-            return err
-        return jsonify({"ok": True, "data": retention_services.shop_catalog(service_id)})
-
-    @target.route(f"{prefix}/shop/purchase", methods=["POST"])
-    def baas_shop_purchase(service_id: str):
-        sid, err = _service_auth(service_id)
-        if err:
-            return err
-        player, perr = _player_auth(service_id)
-        if perr:
-            return perr
-        body = request.get_json(silent=True) or {}
-        try:
-            return jsonify({"ok": True, "data": retention_services.purchase(service_id, player["player_id"], body.get("product_id"))})
-        except ValueError as exc:
-            return baas_fail_exc(exc)
-
-    @target.route(f"{prefix}/shop/wallet", methods=["GET"])
-    def baas_wallet(service_id: str):
-        sid, err = _service_auth(service_id)
-        if err:
-            return err
-        player, perr = _player_auth(service_id)
-        if perr:
-            return perr
-        return jsonify({"ok": True, "data": retention_services.get_wallet(service_id, player["player_id"])})
-
     @target.route(f"{prefix}/achievements", methods=["GET"])
     def baas_achievements(service_id: str):
         sid, err = _service_auth(service_id)
