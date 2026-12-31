@@ -33,6 +33,31 @@
 
 ## P7
 
+### 2026-12-31 客户端热更及快速迭代复查
+
+复查基线为 MAClient 05a8a7c7、Web 5ae95b79。以下为本轮检查发现的后续工作，与 RT-01 至 RT-11 的本机验收范围分开记录。未发布远端补丁，未执行 IL2CPP 安装包升级。
+
+| ID | 状态 | 现象及验收门槛 |
+| --- | --- | --- |
+| ITER-01 | PARTIAL | 导出工程默认本地启动。Main 的就绪事件与 GameState 远端入口分开。统一项目入口，验证本地与远端分别启动同一项目模块且各只初始化一次。 |
+| ITER-02 | PARTIAL | 7 个导出工程的 HybridCLRSettings.enable 均为 0。Main 所在程序集直接依赖 HotUpdate。将首包必需契约与启动配置分离，用已安装的 IL2CPP V1 加载 V2 代码并验证行为变化。 |
+| ITER-03 | PARTIAL | LoadDll 预下载 Main，Main.LoadGameManager 实际请求 GameManager。全量工程本地地址表缺少两者。统一入口资源、导出和发布校验，并验证远端目录下载、实例化和缺失时报错。 |
+| ITER-04 | PARTIAL | CodeRemoteUpdateService 先写缓存再校验，CodeHotUpdateDomain.Rollback 无上一版也返回成功，ResourceHotUpdateDomain 的默认回退只改元数据。按版本暂存代码、表及资源目录，整批通过再切换。验证断网、坏包、异常退出后重启一致恢复，无上一版时明确报告。 |
+| ITER-05 | PARTIAL | ConfigRemoteUpdateService 逐文件写入且使用 Windows 分隔符。ConfigRuntimeManager 看到目录中任一 JSON 就改用缓存。验证跨平台路径、缺表和坏表禁止激活、保留上一批可用配置。 |
+| ITER-06 | PARTIAL | ProjectCompositionResolver 只扫描自身程序集，基础包绑定 UI、资源、启动流程等。支持显式项目注册和依赖声明，验证独立程序集可接入及最小工程不携带未选能力。 |
+| ITER-07 | PARTIAL | DefaultAppBootstrap 在本地模式也检查 SupportsHotUpdate，UnityPlatformCapabilities 对 WebGL 返回 false。让纯首包模式独立启动，用 WebGL 构建验证进入项目。仍不要求 WebGL 动态加载 DLL。 |
+
+Unity 6000.3.29f1 隔离复测。全量工程进入 Main 后检查本地就绪、生命周期、Addressables 设置及无上一版时的代码回退。最小工程仅在 Game 目录和外部程序集增加临时装配类，先观察默认启动，再显式调用 Compose、InitializeAllModules、InGameState 进入退出和 ShutdownAllModules。以下为两次进程的输出摘录。
+
+```text
+ITERATION boot local=True lifecycle=False compositions=0
+ITERATION settings=True addresses=1 GameManager=False Main=False HotUpdate.dll=False
+ITERATION shell=Assembly-CSharp directHotUpdateRef=True configAssembly=HotUpdate
+ITERATION no-previous code rollback success=True from=probe-candidate to=probe-candidate
+ITERATION default scene auto-entered=False
+ITERATION explicit project entry [init enter exit dispose] own=HotUpdate external=Assembly-CSharp external auto-discovery=False
+```
+
 ### 2026-12-31 客户端运行时可靠性
 
 客户端从 5415911c 推进到 05a8a7c7，平台基线 378f081e。检查范围为新版框架的本机 Unity 运行时、工程导出与两种后端接入。具体玩法与存档冲突取舍留在项目层。参见 [Unity 实测摘录](../../evidence/2026-12-31/framework-business/runtime/checks.txt) 和 MAClient 的 `docs/framework-phase1.md`。
