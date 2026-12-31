@@ -2,6 +2,17 @@
 
 
 def apply(conn, _migration_applied, _mark_migration):
+    if not _migration_applied(conn, "baas_business_receipts_v1"):
+        conn.execute("""CREATE TABLE IF NOT EXISTS baas_business_receipts (
+            service_id TEXT NOT NULL, kind TEXT NOT NULL, reference TEXT NOT NULL,
+            player_id TEXT NOT NULL, PRIMARY KEY(service_id,kind,reference))""")
+        _mark_migration(conn, "baas_business_receipts_v1")
+    if not _migration_applied(conn, "baas_resource_actions_v1"):
+        conn.execute("""CREATE TABLE IF NOT EXISTS baas_resource_actions (
+            service_id TEXT NOT NULL, player_id TEXT NOT NULL, request_id TEXT NOT NULL,
+            action TEXT NOT NULL, PRIMARY KEY(service_id,player_id,request_id))""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_baas_actions ON baas_resource_actions(service_id,player_id,action)")
+        _mark_migration(conn, "baas_resource_actions_v1")
     _afk(conn, _migration_applied, _mark_migration)
     _phase_two(conn, _migration_applied, _mark_migration)
     _growth(conn, _migration_applied, _mark_migration)

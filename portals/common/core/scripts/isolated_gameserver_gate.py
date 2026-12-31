@@ -33,7 +33,7 @@ def allocate():
     return port
 
 
-def spawn(stack, directory, args):
+def spawn(stack, directory, args, *, provider=None):
     def cleanup():
         if child.poll() is None:
             child.terminate()
@@ -41,6 +41,8 @@ def spawn(stack, directory, args):
 
     env = {k: v for k, v in os.environ.items()
            if k.upper() in {"PATH", "TEMP", "TMP", "SYSTEMROOT", "WINDIR", "COMSPEC", "PROGRAMFILES"}}
+    if provider:
+        env.update(provider)
     env["CLUSTER_RELAY_TOKEN"] = secrets.token_urlsafe(32)
     stream = stack.enter_context((directory / (Path(args[0]).stem + ".log")).open("wb"))
     child = subprocess.Popen(args, cwd=directory, env=env, stdin=subprocess.DEVNULL,
@@ -299,7 +301,8 @@ def run(root, args, stack, *, handles=None):
     if args.lifecycle or args.agent_bin:
         run_browser(root, nodes, key, cluster, (mongo, redis), args.agent_bin)
         assert not any(probe(cluster).values()), "Gateway did not stop"
-    server = spawn(stack, exe.parent, [exe, "--servers=" + selection, "--headless-seconds=300"])
+    server = spawn(stack, exe.parent, [exe, "--servers=" + selection, "--headless-seconds=300"],
+                   provider=getattr(args, "provider", None))
     wait_port(cluster["gateway"][0], server)
     wait_port(cluster["ops"][0], server)
     for _ in range(12):

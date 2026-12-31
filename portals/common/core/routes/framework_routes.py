@@ -7,7 +7,7 @@ bp = Blueprint("frameworks", __name__, url_prefix="/platform/frameworks")
 
 REPOSITORY = "https://github.com/luoluo230/MAClient"
 BRANCH = "codex/framework-phase1"
-REVISION = "ae3b85e227c4b4763b61b465498b803f687cdb0f"
+REVISION = "311d1fc06e3b86ba9701dc88de51f23846457505"
 SDK_REVISION = "06a901c171d2793bb1cb100a21d1c26a745a6c1c"
 PARTS = {
     "client": ("Unity 客户端", "Client", "Client protocols docs tools/framework",

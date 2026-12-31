@@ -35,17 +35,21 @@
 
 ### 2026-12-31 两套联网方案业务覆盖复查
 
-检查版本为 MAClient ae3b85e2 和 Web 8a2fabed。前次五项联调的结论仍有效，未涵盖下表的业务结算。隔离 Unity 探针在登录、选区、建角后依次调用商城、抽卡、成就，再重启服务读取角色和背包。初始余额为 1000 金币、100 钻，商城发放 201 × 1、抽卡发放 1001 × 1，重启后两者均保留，余额始终未变。BaaS 现有 67 项测试通过。Apple 检查仅使用离线响应。原始摘要与临时探针保存在本机 `docs/evidence/2026-12-31/framework-business/`。
+初查使用 MAClient ae3b85e2 和 Web 8a2fabed，发现独立服扣款和发奖不一致。用户明确框架按需裁剪，取消固定玩法和数值验收。复测使用 MAClient 311d1fc0 和本轮 Web 源码。验收范围为本机通用结算、可选模块和接口契约。具体游戏的平衡性、关卡和渠道正式交易不计入本机验收。
 
 | ID | 状态 | 证据和验收要求 |
 | --- | --- | --- |
-| BIZ-SHOP | PARTIAL | ShopService 购买 100 金币的商品后物品到账，金币仍为 1000。按实际价格扣款、记录限购并发货，验证余额不足、重投和重启。 |
-| BIZ-DRAW | PARTIAL | GachaService 单抽标价 160 钻，非免费，100 钻账号仍成功。余额不足应拒绝，验证扣款、保底、发奖在重试后各生效一次。 |
-| BIZ-REWARD | PARTIAL | 已完成成就领取返回 20 钻，余额仍为 100。AchievementService 还会自行补齐未达标进度。验证资格、奖励入账、重复领取和重启。联查关卡、挂机、分解和扫荡的真实入账。 |
-| BIZ-IAP | PARTIAL | iap_verify.py 将 Apple 数字 0 解析为 -1，微信路径缺少权威支付结果确认。补齐平台验单和订单匹配，验证成功、失败、重复回调、补发及沙箱实单。 |
-| BIZ-CLIENT | PARTIAL | 93 类请求均找到服务端注册代码，排除生成代码后客户端直接引用 40 类。其余 53 类可通过通用请求调用，需划分可选业务模块并逐项验证读写。BaaS 缺背包、完整房间生命周期、公会战等便捷封装。 |
-| BIZ-CONTRACT | PARTIAL | IGameServices 覆盖账号、区服、存档和读榜。对共用业务按需提供可选接口，验证能力声明、禁用时裁剪、两端同一业务脚本及差异说明。 |
-| BIZ-SDK | PARTIAL | 当前游戏服务业务入口未核实第三方登录换取游戏会话、激励广告凭据确认和一次性发奖的端到端链路。按目标渠道验证账号绑定、奖励到账和重放不重复发放。 |
+| BIZ-SHOP | DONE | 商城按项目配置读取目录，交易使用角色版本提交。通用资源操作验证了扣款、入账、余额不足、多项扣款回滚、限次、重复请求及重启。 |
+| BIZ-DRAW | DONE | 独立服按需注册，抽取由 IDrawPolicy 决定，未配置时无可用池。BaaS 新项目默认关闭。验收只覆盖可选性、拒绝未配置请求和公共结算，不将固定抽数、价格或保底作为框架要求。 |
+| BIZ-REWARD | DONE | 结算在服务端校验并写入，项目规则指定产出。角色交易与凭据一起提交。ResourceProbe 在两端比对配置与余额变化，失败或重放不会再次发放。 |
+| BIZ-IAP | DONE | 本地开发订单发货、失败回滚、同单补发、重复凭据和订单历史。Apple 使用离线响应，微信使用本地签名与错误响应测试。 |
+| BIZ-CLIENT | DONE | 86 个业务请求分四组。Unity 全部发出，52 个正常响应，28 个服务端业务拒绝，6 个业务失败响应。空参数探针识别路由和序列化错误，不代表 86 种完整玩法正向验收。BaaS 增加背包、房间、公会等调用。 |
+| BIZ-CONTRACT | DONE | 两端共用 IResourceEconomy 和 ResourceProbe.cs。不同项目配置分别验证余额、限次、重放和持久化。五种导出工程、11 个打包测试、204 个协议标识和 75 项 BaaS 测试通过。 |
+| BIZ-SDK | DONE | 本机验证器测试登录、错凭据拒绝、重复支付及广告事件去重。BaaS 使用离线验证响应。 |
+| BIZ-IAP-LIVE | BLOCKED | 缺 Apple 与微信的授权测试应用、商户配置及真实沙箱回执。需验证实单、到账、重投和补发。 |
+| BIZ-SDK-LIVE | BLOCKED | 缺目标厂商测试应用、可用账号和真实验证服务。需用厂商回执验证身份绑定、广告播放及重复领取。 |
+
+复测入口为 MAClient 的 tools/framework/probe_baas.py、ResourceProbe.cs、TopologyServicesProbe.cs，以及 Web 的 framework_stability_gate.py（--routes --provider-fixture）。本机摘要存于 docs/evidence/2026-12-31/framework-business/regression.json。未改变 Jenkins 实例或跟踪。
 
 ### 2026-12-31 通用客户端与两套服务端联调复查
 

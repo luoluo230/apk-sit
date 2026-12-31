@@ -14,7 +14,7 @@ from services.baas.wallet_helpers import debit_wallet
 
 
 def _pool_cfg(cfg: Dict[str, Any], pool_id: str) -> Dict[str, Any]:
-    pid = str(pool_id or "standard").strip()
+    pid = str(pool_id or "").strip()
     for row in cfg.get("pools") or []:
         if str(row.get("id") or "") == pid:
             return dict(row)
@@ -30,7 +30,7 @@ def list_pools(service_id: str) -> List[Dict[str, Any]]:
         out.append({
             "id": pool.get("id"),
             "name": pool.get("name"),
-            "cost_currency": pool.get("cost_currency", "diamond"),
+            "cost_currency": pool.get("cost_currency"),
             "cost_amount": int(pool.get("cost_amount") or 0),
             "pity_max": int(pool.get("pity_max") or 0),
         })
@@ -40,7 +40,7 @@ def list_pools(service_id: str) -> List[Dict[str, Any]]:
 def get_pity_state(service_id: str, player_id: str, pool_id: str) -> Dict[str, Any]:
     if not feature_enabled(service_id, "gacha"):
         raise ValueError("抽卡功能未启用")
-    pid = str(pool_id or "standard").strip()
+    pid = str(pool_id or "").strip()
     init_db()
     with get_cursor() as cur:
         row = cur.execute(
@@ -72,12 +72,17 @@ def pull(service_id: str, player_id: str, pool_id: str, *, count: int = 1) -> Di
         raise ValueError("抽卡功能未启用")
     cfg = get_feature_config(service_id, "gacha")
     pool = _pool_cfg(cfg, pool_id)
-    pulls = max(1, min(int(count or 1), 10))
-    currency = str(pool.get("cost_currency") or "diamond")
-    unit_cost = int(pool.get("cost_amount") or 100)
+    pulls = int(count)
+    allowed = pool.get("counts")
+    if not 1 <= pulls <= 1024 or (allowed is not None and pulls not in allowed):
+        raise ValueError("项目未开放此数量")
+    currency = str(pool.get("cost_currency") or "")
+    unit_cost = int(pool.get("cost_amount") or 0)
+    if not currency or unit_cost <= 0:
+        raise ValueError("项目未配置有效的资源消耗")
     total_cost = unit_cost * pulls
     pity_max = int(pool.get("pity_max") or 0)
-    pid = str(pool.get("id") or "standard")
+    pid = str(pool.get("id") or "")
     results: List[Dict[str, Any]] = []
     init_db()
     with get_cursor() as cur:
@@ -97,7 +102,11 @@ def pull(service_id: str, player_id: str, pool_id: str, *, count: int = 1) -> Di
                 grant_result = grant_hero(cur, service_id, player_id, int(item.get("hero_id") or 0))
                 results.append({"type": "hero", **grant_result, "rare": bool(item.get("rare"))})
             else:
-                results.append({"type": item.get("type", "unknown"), "payload": item})
+                from services.baas.afk.afk_reward_grants import grant_rewards
+                grants = grant_rewards(cur, service_id, player_id, item.get("rewards") or {}, strict=True)
+                if not grants:
+                    raise ValueError("缺少可发放的奖励配置")
+                results.append({"type": item.get("type"), "grants": grants})
             if force_rare or bool(item.get("rare")):
                 pity = 0
             pull_id = new_id("gacha_")

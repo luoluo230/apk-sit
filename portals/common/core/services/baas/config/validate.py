@@ -138,7 +138,18 @@ def _normalize_economy(cfg: Dict[str, Any]) -> Dict[str, Any]:
                 "limit_per_player": _int(item.get("limit_per_player"), 0, min_v=0, label=f"商品 {pid} limit"),
             }
         )
-    return {"currencies": currencies, "products": products}
+    from services.baas.resource_service import validate_actions
+    actions = _as_dict(cfg.get("actions", {}), "economy.actions")
+    try:
+        validate_actions(actions, {item["id"] for item in currencies})
+    except ValueError as exc:
+        raise ConfigValidationError(str(exc)) from exc
+    result = {"currencies": currencies, "products": products}
+    if actions:
+        result["actions"] = actions
+    if "ad_rewards" in cfg:
+        result["ad_rewards"] = _as_dict(cfg["ad_rewards"], "economy.ad_rewards")
+    return result
 
 
 def _normalize_achievement(cfg: Dict[str, Any]) -> Dict[str, Any]:

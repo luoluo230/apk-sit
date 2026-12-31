@@ -24,7 +24,7 @@ FEATURE_CATALOG: List[Dict[str, Any]] = [
     {"key": "arena", "label": "异步竞技场", "phase": 2, "group": "battle", "default_enabled": True},
     {"key": "hero", "label": "英雄养成", "phase": 1, "group": "battle", "default_enabled": True},
     {"key": "inventory", "label": "背包道具", "phase": 2, "group": "battle", "default_enabled": True},
-    {"key": "gacha", "label": "抽卡召唤", "phase": 1, "group": "battle", "default_enabled": True},
+    {"key": "gacha", "label": "抽卡召唤", "phase": 1, "group": "battle", "default_enabled": False},
     {"key": "idle", "label": "挂机离线收益", "phase": 1, "group": "retention", "default_enabled": True},
     {"key": "tower", "label": "爬塔副本", "phase": 2, "group": "battle", "default_enabled": True},
     {"key": "iap", "label": "应用内购", "phase": 2, "group": "monetization", "default_enabled": False},
@@ -159,22 +159,7 @@ def default_feature_configs() -> Dict[str, Dict[str, Any]]:
                 {"id": 12, "name": "牧师", "base_power": 130, "role": "support", "rare": True},
             ],
         },
-        "gacha": {
-            "pools": [{
-                "id": "standard",
-                "name": "标准召唤",
-                "cost_currency": "diamond",
-                "cost_amount": 100,
-                "pity_max": 10,
-                "items": [
-                    {"type": "hero", "hero_id": 1, "weight": 40},
-                    {"type": "hero", "hero_id": 2, "weight": 35},
-                    {"type": "hero", "hero_id": 3, "weight": 20},
-                    {"type": "hero", "hero_id": 11, "weight": 4, "rare": True},
-                    {"type": "hero", "hero_id": 12, "weight": 1, "rare": True},
-                ],
-            }],
-        },
+        "gacha": {"pools": []},
         "idle": {
             "max_hours": 12,
             "gold_per_hour": 500,
@@ -193,6 +178,7 @@ def default_feature_configs() -> Dict[str, Dict[str, Any]]:
         },
         "iap": {
             "dev_verify_always_ok": True,
+            "apple_bundle_id": "",
             "apple_shared_secret": "",
             "apple_sandbox": True,
             "wechat_app_id": "",

@@ -4,7 +4,7 @@
 <table><thead><tr><th>能力</th><th>默认开启</th><th>需按项目开启</th></tr></thead><tbody>
 <tr><td>基础接入</td><td>登录 login、公告 announce、邮件 mail</td><td>防沉迷 compliance</td></tr>
 <tr><td>数据与运营</td><td>云存档 cloudsave、远程配置 remote_config、打点 telemetry</td><td>排行榜 leaderboard、成就 achievement、礼包 gift</td></tr>
-<tr><td>成长与付费</td><td>英雄 hero、背包 inventory、抽卡 gacha、挂机 idle</td><td>经济 economy、内购 iap、战令 battlepass、周期任务 periodic_task</td></tr>
+<tr><td>成长与付费</td><td>英雄 hero、背包 inventory、挂机 idle</td><td>抽卡 gacha、经济 economy、内购 iap、战令 battlepass、周期任务 periodic_task</td></tr>
 <tr><td>战斗与社交</td><td>推图 pve、异步竞技场 arena、爬塔 tower</td><td>公会 guild、实时房间 pvp</td></tr>
 </tbody></table>
 <p>Unity 的 {{ link(source ~ '/Client/Assets/Modules/BaasNetwork/Runtime/BaasFeatureHub.cs','BaasFeatureHub') }} 按能力提供访问器。例如 Shop 与 Growth 共用 economy，Room 依赖 pvp。功能开关、底层接口和 Unity 上层封装并非一一对应。调用前先检查功能、服务端点和会话。</p>

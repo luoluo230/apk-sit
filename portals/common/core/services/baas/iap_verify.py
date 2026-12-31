@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import urllib.error
 import urllib.request
@@ -33,15 +31,20 @@ def verify_apple_receipt(receipt: str, product_id: str, cfg: Dict[str, Any]) -> 
     first_url = sandbox_url if prefer_sandbox else prod_url
     second_url = prod_url if prefer_sandbox else sandbox_url
     result = _post_json(first_url, payload)
-    status = int(result.get("status") or -1)
+    status = int(result.get("status", -1))
     # 21007: sandbox receipt sent to production
     # 21008: production receipt sent to sandbox
     if status in (21007, 21008):
         result = _post_json(second_url, payload)
-        status = int(result.get("status") or -1)
+        status = int(result.get("status", -1))
     if status != 0:
         raise ValueError(f"Apple 验单失败 status={status}")
     receipt_info = result.get("receipt") or {}
+    bundle = str(cfg.get("apple_bundle_id") or "").strip()
+    if not bundle or receipt_info.get("bundle_id") != bundle:
+        raise ValueError("Apple 应用标识不匹配")
+    if result.get("environment") != ("Sandbox" if prefer_sandbox else "Production"):
+        raise ValueError("Apple 收据环境不匹配")
     in_app = list(receipt_info.get("in_app") or [])
     if not in_app and result.get("latest_receipt_info"):
         in_app = list(result.get("latest_receipt_info") or [])
@@ -49,8 +52,15 @@ def verify_apple_receipt(receipt: str, product_id: str, cfg: Dict[str, Any]) -> 
     matched = [row for row in in_app if str(row.get("product_id") or "") == pid]
     if not matched:
         raise ValueError("Apple 收据中未找到对应商品")
-    tx = matched[-1]
-    tx_id = str(tx.get("transaction_id") or tx.get("original_transaction_id") or "")
+    requested = str(cfg.get("_transaction_id") or "")
+    if requested:
+        matched = [x for x in matched if x.get("transaction_id") == requested]
+    if len(matched) != 1:
+        raise ValueError("请指定与订单对应的 Apple 交易号")
+    tx = matched[0]
+    tx_id = str(tx.get("transaction_id") or "")
+    if not tx_id or tx.get("cancellation_date") or tx.get("cancellation_date_ms") or str(tx.get("quantity", 1)) != "1":
+        raise ValueError("Apple 交易无效")
     return {"platform": "apple", "transaction_id": tx_id, "product_id": pid, "raw_status": status}
 
 
@@ -61,23 +71,22 @@ def verify_wechat_order(
     cfg: Dict[str, Any],
     receipt: str = "",
 ) -> Dict[str, Any]:
-    """微信小游戏 / 微信支付验单（HMAC 签名校验 + 交易号格式）。"""
-    app_id = str(cfg.get("wechat_app_id") or "").strip()
-    mch_id = str(cfg.get("wechat_mch_id") or "").strip()
-    api_key = str(cfg.get("wechat_api_key") or "").strip()
-    if not app_id or not mch_id or not api_key:
-        raise ValueError("微信支付 app_id / mch_id / api_key 未配置")
-    tx_id = str(transaction_id or receipt or "").strip()
-    if not tx_id:
-        raise ValueError("微信交易号为空")
-    if len(tx_id) < 8:
-        raise ValueError("微信交易号格式无效")
-    sign_src = f"{app_id}|{mch_id}|{tx_id}|{product_id}"
-    expected = hmac.new(api_key.encode("utf-8"), sign_src.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
-    provided = str(cfg.get("_wechat_sign_override") or "").strip()
-    if provided and provided != expected:
-        raise ValueError("微信验签失败")
-    return {"platform": "wechat", "transaction_id": tx_id, "product_id": str(product_id or "")}
+    from services.baas.wechat_order import query_order
+    app_id = str(cfg.get("wechat_app_id") or "")
+    merchant = str(cfg.get("wechat_mch_id") or "")
+    oid = str(cfg.get("_order_id") or "")
+    cents = cfg.get("_price_fen", 0)
+    if not app_id or not merchant or not oid or cents <= 0:
+        raise ValueError("微信支付缺少应用、商户、订单或价格")
+    result = query_order(oid, merchant)
+    amount = result.get("amount") or {}
+    tx_id = result.get("transaction_id")
+    if (result.get("trade_state") != "SUCCESS" or result.get("out_trade_no") != oid
+            or result.get("appid") != app_id or result.get("mchid") != merchant
+            or amount.get("currency") != "CNY" or amount.get("total") != cents
+            or not tx_id or (transaction_id and tx_id != transaction_id)):
+        raise ValueError("微信交易状态或订单信息不匹配")
+    return {"platform": "wechat", "transaction_id": tx_id, "product_id": product_id}
 
 
 def verify_platform_receipt(
@@ -94,7 +103,7 @@ def verify_platform_receipt(
             raise ValueError("开发环境验单未启用")
         return {"platform": "dev", "transaction_id": transaction_id or receipt or "dev", "product_id": product_id}
     if plat in ("apple", "ios", "appstore"):
-        return verify_apple_receipt(receipt, product_id, cfg)
+        return verify_apple_receipt(receipt, product_id, dict(cfg, _transaction_id=transaction_id))
     if plat in ("wechat", "wx", "weixin"):
         return verify_wechat_order(transaction_id=transaction_id, product_id=product_id, cfg=cfg, receipt=receipt)
     raise ValueError(f"不支持的 IAP 平台: {platform}")

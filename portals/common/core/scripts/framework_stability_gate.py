@@ -4,7 +4,6 @@ from contextlib import ExitStack, suppress
 import json
 import os
 from pathlib import Path
-import shutil
 import socket
 import socketserver
 import subprocess
@@ -44,9 +43,49 @@ class DelayLink(socketserver.BaseRequestHandler):
             thread.join(2)
 
 
+def local_provider(stack):
+    import secrets
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    key = secrets.token_urlsafe(32)
+
+    class Verifier(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.headers.get("Authorization") != "Bearer " + key:
+                self.send_error(403)
+                return
+            fields = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            op = fields["operation"]
+            proof = fields.pop("proof")
+            valid = (fields["service"] == "probe" and fields["channel"] == "fixture" and
+                     proof == "verified-" + op and op in ("login", "payment", "ad"))
+            fields.update(verified=valid, subject="isolated-account", event_id="isolated-" + op)
+            data = json.dumps(fields).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Verifier))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    stack.callback(server.shutdown)
+    catalog = {"products": {"pack": {"diamond": 60}}, "ads": {"bonus": {"gold": 5}}}
+    return dict(MA_PROVIDER_SERVICE="probe", MA_PROVIDER_KEY=key, MA_COMMERCE_CATALOG=json.dumps(catalog),
+                MA_PROVIDER_URL=f"http://127.0.0.1:{server.server_port}/verify")
+
+
 def exercise(root, opts, stack):
     args = SimpleNamespace(repo=opts.repo, mongo=opts.mongo, redis=opts.redis, server_bin=opts.server_bin,
                            agent_bin=None, lifecycle=False, canvas=False, telemetry=False, broadcast=False, unity=None)
+    args.provider = local_provider(stack) if opts.provider_fixture else None
+    modules = ["Mail", "Shop", "Task", "Achievement", "Progression", "Battle", "BattleSync",
+               "Social", "Friend", "Guild", "Arena", "Event", "Gacha"] if opts.routes else []
+    config = {"modules": modules, "currencies": [{"id": "alpha", "initial": 27}, {"id": "beta", "initial": 1}],
+              "actions": {"exchange": {"cost": {"alpha": 3}, "grant": {"beta": 6}, "limit": 1}}}
+    args.provider = dict(args.provider or {}, MA_GAME_RULES=json.dumps(config))
     handles = {}
     cluster = g.run(root, args, stack, handles=handles)
     port, path = cluster["gateway"]
@@ -65,6 +104,10 @@ def exercise(root, opts, stack):
     marker = root / "restart"
     env = dict(os.environ, AUDIT_URL=url, AUDIT_REPLY=str(root / "reply.json"), AUDIT_RESTART=str(marker),
                UNITY_E2E_DISABLE_AUTO_CONNECT="1", NO_PROXY="127.0.0.1,localhost")
+    if opts.routes:
+        env["AUDIT_ROUTES"] = "1"
+    if opts.provider_fixture:
+        env["AUDIT_PROVIDER"] = "1"
     log = opts.logs / "unity.log"
     cmd = [opts.unity, "-batchmode", "-nographics", "-projectPath", opts.project,
            "-executeMethod", "TopologyServicesProbe.Run", "-logFile", log]
@@ -79,9 +122,10 @@ def exercise(root, opts, stack):
             handles["server"].wait(timeout=10)
             time.sleep(1)
             exe = handles["exe"]
-            server = g.spawn(stack, exe.parent, [exe, "--servers=" + handles["selection"], "--headless-seconds=180"])
+            server = g.spawn(stack, exe.parent, [exe, "--servers=" + handles["selection"], "--headless-seconds=180"],
+                             provider=args.provider)
             g.wait_port(port, server)
-            code = unity.wait(timeout=85)
+            code = unity.wait(timeout=170 if opts.routes else 85)
             if code or "AUDIT done" not in log.read_text(encoding="utf8", errors="replace") or not all(g.probe(cluster).values()):
                 raise RuntimeError(f"Recovery failed. See {log}")
         finally:
@@ -95,6 +139,8 @@ def main():
     for name in ("repo", "project", "unity", "logs"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--server-bin", type=Path)
+    parser.add_argument("--routes", action="store_true")
+    parser.add_argument("--provider-fixture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mongo", type=Path, default=Path("C:/Program Files/MongoDB/Server/6.0/bin/mongod.exe"))
     parser.add_argument("--redis", type=Path, default=Path("C:/Program Files/Memurai/memurai.exe"))
@@ -108,7 +154,8 @@ def main():
     if target.exists() or meta.exists():
         raise FileExistsError(target)
     with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
-        shutil.copyfile(source, target)
+        target.write_text(source.read_text(encoding="utf-8-sig") +
+                          source.with_name("ResourceProbe.cs").read_text(encoding="utf-8"), encoding="utf-8")
         stack.callback(target.unlink, missing_ok=True)
         stack.callback(meta.unlink, missing_ok=True)
         cluster = exercise(Path(directory), opts, stack)

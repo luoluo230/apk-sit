@@ -59,6 +59,27 @@ def register(target):
             )
         return jsonify({"ok": True, "data": data})
 
+    @target.route(f"{prefix}/economy/resources", methods=["GET"])
+    @target.route(f"{prefix}/economy/settle", methods=["POST"])
+    def baas_resources(service_id):
+        from services.baas.resource_service import resources
+        _, err = _service_auth(service_id)
+        if err:
+            return err
+        player, err = _player_auth(service_id)
+        if err:
+            return err
+        try:
+            args = {}
+            if request.method == "POST":
+                body = request.get_json(silent=True)
+                if not isinstance(body, dict) or set(body) != {"action", "request_id"} or not body.get("action"):
+                    raise ValueError("仅允许操作和请求标识")
+                args = body
+            return jsonify({"ok": True, "data": resources(service_id, player["player_id"], **args)})
+        except ValueError as exc:
+            return baas_fail_exc(exc)
+
     @target.route(f"{prefix}/shop/catalog", methods=["GET"])
     def baas_shop_catalog(service_id: str):
         sid, err = _service_auth(service_id)
@@ -225,6 +246,16 @@ def register(target):
         if err:
             return err
         return jsonify({"ok": True, "data": iap_service.list_products(service_id)})
+
+    @target.route(f"{prefix}/iap/orders", methods=["GET"])
+    def baas_iap_history(service_id: str):
+        _, err = _service_auth(service_id)
+        if err:
+            return err
+        player, err = _player_auth(service_id)
+        if err:
+            return err
+        return jsonify({"ok": True, "data": iap_service.player_orders(service_id, player["player_id"])})
 
     @target.route(f"{prefix}/iap/orders", methods=["POST"])
     def baas_iap_create_order(service_id: str):

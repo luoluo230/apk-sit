@@ -58,6 +58,12 @@ def build_baas_bootstrap(
     # Merge catalog defaults so older services still advertise new core endpoints.
     merged_flags = default_feature_flags()
     merged_flags.update({k: bool(v) for k, v in flags.items()})
+    import os
+    from services.baas.service_crud import get_feature_config
+    configured = bool(os.getenv("MA_PROVIDER_KEY") and os.getenv("MA_PROVIDER_URL", "").startswith("https://"))
+    merged_flags["channel_login"] = configured and merged_flags.get("login", False)
+    merged_flags["rewarded_ads"] = bool(configured and merged_flags.get("economy") and
+                                        get_feature_config(svc["service_id"], "economy").get("ad_rewards"))
     endpoints = public_endpoints_for_features(merged_flags)
     endpoints["time"] = f"{base}/time"
     clock = clock_service.now_payload()

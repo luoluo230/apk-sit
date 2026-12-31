@@ -5,17 +5,16 @@ namespace MAClient.Network.Baas
 {
     /// <summary>
     /// 从 bootstrap JSON 解析的功能开关集合。
-    /// 未出现在 bootstrap 中的功能默认视为<strong>已启用</strong>（兼容旧服务端）。
     /// </summary>
     public sealed class BaasFeatureFlags
     {
         readonly Dictionary<string, bool> _flags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>功能是否已开通。未知键返回 true。</summary>
+        /// <summary>功能是否已开通。未知键返回 false。</summary>
         public bool IsEnabled(string featureKey)
         {
             if (string.IsNullOrWhiteSpace(featureKey)) return false;
-            return !_flags.TryGetValue(featureKey, out var enabled) || enabled;
+            return _flags.TryGetValue(featureKey, out var enabled) && enabled;
         }
 
         /// <summary>从 bootstrap 响应 JSON 加载 feature_flags 对象。</summary>

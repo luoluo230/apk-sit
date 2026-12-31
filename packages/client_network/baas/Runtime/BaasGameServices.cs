@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace MAClient.Network.Baas
 {
-    public sealed class BaasGameServices : IGameServices
+    public sealed partial class BaasGameServices : IGameServices
     {
         private readonly BaasBootstrapService bootstrap;
         private readonly Action<IEnumerator> start;

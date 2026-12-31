@@ -55,6 +55,8 @@ class BaasAfkPackTests(unittest.TestCase):
         cls.service_id = svc["service_id"]
         flags = {k: True for k in ("login", "hero", "gacha", "idle", "tower", "iap", "pve", "economy", "inventory")}
         test_configs = default_feature_configs()
+        test_configs["gacha"] = {"pools": [{"id": "standard", "cost_currency": "diamond",
+            "cost_amount": 1, "items": [{"type": "hero", "hero_id": 1, "weight": 1}]}]}
         test_configs["iap"]["dev_verify_always_ok"] = True
         update_service(
             _TEST_PROJECT,
@@ -148,6 +150,99 @@ class BaasAfkPackTests(unittest.TestCase):
         finally:
             if original is not None:
                 os.environ["BAAS_ALLOW_DEV_IAP"] = original
+
+    def test_order_channel_replay_and_history(self):
+        from unittest.mock import patch
+        from uuid import uuid4
+        args = self.service_id, self.player_id, "iap_diamond_300"
+        order = iap_service.create_order(*args, platform="dev")
+        verify = self.service_id, self.player_id, order["order_id"]
+        with self.assertRaises(ValueError):
+            iap_service.verify_and_deliver(*verify, platform="apple")
+        receipt = uuid4().hex
+        with patch.dict("os.environ", {"BAAS_ALLOW_DEV_IAP": "1"}):
+            issued = iap_service.verify_and_deliver(*verify, receipt=receipt)
+            self.assertEqual(issued, iap_service.verify_and_deliver(*verify, receipt=receipt))
+            another = iap_service.create_order(*args, platform="dev")
+            with self.assertRaises(ValueError):
+                iap_service.verify_and_deliver(*verify[:2], another["order_id"], receipt=receipt)
+        history = {x["order_id"]: x["status"] for x in iap_service.player_orders(*verify[:2])}
+        self.assertEqual(history[verify[2]], "delivered")
+        self.assertEqual(history[another["order_id"]], "pending")
+
+    def test_provider_receipt_contracts(self):
+        from unittest.mock import patch
+        from services.baas.iap_verify import verify_platform_receipt
+        cfg = {"apple_bundle_id": "game.test", "apple_shared_secret": "fixture", "apple_sandbox": True}
+        row = {"product_id": "sku", "transaction_id": "purchase"}
+        reply = {"status": 0, "environment": "Sandbox", "receipt": {"bundle_id": "game.test", "in_app": [row]}}
+        with patch("services.baas.iap_verify._post_json", return_value=reply):
+            self.assertEqual(verify_platform_receipt("apple", "sku", "fixture", cfg)["transaction_id"], "purchase")
+            with self.assertRaises(ValueError):
+                verify_platform_receipt("apple", "sku", "fixture", dict(cfg, apple_sandbox=False))
+            with self.assertRaises(ValueError):
+                verify_platform_receipt("apple", "different", "fixture", cfg)
+        wx = dict(wechat_app_id="game", wechat_mch_id="123", _order_id="o1", _price_fen=600)
+        result = dict(trade_state="SUCCESS", out_trade_no="o1", appid="game", mchid="123",
+                      amount={"total": 600, "currency": "CNY"}, transaction_id="purchase")
+        with patch("services.baas.wechat_order.query_order", return_value=result):
+            self.assertEqual(verify_platform_receipt("wechat", "sku", "", wx)["transaction_id"], "purchase")
+            for bad in (dict(_order_id="other"), dict(_price_fen=601), dict(wechat_mch_id="124")):
+                with self.assertRaises(ValueError):
+                    verify_platform_receipt("wechat", "sku", "", dict(wx, **bad))
+
+    def test_retry_failed_delivery_and_deduplicate(self):
+        from unittest.mock import patch
+
+        def order():
+            return iap_service.create_order(self.service_id, self.player_id, "iap_diamond_60", platform="dev")["order_id"]
+
+        oid = order()
+
+        def deliver(target):
+            return iap_service.verify_and_deliver(self.service_id, self.player_id, target, receipt=oid)
+
+        with patch("services.baas.afk.afk_reward_grants.grant_rewards", side_effect=ValueError("grant failed")):
+            with self.assertRaises(ValueError):
+                deliver(oid)
+        history = iap_service.player_orders(self.service_id, self.player_id)
+        self.assertEqual(next(x["status"] for x in history if x["order_id"] == oid), "pending")
+        result = deliver(oid)
+        self.assertEqual(result["status"], "delivered")
+        self.assertEqual(deliver(oid), result)
+        with self.assertRaises(ValueError):
+            deliver(order())
+
+    def test_wechat_signed_lookup(self):
+        import base64
+        import tempfile
+        import time
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding, rsa
+        from services.baas import wechat_order
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        with tempfile.TemporaryDirectory() as tmp:
+            private, public = Path(tmp) / "merchant.pem", Path(tmp) / "platform.pem"
+            private.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                   serialization.NoEncryption()))
+            public.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,
+                                                              serialization.PublicFormat.SubjectPublicKeyInfo))
+            env = dict(WX_PAY_MERCHANT_SERIAL="serial", WX_PAY_PRIVATE_KEY_FILE=str(private),
+                       WX_PAY_PUBLIC_KEY_FILE=str(public), WX_PAY_PUBLIC_KEY_ID="platform")
+            ts, body = str(int(time.time())), b'{"trade_state":"SUCCESS"}'
+            signed = key.sign((ts + "\nnonce\n").encode() + body + b"\n", padding.PKCS1v15(), hashes.SHA256())
+            response = SimpleNamespace(status_code=200, content=body, headers={
+                "Wechatpay-Timestamp": ts, "Wechatpay-Nonce": "nonce", "Wechatpay-Serial": "platform",
+                "Wechatpay-Signature": base64.b64encode(signed).decode()})
+            with patch.dict(os.environ, env), patch.object(wechat_order.requests, "get", return_value=response):
+                self.assertEqual(wechat_order.query_order("iap_1", "123")["trade_state"], "SUCCESS")
+                response.content = b'{}'
+                with self.assertRaises(ValueError):
+                    wechat_order.query_order("iap_1", "123")
 
     def test_iap_dev_verify(self):
         order = iap_service.create_order(self.service_id, self.player_id, "iap_diamond_60", platform="dev")

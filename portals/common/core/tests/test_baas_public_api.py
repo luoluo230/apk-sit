@@ -198,6 +198,46 @@ class BaasPublicApiTests(unittest.TestCase):
         finally:
             rate_limit._store.clear()
 
+    def test_provider_rejects_unbound_events(self):
+        from unittest.mock import patch
+        from services.baas import provider_service
+
+        with patch.dict("os.environ", MA_PROVIDER_URL="https://fixture.invalid", MA_PROVIDER_KEY="fixture"), \
+                patch.object(provider_service.requests, "post") as post:
+            reply = post.return_value
+            reply.status_code = 200
+            fields = dict(service="s", operation="ad", channel="c", reference="bonus", player="p",
+                          event_id="e", verified=True)
+            reply.json.return_value = fields
+            self.assertTrue(provider_service.exchange("s", "ad", "c", "proof", "p", "bonus"))
+            for diff in (dict(player="other"), dict(reference="other"), dict(verified=False), dict(event_id="")):
+                reply.json.return_value = dict(fields, **diff)
+                with self.assertRaises(ValueError):
+                    provider_service.exchange("s", "ad", "c", "proof", "p", "bonus")
+
+    def test_sdk_login_and_ad_reward(self):
+        from unittest.mock import patch
+        from services.baas import provider_service
+
+        base = f"/api/baas/v1/{self.service_id}"
+        data = {"channel": "test", "proof": "fixture"}
+        with patch.dict("os.environ", {"MA_PROVIDER_URL": "", "MA_PROVIDER_KEY": ""}):
+            self.assertFalse(self.client.post(base + "/auth/provider", headers=self._headers(), json=data).get_json()["ok"])
+        with patch.object(provider_service, "exchange", return_value=uuid.uuid4().hex):
+            def login():
+                return self.client.post(base + "/auth/provider", headers=self._headers(), json=data).get_json()["data"]
+            first = login()
+            second = login()
+            self.assertEqual(first["player_id"], second["player_id"])
+            headers = dict(self._headers(), Authorization="Bearer " + second["token"])
+            headers["X-Baas-Player-Id"] = second["player_id"]
+            rewards = {"ad_rewards": {"bonus": {"currency": "gold", "amount": 5}}}
+            with patch.object(provider_service, "get_feature_config", return_value=rewards):
+                def grant():
+                    return self.client.post(base + "/ads/claim", headers=headers, json=dict(data, placement="bonus")).get_json()
+                self.assertEqual(grant()["data"]["amount"], 5)
+                self.assertFalse(grant()["ok"])
+
     def test_concurrent_cloudsave_and_logout(self):
         from concurrent.futures import ThreadPoolExecutor
 

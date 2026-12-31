@@ -107,3 +107,36 @@ def register(target):
             return jsonify({"ok": True, "data": {"logged_out": True}})
         except ValueError as exc:
             return baas_fail_exc(exc)
+
+    @target.route(f"{prefix}/auth/provider", methods=["POST"])
+    def baas_provider_login(service_id):
+        from services.baas import provider_service
+        _, err = _service_auth(service_id)
+        if err:
+            return err
+        limited = _password_auth_rate_limit()
+        if limited:
+            return limited
+        body = request.get_json(silent=True) or {}
+        try:
+            return _login(service_id, body, provider_service.login, channel=str(body.get("channel") or ""),
+                          proof=str(body.get("proof") or ""))
+        except ValueError as exc:
+            return baas_fail_exc(exc)
+
+    @target.route(f"{prefix}/ads/claim", methods=["POST"])
+    def baas_ad_claim(service_id):
+        from services.baas import provider_service
+        _, err = _service_auth(service_id)
+        if err:
+            return err
+        player, err = _player_auth(service_id)
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        try:
+            result = provider_service.reward_ad(service_id, player["player_id"], str(body.get("channel") or ""),
+                                                str(body.get("placement") or ""), str(body.get("proof") or ""))
+            return jsonify({"ok": True, "data": result})
+        except ValueError as exc:
+            return baas_fail_exc(exc)
