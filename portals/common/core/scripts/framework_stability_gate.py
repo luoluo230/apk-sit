@@ -77,7 +77,81 @@ def local_provider(stack):
                 MA_PROVIDER_URL=f"http://127.0.0.1:{server.server_port}/verify")
 
 
+def published_reply(app, bundle, opts, stack):
+    """Exercise the same scoped Web delivery route used by Unity."""
+    from flask import send_from_directory
+    from werkzeug.serving import make_server, WSGIRequestHandler
+    from models.data import projects_db
+    from repositories.admin.projects_repo import upsert_project
+    from services.release.storage import upsert_scope, get_cursor, _upsert_bundle
+    from services.release.scope_ids import build_scope_id
+    import secrets
+
+    class Silent(WSGIRequestHandler):
+        def log_request(self, *args, **kwargs):
+            pass
+
+    server = make_server("127.0.0.1", 29659 if opts.player else 0, app, request_handler=Silent)
+    stack.callback(server.server_close)
+    base = "http://127.0.0.1:" + str(server.server_port)
+    cdn = opts.release.resolve()
+    scope_id = build_scope_id("test-project", "development", "local", "windows")
+    key = secrets.token_hex(16)
+    projects_db["test-project"] = dict(name="probe", game_id="probe-game", game_key=key,
+                                       status="active", server_mode="topology", created_by="admin")
+    upsert_project("test-project", projects_db["test-project"])
+    scope = dict(scope_id=scope_id, project_id="test-project", env_key="development",
+                 channel_id="local", platform="windows", active_bundle_id="iteration")
+    upsert_scope(scope)
+    doc = json.loads(json.loads((cdn / "release.json").read_text(encoding="utf8"))["payload"])
+    bundle.update(scope, bundle_id="iteration", publish_status="published")
+    bundle["client"].update(version_name=doc["version"], catalog_url=base + "/build/catalog.bin",
+                            resource_relative_path="build", catalog_file_name="catalog.bin")
+    with get_cursor() as cur:
+        _upsert_bundle(cur, bundle)
+
+    @app.get("/build/release.json")
+    def index():
+        return send_from_directory(cdn, "release.json")
+
+    @app.get("/build/objects/<digest>")
+    def obj(digest):
+        return send_from_directory(cdn / "objects", digest)
+
+    def serve():
+        from models.db import reset_db_connection
+        try:
+            server.serve_forever()
+        finally:
+            reset_db_connection()
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    stack.callback(worker.join)
+    stack.callback(server.shutdown)
+    params = dict(game_id="probe-game", game_key=key, env_key="development", channel="local", platform="windows")
+    with app.test_client() as client:
+        path = "/api/public/runtime-bootstrap"
+        assert client.get(path, query_string=dict(params, channel="missing")).status_code == 404
+        result = client.get(path, query_string=params)
+        assert result.status_code == 200, result.status_code
+        response = result.get_json()
+        assert response["bootstrap"]["release_index_url"] == base + "/build/release.json"
+        print("PASS runtime-bootstrap published scope, wrong channel rejected", flush=True)
+    return dict(AUDIT_WEB=base, AUDIT_GAME_KEY=key, AUDIT_PUBLIC_KEY=str(opts.public_key.resolve()),
+                AUDIT_CLIENT=doc["client"], AUDIT_RELEASE=doc["version"])
+
+
 def exercise(root, opts, stack):
+    if opts.release:
+        from workstation_browser_gate import isolated_site
+        import secrets
+        site = root / "portal"
+        site.mkdir()
+        app, db = isolated_site(site, secrets.token_hex(16))
+        import gc
+        stack.callback(gc.collect)
+        stack.callback(db.reset_db_connection, close_all=True)
     args = SimpleNamespace(repo=opts.repo, mongo=opts.mongo, redis=opts.redis, server_bin=opts.server_bin,
                            agent_bin=None, lifecycle=False, canvas=False, telemetry=False, broadcast=False, unity=None)
     args.provider = local_provider(stack) if opts.provider_fixture else None
@@ -125,6 +199,19 @@ def exercise(root, opts, stack):
     marker = root / "restart"
     env = dict(os.environ, AUDIT_URL=url, AUDIT_REPLY=str(root / "reply.json"), AUDIT_RESTART=str(marker),
                UNITY_E2E_DISABLE_AUTO_CONNECT="1", NO_PROXY="127.0.0.1,localhost")
+    if opts.release:
+        env.update(published_reply(app, bundle, opts, stack))
+    if opts.player:
+        player_log = opts.logs / "native.log"
+        result = subprocess.run([opts.player, "-batchmode", "-nographics", "-logFile", player_log],
+            creationflags=subprocess.CREATE_NO_WINDOW, timeout=100,
+            env=dict(env, MA_TEST_PORTAL=env["AUDIT_WEB"], CLIENT_ACCEPTANCE_GAME_ID="probe-game",
+                     CLIENT_ACCEPTANCE_GAME_KEY=env["AUDIT_GAME_KEY"]))
+        lines = player_log.read_text(encoding="utf8", errors="replace").splitlines()
+        if (result.returncode or "PLAYER portal scope, version and gateway PASS" not in lines or
+                lines.count("PLAYER init") != 1 or "PLAYER verified=True version=" + env["AUDIT_RELEASE"] not in lines):
+            raise RuntimeError(f"Portal player failed. See {player_log}")
+        print("PASS native IL2CPP player entered signed Web release with selected gateway", flush=True)
     if opts.routes:
         env["AUDIT_ROUTES"] = "1"
     if opts.provider_fixture:
@@ -160,12 +247,19 @@ def main():
     for name in ("repo", "project", "unity", "logs"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--server-bin", type=Path)
+    parser.add_argument("--release", type=Path)
+    parser.add_argument("--public-key", type=Path)
+    parser.add_argument("--player", type=Path)
     parser.add_argument("--routes", action="store_true")
     parser.add_argument("--provider-fixture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mongo", type=Path, default=Path("C:/Program Files/MongoDB/Server/6.0/bin/mongod.exe"))
     parser.add_argument("--redis", type=Path, default=Path("C:/Program Files/Memurai/memurai.exe"))
     opts = parser.parse_args()
+    if opts.player and not opts.release:
+        parser.error("--player requires --release")
+    if bool(opts.release) != bool(opts.public_key):
+        parser.error("--release and --public-key must be supplied together")
     opts.logs.mkdir(parents=True, exist_ok=False)
     source = opts.probe or opts.repo.parent / "tools/framework/TopologyServicesProbe.cs"
     target = opts.project / "Assets/Editor/TopologyServicesProbe.cs"

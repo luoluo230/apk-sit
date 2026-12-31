@@ -67,6 +67,8 @@ class BootstrapStartupE2ETests(unittest.TestCase):
         with open(fixture_path, encoding="utf-8") as fh:
             fixture = json.load(fh)
         bootstrap = dict(fixture.get("bootstrap") or {})
+        bootstrap["catalog_url"] = "https://cdn.example.test/builds/7/catalog.bin?download=1"
+        bootstrap["release_index_url"] = "https://unused.invalid/release.json"
         bundle = {
             "bundle_id": fixture.get("active_bundle_id"),
             "scope_id": fixture.get("scope_id"),
@@ -89,6 +91,8 @@ class BootstrapStartupE2ETests(unittest.TestCase):
         body = resp.get_json() or {}
         self.assertTrue(body.get("ok"))
         self.assertEqual(body.get("active_bundle_id"), fixture.get("active_bundle_id"))
+        self.assertEqual(body["bootstrap"]["release_index_url"], "https://cdn.example.test/builds/7/release.json")
+        self.assertEqual(body["network_profile"], bundle["server"]["network_profile_snapshot"])
 
     def test_windows_does_not_use_legacy_mobile_scope(self):
         legacy_scope = {"scope_id": "legacy-mobile", "env_key": "development"}

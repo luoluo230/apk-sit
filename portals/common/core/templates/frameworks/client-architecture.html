@@ -1,24 +1,24 @@
-<p>客户端分为启动壳、可更新的框架与游戏业务、按需安装的模块。第一次接入时先跑通场景入口，再让一个业务动作完成请求、回调和界面刷新。</p>
-{{ figure('unity', 'Main 读取启动配置。本地分支通知业务，联网分支解析版本、加载程序集并执行启动阶段。业务调用基础、网络和可选模块。') }}
+<p>客户端首包包含启动壳和框架契约。玩法与规则位于独立的 MA.Project 程序集。先在编辑器跑通项目，再用目标平台的安装包验证增量更新。</p>
+{{ figure('unity', 'Main 选择本地源码或经签名验证的远端发布。两条路径使用同一个项目入口，按依赖顺序装配模块。') }}
 <h3>启动路径与扩展点</h3>
-<ol><li>{{ link(source ~ '/Client/Assets/Src/Main.cs','Main.Awake') }} 获取 LoadDll，初始化基础服务，进入 StartBootstrap。先检查场景对象、组件和 HotUpdateConfig 资产。</li>
-<li><strong>本地场景。</strong> 启用 AllowLocalSceneStartup 且四个更新地址都为空时，通过 LocalSceneReady 和 On Local Scene Ready 启动自己的业务。开发时可在这里挂接关卡入口。已配置联网地址时，失败应保留错误。</li>
-<li><strong>联网路径。</strong> 在独立服组合中由 RuntimeBootstrapService 解析启动响应与网关，结合资源地址解析版本路径。{{ link(source ~ '/Client/Assets/Src/HotfixEntry/LoadDll.cs','LoadDll') }} 负责程序集加载。编辑器直用编译结果和设备端加载必须分别测试。</li>
-<li><strong>热更入口。</strong> GameState.GameManager.StartGame 组织模块，StartupFlowRunner 按定义执行更新、准备登录、连接、启动检查、账号与选服阶段。具体阶段以工程保留的模块和启动定义为准。</li></ol>
+<ol><li>{{ link(source ~ '/Client/Assets/Src/Main.cs','Main.Awake') }} 初始化基础服务，读取 HotUpdateConfig，进入 StartBootstrap。</li>
+<li><strong>纯首包。</strong> 允许本地启动并清空发布地址和门户更新地址。编辑器和 WebGL 可直接执行项目代码。LocalSceneReady 用于就绪通知，避免重复启动玩法。</li>
+<li><strong>远端发布。</strong> 可直连签名清单或经门户选版。{{ link(source ~ '/Client/Assets/Src/HotUpdate/Framework/Code/Release/PlayerUpdater.cs','PlayerUpdater') }} 校验整批产物，挂载资源，补充 AOT 元数据并按依赖加载项目程序集。首次联网需要有效发布。</li>
+<li><strong>统一入口。</strong> GameManager.StartGame 通过 IProjectGameComposition 注册模块，按 RequiresModule 声明的依赖排序，进入 IGameplayEntryModule。登录、选服与玩法由项目决定。</li></ol>
 <h3>客户端能力清单</h3>
 <table><thead><tr><th>层与目录</th><th>可用能力</th><th>开发者接入点</th></tr></thead><tbody>
-<tr><td>表现与业务<br>HotUpdate/Game</td><td>业务场景、UI 交互、状态切换和启动流程。</td><td>项目逻辑放在 Game 下自己的目录。界面提交意图，业务层在得到结果后刷新状态。</td></tr>
+<tr><td>项目逻辑<br>Assets/Project/Game</td><td>业务场景、UI 交互、状态切换和启动流程。</td><td>模块在 MA.Project 中注册。界面提交意图，业务层在得到结果后刷新状态。</td></tr>
 <tr><td>基础框架<br>HotUpdate/Framework</td><td>事件、状态机、协程、计时器、对象池、日志、音频、UI 与资源管理。</td><td>按生命周期注册和解绑。离开关卡时取消任务、释放资源并移除监听。</td></tr>
 <tr><td>托管网络<br>Modules/BaasNetwork</td><td>服务发现、会话、功能开关、配置、存档和排行等。</td><td>从 BaasBootstrapService 取得 Context，再创建 BaasFeatureHub。访问前查 IsEnabled。</td></tr>
 <tr><td>协议网络<br>Framework/Network</td><td>环境预设、传输与编码配置、消息收发。默认使用 WebSocket。</td><td>ProtocolNetworkSettings 对齐服务端网关与协议目录。按消息序号匹配结果，断线后恢复会话再刷新。</td></tr>
 <tr><td>战斗与技能</td><td>BattleFoundation、战斗模块和技能桥接按导出组合保留。</td><td>核对公式、技能资源与业务适配。需要权威判定时，由服务端复核结果。</td></tr>
 <tr><td>原生扩展</td><td>SDK 组合包提供登录、支付、广告、统计、推送、分享。</td><td>通过 GameSdk.Connect 取得对应能力。平台宏、原生依赖和厂商配置必须匹配。</td></tr>
 </tbody></table>
-<h3>热更新要分三类检查</h3>
+<h3>同一次发布中的三类产物</h3>
 <table><thead><tr><th>内容</th><th>交付物</th><th>故障定位</th></tr></thead><tbody>
-<tr><td>配置</td><td>策划数据与 <code>config_patch_manifest.json</code></td><td>核对配置路径、版本、缓存和 BlockStartupOnConfigSyncFailure。</td></tr>
-<tr><td>代码</td><td>HybridCLR 热更程序集与 <code>code_patch_manifest.json</code></td><td>检查 DLL、AOT 元数据与播放器基线。原生 SDK 变更需重新构建安装包。</td></tr>
-<tr><td>资源</td><td>Addressables 目录文件和资源包</td><td>检查 catalog 文件名、资源根地址、缓存和对应版本的包是否可读。</td></tr>
+<tr><td>配置</td><td>ConfigData 目录下的 JSON 表</td><td>检查缺表、JSON 格式、清单摘要和文件大小。</td></tr>
+<tr><td>代码</td><td>MA.Project.dll、扩展程序集和裁剪后的 AOT 元数据</td><td>确认目标平台与客户端版本一致。框架、原生 SDK 或桥接需求变化时重新生成首包。</td></tr>
+<tr><td>资源</td><td>按项目资源分组构建的 AssetBundle</td><td>核对组名、组内唯一资源名和对象下载状态。</td></tr>
 </tbody></table>
-<p>本地模块版本与线上热更新是两个流程。前者由工程锁文件决定编译内容，后者决定设备在运行时下载什么。排查时同时记录框架提交、应用版本、命中的发布包和三类清单。</p>
+<p>工程锁文件决定编译范围。运行时只接受验签通过的 <code>release.json</code>，按摘要复用文件。直连下载失败时使用已确认的版本。独立服按门户选版，禁止跨版本回退到其他网关。加载程序集后如启动失败，需要重启，未确认版本会被隔离。可调用 <code>PlayerUpdater.ScheduleRollback()</code> 安排回退。没有可用上一版时返回 false。</p>
 <p>{{ link(source ~ '/Client/Assets/Src/HotUpdate/Framework','框架模块') }} · {{ link(source ~ '/Client/Assets/Src/HotUpdate/Game/StartupFlow','启动编排') }} · <a href="#client">工程安装与预设</a> · <a href="#versions">版本管理</a></p>

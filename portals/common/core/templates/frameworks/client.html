@@ -2,10 +2,12 @@
 <h3>1. 打开工程</h3>
 <ol><li>在 Unity Hub 中选择 <strong>添加 → 从磁盘添加项目</strong>，选择包含 Assets、Packages 和 ProjectSettings 的 <code>Client/</code>。不要选仓库根目录。</li>
 <li>等待包解析和脚本编译。HybridCLR 依赖需要 Git 访问。Android 构建需在 Hub 为同一编辑器安装 Android Build Support、SDK、NDK 和 OpenJDK。</li>
-<li>打开 <code>Assets/Content/Scenes/Main.unity</code>。从 <strong>Tools → MAClient → 项目工具 → 新项目接入向导</strong> 配置工程，先把业务入口绑定到 Main 的 On Local Scene Ready。</li></ol>
+<li>打开 <code>Assets/Content/Scenes/Main.unity</code>。从 <strong>Tools → MAClient → 项目工具 → 新项目接入向导</strong> 配置工程，再到<strong>游戏开发工作台 → 项目与模块</strong>生成唯一玩法入口。</li></ol>
 <h3>2. 选择导出预设</h3>
 <table><thead><tr><th>预设</th><th>适用情况</th></tr></thead><tbody>
 <tr><td><code>required</code></td><td>离线最小工程，先验证本地启动。</td></tr>
+<tr><td><code>account</code></td><td>独立服账号和 UI。</td></tr>
+<tr><td><code>baas-full</code></td><td>轻量 BaaS 与托管业务模块。</td></tr>
 <tr><td><code>baas</code></td><td>轻量 REST 服务，接入云存档和排行榜。</td></tr>
 <tr><td><code>networked</code></td><td>独立网关和长连接，保留配套协议与公式依赖。</td></tr>
 <tr><td><code>battle</code></td><td>需要战斗和技能模块的工程。</td></tr>
@@ -22,5 +24,10 @@
 <p>检查 <code>export.log</code> 的退出码和编译错误，再从 Hub 打开 MyGame。新导出的 v2 工程应有 <code>ProjectSettings/MAFramework.lock.json</code>。框架版本管理仅针对这些新工程。</p>
 <h3>4. 验证启动</h3>
 <p>协议网络由 <code>NetworkBootstrap</code> 管理。使用场景已有的引导组件，通过 <code>bootstrap.Gateway</code> 调用业务接口。每个引导组件管理自己的 <code>ProtocolNetworkBridge</code> 和 <code>NetworkRuntimeCore</code>。只有需要多条独立连接时才新增引导组件。</p>
-<p>离线测试时，确认 <code>HotUpdateConfig.AllowLocalSceneStartup</code> 已启用且四个更新地址都为空。进入 Play Mode，检查 <code>Main.LocalSceneReady</code>。配置任意更新地址后将进入联网版本检查，网络失败不会自动切换离线模式。</p>
+<p>离线测试时启用 <code>HotUpdateConfig.AllowLocalSceneStartup</code>，清空发布清单及门户更新地址。进入 Play Mode，在运行诊断中检查 InGameState、已装配模块、帧耗时与内存。</p>
+<h3>5. 迭代与发布</h3>
+<ol><li>在<strong>页面与数据</strong>生成面板脚本，等待编译后绑定预制体。配置表放入 <code>Assets/Project/Resources/ConfigData</code>。使用协议工具的工程应同时保留 tools/protocols。</li>
+<li>按项目和渠道配置验签公钥、客户端版本。独立服配置 HTTPS 门户地址，直连模式配置 HTTPS 发布清单。安装 HybridCLR 运行时，在<strong>热更发布</strong>准备 IL2CPP 桥接与 AOT 元数据，构建首包。</li>
+<li>将构建环境变量 <code>MA_RELEASE_PRIVATE_KEY</code> 指向工程和发布目录外的 RSA 私钥文件。在工作台指定发布版本与输出目录，构建并签名。先上传 objects，最后替换 release.json。门户选版需把清单放在选定 catalog 同一目录。</li>
+<li>用已安装的目标平台客户端检查项目代码、配置、资源与发布版本一致。WebGL 使用纯首包。</li></ol>
 <p>{{ link(source ~ '/docs/framework-phase1.md', '框架导出与复测说明') }} · {{ link(source ~ '/tools/framework/StartupProbe.cs', '启动检查示例') }}</p>

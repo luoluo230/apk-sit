@@ -9,9 +9,12 @@
 <tr><td>game_id、game_key</td><td>项目接入参数，两者配套使用。</td></tr>
 <tr><td>env_key、channel</td><td>部署环境与已发布的渠道标识。</td></tr>
 <tr><td>platform</td><td>当前构建平台，例如 android 或 ios。</td></tr>
-<tr><td>version_name</td><td>可选，客户端实际版本，用于版本策略判断。</td></tr>
+<tr><td>version_name</td><td>可选，查询特定发布时使用。正常启动省略此项，让平台选取当前发布。首包版本由清单另行核对。</td></tr>
 </tbody></table>
-<h3>3. 逐层验证</h3>
+<h3>3. 同一发布中的资源和网关</h3>
+<p>将 HotUpdateConfig 的 ServerMode 设为 Topology，配置 RuntimeBootstrapUrl、项目凭据、环境和渠道，直连清单留空。在游戏开发工作台应用启动配置。发布目录中的 <code>release.json</code> 与 catalog 同级，清单版本等于平台发布版本，客户端版本等于目标首包版本。</p>
+<p>客户端校验 <code>bootstrap.release_index_url</code> 与 catalog 的目录、签名、目标和文件摘要，随后应用同一响应的网关。使用动态网关时将本地网关及对应环境预设留空。如固定网关，必须与发布值一致。选定版本下载失败时停止启动，需在平台回退配套发布或修复制品后重试。</p>
+<h3>4. 逐层验证</h3>
 <p>先检查响应的 <code>ok</code>、<code>project_id</code>、<code>active_bundle_id</code>，再读取 <code>network_profile.gateway_ws</code>。对照 Ops 就绪状态，检查 WebSocket 握手、登录、心跳和断线重连。任何一步失败先记录环境、渠道、时间和脱敏错误码。</p>
 <p class="fg-note">手机测试请使用设备可达的局域网地址。跨网络使用经授权的 HTTPS 和 WSS 入口。数据库、缓存、GM 和 Ops 端口不要直接暴露给客户端。</p>
 {% if has_workspace %}<p><a href="/admin/api-docs">查看平台 API 文档 →</a></p>{% endif %}

@@ -99,10 +99,10 @@ Portal → Jenkins → Publish (activate Bundle) → client runtime-bootstrap
 
 ## Client startup order (maclient Main.cs)
 
-1. Unified `runtime-bootstrap` (always in production)
-2. `#if DEVELOPMENT` only: optional `version-resolve` retry
-3. `#if DEVELOPMENT` only: OSS `version_metadata` when `AllowOssMetadataFallback=true`
-4. Failure → explicit error UI (no silent OSS fallback in production)
+1. A bundled offline client enters the project directly. A BaaS project resolves its service and realm first. It can use bundled code or a signed release.
+2. A topology project requests the active published bundle from `/api/public/runtime-bootstrap`. Omit version filters during normal startup. The installed player version is distinct from the patch version.
+3. The portal returns `bootstrap.release_index_url` beside `bootstrap.catalog_url`. Publish the content-addressed objects before replacing release.json. The signed version must match the selected bundle, platform and installed client.
+4. Validate the scope and snapshot, stage the release, then apply its gateway before entering the project. A failed pinned update must not launch an older cached client against this gateway. Roll the bundle back on the portal. Direct releases without a pinned server may use their last confirmed version.
 
 ## Verification chain（C-P1-1 本仓 gate）
 

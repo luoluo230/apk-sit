@@ -1,5 +1,7 @@
 """Client runtime response shared by public delivery and verification."""
 
+from urllib.parse import urljoin
+
 
 def bootstrap_response(
     project_id: str,
@@ -15,6 +17,9 @@ def bootstrap_response(
     client = bundle.get("client") if isinstance(bundle.get("client"), dict) else {}
     server = bundle.get("server") if isinstance(bundle.get("server"), dict) else {}
     bootstrap = dict(client)
+    catalog = str(bootstrap.get("catalog_url") or "").strip()
+    if catalog:
+        bootstrap["release_index_url"] = urljoin(catalog, "release.json")
     if not str(bootstrap.get("max_client_version") or "").strip():
         bootstrap["max_client_version"] = str(
             bootstrap.get("min_client_version") or bootstrap.get("version_name") or ""

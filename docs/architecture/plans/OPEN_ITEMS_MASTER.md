@@ -35,28 +35,21 @@
 
 ### 2026-12-31 客户端热更及快速迭代复查
 
-复查基线为 MAClient 05a8a7c7、Web 5ae95b79。以下为本轮检查发现的后续工作，与 RT-01 至 RT-11 的本机验收范围分开记录。未发布远端补丁，未执行 IL2CPP 安装包升级。
+本机验收基线为 MAClient 05a8a7c7、Web 5ae95b79。实施前基线为 MAClient b27f0de9、Web edf563a2。框架提交 245daf62。复测说明在 MAClient 的 `docs/framework-phase1.md` 与 `tools/framework/Iteration/README.md`。本地日志摘录和工作台截图放在 `docs/evidence/2026-12-31/framework-business/iteration/`。下表只记录本机范围。
 
-| ID | 状态 | 现象及验收门槛 |
+| ID | 状态 | 证据 |
 | --- | --- | --- |
-| ITER-01 | PARTIAL | 导出工程默认本地启动。Main 的就绪事件与 GameState 远端入口分开。统一项目入口，验证本地与远端分别启动同一项目模块且各只初始化一次。 |
-| ITER-02 | PARTIAL | 7 个导出工程的 HybridCLRSettings.enable 均为 0。Main 所在程序集直接依赖 HotUpdate。将首包必需契约与启动配置分离，用已安装的 IL2CPP V1 加载 V2 代码并验证行为变化。 |
-| ITER-03 | PARTIAL | LoadDll 预下载 Main，Main.LoadGameManager 实际请求 GameManager。全量工程本地地址表缺少两者。统一入口资源、导出和发布校验，并验证远端目录下载、实例化和缺失时报错。 |
-| ITER-04 | PARTIAL | CodeRemoteUpdateService 先写缓存再校验，CodeHotUpdateDomain.Rollback 无上一版也返回成功，ResourceHotUpdateDomain 的默认回退只改元数据。按版本暂存代码、表及资源目录，整批通过再切换。验证断网、坏包、异常退出后重启一致恢复，无上一版时明确报告。 |
-| ITER-05 | PARTIAL | ConfigRemoteUpdateService 逐文件写入且使用 Windows 分隔符。ConfigRuntimeManager 看到目录中任一 JSON 就改用缓存。验证跨平台路径、缺表和坏表禁止激活、保留上一批可用配置。 |
-| ITER-06 | PARTIAL | ProjectCompositionResolver 只扫描自身程序集，基础包绑定 UI、资源、启动流程等。支持显式项目注册和依赖声明，验证独立程序集可接入及最小工程不携带未选能力。 |
-| ITER-07 | PARTIAL | DefaultAppBootstrap 在本地模式也检查 SupportsHotUpdate，UnityPlatformCapabilities 对 WebGL 返回 false。让纯首包模式独立启动，用 WebGL 构建验证进入项目。仍不要求 WebGL 动态加载 DLL。 |
+| ITER-01 | DONE | 同一个 IterationFeature 在 required 首包 Play Mode 和 Windows IL2CPP 热更客户端均只打印一次 PLAYER init 和一次 PLAYER enter，进入 InGameState。BaaS 实际 Main 场景进入项目并持有服务。 |
+| ITER-02 | DONE | HybridCLR 启用时 MA.Project 独立加载，HotUpdate 保留在首包。Unity 6000.3.29f1 的同一 Windows x64 开发包由 V1 更新到 V2，代码、表与资源同为 V2，复用 4 个文件，下载 5783 字节。 |
+| ITER-03 | DONE | 首包直接创建框架宿主，去除项目入口对 Main 和 GameManager 远端预制体的依赖。签名清单 V5 通过 HTTP 加载 AssetBundle 并实例化 Widget(Clone)，缺失名称返回 null。重启复用 7 个文件，下载对象 0 字节。 |
+| ITER-04 | DONE | run_player.py 验证签名篡改、HTTP 503、错误对象拒绝、2304 字节处断点续传、回退与启动异常隔离。故障注入后重启恢复 V1。IterationStoreGate 验证未确认状态重启及无上一版拒绝回退。 |
+| ITER-05 | DONE | IterationStoreGate 验证非法路径、签名清单缺表、物理缺表、JSON 损坏、独立缓存批次不完整。两类入口均在激活前拒绝异常批次。 |
+| ITER-06 | DONE | FrameworkProfileChecks.ExportMatrix 导出 7 个预设，逐一运行启动探针、mapack verify、依赖校验。required 450 个托管文件，无可选 UI、音频、事件、FSM、对象池。IterationToolsGate 验证独立程序集、依赖排序、缺依赖与循环拒绝。 |
+| ITER-07 | DONE | BundledBuildGate + run_web.py 构建 WebGL 纯首包，在 Chrome 各记录一次 BUNDLED init 和 BUNDLED project entered，WEBGL PASS。 |
+| ITER-08 | DONE | 工作台的四页均在 Unity D3D11 下按 1440×900 与 1024×768 实际绘制。模块脚本、强类型读表、UI 预制体绑定和重复写入保护通过。导出工程独立运行协议生成和验证，跨端校验 194 条消息、109 个生成文件、2 个接口、40 个 HTTP 文件，包管理 11 项通过。 |
+| ITER-09 | DONE | probe_baas.py 实测托管服两轮读写和主场景入口。framework_stability_gate.py 使用独立发布数据与实际公开接口，Unity 验证 V5 的 7 个签名对象和错版本拒绝，再连入七节点独立服，验证登录、选服、并发、重连、异常重启和持久化。Web 启动契约 11 项通过，平台指南两种门户模式的 17 章、9 图和 7 宽度均通过 Chrome 验证。 |
 
-Unity 6000.3.29f1 隔离复测。全量工程进入 Main 后检查本地就绪、生命周期、Addressables 设置及无上一版时的代码回退。最小工程仅在 Game 目录和外部程序集增加临时装配类，先观察默认启动，再显式调用 Compose、InitializeAllModules、InGameState 进入退出和 ShutdownAllModules。以下为两次进程的输出摘录。
-
-```text
-ITERATION boot local=True lifecycle=False compositions=0
-ITERATION settings=True addresses=1 GameManager=False Main=False HotUpdate.dll=False
-ITERATION shell=Assembly-CSharp directHotUpdateRef=True configAssembly=HotUpdate
-ITERATION no-previous code rollback success=True from=probe-candidate to=probe-candidate
-ITERATION default scene auto-entered=False
-ITERATION explicit project entry [init enter exit dispose] own=HotUpdate external=Assembly-CSharp external auto-discovery=False
-```
+测试站点使用隔离数据库、临时密钥与本机 HTTP。门户选中的版本与网关必须共同生效，直连更新可回到上一确认版本。未发布到对外环境。Android、iOS 设备及生产部署另行验收。
 
 ### 2026-12-31 客户端运行时可靠性
 

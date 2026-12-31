@@ -33,6 +33,7 @@ OPTIONAL_BOOTSTRAP: Sequence[str] = (
     "version_code",
     "platform",
     "catalog_url",
+    "release_index_url",
     "config_manifest_url",
     "code_manifest_url",
     "resource_server_url",

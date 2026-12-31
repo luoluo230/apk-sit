@@ -14,7 +14,7 @@
 </tbody></table>
 <h3>3. 核对请求</h3>
 <p>客户端向 <code>GET /api/public/client-bootstrap</code> 发送 game_id、game_key、env_key，指定服务时附加 service_id。平台按项目服务模式分流。轻量服务专用入口是 <code>/api/public/baas-bootstrap</code>。检查响应的服务标识、API 基址和可用功能，再执行玩家登录。</p>
-<p>主场景使用 <code>HotUpdateConfig</code> 的平台地址、项目凭据和环境。将 ServerMode 设为 CasualBaas，BaasApiKey 有值时优先使用它。服务和区服选择沿用项目配置。自行创建 <code>BaasBootstrapService</code> 时使用传入的完整设置。</p>
+<p>主场景使用 <code>HotUpdateConfig.RuntimeBootstrapUrl</code> 的平台地址、项目凭据和环境。首包代码将 ReleaseIndexUrl 留空。需要更新时填写单独的签名清单地址，先验证服务和区服，再加载项目代码。将 ServerMode 设为 CasualBaas，BaasApiKey 有值时优先使用它。服务和区服选择沿用项目配置。自行创建 <code>BaasBootstrapService</code> 时使用传入的完整设置。</p>
 <p>发现维护时显示 <code>Discovery.maintenance.message</code>，待维护结束后重新请求。区服无效时提示重新选择，用新的 RealmId 重新启动服务。登录成功后读取 <code>Context.RealmId</code>，后续请求由上下文附加 <code>X-Baas-Realm-Id</code>。</p>
 <p class="fg-note">不要把含密钥的请求地址粘贴到工单、日志或截图。配置文件只放可分发的客户端参数，商户密钥和签名私钥留在服务端。</p>
 <p>{{ link(source ~ '/Client/Assets/Modules/BaasNetwork/Runtime', '网络模块源码') }} · {{ link(source ~ '/tools/framework/BaasProbe.cs', '联调示例') }}</p>
