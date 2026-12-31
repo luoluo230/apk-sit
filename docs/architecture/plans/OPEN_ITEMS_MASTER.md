@@ -33,6 +33,23 @@
 
 ## P7
 
+### 2026-12-31 客户端、独立服与托管服通用性复查
+
+检查版本 MAClient bf00729f、Web b2217af8。以下是审查发现和修复验收要求，不改变下方 CAT 各项的原验收范围。本轮检查只更新本表。实测使用临时部署目录、SQLite、临时项目与全新玩家，未访问生产玩家数据。导出检查读取同版本五组 Unity 工程源码，不推算最终包体。
+
+| ID | 状态 | 复查证据 | 升为 DONE 的验收要求 |
+| --- | --- | --- | --- |
+| GEN-01 | PARTIAL | P0 托管任务及成就。social_services.py 与 retention_services.py 中，领取后再次同步同一进度，两者实测均从 claimed 回到 completed。周任务记录实测写成 daily，当前主键不含周期。 | 按项目周期隔离，已领取记录在同周期不可逆。进度来源由服务端验证，重复及并发领取只记一笔，跨日、跨周有独立测试。 |
+| GEN-02 | PARTIAL | P0 独立服 SocialGameplayService.cs 的私聊历史未按双方会话隔离，公会与队伍历史缺少对应成员范围。源码审查，未读真实聊天。 | 收发与历史均按参与者和成员关系授权，隔离账号、不同队伍、公会及退出后访问均有反向测试。 |
+| GEN-03 | PARTIAL | P1 同一玩家由区 A 切换到区 B，托管端仍读到 A 写入的存档标记和同一余额。独立服存档按区服、角色区分。 | 在 IGameServices 契约暴露数据作用域，项目可选共享或隔离。验证切区、切回和重连下的存档、余额、回执行为。 |
+| GEN-04 | PARTIAL | P1 独立服 ProfileBusinessHandler.cs 固定公会、竞技排名、头像和全部背包分类，按中文品质判定绑定。LobbyBusinessHandler.cs 写死场景。 | 空项目返回真实空值，不虚构公会与排名。验证不同类型物品、绑定状态和项目场景。 |
+| GEN-05 | PARTIAL | P1 FrameworkModuleCatalog.cs 将两套 Network 目录列为必选。五种导出各含 105 个独立服消息文件、GameNetworkGateway 和 GameNetworkModules，包含 required 和 baas。托管 SDK 以整包导出。 | 构建纯离线、仅托管登录存档、仅独立服账号、完整四种工程。校验文件清单、编译、启动及裁剪后无缺失引用。 |
+| GEN-06 | PARTIAL | P1 GameServerModule.cs 在创建多个服务后再筛选。Social 模块同时接入背包使用、世界 Boss、副本、公会活动与发信。Progression 将英雄、装备、阵容、关卡、挂机与塔绑定。 | 依赖显式声明，按需创建服务。验证仅背包、仅邮件、仅聊天、仅关卡配置可独立工作，未选功能无入口。 |
+| GEN-07 | PARTIAL | P1 能力声明偏差。关闭密码登录后托管 bootstrap 只声明 login，BaasGameServices 仍声明密码和游客。BaasFeatureHub 将 Growth 与 economy 绑定，但路由要求 AFK。独立服 Bag 位取决于 Social，读取却在常驻 Profile。 | 两端下发有效能力并区分读写，逐项验证关闭、缺适配器、仅开启经济等组合。 |
+| GEN-08 | PARTIAL | P1 通用结算范围不同。托管端支持 outputs 发往背包或适配器，独立服 ProjectRules.ParseAmounts 只接受钱包资源。EconomyStore 仍将 gold、diamond 和经验映射到专用字段。 | 两端相同配置验证货币与非货币交付、失败回滚、重放。无法支持的目标应在启动配置检查时报明。 |
+| GEN-09 | PARTIAL | P2 SharedTypes.cs 仍有职业、阵营、品质、道具分类、任务类别、资源、聊天、职务等项目枚举。独立服关卡按 Index 线性解锁，排行只接受 power 和 stage。 | 领域分类允许项目自定义 ID，规则通过可选策略提供。自定义分类、分支关卡、独立分数榜可直接接入。保留通信状态及错误码。 |
+| GEN-10 | PARTIAL | P2 TopologyBusiness.cs 对背包、邮件、任务、成就 ID 强转整型。BaaS 以字符串路径传递。校验失败时客户端异常和错误信息也不同。 | 明确 ID 的后端作用域，统一参数校验与错误契约。用非数字 ID、未知 ID、禁用和冲突测试两种适配器。 |
+
 ### 2026-12-31 商店与卡池统一资源结算
 
 本次验收覆盖 MAClient bf00729f 与 Web 同轮源码，取代下方历史记录中关于价格枚举、独立卡池接口及旧路由数的说明。基线分别为 49b5dc45 和 7fb642cd。旧协议、旧接口及旧项目数据迁移不在支持范围。
