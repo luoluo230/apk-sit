@@ -280,7 +280,7 @@ def run_browser(root, nodes, key, cluster, dependencies=None, agent_bin=None, te
         raise RuntimeError(f"Canvas test exited {worker.exitcode}")
 
 
-def run(root, args, stack):
+def run(root, args, stack, *, handles=None):
     mongo, redis = allocate(), allocate()
     data = root / "db"
     data.mkdir()
@@ -322,6 +322,8 @@ def run(root, args, stack):
     if args.unity:
         exercise_unity(root, args, cluster)
         assert all(probe(cluster).values())
+    if handles is not None:
+        handles.update(server=server, exe=exe, selection=selection)
     return cluster
 
 

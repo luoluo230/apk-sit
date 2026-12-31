@@ -173,6 +173,19 @@ def bind_password(
         return _refresh_token(cur, bound, cfg)
 
 
+def logout(service_id: str, player_id: str, token: str) -> None:
+    if not player_id or not token:
+        raise ValueError("缺少登录会话")
+    with players.transaction() as cur:
+        row = players.session(cur, service_id, player_id, token)
+        if not row:
+            raise ValueError("会话已失效")
+        now = _now_iso()
+        players.rotate_session(cur, row, new_player_token(), now, now)
+        cur.execute("DELETE FROM baas_player_presence WHERE service_id=? AND player_id=?",
+                    (service_id, player_id))
+
+
 def refresh_token(service_id: str, player_id: str, token: str) -> Dict[str, Any]:
     cfg = _ensure_login_enabled(service_id)
     with players.transaction() as cur:

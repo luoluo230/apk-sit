@@ -17,7 +17,7 @@
 {% set win %}.\scripts\restore-packages.ps1
 .\scripts\Start-GameServer.ps1 -SkipInstall{% endset %}
 {{ snippet('Windows · PowerShell', win) }}
-<p>还原脚本找不到 NuGet 时会下载 nuget.exe。<code>-SkipInstall</code> 跳过 MongoDB 和 Redis 自动安装。首次启动不要加 <code>-SkipBuild</code>。</p>
+<p>还原脚本找不到 NuGet 时会下载 nuget.exe。<code>-SkipInstall</code> 跳过 MongoDB 和 Redis 自动安装。首次启动不要加 <code>-SkipBuild</code>。项目包含 packages.config，单独运行 <code>dotnet restore</code> 可能遗漏依赖。可用 Visual Studio 开发者终端执行 <code>MSBuild GameServer.sln -t:Restore -p:RestorePackagesConfig=true</code>，再检查 Server/packages 内的 Newtonsoft.Json 和 MongoDB.Driver。</p>
 {% set mac %}nuget restore GameServer.sln -PackagesDirectory packages
 bash scripts/Start-GameServer.sh{% endset %}
 {{ snippet('macOS / Linux · Bash', mac) }}

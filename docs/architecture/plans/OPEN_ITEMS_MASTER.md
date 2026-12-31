@@ -35,17 +35,19 @@
 
 ### 2026-12-31 通用客户端与两套服务端联调复查
 
-检查版本为 MAClient 474f1661 和 Web 0f026bda。以下为新增待修项。12 月 30 日的多实例检查只证明组件绑定独立，登录会话隔离未通过。隔离测试摘要位于本机 `docs/evidence/2026-12-31/framework-review/checks.json`。
+初查版本 MAClient 474f1661、Web 0f026bda。复测使用 MAClient ae3b85e2 和同轮 Web 源码。初查记录见本机 `docs/evidence/2026-12-31/framework-review/checks.json`，复测见 `docs/evidence/2026-12-31/framework-stability/checks.json`。以下以 Windows 本机隔离联调为验收范围。
 
-| ID | 状态 | 复现结果与验收要求 |
+| ID | 状态 | 本机验收证据 |
 | --- | --- | --- |
-| P7-NET-SESSION | PARTIAL | 两个 Gateway 共用 NetMessage 静态令牌。第二个账号登录覆盖第一个，退出会清空两者。按会话隔离令牌、刷新和发送上下文，双账号并发、刷新、退出互不影响才通过。 |
-| P7-NET-RECONNECT | PARTIAL | 主动断开 WebSocket 后上层仍报已连接，再次选服超时。统一传输和控制器状态，实测断开、重连、换服及网络中断恢复，事件不重复且旧请求不串线。 |
-| P7-SERVER-REALM | PARTIAL | MongoPlayerRepository 返回固定区服和示例人数，SelectServer 对维护区 s3 返回成功。以项目区服配置和实时在线统计为准，选服、建角和恢复均须校验状态。 |
-| P7-BAAS-REALM | PARTIAL | 显式指定关闭区服会失败，留空却可恢复到已关闭区服，全部关闭时新游客仍获得关闭的默认区。显式、历史和默认区服统一准入，失效时提示重选，全关时停止发放可用会话。 |
-| P7-SERVER-EXPORT | PARTIAL | 平台服务端稀疏下载缺少 CombatCore 的两个源文件，dotnet build 报 CS2001。补齐共享依赖并用平台实际生成的两种下载脚本在空目录验证还原、构建和启动。 |
+| P7-NET-SESSION | DONE | Unity 同进程两个 Gateway 分别登录。令牌独立，刷新轮换，退出第二个账号后第一个仍能读档。 |
+| P7-NET-RECONNECT | DONE | 主动断开立即报告离线且只发一次通知，重连选服成功。12 个存档槽并发读写无串包，8 个同版本写入仅 1 个成功。双向延迟 25–60 ms，强制终止七节点进程并重启，原会话自动恢复并读回存档。 |
+| P7-SERVER-REALM | DONE | 使用隔离 Realms 配置，第二个账号看到首区有 1 名在线玩家。维护区的选服、建角和恢复都被拒绝，切换到繁忙区后存档隔离。真实角色进入战力榜，18 KB 中文存档分片读写一致。 |
+| P7-BAAS-REALM | DONE | pytest 67 项通过，覆盖历史失效重选、全关拒绝、并发写冲突和退出后令牌失效。两轮 Unity HTTP 联调通过。 |
+| P7-SERVER-EXPORT | DONE | 平台页面两种入口实测下载。Windows PowerShell 和 Git Bash 在空目录从远端检出 ae3b85e2，包含 CombatCore。NuGet 使用本地包源还原，两个解决方案均构建并启动，通过网关、Ops、Auth 和 Game 探测，结束后监听已释放。 |
 
-正向对照包括 200 条协议编号一致、生成后协议校验通过、65 项 BaaS 测试与两轮 Unity HTTP 联调通过。隔离 MongoDB、Redis 和七节点配置下，Web 生成的启动响应由 Unity 解析并应用，登录、正常选服及令牌刷新成功。未覆盖生产容量、真机弱网或多物理机故障切换。
+复测入口为 Web 的 `scripts/framework_browser_gate.py`、`scripts/framework_stability_gate.py`、`scripts/isolated_gameserver_gate.py`（均在 portals/common/core 下），以及 MAClient 的 `tools/framework/TopologyServicesProbe.cs`、`tools/framework/probe_baas.py`、`tools/protocols/Validate-ProtocolArtifacts.ps1`。202 条协议对齐，5 个导出组合逐个验证锁文件，11 项包管理测试通过。Unity 的同一个客户端服务接口由 networked、baas 适配，业务通过能力标识选择功能。
+
+首次从公网还原时 MongoDB.Libmongocrypt 1.11.0 下载中断，改用本机 NuGet 包源。服务端更新 SharpCompress 0.48.0、Snappier 1.3.1 和关联程序集。未验证 macOS 原生构建、生产负载、真机移动网络或多物理机切换。
 
 ### 2026-12-30 通用客户端框架
 

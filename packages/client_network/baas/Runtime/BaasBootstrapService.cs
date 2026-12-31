@@ -123,7 +123,9 @@ namespace MAClient.Network.Baas
             string gameKey,
             string envKey,
             string apiKey,
-            Action<bool, string> onComplete)
+            Action<bool, string> onComplete,
+            Action<MAClient.Network.Abstractions.IGameServices> ready,
+            Action<IEnumerator> startTask)
         {
             // Use the project's optional service, realm and guest policy without editing its asset.
             var asset = Resources.Load<BaasNetworkSettings>("Protocol/BaasNetworkSettings");
@@ -136,7 +138,12 @@ namespace MAClient.Network.Baas
                 settings.GameKey = gameKey ?? settings.GameKey;
                 settings.EnvKey = envKey ?? settings.EnvKey;
                 if (!string.IsNullOrEmpty(apiKey)) settings.ApiKey = apiKey;
-                yield return new BaasBootstrapService(settings).BootstrapCoroutine(onComplete);
+                var service = new BaasBootstrapService(settings);
+                yield return service.BootstrapCoroutine((ok, error) =>
+                {
+                    if (ok && ready != null) ready(new BaasGameServices(service, startTask));
+                    onComplete?.Invoke(ok, error);
+                });
             }
             finally
             {

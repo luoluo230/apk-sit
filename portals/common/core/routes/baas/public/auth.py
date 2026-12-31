@@ -93,3 +93,17 @@ def register(target):
                           username=body.get("username"), password=body.get("password"))
         except ValueError as exc:
             return baas_fail_exc(exc)
+
+    @target.route(f"{prefix}/auth/logout", methods=["POST"])
+    def baas_auth_logout(service_id: str):
+        _, err = _service_auth(service_id)
+        if err:
+            return err
+        from services.baas.helpers import parse_bearer_token
+
+        try:
+            auth_service.logout(service_id, request.headers.get("X-Baas-Player-Id") or "",
+                                parse_bearer_token(request.headers.get("Authorization") or ""))
+            return jsonify({"ok": True, "data": {"logged_out": True}})
+        except ValueError as exc:
+            return baas_fail_exc(exc)

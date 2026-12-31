@@ -62,6 +62,7 @@ def downloads(page, out):
             download = result.value
             assert download.suggested_filename.endswith("." + system)
             assert download.path().read_text(encoding="ascii") == expected
+            download.save_as(out / f"{part}.{system}")
         if part == "server":
             page.keyboard.press("Escape")
         else:
@@ -128,6 +129,8 @@ def check_reader(page, base, password, out, mode):
         assert href.endswith("/" + folder) and "/tree/" in href
     page.screenshot(path=out / "reader.png")
     downloads(page, out)
+    assert "IGameServices" in page.locator("#features").text_content()
+    assert "RestorePackagesConfig" in page.locator("#server").text_content()
     check_diagrams(page, base, out)
     search = page.get_by_role("searchbox")
     search.fill("no-match-999")

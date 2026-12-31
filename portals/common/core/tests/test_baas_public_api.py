@@ -198,6 +198,33 @@ class BaasPublicApiTests(unittest.TestCase):
         finally:
             rate_limit._store.clear()
 
+    def test_concurrent_cloudsave_and_logout(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        base = f"/api/baas/v1/{self.service_id}"
+        guest = self.client.post(f"{base}/auth/guest", headers=self._headers(), data="{}").get_json()["data"]
+        headers = self._headers()
+        headers["Authorization"] = "Bearer " + guest["token"]
+        headers["X-Baas-Player-Id"] = guest["player_id"]
+        url = f"{base}/cloudsave/race"
+
+        def save(index):
+            with app.test_client() as client:
+                payload = json.dumps({"value": {"index": index}, "expected_version": 0})
+                return client.put(url, headers=headers, data=payload).get_json()
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            replies = list(pool.map(save, range(8)))
+        winners = [i for i, reply in enumerate(replies) if reply["ok"]]
+        self.assertEqual(len(winners), 1)
+        for reply in replies:
+            if not reply["ok"]:
+                self.assertIn("版本冲突", str(reply))
+        data = self.client.get(url, headers=headers).get_json()["data"]
+        self.assertEqual((data["version"], data["value"]["index"]), (1, winners[0]))
+        self.assertTrue(self.client.post(f"{base}/auth/logout", headers=headers, data="{}").get_json()["ok"])
+        self.assertFalse(self.client.get(url, headers=headers).get_json()["ok"])
+
     def test_guest_login_announce_mail_cloudsave_flow(self):
         base = f"/api/baas/v1/{self.service_id}"
         login_resp = self.client.post(
